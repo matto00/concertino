@@ -1004,6 +1004,13 @@ against, and to make sure a `fold-in` answer is actually acted on, not just
 recorded — the direct fix for CON-30, where a recorded fold-in decision never
 led to the plan actually being revised.
 
+**Never triaged: fixed in the run.** Lint errors, scan findings (security,
+dependency, static) and file-length issues are never offered as follow-ups.
+The run that causes them fixes them before Delivery: a file this change
+creates or grows past the repo's length limit is split in this change. A
+file that was already over the limit and that this change does not grow is
+not this run's work.
+
 1. **Identify `description`/`files`.** At the Phase 3 call site: from the
    evaluator/skeptic report's non-blocking suggestion text, for any
    suggestion that names discrete additional work (skip a one-line style nit
@@ -1017,8 +1024,10 @@ led to the plan actually being revised.
    means the suggestion is actually required to satisfy the current ticket's
    acceptance criteria (it was never really "follow-up" at all);
    `ac_relevant=no` means it's a genuine adjacent enhancement.
-   `effort=small` means no new design-gate-worthy decisions; `effort=large`
-   means it would need its own design/skeptic pass. These are exactly the
+   `effort=small` means no new design-gate-worthy decisions **and** the work
+   fits in 1-2 execution/evaluation rounds (a round is one executor fix plus
+   one evaluator re-check); `effort=large` means it would need its own
+   design/skeptic pass **or** more than 2 rounds. These are exactly the
    calls you, reading the ticket and the change's diff, are positioned to
    make explicitly — `triage-followup.sh` computes only the one mechanical
    signal (file overlap), never these two.
@@ -1066,6 +1075,12 @@ led to the plan actually being revised.
    - **`discard`** — no further action beyond noting it in the run's
      summary. No ticket filed, no plan revision.
    - **`standalone`** — {{block:standaloneTicket}}
+
+     **Placement.** When the consuming repo documents a follow-up placement
+     policy (for example a "Follow-ups" section in its `CONTRIBUTING.md` or
+     agent instructions), choose the filed ticket's project by that policy's
+     ladder and say which rung applied; when it documents none, leave the
+     project unset rather than guessing.
    - **`fold-in`** — the CON-30 fix: a recorded `escalation.answered` of
      `fold-in` alone is **not** sufficient. Before proceeding past this point
      (into/back through Execution at the Phase 3 call site; before Phase 4
