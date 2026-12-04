@@ -4,7 +4,7 @@ description: Drive multiple concertino orchestrator runs concurrently from direc
 license: MIT
 metadata:
   author: concertino
-  version: "1.4"
+  version: "1.5"
 ---
 
 Coordinate several concertino ticket-delivery runs at once as their **driver** —
@@ -17,7 +17,8 @@ yourself instead of a merge-confirmation screen.
 Every rule below exists because skipping it caused a real, specific incident in
 production driving (helio, 2026-08-16/17 — one session, seven tickets, three
 near-misses; 2026-09-07/09 — two nights, five lanes, 19 merged PRs, which
-added §§11-15; and a 2026-09-19 board audit of helio v0.8, which added §17).
+added §§11-15; a 2026-09-19 board audit of helio v0.8, which added §17; and
+helio's 2026-12 file-length cleanup waves, which added §18).
 This is not theoretical hardening; it is what actually broke.
 
 ---
@@ -637,3 +638,59 @@ HEL-1124 were scope additions (each blocked HEL-1080 or HEL-1079), yet a
 in the team errors or is silently dropped depends on the tool; check that the
 label is actually on the ticket, the same way §14 asks you to check any
 instrument before trusting it.
+
+## 18. A structure-only wave is gated by what its proofs cannot see
+
+A behaviour-preserving split or move (a file-length cleanup, a module
+reorganisation) looks like the safest work you can dispatch: no new behaviour,
+and the evidence is mechanical (same test titles, same exports, byte-identical
+built CSS). That is exactly why its gates go blind. **Each proof sees only the
+environment it runs in, so a regression that appears only outside that
+environment passes every gate.** Your job is to name those blind spots in the
+brief, because the lane's plan is built from the method that was confirmed last
+time, and that method never covered them.
+
+**What went wrong (helio, wave 3c, 2026-12-03).** A 29-file frontend split
+passed the design gate, four evaluator cycles and two final-gate skeptic
+CONFIRMs, then failed CI: every dashboard-list row had an entry-animation
+delay of 0. The split had moved a block into a child component, and that
+block's row renderer incremented a counter *during render*. The app mounts
+under React StrictMode, which renders a component twice, so the counter ran
+twice. None of the gates could see it:
+
+- jest, and the skeptic's DOM-capture probe, render **without** StrictMode;
+- the e2e specs were chosen by **filename**, and the failing spec kept its
+  assertions in a shared `e2e/support/` helper, so grepping spec files for the
+  touched component never selected it;
+- a skeptic's DOM-capture probe ran **silently empty** on its first run (it
+  registered its capture after `@testing-library/react` had already been
+  imported). An empty capture compared equal to an empty capture, so it "passed".
+
+**Put these in the brief of every structure-only frontend wave:**
+
+- **Run the way production runs.** Name the runtime modes the app uses that the
+  test harness does not, such as StrictMode, a production build or SSR. Require
+  the touched screens to be proven in those modes, for example a StrictMode
+  render test per split component, red on the regressing commit. Ask the lane
+  to list the render-time side effects in every block it moves (mutable
+  counters, refs written during render).
+- **Select e2e by what a spec exercises, not by its name.** Grep spec bodies
+  *and* shared support/helper modules for the touched components, selectors and
+  test ids.
+- **A probe must be able to fail.** Every capture, diff or comparison asserts
+  that it captured something before comparing (non-empty, expected count). This
+  is §14 applied to the lane's own instruments.
+
+**Carry each sub-wave's gate findings into the next brief.** When a wave is cut
+into sub-waves, the design gate of one sub-wave finds the traps the next will
+hit; the next lane will not read the previous run's skeptic reports unless told
+to. Helio's backend test-file waves show the payoff: 4b's design gate refuted
+round 1 on three things (a split test reading rows another test wrote, suite
+weights that left out the extra per-class database start-ups, one test body too
+large to split). 4c's brief listed all three up front. Keep a running list of
+these lessons in the driver's scratch, and paste the relevant entries into every
+later sub-wave's brief, including lessons from the previous wave of a
+*different* kind when the mechanism carries over.
+
+The rest of §12 still applies: write the lessons as claims to verify, because
+a lesson from one sub-wave can be wrong for the next one's files.
