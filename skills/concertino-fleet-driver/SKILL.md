@@ -694,3 +694,19 @@ later sub-wave's brief, including lessons from the previous wave of a
 
 The rest of §12 still applies: write the lessons as claims to verify, because
 a lesson from one sub-wave can be wrong for the next one's files.
+
+---
+
+## 19. Secrets files: put the rule in every lane brief
+
+Live secrets reached agent transcripts when a sub-agent printed a worktree's env file. The rule lived only in briefs, and a brief that left it out left nothing. Paste the text below into every lane brief, and into every brief a lane writes for a sub-agent.
+
+```
+Never read, search or print a secrets file. That means any file named .env, any file named .env.<name> (such as .env.deploy), and scripts/concertino/.concertino.env. The one exception is a file that ends in .example. Never dump an environment either: no bare env (env VAR=x cmd is fine), no printenv, no bare set, no export -p, no read of /proc/<pid>/environ, no sbt "show <scope>/envVars", and no sourcing of an env file to print a value.
+To see which keys an env file sets, run node scripts/concertino/env-keys.cjs <file>. It prints key names only.
+To check a database URL, use the running app's health or config endpoint, or ask the orchestrator.
+To show that a value is absent, check by key name or by hash. Do not print the value.
+If a call is refused, park that step and report it. Do not retry it in another shape, with another tool, or through another agent. Using the route a refusal names is not a retry.
+```
+
+Two limits to know. The agent guard hook (see docs/agent-guard.md) refuses the common ways to read these files on Claude Code, and it is a guardrail, not a sandbox, so the brief still has to carry the rule. A project's own role file under .concertino/roles/ does not pick up the rendered rule, so the brief matters there too.

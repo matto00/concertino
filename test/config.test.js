@@ -135,7 +135,7 @@ test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level 
   assert.deepEqual(order, [
     'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
     'gates', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
-    'providers', 'speeds', 'agentMerge', 'costTracking', 'commitTrailer',
+    'providers', 'speeds', 'agentMerge', 'costTracking', 'agentGuard', 'commitTrailer',
   ]);
 });
 
@@ -1097,32 +1097,52 @@ test('a canonicalDocs entry bound to an unsupported role fails validation naming
   assert.match(hit.message, /not-a-real-role/);
 });
 
+// CON-261: the two mutation tests below used to rewrite or rename the REAL
+// core/roles/auditor.md for the length of the test. Any test running in parallel
+// that spawned `concertino sync` or `diff` in that window rendered an auditor
+// with no body. They now mutate a temp copy of the pieces collectConfigIssues
+// reads (lib/, config/, core/roles/), loaded from the copy so its own REPO
+// constant points there.
+function repoSubsetCopy() {
+  const root = mkTmpDir('con195-repo-copy-');
+  const src = path.join(__dirname, '..');
+  fs.cpSync(path.join(src, 'lib'), path.join(root, 'lib'), { recursive: true });
+  fs.cpSync(path.join(src, 'config'), path.join(root, 'config'), { recursive: true });
+  fs.cpSync(path.join(src, 'core', 'roles'), path.join(root, 'core', 'roles'), { recursive: true });
+  return { root, lib: require(path.join(root, 'lib', 'config.js')) };
+}
+
 test('a canonicalDocs entry bound to a role whose template has no docs placeholder fails validation naming the entry and role (mutation-proven)', () => {
   // Real mutation, not a fixture that can only ever pass: temporarily strip
   // {{block:docsAuditor}} from the REAL core/roles/auditor.md that
   // collectConfigIssues actually reads (REPO/core/roles/<role>.md — design.md
   // Decision 3), confirm the check goes RED, then restore and confirm GREEN.
-  const templatePath = path.join(__dirname, '..', 'core', 'roles', 'auditor.md');
+  const copy = repoSubsetCopy();
+  const templatePath = path.join(copy.root, 'core', 'roles', 'auditor.md');
   const original = fs.readFileSync(templatePath, 'utf8');
   const placeholder = '{{block:' + configLib.docsPlaceholderName('auditor') + '}}';
   assert.ok(original.includes(placeholder), 'precondition: the real template must currently carry the placeholder');
-  const mutated = original.split(placeholder).join('');
-  fs.writeFileSync(templatePath, mutated);
+  const cfg = baseConfig({ canonicalDocs: [{ path: 'CONTRIBUTING.md', bindTo: ['auditor'] }] });
   try {
-    const cfg = baseConfig({ canonicalDocs: [{ path: 'CONTRIBUTING.md', bindTo: ['auditor'] }] });
-    const { errors } = configLib.collectConfigIssues(cfg, { out: path.join(__dirname, '..') });
+    fs.writeFileSync(templatePath, original.split(placeholder).join(''));
+    const { errors } = copy.lib.collectConfigIssues(cfg, { out: path.join(__dirname, '..') });
     const hit = errors.find((e) => e.path === 'canonicalDocs[0].bindTo');
     assert.ok(hit, 'RED: expected a canonicalDocs[0].bindTo error once the placeholder is removed');
     assert.match(hit.message, /CONTRIBUTING\.md/);
     assert.match(hit.message, /auditor/);
     assert.match(hit.message, /docsAuditor/);
-  } finally {
+    // GREEN: the restored template validates clean again.
     fs.writeFileSync(templatePath, original);
+    const fresh = repoSubsetCopy();
+    try {
+      const { errors: errors2 } = fresh.lib.collectConfigIssues(cfg, { out: path.join(__dirname, '..') });
+      assert.equal(errors2.filter((e) => e.path === 'canonicalDocs[0].bindTo').length, 0);
+    } finally {
+      fs.rmSync(fresh.root, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(copy.root, { recursive: true, force: true });
   }
-  // GREEN: restored template validates clean again.
-  const cfg2 = baseConfig({ canonicalDocs: [{ path: 'CONTRIBUTING.md', bindTo: ['auditor'] }] });
-  const { errors: errors2 } = configLib.collectConfigIssues(cfg2, { out: path.join(__dirname, '..') });
-  assert.equal(errors2.filter((e) => e.path === 'canonicalDocs[0].bindTo').length, 0);
 });
 
 test('an unreadable role template degrades to no error (the deliberate "cannot tell" arm), not a false positive (mutation-proven)', () => {
@@ -1130,24 +1150,23 @@ test('an unreadable role template degrades to no error (the deliberate "cannot t
   // so REPO/core/roles/auditor.md is unreadable, and confirm the check does
   // NOT fail the entry (design.md Decision 3's deliberate fail-silent arm —
   // an unreadable template is an environment fact, not a config defect).
-  const templatePath = path.join(__dirname, '..', 'core', 'roles', 'auditor.md');
-  const movedPath = templatePath + '.con195-mutation-tmp';
-  assert.ok(fs.existsSync(templatePath), 'precondition: the real template must exist before hiding it');
-  fs.renameSync(templatePath, movedPath);
+  const copy = repoSubsetCopy();
+  const templatePath = path.join(copy.root, 'core', 'roles', 'auditor.md');
+  assert.ok(fs.existsSync(templatePath), 'precondition: the template must exist before hiding it');
+  fs.rmSync(templatePath);
   try {
     const cfg = baseConfig({ canonicalDocs: [{ path: 'CONTRIBUTING.md', bindTo: ['auditor'] }] });
-    const { errors } = configLib.collectConfigIssues(cfg, { out: path.join(__dirname, '..') });
+    const { errors } = copy.lib.collectConfigIssues(cfg, { out: path.join(__dirname, '..') });
     assert.equal(
       errors.filter((e) => e.path === 'canonicalDocs[0].bindTo').length,
       0,
       'an unreadable template must not itself produce a canonicalDocs bindTo error',
     );
   } finally {
-    fs.renameSync(movedPath, templatePath);
+    fs.rmSync(copy.root, { recursive: true, force: true });
   }
-  // Sanity: with the template restored, the entry validates via the normal
-  // (readable) path exercised by the earlier positive-case test.
-  assert.ok(fs.existsSync(templatePath));
+  // Sanity: the real template is untouched and readable.
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'roles', 'auditor.md')));
 });
 
 test('a canonicalDocs entry bound to all five roles renders into all five role files, and role-scoped bindings render only where bound', () => {
@@ -1187,15 +1206,23 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   // process so this test file's own cached require of render.js is never
   // disturbed. Confirms RED (leaked placeholder) then restores and confirms
   // GREEN (rendered normally) — task 5.4.
-  const renderPath = path.join(__dirname, '..', 'lib', 'cli', 'render.js');
-  const original = fs.readFileSync(renderPath, 'utf8');
+  // CON-261: the mutation is made on a temp copy of lib/ and config/, never on the
+  // real render.js. It used to rewrite the real file in place, and while it was
+  // rewritten any test running in parallel that spawned `concertino diff` or
+  // `sync` rendered a role with the placeholder leaked. More parallel tests made
+  // that race likely enough to fail the suite.
+  const realRenderPath = path.join(__dirname, '..', 'lib', 'cli', 'render.js');
+  const original = fs.readFileSync(realRenderPath, 'utf8');
   const caseLine = "case docsPlaceholderName('auditor'): return docList('auditor');";
   assert.ok(original.includes(caseLine), 'precondition: the real switch must currently carry the auditor case');
-  const mutated = original.split(caseLine).join('');
-  fs.writeFileSync(renderPath, mutated);
-  const probeScriptPath = path.join(os.tmpdir(), 'con195-render-probe-' + process.pid + '.js');
+  const copyRoot = mkTmpDir('con195-render-copy-');
+  fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(copyRoot, 'lib'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '..', 'config'), path.join(copyRoot, 'config'), { recursive: true });
+  const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
+  fs.writeFileSync(renderPath, original.split(caseLine).join(''));
+  const probeScriptPath = path.join(copyRoot, 'probe.js');
   const probe = [
-    "const configLib = require(" + JSON.stringify(path.join(__dirname, '..', 'lib', 'config.js')) + ");",
+    "const configLib = require(" + JSON.stringify(path.join(copyRoot, 'lib', 'config.js')) + ");",
     "const renderLib = require(" + JSON.stringify(renderPath) + ");",
     "const fs = require('fs');",
     "const c = configLib.withDefaults({",
@@ -1216,8 +1243,7 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
     const result = execFileSync('node', [probeScriptPath], { encoding: 'utf8' }).trim();
     assert.equal(result, 'LEAKED', 'RED: removing the switch case must leak the literal {{block:docsAuditor}} placeholder');
   } finally {
-    fs.writeFileSync(renderPath, original);
-    fs.rmSync(probeScriptPath, { force: true });
+    fs.rmSync(copyRoot, { recursive: true, force: true });
   }
   // GREEN: restored switch renders normally again.
   const c2 = configLib.withDefaults(baseConfig({ canonicalDocs: [{ path: 'CONTRIBUTING.md', bindTo: ['auditor'] }] }));
@@ -1225,4 +1251,33 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   const rendered2 = renderLib.renderBody(template2, c2, 'claude-code');
   assert.ok(!rendered2.includes('{{block:docsAuditor}}'));
   assert.ok(rendered2.includes('CONTRIBUTING.md'));
+});
+
+// --- agentGuard (CON-261) ---------------------------------------------------
+
+test('withDefaults turns the agent guard on, with in-place edits refused', () => {
+  const cfg = configLib.withDefaults(baseConfig());
+  assert.deepEqual(cfg.agentGuard, { enabled: true, refuseInPlaceEdits: true });
+});
+
+test('withDefaults keeps a configured agentGuard and fills the other key', () => {
+  const cfg = configLib.withDefaults(baseConfig({ agentGuard: { enabled: false } }));
+  assert.deepEqual(cfg.agentGuard, { enabled: false, refuseInPlaceEdits: true });
+  const cfg2 = configLib.withDefaults(baseConfig({ agentGuard: { refuseInPlaceEdits: false } }));
+  assert.deepEqual(cfg2.agentGuard, { enabled: true, refuseInPlaceEdits: false });
+});
+
+test('collectConfigIssues rejects a non-boolean agentGuard key and a non-object agentGuard', () => {
+  for (const bad of [{ enabled: 'yes' }, { refuseInPlaceEdits: 1 }]) {
+    const { errors } = configLib.collectConfigIssues(baseConfig({ agentGuard: bad }), { out: __dirname });
+    assert.ok(errors.some((e) => e.path.startsWith('agentGuard.')), JSON.stringify(bad));
+  }
+  const { errors } = configLib.collectConfigIssues(baseConfig({ agentGuard: 'on' }), { out: __dirname });
+  assert.ok(errors.some((e) => e.path === 'agentGuard'));
+});
+
+test('the schema documents both agentGuard keys with their defaults', () => {
+  const flat = configLib.flattenSchema(configLib.loadSchema(), {});
+  assert.equal(flat.get('agentGuard.enabled').default, true);
+  assert.equal(flat.get('agentGuard.refuseInPlaceEdits').default, true);
 });

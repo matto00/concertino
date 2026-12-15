@@ -1,0 +1,335 @@
+# CON-261 red run: new tests against the unchanged tree (no implementation yet)
+# git HEAD: 3a5c90b
+
+## nice -n 19 node --test test/agent-guard.test.js
+# Error: Cannot find module '/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/core/scripts/agent-guard.cjs'
+# Require stack:
+# - /home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard.test.js
+#     at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+#     at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+#     at Function._load (node:internal/modules/cjs/loader:1216:25)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+#     at Module.require (node:internal/modules/cjs/loader:1527:12)
+#     at require (node:internal/modules/helpers:147:16)
+#     at Object.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard.test.js:15:22)
+#     at Module._compile (node:internal/modules/cjs/loader:1781:14)
+#     at Object..js (node:internal/modules/cjs/loader:1913:10) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard.test.js'
+#   ]
+# }
+# Node.js v22.23.2
+# Subtest: test/agent-guard.test.js
+not ok 1 - test/agent-guard.test.js
+  ---
+  duration_ms: 31.60597
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 37.741761
+exit: 1
+
+## nice -n 19 node --test test/agent-guard-render.test.js
+# Error: Cannot find module '../lib/cli/agent-guard'
+# Require stack:
+# - /home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard-render.test.js
+#     at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+#     at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+#     at Function._load (node:internal/modules/cjs/loader:1216:25)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+#     at Module.require (node:internal/modules/cjs/loader:1527:12)
+#     at require (node:internal/modules/helpers:147:16)
+#     at Object.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard-render.test.js:17:15)
+#     at Module._compile (node:internal/modules/cjs/loader:1781:14)
+#     at Object..js (node:internal/modules/cjs/loader:1913:10) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard-render.test.js'
+#   ]
+# }
+# Node.js v22.23.2
+# Subtest: test/agent-guard-render.test.js
+not ok 1 - test/agent-guard-render.test.js
+  ---
+  duration_ms: 29.863808
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/agent-env-read-guard/CON-261/test/agent-guard-render.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 36.169506
+exit: 1
+
+## nice -n 19 bash test/scripts/persist-evidence.test.sh (failing lines only, then summary)
+  ok   FAIL printed to stderr
+  ok   FAIL printed to stderr on traversal-shaped TICKET_ID
+  ok   FAIL printed to stderr when source is outside any git working tree
+  ok   --no-clobber, differing content: FAIL on stderr
+  ok   unknown third arg: FAIL on stderr
+  FAIL redaction (anthropic): copy holds the marker
+  FAIL redaction (anthropic): copy holds no secret
+  FAIL redaction (anthropic): stderr gives a count
+  FAIL redaction (openai): copy holds the marker
+  FAIL redaction (openai): copy holds no secret
+  FAIL redaction (openai): stderr gives a count
+  FAIL redaction (google secret): copy holds the marker
+  FAIL redaction (google secret): copy holds no secret
+  FAIL redaction (google secret): stderr gives a count
+  FAIL redaction (google api): copy holds the marker
+  FAIL redaction (google api): copy holds no secret
+  FAIL redaction (google api): stderr gives a count
+  FAIL redaction (github): copy holds the marker
+  FAIL redaction (github): copy holds no secret
+  FAIL redaction (github): stderr gives a count
+  FAIL redaction (aws): copy holds the marker
+  FAIL redaction (aws): copy holds no secret
+  FAIL redaction (aws): stderr gives a count
+  FAIL redaction (slack): copy holds the marker
+  FAIL redaction (slack): copy holds no secret
+  FAIL redaction (slack): stderr gives a count
+  FAIL redaction (linear): copy holds the marker
+  FAIL redaction (linear): copy holds no secret
+  FAIL redaction (linear): stderr gives a count
+  FAIL redaction (resend): copy holds the marker
+  FAIL redaction (resend): copy holds no secret
+  FAIL redaction (resend): stderr gives a count
+  FAIL redaction (pem): marker present
+  FAIL redaction (pem): body gone
+  FAIL redaction (url password): marker
+  FAIL redaction (url password): value gone
+  FAIL redaction (assignment): password masked
+  FAIL redaction (assignment): diff line masked
+  FAIL bytes around a match are kept
+  FAIL redactor missing: exit non-zero
+  FAIL redactor missing: no READY line
+  FAIL redactor missing: FAIL on stderr
+  FAIL redactor missing: nothing copied
+  109 passed, 38 failed
+exit: 1
+
+## Cycle 3 (evaluation-2): failing output before the code is touched
+
+$ node --test test/agent-guard.test.js test/redact-secrets.test.js   (failing lines)
+$ bash test/scripts/persist-evidence.test.sh   (failing lines)
+not ok 696 - refuses (env-dump): "python3 -c \\"import os; print(os.environ.copy())\\""
+not ok 697 - refuses (env-dump): "python3 -c \\"import os,json; print(json.dumps(os.environ.copy()))\\""
+not ok 698 - refuses (env-dump): "node -e \\"const e = process.env; console.log(e)\\""
+not ok 699 - refuses (env-dump): "node -e \\"const env = {...process.env}; console.log(env)\\""
+not ok 700 - refuses (env-dump): "node -e \\"console.log({env:{...process.env}})\\""
+not ok 701 - refuses (env-dump): "python3 -c \\"import os; env={**os.environ}; print(env)\\""
+not ok 702 - refuses (env-dump): "node -e \\"let x = process.env; for (const k in x) console.log(k, x[k])\\""
+not ok 706 - refuses (env-dump): "echo \\"${x:-it's}\\"; env"
+not ok 707 - refuses (env-file-read): "grep -rn DB {backend,src}"
+not ok 708 - refuses (env-file-read): "grep -rn DB {src,backend}"
+not ok 709 - refuses (env-file-read): "(cd clean && ls); grep -rn DB ."
+not ok 711 - refuses (env-file-read): "(cd clean); grep -rn DB ."
+not ok 712 - allows: "node -e \\"require('child_process').spawnSync('ls', { env: process.env })\\""
+not ok 713 - allows: "node -e \\"require('child_process').spawnSync('ls', { env: Object.assign({}, process.env, { A: 1 }) })\\""
+not ok 714 - allows: "python3 -c \\"import subprocess, os; subprocess.run(['x'], env=os.environ)\\""
+not ok 715 - allows: "python3 -c \\"import os; env = dict(os.environ); run(env)\\""
+not ok 718 - allows: "git ls-files | grep -v .env | xargs grep -n X"
+not ok 719 - allows: "git diff --name-only | grep -v .env | xargs cat"
+not ok 720 - allows: "find . -type f ! -name '.env*' ! -name '*.env' | sort | xargs grep X"
+not ok 721 - allows: "find . -type f ! -name '.env*' ! -name '*.env' -exec grep X {} +"
+not ok 722 - allows: "find . -type f -not -name '.env*' -not -name '*.env' | xargs grep X"
+not ok 723 - allows: "echo \\"${x:-don't}\\"; git commit -m 'no .env'"
+not ok 724 - allows: "cd clean; (cd ..; ls); grep -rn X ."
+not ok 727 - CR5: a glob match is skipped like a directory name: node_modules, .git and --exclude-dir
+not ok 736 - property: a sample inside JSON.stringify({a, b}) still parses, b is intact and no invented value remains
+not ok 737 - property: a sample in a markdown table row keeps its later cells
+not ok 738 - prose and code keep their text after a value or an arrow
+not ok 739 - a report that mentions only the BEGIN line keeps what follows, verdict included
+not ok 740 - a later assignment on the same line is still seen after a placeholder
+# tests 741
+# pass 712
+# fail 29
+  FAIL 444 source: succeeds
+  FAIL 444 source: the copy is masked
+  FAIL 444 source: the copy has mode 444
+  153 passed, 3 failed
+exit: 1
+
+## Cycle 3 addendum: persist-evidence write order (security review), failing output before the change
+
+$ PERSIST_RED_SCRIPT=<4c7cba9 persist-evidence.sh + redact-secrets.cjs> bash test/scripts/persist-evidence.test.sh   (failing lines)
+  FAIL failing touch: nothing a reader could take for evidence is left
+       expected [0] got [1]
+  FAIL failing cat: nothing a reader could take for evidence is left
+       expected [0] got [1]
+  FAIL read-only source, failing cat: no invented value under the run directory
+       expected [0] got [1]
+  FAIL read-only source, no shim: succeeds with a masked copy at mode 444
+       expected [0|0|444] got [1|1|444]
+  FAIL an earlier good copy keeps its bytes, mtime and mode
+       expected [1944562237 18|1797367892|644] got [3541641972 8|1797367892|644]
+  FAIL replace over a read-only earlier copy: succeeds
+       expected [0] got [1]
+  FAIL replace over a read-only earlier copy: new masked content, mode kept
+       expected [1|0|444] got [1|1|444]
+  166 passed, 7 failed
+
+$ bash test/scripts/persist-evidence.test.sh   (current 822cc37 script, failing lines)
+  FAIL an earlier good copy keeps its bytes, mtime and mode
+       expected [1944562237 18|1797367894|644] got [1304327133 8|1797367894|644]
+  172 passed, 1 failed
+exit: 1
+
+
+## Cycle 4
+
+Tests of test/agent-guard-allow-corpus.test.js and the cycle 4 tests of test/redact-secrets.test.js, run against the sources of commit 68e6560 (nice -n 19 node --test test/agent-guard-allow-corpus.test.js test/redact-secrets.test.js). Raw output, failing lines and summary:
+
+not ok 159 - allows: "node -e \\"console.log(require('child_process').execFileSync('node',['-v'],{env:{...process.env,CI:'1'},encoding:'utf8'}))\\""
+not ok 160 - allows (executor): "node -e \\"console.log(require('child_process').execFileSync('node',['-v'],{env:{...process.env,CI:'1'},encoding:'utf8'}))\\""
+not ok 165 - allows: "node -e \\"const env = process.env; console.log(env.PORT, env.HOME)\\""
+not ok 166 - allows (executor): "node -e \\"const env = process.env; console.log(env.PORT, env.HOME)\\""
+not ok 167 - allows: "node -e \\"const {execSync} = require('child_process'); console.log(execSync('ls', {env: process.env}).toString())\\""
+not ok 168 - allows (executor): "node -e \\"const {execSync} = require('child_process'); console.log(execSync('ls', {env: process.env}).toString())\\""
+not ok 169 - allows: "python3 -c \\"import subprocess, os; print(subprocess.run(['ls'], env={**os.environ, 'A': '1'}, capture_output=True, text=True).stdout)\\""
+not ok 170 - allows (executor): "python3 -c \\"import subprocess, os; print(subprocess.run(['ls'], env={**os.environ, 'A': '1'}, capture_output=True, text=True).stdout)\\""
+not ok 171 - allows: "python3 -c \\"import subprocess, os\\nenv = os.environ.copy()\\nenv['PORT'] = '5601'\\nprint(subprocess.run(['ls'], env=env, capture_output=True, text=True).stdout)\\""
+not ok 172 - allows (executor): "python3 -c \\"import subprocess, os\\nenv = os.environ.copy()\\nenv['PORT'] = '5601'\\nprint(subprocess.run(['ls'], env=env, capture_output=True, text=True).stdout)\\""
+not ok 173 - allows: "python3 -c \\"import subprocess, os; print(subprocess.run(['ls'], env=os.environ).stdout)\\""
+not ok 174 - allows (executor): "python3 -c \\"import subprocess, os; print(subprocess.run(['ls'], env=os.environ).stdout)\\""
+not ok 175 - allows: "python3 -c \\"import os\\nenv = os.environ\\nprint(env['HOME'])\\""
+not ok 176 - allows (executor): "python3 -c \\"import os\\nenv = os.environ\\nprint(env['HOME'])\\""
+not ok 191 - allows: "node -e \\"console.log(execFileSync('bash',['x.sh'],{env:{...process.env,CI:'1'},encoding:'utf8'}))\\""
+not ok 192 - allows (executor): "node -e \\"console.log(execFileSync('bash',['x.sh'],{env:{...process.env,CI:'1'},encoding:'utf8'}))\\""
+not ok 193 - allows: "node -e \\"console.log(spawnSync('x',[],{env:{...process.env,A:1}}).status)\\""
+not ok 194 - allows (executor): "node -e \\"console.log(spawnSync('x',[],{env:{...process.env,A:1}}).status)\\""
+not ok 195 - allows: "python3 -c \\"print(subprocess.check_output(['x'], env={**os.environ,'A':'1'}))\\""
+not ok 196 - allows (executor): "python3 -c \\"print(subprocess.check_output(['x'], env={**os.environ,'A':'1'}))\\""
+not ok 197 - allows: "python3 -c \\"env = os.environ.copy(); env['PORT']='5508'; print(subprocess.run(['npm','test'], env=env, capture_output=True, text=True).stdout)\\""
+not ok 198 - allows (executor): "python3 -c \\"env = os.environ.copy(); env['PORT']='5508'; print(subprocess.run(['npm','test'], env=env, capture_output=True, text=True).stdout)\\""
+not ok 199 - allows: "node -e \\"const env={...process.env}; run(env); console.log('env ready')\\""
+not ok 200 - allows (executor): "node -e \\"const env={...process.env}; run(env); console.log('env ready')\\""
+not ok 201 - allows: "node -e \\"const env = process.env; console.log(env.PORT)\\""
+not ok 202 - allows (executor): "node -e \\"const env = process.env; console.log(env.PORT)\\""
+not ok 203 - allows: "node -e \\"console.log(execSync('x',{env:process.env}).toString())\\""
+not ok 204 - allows (executor): "node -e \\"console.log(execSync('x',{env:process.env}).toString())\\""
+not ok 205 - allows: "python3 -c \\"print(subprocess.run(['x'], env=os.environ).stdout)\\""
+not ok 206 - allows (executor): "python3 -c \\"print(subprocess.run(['x'], env=os.environ).stdout)\\""
+not ok 207 - allows: "python3 -c \\"env=os.environ; print(env['HOME'])\\""
+not ok 208 - allows (executor): "python3 -c \\"env=os.environ; print(env['HOME'])\\""
+not ok 530 - cycle 4: the secret on the first, a middle or the last line, singly and doubly JSON encoded, parses at both levels and leaves no value
+not ok 531 - cycle 4: a quoted value in a JSON string is masked, with and without a line before it and export
+not ok 532 - cycle 4: a name after a JSON escape or a colour code is masked
+not ok 533 - cycle 4: the arrow form after an escape is masked
+not ok 534 - cycle 4: a run of backslashes before a closing quote is stepped back over whole
+# tests 535
+# pass 498
+# fail 37
+
+
+## Cycle 5
+
+The cycle 5 tests of test/agent-guard-allow-corpus.test.js against the sources of commit 6256796 (nice -n 19 node --test test/agent-guard-allow-corpus.test.js). Raw output, failing lines and summary:
+
+not ok 539 - cycle 5 still refused: "python3 -c \\"import os\\nenv = os.environ\\nfor k in sorted(env): print(k, env[k])\\""
+not ok 540 - cycle 5 still refused: "python3 -c \\"import os\\nenv = dict(os.environ)\\nfor k in sorted(env.keys()): print(k, env.get(k))\\""
+not ok 541 - cycle 5 still refused: "node -e \\"const env = process.env; for (const k of Object.keys(env).sort()) console.log(k + '=' + env[k])\\""
+not ok 542 - cycle 5 still refused: "node -e \\"const env = process.env; Object.keys(env).forEach(k => console.log(k, env[k]))\\""
+not ok 543 - cycle 5 still refused: "python3 -c \\"import os\\nenv = os.environ\\nfor k, v in sorted(env.items()): print(k, v)\\""
+not ok 544 - cycle 5 still refused: "node -e \\"const env = process.env; console.log({...env})\\""
+not ok 545 - cycle 5 still refused: "node -e \\"const e = process.env; console.log(JSON.stringify({...e}, null, 2))\\""
+not ok 547 - cycle 5 still refused: "python3 - <<'EOF'\\n\# what's in the environment?\\nimport os\\nenv = os.environ\\nprint(env)\\nEOF"
+not ok 548 - cycle 5 still refused: "node - <<'EOF'\\n// it's the env\\nconst e = process.env;\\nconsole.log(e);\\nEOF"
+not ok 551 - cycle 5 allows: "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nprint(subprocess.run(['x'], env={**env,'X':'1'}).stdout)\\""
+not ok 552 - cycle 5 allows (executor): "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nprint(subprocess.run(['x'], env={**env,'X':'1'}).stdout)\\""
+# tests 564
+# pass 553
+# fail 11
+
+
+## Cycle 5, loops
+
+The loop tests of test/agent-guard-allow-corpus.test.js against the sources of commit 9e5e636 (nice -n 19 node --test test/agent-guard-allow-corpus.test.js). Raw output, failing lines and summary:
+
+not ok 590 - cycle 5 allows: "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor line in subprocess.run(['x'], env=env, capture_output=True, text=True).stdout.splitlines(): print(line)\\""
+not ok 591 - cycle 5 allows (executor): "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor line in subprocess.run(['x'], env=env, capture_output=True, text=True).stdout.splitlines(): print(line)\\""
+not ok 592 - cycle 5 allows: "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor line in subprocess.check_output(['x'], env=env).decode().splitlines(): print(line)\\""
+not ok 593 - cycle 5 allows (executor): "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor line in subprocess.check_output(['x'], env=env).decode().splitlines(): print(line)\\""
+not ok 594 - cycle 5 allows: "node -e \\"const env = {...process.env}; for (const l of execSync('x', {env}).toString().split('\\\\n')) console.log(l)\\""
+not ok 595 - cycle 5 allows (executor): "node -e \\"const env = {...process.env}; for (const l of execSync('x', {env}).toString().split('\\\\n')) console.log(l)\\""
+not ok 596 - cycle 5 allows: "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor r in [subprocess.run([t], env=env) for t in ['a','b']]: print(r.returncode)\\""
+not ok 597 - cycle 5 allows (executor): "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor r in [subprocess.run([t], env=env) for t in ['a','b']]: print(r.returncode)\\""
+not ok 598 - cycle 5 allows: "python3 - <<'EOF'\\n\# run for every lane in this env\\nimport os, subprocess\\nenv = os.environ.copy()\\nsubprocess.run(['x'], env=env)\\nEOF"
+not ok 599 - cycle 5 allows (executor): "python3 - <<'EOF'\\n\# run for every lane in this env\\nimport os, subprocess\\nenv = os.environ.copy()\\nsubprocess.run(['x'], env=env)\\nEOF"
+not ok 600 - cycle 5 allows: "node - <<'EOF'\\n// for CI, in the env of the child\\nconst env = {...process.env};\\nspawnSync('x', [], {env});\\nEOF"
+not ok 601 - cycle 5 allows (executor): "node - <<'EOF'\\n// for CI, in the env of the child\\nconst env = {...process.env};\\nspawnSync('x', [], {env});\\nEOF"
+not ok 602 - cycle 5 allows: "node -e \\"const env = {...process.env}; console.log('waiting for the server in test env'); run({env})\\""
+not ok 603 - cycle 5 allows (executor): "node -e \\"const env = {...process.env}; console.log('waiting for the server in test env'); run({env})\\""
+not ok 606 - cycle 5 allows: "python3 - <<'EOF'\\n\# for each key of env: skip\\nimport os, subprocess\\nenv = os.environ.copy()\\nprint(subprocess.run(['x'], env=env).returncode)\\nEOF"
+not ok 607 - cycle 5 allows (executor): "python3 - <<'EOF'\\n\# for each key of env: skip\\nimport os, subprocess\\nenv = os.environ.copy()\\nprint(subprocess.run(['x'], env=env).returncode)\\nEOF"
+not ok 608 - cycle 5 allows: "node - <<'EOF'\\n// for every name of env: skipped\\nconst env = {...process.env};\\nconsole.log(execSync('x', {env}).toString());\\nEOF"
+not ok 609 - cycle 5 allows (executor): "node - <<'EOF'\\n// for every name of env: skipped\\nconst env = {...process.env};\\nconsole.log(execSync('x', {env}).toString());\\nEOF"
+not ok 610 - cycle 5 allows: "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor l in subprocess.run(['x'], env={**env, 'A': '1'}, capture_output=True, text=True).stdout.splitlines(): print(l)\\""
+not ok 611 - cycle 5 allows (executor): "python3 -c \\"import os, subprocess\\nenv = os.environ.copy()\\nfor l in subprocess.run(['x'], env={**env, 'A': '1'}, capture_output=True, text=True).stdout.splitlines(): print(l)\\""
+not ok 612 - cycle 5 allows: "node -e \\"const env = {...process.env}; for (const l of execSync('x', {env: {...env, A: '1'}}).toString().split('\\\\n')) console.log(l)\\""
+not ok 613 - cycle 5 allows (executor): "node -e \\"const env = {...process.env}; for (const l of execSync('x', {env: {...env, A: '1'}}).toString().split('\\\\n')) console.log(l)\\""
+# tests 613
+# pass 591
+# fail 22
+
+
+## Final gate round 1
+
+The "final gate" tests of test/agent-guard.test.js, test/agent-guard-render.test.js and test/redact-secrets.test.js against the sources of commit 3924af4 (nice -n 19 node --test on those three files). Raw output, failing lines and summary:
+
+not ok 37 - final gate: disabling the guard leaves an empty hooks object alone, in both formats
+not ok 782 - final gate: refuses "ps -p 123 eww"
+not ok 783 - final gate: refuses "ps -e e"
+not ok 784 - final gate: refuses "ps -p 12,13 eww"
+not ok 785 - final gate: refuses "ps -u root e"
+not ok 786 - final gate: refuses "ps -C node e"
+not ok 787 - final gate: refuses "ps ax e"
+not ok 788 - final gate: refuses "ps -o pid -p 1 ewww"
+not ok 789 - final gate: refuses "ps -p 123 -o pid= e"
+not ok 800 - final gate: a refusal with a route says using it is not a retry, right after the route and before the park sentence
+not ok 825 - final gate: each bare secret name is masked in plain, export, quoted, table, arrow and grep forms
+not ok 826 - final gate: each bare secret name is masked inside JSON text, singly and doubly encoded, and the text still parses
+not ok 827 - final gate: a name at column 0, at the start and the end of the file and with no trailing newline is masked
+not ok 830 - final gate: an arrow at the end of a line does not take the next line as its value
+# tests 830
+# pass 816
+# fail 14
+
+
+## Final gate round 2
+
+The "final gate 2" tests of test/agent-guard.test.js against the sources of commit f8ecbc8. Raw output, failing lines and summary:
+
+not ok 764 - final gate 2: allows "ps axo pid,etime,args"
+not ok 767 - final gate 2: allows "ps -eo pid,etime --sort etime"
+not ok 770 - final gate 2: allows "ps --pid 12 --format etime"
+not ok 778 - final gate 2: allows "ps o pid,etime"
+# tests 791
+# pass 787
+# fail 4

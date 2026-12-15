@@ -22,6 +22,12 @@ All file edits, commands, and commits happen inside `WORKTREE_PATH`.
 
 ---
 
+## Secrets rule
+
+{{block:secretsRule}}
+
+---
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}

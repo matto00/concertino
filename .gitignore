@@ -26,6 +26,9 @@ scripts/concertino/.instrumentation-manifest.json
 /.opencode/agents/concertino-*.md
 /.opencode/commands/concertino-*.md
 /opencode.json
+# CON-261: the agent guard's Codex hooks file and OpenCode plugin (`concertino sync`).
+/.codex/hooks.json
+/.opencode/plugins/concertino-agent-guard.js
 
 # Git worktrees live inside the repo; committing one records a gitlink to a
 # local-only checkout that no clone can resolve.

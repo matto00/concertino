@@ -57,6 +57,21 @@ set -uo pipefail
 # other caller (planning artifacts, which are legitimately revised and
 # re-persisted to the same destination during planning) omits the flag and
 # keeps today's unconditional-overwrite behavior exactly as above.
+#
+# Write order (CON-261): the content is staged in a dot-named temp file in the
+# destination's directory, given the source's mode and mtime, and renamed over
+# DEST_PATH. A failure or an interrupt removes the staged file and leaves an
+# earlier DEST_PATH untouched; the raw source never touches the destination.
+#
+# Redaction (CON-261): the copy is run through redact-secrets.cjs, which masks
+# secret-shaped strings (known token formats, private key blocks, URL
+# passwords, values assigned to secret-named variables) as [REDACTED:<kind>].
+# The source is never changed. A file with no match is copied exactly as before
+# (byte for byte, mtime kept). A note on stderr gives the count of masked
+# strings and never a value; stdout stays the single READY line. If the
+# redactor cannot run (missing, or no node), this prints FAIL and copies
+# nothing: evidence is never stored unmasked by accident. With --no-clobber the
+# destination is compared with the masked source, so a retry still succeeds.
 # ===========================================================================
 
 TICKET_ID="${1:?usage: persist-evidence.sh <TICKET_ID> <SOURCE_PATH> [--no-clobber]}"
@@ -141,8 +156,34 @@ fi
 DEST_DIR="${ROOT}/.concertino/runs/${TICKET_ID}/evidence"
 DEST_PATH="${DEST_DIR}/${SRC_REL}"
 
+# Mask secret-shaped strings (CON-261). RED_TMP holds the masked copy, if any.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+REDACTOR="${HERE}/redact-secrets.cjs"
+RED_TMP=""
+RED_ERR=""
+STAGE=""
+trap 'rm -f "$RED_TMP" "$RED_ERR" "$STAGE"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [ ! -f "$REDACTOR" ] || ! command -v node >/dev/null 2>&1; then
+  echo "FAIL redaction is unavailable (redact-secrets.cjs or node is missing); evidence not copied: ${SOURCE_PATH}" >&2
+  exit 1
+fi
+RED_TMP="$(mktemp 2>/dev/null)" && RED_ERR="$(mktemp 2>/dev/null)" || {
+  echo "FAIL could not create a temporary file for redaction" >&2
+  exit 1
+}
+node "$REDACTOR" "$SOURCE_PATH" "$RED_TMP" 2>"$RED_ERR"
+RED_RC=$?
+CMP_SRC="$SOURCE_PATH"
+case "$RED_RC" in
+  0) CMP_SRC="$RED_TMP"; cat "$RED_ERR" >&2 ;;
+  3) ;;
+  *) echo "FAIL redaction failed; evidence not copied: ${SOURCE_PATH}" >&2; exit 1 ;;
+esac
+
 if [ "$NO_CLOBBER" = "--no-clobber" ] && [ -e "$DEST_PATH" ]; then
-  if cmp -s "$SOURCE_PATH" "$DEST_PATH"; then
+  if cmp -s "$CMP_SRC" "$DEST_PATH"; then
     # Identical content: this is a harmless retried call for the same
     # artifact, not a collision — proceed as a no-op success below. Note
     # this path never touches the destination, so its mtime is whatever
@@ -159,9 +200,25 @@ if ! mkdir -p "$(dirname "$DEST_PATH")" 2>/dev/null; then
   exit 1
 fi
 
-if ! cp -fp "$SOURCE_PATH" "$DEST_PATH" 2>/dev/null; then
+# Both paths stage the content in a dot-named temp file inside the destination's own
+# directory, give it the source's mode and mtime, and move it over DEST_PATH with one
+# rename. The raw source is never written to the destination, a failure at any step
+# removes the staged file and leaves an earlier DEST_PATH exactly as it was, and an
+# interrupted run leaves nothing a reader of the evidence directory would take for
+# evidence (the staged name starts with a dot and the EXIT, INT and TERM traps remove it).
+STAGE="$(mktemp "$(dirname "$DEST_PATH")/.persist-evidence.XXXXXX" 2>/dev/null)" || {
+  echo "FAIL could not create a staging file beside ${DEST_PATH}" >&2
+  exit 1
+}
+SRC_MODE="$(stat -c %a "$SOURCE_PATH" 2>/dev/null || stat -f %Lp "$SOURCE_PATH" 2>/dev/null)"
+if [ -z "$SRC_MODE" ] \
+   || ! cp -f "$CMP_SRC" "$STAGE" 2>/dev/null \
+   || ! chmod "$SRC_MODE" "$STAGE" 2>/dev/null \
+   || ! touch -r "$SOURCE_PATH" "$STAGE" 2>/dev/null \
+   || ! mv -f "$STAGE" "$DEST_PATH" 2>/dev/null; then
   echo "FAIL could not copy ${SOURCE_PATH} to ${DEST_PATH}" >&2
   exit 1
 fi
+STAGE=""
 
 echo "READY ref=${DEST_PATH}"

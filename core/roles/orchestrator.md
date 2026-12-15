@@ -6,6 +6,12 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 
 ---
 
+## Secrets rule
+
+{{block:secretsRule}}
+
+---
+
 ## Input
 
 - `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
