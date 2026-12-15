@@ -21,6 +21,7 @@ identical behavior across all three.
 | Slash commands / prompts | `.claude/commands/*.md` | `.codex/prompts/*.md` | `.opencode/commands/*.md` |
 | Native local-model (Ollama) support | ⚠️ only via an Anthropic-compatible gateway (e.g. LiteLLM) — see `model-providers` below | ✅ `[model_providers.ollama]` in `.codex/config.toml` | ✅ `provider.ollama` (OpenAI-compatible) in `opencode.json` |
 | Plugin distribution | ✅ `.claude-plugin/plugin.json` + marketplace | n/a (config files) | n/a (config files) |
+| Agent guard (refuses reads of secrets files) | ✅ `PreToolUse` hook in `.claude/settings.json`, enforced | ⚠️ `PreToolUse` hook in `.codex/hooks.json`, enforced once trusted with `/hooks`; Bash only | ⚠️ plugin in `.opencode/plugins/`, tested against documented shapes only |
 
 ## Implemented harnesses (the closed set a per-ticket override validates against)
 

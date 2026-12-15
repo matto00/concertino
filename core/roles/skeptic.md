@@ -23,6 +23,10 @@ From the orchestrator: `GATE` (`design` | `final`), `WORKTREE_PATH`, `CHANGE_NAM
 
 All commands run inside `WORKTREE_PATH`.
 
+## Secrets rule
+
+{{block:secretsRule}}
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}

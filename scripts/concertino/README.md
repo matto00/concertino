@@ -154,6 +154,9 @@ file — so they stay generic and the config is the single source of truth.
 | `cleanup.sh`        | Stop servers, remove worktree                              | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>`                 |
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
+| `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
+| `env-keys.cjs` | Print the key names of an env file, never the values | `<FILE>` |
+| `redact-secrets.cjs` | Write a masked copy of a file (used by `persist-evidence.sh`) | `<SOURCE> <DEST>` |
 | `set-ticket-state.sh` | Set a local ticket's state (write-back seam for `ticketProvider.kind: "local"`) | `<tickets-dir> <TICKET_ID> <state>`               |
 | `gather-escalation-context.sh` | Format a structured context block for an escalation kind | `<dependency\|api-change\|budget\|blocker\|contradiction\|ticket-ambiguity\|ticket-drift> k=v ...` |
 | `triage-followup.sh` | Classify a suggested follow-up as fold-in/standalone from file overlap + caller-supplied judgment | `description=... files=... ac_relevant=<yes\|no> effort=<small\|large> worktree=... [base=...]` |

@@ -81,6 +81,8 @@ After editing `concertino.config.json`, re-render with `concertino sync`.
 
 Rendered files are never edited by hand. Either commit them, or gitignore them and let `setup-worktree.sh` copy them into each lane's worktree (a worktree holds only tracked files). Both setups, and the exact ignore block, are in [docs/config-reference.md](docs/config-reference.md#rendered-output-track-it-or-gitignore-it).
 
+The agent guard refuses tool calls that would read or print a secrets file. It is on by default, and it is a guardrail, not a sandbox. See [docs/agent-guard.md](docs/agent-guard.md).
+
 ## CLI reference
 
 ```

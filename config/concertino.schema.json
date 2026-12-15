@@ -227,6 +227,15 @@
         "enabled": { "type": "boolean", "default": false, "description": "When true, concertino sync additively wires the SessionEnd + SubagentStop hooks into .claude/settings.json." }
       }
     },
+    "agentGuard": {
+      "type": "object",
+      "description": "Whether `concertino sync` wires the agent guard: a PreToolUse hook that refuses calls which would read an env file (.env, .env.*, .concertino.env, except *.example) or a process environment, or print the whole environment. On by default. It is a guardrail against careless reads, not a sandbox; see docs/agent-guard.md for what it cannot catch. Turning it off removes only what sync added.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "When false, concertino sync removes the guard's hook entries (and its OpenCode plugin) and leaves every other hook alone." },
+        "refuseInPlaceEdits": { "type": "boolean", "default": true, "description": "When true, the executor and evaluator are refused sed -i, perl -pi and inline scripts that write files, with a pointer to Write/Edit. Claude Code only: Codex and OpenCode give the hook no role. Env-file reads are refused whatever this says." }
+      }
+    },
     "commitTrailer": { "type": "string", "description": "Trailer appended to commits.", "default": "" }
   },
   "$defs": {

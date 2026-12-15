@@ -544,6 +544,15 @@ missing from `.claude/settings.json` — run `concertino sync` to add it.
 | ----- | ---- | ------- | ------- |
 | `enabled` | boolean | `false` | Wires the `report-cost.sh` hook into `.claude/settings.json` when `true`. `false` (the default) leaves `hooks` completely untouched — not even created if absent. |
 
+## `agentGuard`
+
+A hook that refuses tool calls that would read or print a secrets file. It is on by default. What it refuses, and what it cannot catch, is in [agent-guard.md](agent-guard.md).
+
+| Field | Type | Default | Purpose |
+| ----- | ---- | ------- | ------- |
+| `enabled` | boolean | `true` | Wires the guard into `.claude/settings.json`, `.codex/hooks.json` and the OpenCode plugin `.opencode/plugins/concertino-agent-guard.js`. `false` removes Concertino's entries and leaves the rest of each file. |
+| `refuseInPlaceEdits` | boolean | `true` | Refuses `sed -i` and similar for the executor and the evaluator on Claude Code. Codex and OpenCode never refuse them. |
+
 ## Rendered output: track it or gitignore it
 
 `concertino sync` writes rendered files into your project: everything under
@@ -551,7 +560,7 @@ missing from `.claude/settings.json` — run `concertino sync` to add it.
 configured harness, and `.concertino/laws/` plus
 `.concertino/workflow-state.template.md`. It also merges Concertino's part
 into a few shared files that keep your own content: `.claude/settings.json`,
-`AGENTS.md`, `.codex/config.toml` and `opencode.json`.
+`AGENTS.md`, `.codex/config.toml` and `opencode.json`. With the agent guard on, it also writes `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`.
 
 Never edit a rendered file. The next sync overwrites it; change `core/` in
 Concertino, or this config, instead.
@@ -589,7 +598,7 @@ The ignore block (keep it exactly to these patterns):
 /.opencode/commands/concertino-*.md
 ```
 
-It covers only files sync owns outright. Keep tracking the shared files
+It covers only files sync owns outright. The agent guard's `.codex/hooks.json` and OpenCode plugin can be tracked or ignored; `.claude/settings.json` stays tracked. Keep tracking the shared files
 (`.claude/settings.json`, `AGENTS.md`, `.codex/config.toml`, `opencode.json`)
 and your project's own commands and agents: a broader pattern such as
 `/.claude/` or `/.claude/commands/` would also hide files sync never writes.

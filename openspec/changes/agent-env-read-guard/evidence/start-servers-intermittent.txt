@@ -1,0 +1,49 @@
+Raw lines 23637 to 23683 of the first full npm test run of cycle 4 (a run that exited 1). It is the start-servers.test.sh section. The same suite then passed 38 of 38 when run alone and in the next full run. The cause was not found.
+
+start-servers.sh
+  FAIL exit 0
+       expected [0] got [1]
+  FAIL stdout is READY backend
+       expected [READY backend=http://127.0.0.1:37010/] got []
+  FAIL note: reused, on stderr
+       expected [1] got [0]
+  ok   emits gate.result
+  ok   kind is gate.result
+  ok   gate is server:backend
+  FAIL status pass
+       expected [pass] got [fail]
+  ok   duration_ms is numeric
+  ok   duration_ms non-negative
+  ok   exit 0 with nothing configured
+  ok   no stdout when nothing configured
+  ok   exit 1 on health timeout
+  ok   stderr FAIL line unchanged
+  ok   emits gate.result on fail
+  ok   kind is gate.result
+  ok   gate is server:backend
+  ok   status fail
+  ok   duration_ms is numeric
+  ok   duration_ms non-negative
+  ok   first_error non-empty
+  ok   first_error mentions health URL
+  ok   sub-second server-start run reports true ms resolution (non-1000-multiple duration_ms) within 20 tries
+start-servers.sh (CON-80: explicit ticket id)
+  FAIL exit 0 (explicit ticket id, non-ticket basename)
+       expected [0] got [1]
+  ok   gate.result lands under the explicit ticket id
+  ok   gate.result ticket field is the explicit id
+  ok   exit 0 (no explicit ticket id, non-ticket basename)
+  ok   no run dir created when the basename isn't ticket-shaped and no id was passed
+  ok   exit 0 (lowercase-suffix branch, explicit canonical id)
+  ok   gate.result lands under the canonical (uppercase) ticket dir
+  ok   gate.result ticket field is the canonical id, not the lowercase basename
+  ok   no phantom lowercase run dir is created
+start-servers.sh (CON-165: reuse-path process identity)
+  ok   exit non-zero on foreign-cwd reuse attempt
+  ok   no READY ... reusing printed
+  ok   stderr reports a FAIL distinct from the health-timeout message
+  ok   stderr FAIL message differs from the timeout FAIL message
+  ok   portless local URL degrades (no port printed, not defaulted to 80)
+  ok   portless local https URL degrades (no port printed, not defaulted to 443)
+  ok   explicit-port local URL still yields its port
+  33 passed, 5 failed

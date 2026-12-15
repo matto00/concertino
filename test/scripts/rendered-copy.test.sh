@@ -134,8 +134,11 @@ check "1.0 sync exits 0" "$?" "0"
 CREATED="$(LC_ALL=C comm -13 <(printf '%s\n' "$BEFORE") <(list_files "$REPO"))"
 # AGENTS.md and opencode.json are shared merge targets (hand-authored content
 # survives a re-sync), so a setup (b) project still tracks them, like
-# .claude/settings.json. Commit them the way such a project would.
-g "$REPO" add AGENTS.md opencode.json
+# .claude/settings.json. CON-261: the agent guard is on by default, so sync also
+# writes .claude/settings.json, .codex/hooks.json and the OpenCode guard plugin;
+# a setup (b) project tracks those too (docs/agent-guard.md). Commit them the
+# way such a project would.
+g "$REPO" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
 g "$REPO" commit -q -m "shared harness files"
 check "1.1 main checkout is clean after sync (rendered output is ignored)" "$(git -C "$REPO" status --porcelain)" ""
 N_CREATED="$(printf '%s\n' "$CREATED" | grep -c .)"
@@ -224,7 +227,7 @@ check "2.7 assert-phase.sh setup passes for a tracked render" "$OUT" "PASS setup
 fresh_b() {
   local r; r="$(new_consumer "$IGNORE_BLOCK")"
   run_sync "$r"
-  g "$r" add AGENTS.md opencode.json
+  g "$r" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
   g "$r" commit -q -m "shared harness files"
   printf '%s' "$r"
 }
@@ -272,7 +275,7 @@ expect_loud_fail "3.3 manifest without a rendered list" "$REPO" TEST-33 feat/tes
 #     rendered output in the next `git add -A`, so setup refuses and names it.
 REPO="$(new_consumer "$(printf '%s\n' "$IGNORE_BLOCK" | grep -v '^/.claude/commands/')")"
 run_sync "$REPO"
-g "$REPO" add AGENTS.md opencode.json
+g "$REPO" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
 g "$REPO" commit -q -m "shared harness files"
 expect_loud_fail "3.4 untracked and unignored rendered path" "$REPO" TEST-34 feat/test-34 ".claude/commands/concertino-deliver.md"
 case "$SETUP_ERR" in

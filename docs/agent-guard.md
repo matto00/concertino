@@ -1,0 +1,106 @@
+# Agent guard
+
+The agent guard stops an agent from reading a secrets file by accident. It is a hook that runs before a tool call and refuses the call when it would read or print one. It is a guardrail. It is not a sandbox, and it does not catch every way to read a secret.
+
+## What it protects
+
+A protected file is any file named `.env`, any file named `.env.<name>` (such as `.env.deploy`), any file named `.env~...`, and `.concertino.env`. A name that ends in `.example` is not protected.
+
+## What it refuses
+
+| Rule | What it refuses |
+| ---- | --------------- |
+| `env-file-read` | A Bash, Monitor, Read or Grep call that reads, searches, copies, links, sources or hands a protected file to a program. This includes a recursive search that would print lines of one. |
+| `proc-environ` | A read of `/proc/<pid>/environ`. |
+| `env-dump` | `env`, `printenv`, a bare `set`, `export -p`, `declare -x` and `typeset -x` when they print the environment, and `ps` with the BSD `e` modifier (`ps eww`, `ps -p 123 eww`, `ps -e e`). `env VAR=x cmd` is allowed. So are `ps aux`, `ps -eo pid,etimes,args`, `ps -p 123 -o args=` and `ps -C node -o pid`. |
+| `in-place-edit` | `sed -i`, `perl -i` and similar in place edits, for the executor and the evaluator only. See the config below. |
+| `bad-payload` | A call the guard cannot read. It refuses rather than guess. |
+| `guard-error` | A fault inside the guard. It refuses rather than allow. |
+
+A refusal names the rule and the part of the call that matched. It tells the agent to park that step and report it to the caller. The agent must not retry the call in another shape, with another tool, or through another agent. Where the refusal names a route (key names through `env-keys.cjs`, `git grep`, Write and Edit, a health or config endpoint), a line right after it says that using that route is not a retry.
+
+Handing an env file to a program is refused too, for example `docker compose --env-file .env up` or `node --env-file=.env`. The guard cannot know what the program prints. Put the call in a project script instead. A script under `scripts/concertino/` may source `.concertino.env` itself, because the guard judges the command line and not what a script does.
+
+To list the key names in an env file, run `node scripts/concertino/env-keys.cjs <file>`. It prints key names only. To search code, use `git grep`, which skips untracked env files.
+
+## What it cannot catch
+
+The guard reads the command line, and some reads do not show there. These are not caught:
+
+- A script on disk that opens an env file.
+- A name built at run time, or held in a variable set outside the command.
+- `docker exec ... env`, `docker inspect`, `docker compose config`, `gcloud ... describe` and `systemctl show -p Environment`.
+- `bash -x` on a script that sources an env file.
+- Remote shells, MCP file tools and PowerShell.
+- `@file` mentions.
+- A tracked env file inside `git diff` or `git log -p`.
+- The Grep tool over an env file that is not gitignored, when the call names no path or glob.
+- Lines echoed back by the Edit tool.
+- `.envrc` and other names that are not in the list above.
+- `echo $SECRET_NAME`.
+- Other ways to rewrite a file in place: `tee`, `ed`, a temp file and `mv`.
+- `diff -r` over trees that hold env files, `rg --hidden` over a tree that is not ignored, `cat $(find ... -name .env)` and `find ... | while read f`.
+- Text piped into a shell, such as `echo '...' | bash`, when the text is built at run time.
+- `awk` with `ENVIRON`, and `jq -n env`.
+- Destructured or imported environment access: `const {env} = process`, `from os import environ`.
+- Printing the environment through a path the guard does not follow: a variable passed to a function that prints it, a name built at run time, an f-string or template literal that holds the variable.
+- Following a variable that holds the environment is a best effort. The env-file rules and the direct-dump rules (`env`, `printenv`, `print(os.environ)`, `console.log(process.env)`) are the real protection. The guard follows a variable only in the forms below, and a gap here is a known limit, not a defect that blocks a release.
+  - An `env` key or keyword (`env:`, `env=`, `{env}`, `env:{...e}`, `env={**e}`) passes unless the call it stands in is a print call.
+  - A variable that holds the environment is refused when it is used inside a print call. It is not refused as `.NAME`, as an index or `.get(` with a literal key (`env['HOME']`, `env.get('HOME')`), as plain text in a string, or as an `env` value of an inner call. Any other index or `.get(` is refused inside a print call, and so is a spread (`{...env}`).
+  - A loop whose expression names the variable (`for k in env`, `for k, v in sorted(env.items())`, `for (const k of Object.keys(env))`) is refused. A loop over other data is not, and neither is a loop over the output of a child that gets the variable as its `env`. A `for` in a string, or after a `#` or `//` comment mark on its line, is not read as a loop.
+  - Known limits of the loop rule: a loop or comprehension without round brackets whose header or closing bracket is on a later line is not followed. A loop that stands after a `#` or `//` that is not a comment (floor division, a template literal with a URL, a private field, a regular expression) is not followed. A `/* */` comment that reads like a loop over the variable is taken as code and can be refused.
+  - A quote that has no closing quote on its line is not read as a string.
+- Environment code that is refused although it prints nothing: `'A' in process.env`, `os.environ.update(...)`, `Object.assign({}, process.env).PORT`, `{k: v for k, v in os.environ.items() if k != 'CI'}`, and any other use of the whole environment that is not an `env` key or keyword of a call, not assigned to a variable, and not a single-name access.
+- Environment held in another object or passed on is not followed: `const o = {env: process.env}; console.log(o)`, `opts = dict(env=os.environ); print(opts)`, `console.log(util.inspect({env: process.env}))`, `dump(env)` where `dump` prints, and `Object.entries(env).forEach(([k, v]) => console.log(k, v))`.
+- A command that spawns children is judged by its text. `console.log(f(env))` with a variable that holds the environment is refused, because the guard does not know what `f` does.
+- Direct dumps the guard does not catch: `uv run`, `poetry run` or `npx tsx` in front of inline code that prints the environment, `compgen -e` with `${!v}`, `rgrep`, `coproc env`, `function f { env; }`, `xargs cat <<< FILE`, and a `ps` option written some other way than a BSD cluster.
+- A positive filter that names env files and feeds `xargs`, such as `git ls-files | grep .env | xargs cat`. A filter that leaves them out (`grep -v .env`, `! -name '.env*'`) is allowed.
+- A command that changes directory inside a function, or a directory that depends on a variable, is not tracked.
+- A glob operand under a recursive search or `find` is expanded one level, in its last segment only. A glob in an earlier segment, such as `*/src`, is not walked.
+- A recursive search in a directory named by an unknown variable, or past the search bounds (depth 6, 20,000 entries, 200 ms). A search that hits a bound is allowed.
+
+Because of this, every role prompt carries the secrets rule as text, and the fleet-driver skill carries a block to paste into lane briefs. The rule is wider than the hook.
+
+A project's own `.concertino/roles/<role>.md` override replaces the role body, so it does not pick up the rule. Add it there by hand.
+
+## Where it is enforced
+
+| Harness | Wiring | Enforced |
+| ------- | ------ | -------- |
+| Claude Code | A `PreToolUse` entry in `.claude/settings.json` for `Bash`, `Monitor`, `Read` and `Grep`. | Yes. |
+| Codex | A `PreToolUse` entry in `.codex/hooks.json` for `Bash`. | Yes, after you trust the hook with `/hooks` in Codex. Until then Codex skips it. `concertino doctor` reminds you. The in place rule is off. |
+| OpenCode | The plugin `.opencode/plugins/concertino-agent-guard.js`. | Tested against the documented plugin shapes only, not a live session. The minimum version for the V1 shape is 1.18.29. The in place rule is off. |
+
+The OpenCode plugin runs `node` from PATH. If `node` cannot run, or a call does not have the documented arguments, the plugin logs that the call was not checked and lets it go ahead.
+
+Every Bash, Read and Grep call starts a Node process, about 40 ms.
+
+## Config
+
+```json
+"agentGuard": { "enabled": true, "refuseInPlaceEdits": true }
+```
+
+Both default to `true`. `enabled: false` removes Concertino's entries on the next sync and leaves everything else in the file. `refuseInPlaceEdits: false` keeps the guard and allows in place edits.
+
+`concertino sync` merges the entries and keeps your own hooks. A handler is ours when its command contains `scripts/concertino/agent-guard.cjs`. A settings file that is malformed or oddly typed is left untouched, with a warning, and sync exits non-zero at the end.
+
+## Worktrees
+
+A lane worktree holds only tracked files, and `setup-worktree.sh` refuses a rendered path that is neither tracked nor ignored. Track `.claude/settings.json`. Track or ignore `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`. See [Rendered output](config-reference.md#rendered-output-track-it-or-gitignore-it).
+
+## Evidence redaction
+
+`persist-evidence.sh` runs `redact-secrets.cjs` over a file before it copies it into the main checkout. Known token shapes, private key blocks, passwords in URLs and secret assignments become `[REDACTED:<kind>]`. A file with no match is copied byte for byte. A file with a NUL byte is not redacted. If the redactor is missing or fails, `persist-evidence.sh` fails. This is a second net. Do not rely on it.
+
+What redaction does not cover:
+
+- `NAME: value` and `"NAME": "value"` (YAML and JSON keys) are not masked.
+- `NAME = "value"` with spaces around the equals sign is not masked.
+- Lower-case and mixed-case names are not masked, and neither are names that do not end in one of the words in the name list (`JWT_SECRET_KEY` and `SECRET_KEY_BASE` carry a word and do not end in it). A name may be just the word (`PASSWORD`, `TOKEN`). The words are `SECRET`, `PASSWORD`, `PASSWD`, `TOKEN`, `API_KEY`, `ACCESS_KEY`, `PRIVATE_KEY` and `MASTER_KEY`.
+- In JSON text a value that is not in quotes is masked only up to its first separator (a space, `,`, `;`, `&`, `|` or `)`). The rest of such a value stays.
+- Values under 8 characters are kept, and so are values that start with `$`, `<`, `{` or `[REDACTED`.
+- A secret with no known shape and no name next to it is not found.
+- A name that follows a letter or a digit is not a name start. The only things that may stand before it inside a JSON string are the escapes `\n`, `\r` and `\t` and a colour code.
+- A value in a quote whose closing quote is on another line, or is missing, ends at the first space or separator.
+- Text that is encoded (base64, URL encoding, a Unicode escape of the name) is not decoded.

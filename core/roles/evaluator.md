@@ -19,6 +19,12 @@ in `WORKTREE_PATH` as before).
 
 ---
 
+## Secrets rule
+
+{{block:secretsRule}}
+
+---
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}
