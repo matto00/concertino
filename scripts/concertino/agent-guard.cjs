@@ -24,13 +24,19 @@ const path = require('path');
 const P = require('./lib/guard-paths.cjs');
 const { judgeShell, fallbackText, ENV_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
 const { braceExpand } = require('./lib/shell-words.cjs');
+const F = require('./lib/follow-up-rules.cjs');
 
 const PARK = 'Park this step and report it to your caller. Do not retry it in another shape, with another tool, or through another agent.';
 
-// The rules whose refusal names a route (env-keys, git grep, Write/Edit, a config endpoint).
-const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit']);
+// The rules whose refusal names a route (env-keys, git grep, Write/Edit, a config endpoint, the right labels).
+const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit', 'follow-up-filing']);
+
+// CON-295: the two Linear tool names that file or change a ticket.
+const SAVE_ISSUE_TOOLS = new Set(['mcp__linear__save_issue', 'mcp__claude_ai_Linear__save_issue']);
 
 function refuse(rule, name, detail) { return { allow: false, rule, name, detail }; }
+// A refusal that names the right way to do it (the labels to send): only these say "not a retry".
+const withRoute = (r) => Object.assign(r, { route: true });
 function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
 // The text written to stderr. It names the rule and the matched name, never the whole command.
@@ -38,7 +44,7 @@ function refusalText(r) {
   const lines = ['Agent guard refused this call.', 'Rule: ' + r.rule];
   if (r.name) lines.push('Matched: ' + r.name);
   if (r.detail) lines.push(r.detail);
-  if (ROUTED.has(r.rule)) lines.push('Using that route is not a retry.');
+  if (ROUTED.has(r.rule) && (r.rule !== 'follow-up-filing' || r.route)) lines.push('Using that route is not a retry.');
   lines.push(PARK);
   return lines.join('\n') + '\n';
 }
@@ -66,6 +72,45 @@ function judgeGlob(g) {
   return null;
 }
 
+// ---------- CON-295: the follow-up filing rules ------------------------------------
+// They run only when a follow-up policy file is rendered beside this script. The
+// refusal names the labels to send; docs/agent-guard.md lists what this does not catch.
+const present = (v) => v !== undefined && v !== null && v !== '';
+const isNames = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const quoted = (labels) => labels.map((l) => JSON.stringify(l)).join(', ');
+
+function judgeUpdate(input, policy) {
+  if (input.removeLabels === undefined || input.removeLabels === null) return null;
+  if (!isNames(input.removeLabels)) return refuse('parked-label-removal', null, 'removeLabels is not a list of strings, so the call cannot be judged.');
+  if (input.removeLabels.some((l) => l === policy.parkedLabel || F.nearMiss(l, [policy.parkedLabel]))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+  return null;
+}
+
+function judgeCreate(input, policy) {
+  const lists = [input.labels, input.addLabels].filter((v) => v !== undefined && v !== null);
+  if (!lists.every(isNames)) return refuse('follow-up-filing', null, 'The labels of this call are not a list of strings, so it cannot be judged.');
+  const labels = [].concat(...lists);
+  const own = [policy.followUpLabel, policy.parkedLabel];
+  const named = labels.some((l) => own.includes(l) || F.nearMiss(l, own));
+  const described = typeof input.description === 'string' && F.ORIGIN_NEEDLE.test(input.description);
+  if (!named && !described) return null; // guard-mutation:follow-up-detect
+  const misses = F.nearMisses(policy, labels);
+  if (misses.length) return withRoute(refuse('follow-up-filing', misses[0].given, 'Label names match exactly: case and white space around a name count. ' + misses.map((m) => '"' + m.given + '" is spelled "' + m.right + '"').join('; ') + '.')); // guard-mutation:follow-up-case
+  if (present(input.parentId)) return withRoute(refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the filer picks the project by the placement ladder of the project.')); // guard-mutation:follow-up-parent
+  const priority = input.priority === undefined || input.priority === null ? 'none' : F.priorityWord(input.priority);
+  if (priority === null) return withRoute(refuse('follow-up-filing', 'priority', 'The priority is not one of 0 to 4 (or none, low, medium, high, urgent), so the labels cannot be worked out.'));
+  const want = F.labelsFor(policy, priority, labels).labels;
+  const have = own.filter((l) => labels.includes(l));
+  if (want.length !== have.length || want.some((l) => !have.includes(l))) return withRoute(refuse('follow-up-filing', quoted(have) || 'no policy label', 'For priority "' + priority + '" send the policy labels ' + quoted(want) + ' and no parent. Keep your other labels. Set the same priority on the ticket.')); // guard-mutation:follow-up-labels
+  return null;
+}
+
+function judgeFiling(input, opts) {
+  const loaded = F.loadPolicy(opts.scriptDir || __dirname);
+  if (loaded.state !== 'on') return loaded.state === 'off' ? null : refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+  return present(input.id) ? judgeUpdate(input, loaded.policy) : judgeCreate(input, loaded.policy);
+}
+
 function evaluateInner(payload, opts) {
   if (!isObject(payload) || typeof payload.tool_name !== 'string') return refuse('bad-payload', null, 'The hook payload is not an object with a string tool_name, so the call cannot be judged.'); // guard-mutation:failure-path
   const input = isObject(payload.tool_input) ? payload.tool_input : {};
@@ -88,6 +133,7 @@ function evaluateInner(payload, opts) {
     if (typeof input.glob === 'string') { const r = judgeGlob(input.glob); if (r) return r; }
     return { allow: true };
   }
+  if (SAVE_ISSUE_TOOLS.has(tool)) return judgeFiling(input, opts) || { allow: true };
   return { allow: true };
 }
 

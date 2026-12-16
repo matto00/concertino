@@ -1,0 +1,16 @@
+CON-295 cycle 2, change request 1: red before the fix. HEAD 57b7c27 plus the new test only.
+$ bash test/scripts/follow-up-policy.test.sh   (setup-worktree end to end, provider github, caller sets GIT_DIR)
+  FAIL github parked with GIT_DIR set by the caller: setup exits non-zero
+       expected [nonzero] got [0]
+  FAIL github parked with GIT_DIR set: says parked
+  FAIL github parked with GIT_DIR set: no branch
+       expected [0] got [1]
+  FAIL github parked with GIT_DIR set: no worktree
+       expected [1] got [2]
+  ok   github parked with GIT_DIR set: no event log
+  FAIL github parked with GIT_DIR set: gh saw no GIT_DIR
+       expected [1] got [0]
+  FAIL github parked with GIT_DIR set: gh saw no GIT_WORK_TREE
+       expected [1] got [0]
+  46 passed, 6 failed
+exit=1

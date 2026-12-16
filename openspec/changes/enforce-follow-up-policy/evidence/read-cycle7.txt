@@ -1,0 +1,84 @@
+CON-295 cycle 7, 10.8: what was read after the fix, and what was found.
+Rendered with the working tree of this branch (--core=<this worktree>/core) for kind github and kind linear, followUpLabel set, policy set and unset, three harnesses (claude-code, codex, opencode).
+For each harness the lines the policy adds or removes were read (diff of the render without the policy against the render with it), start to end: the resume sentence, the Setup dispatch check, the Phase 4 pr=merged sentence, and the standalone step with its filing, check and ticket.filed text.
+
+## Result
+- GitHub with the policy: the added text names gh issue create, --label, gh issue edit, GitHub, and the quoted check "#<number>". It names no Linear tool and no Linear word: mcp__linear__, save_issue, relatedTo, addLabels, Linear are all absent from every added line (scan below).
+- The added text is the same for the three harnesses (cmp of the added lines: claude vs codex, claude vs opencode, equal).
+- Linear with the policy: the added text names addLabels, save_issue, relatedTo (Linear's own) and no GitHub word (gh, GitHub, --label, issue view are absent from every added line).
+- The dispatch, resume and pr=merged passages are the same for both providers and name no tracker tool: they say 'the tracker', 'the ticket', 'status', 'comment'.
+- Older lines left as they are, because they render without the policy too: the harness label check ('Linear's get_issue'), premise validation ('the ticket's own Linear parent/epic relation'), and the **Placement.** paragraph that follows the standalone step ('choose the filed ticket's project by that policy's ladder'), which is read only when the project documents a placement policy. With the policy on GitHub, the standalone step itself makes no project claim (it says: set no parent, no sub-issue link).
+- Driver skill, section 17 and 'Check the ticket before every dispatch', read start to end. 'Check the ticket' names no tracker. Section 17's older text (the save_issue call, relatedTo, a priority number in step 2) is Linear's and stays; the new paragraph 'On GitHub the same three steps look like this' gives gh issue create, one --label per label, the origin as #<its number> in the body, no parent, no relatedTo, no priority number, and check "#<number>" priority=<word>.
+- emit-event.sh accepts ticket_id="#13" and records it verbatim: new cases in test/scripts/emit-event.test.sh ('GREEN: ticket.filed with ticket_id="#13" is accepted (exit 0)' and 'records ticket_id "#13" verbatim'); emit-event.sh checks only that ticket_id is not empty.
+
+## Scan commands and output (other-tracker words in the added lines)
+$ added lines of the github render, three harnesses, grep for the other tracker's words
+matches: 0
+$ added lines of the linear render, three harnesses, grep for the other tracker's words
+matches: 0
+
+## The added lines, as read (claude-code harness; codex and opencode are equal)
+=================== github with policy, .claude/agents/concertino-orchestrator.md: lines added or removed by the policy (diff against the same render without it)
+> **Before you resume a run from `workflow-state.md`**, run `node scripts/concertino/follow-up-policy.cjs dispatch "$TICKET_ID"` once more: the ticket may have been parked since the run began. If it does not print `PASS`, stop, leave the worktree as it is, and report the `REFUSED` text. A resume does not run `setup-worktree.sh`, so this is an instruction to you and no code enforces it.
+> 
+> 
+>    **Dispatch check (follow-up policy).** In this project the order is: fetch, run this check, and only then set the status. Right after the fetch, before *In Progress* or any other change to the ticket, run:
+>    ```bash
+>    node scripts/concertino/follow-up-policy.cjs dispatch "$TICKET_ID"
+>    ```
+>    - **`PASS`** (exit 0) -> carry on.
+>    - **Anything else** (`REFUSED ...`, exit 1 or 3) -> **hard stop.** The ticket carries the parked label, or its labels could not be read from the tracker; a failed read is not "not parked". Change nothing on the ticket (no status, no comment), derive no branch, call no `setup-worktree.sh`, and report the `REFUSED` text to the human. There is no override: the owner takes the label off in the tracker when they want the ticket worked.
+>    `setup-worktree.sh` runs the same check and stops too, but only this call keeps a refused ticket from being touched first.
+> 
+>    **At the Phase 4 call site only**, add `pr=merged` to the script call above. The PR is merged then and there is no current PR to put small work in, so the script keeps its older table for it. At every other call site leave `pr=` out: with the follow-up policy set, `effort=small` is recommended as `fold-in`, because work that fits in 1 or 2 rounds is done in the current PR and not filed.
+<    - **`standalone`** — file a new Linear ticket (`mcp__linear__save_issue`,
+<      no `id`) summarizing `description` and linking back to the current
+<      ticket (`$TICKET_ID`). Include `origin_kind: followup` and
+<      `origin_ticket: $TICKET_ID` in the new ticket's description so its
+<      provenance is queryable independently of the event log; note the new
+<      ticket's identifier in your summary to the human. No re-planning, no
+<      scope change to the current run.
+< 
+<      Also label the new ticket: pass `addLabels: ["Follow-up"]` on that same
+<      `save_issue` call, and link it to the ticket it came from with
+<      `relatedTo: ["$TICKET_ID"]` on that call too. The label is how the board
+<      tells this follow-up from original scope, and the relation is how it
+<      finds the origin; the `origin_kind` description lines above are the
+<      provenance record, not a substitute for either.
+>    - **`standalone`** — file a new GitHub issue in this repository with `gh issue create`,
+>      through Bash, summarizing `description` and linking back to the current
+>      ticket. Note the new issue's number in your summary to the human. No
+>      re-planning, no scope change to the current run.
+> 
+>      **Follow-up policy.** Do not choose the labels yourself. Fix the priority you give the
+>      issue first (GitHub has no priority field, so it lives in your summary and in the check
+>      below), then work the labels out with the script, before the issue exists:
+>      ```bash
+>      node scripts/concertino/follow-up-policy.cjs labels priority=<none|low|medium|high|urgent> labels='<JSON array of the other labels you will set, or omit>'
+>      ```
+>      It prints one JSON line, `{"labels":[...],"parked":true|false,"parent":null}`. Create the
+>      issue with exactly those labels (your other labels may stay), one `--label` for each:
+>      ```bash
+>      gh issue create --title "<short title>" --body "<body>" --label "<name>" --label "<name>"
+>      ```
+>      The body holds the summary of `description`, a link to the origin issue, and the lines
+>      `origin_kind: followup` and `origin_ticket: $TICKET_ID` (so provenance is queryable
+>      independently of the event log). `$TICKET_ID` may read `GH-12` here: link the origin issue
+>      as `#<its number>`, the digits at the end. The body sits in double quotes, so escape any
+>      backtick or `$` in it, or pass `--body-file <path>` instead. Create it as a standalone
+>      issue: set **no parent**, no sub-issue link.
+> 
+>      `gh` prints the new issue's URL; its number is the digits at the end. Right after creating it,
+>      read it back, with the number quoted (an unquoted `#` starts a shell comment):
+>      ```bash
+>      node scripts/concertino/follow-up-policy.cjs check "#<number>" priority=<the same word>
+>      ```
+>      `check` takes the number as `#<number>` or `<number>` and nothing else. It says it used the
+>      priority you stated. On `FAIL`, correct the issue as it says (`gh issue edit "<number>"
+>      --add-label "<name>"` or `--remove-label "<name>"`) and run the check again. A bug, or a
+>      follow-up at Medium or above, gets the follow-up label only. The parked label
+>      means agents never pick the ticket up; only the owner takes it off. If `check`
+>      finds the parked label on an issue that should not have it, do not remove it:
+>      report it to the human.
+<        ticket="$TICKET_ID" ticket_id="<new ticket id>" \
+>        ticket="$TICKET_ID" ticket_id="#<number>" \

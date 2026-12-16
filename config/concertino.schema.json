@@ -31,7 +31,18 @@
         "kind": { "enum": ["linear", "github", "local"] },
         "idExample": { "type": "string", "description": "Sample ticket id, e.g. HEL-26, used in rendered examples." },
         "teamKey": { "type": "string", "description": "Linear team key the launch pad fetches tickets for, e.g. CON. Distinct from idExample, which is only a sample id for agent prose and is often a placeholder. Falls back to the idExample prefix when unset; LINEAR_TEAM_KEY overrides both." },
-        "followUpLabel": { "type": "string", "minLength": 1, "description": "Label the orchestrator applies to a ticket it files as a standalone follow-up (linear: `addLabels` on the filing `save_issue` call; local: frontmatter `labels`), so follow-ups are distinguishable from original scope on the board. The label must already exist in the ticket system. Unset: no label instruction is rendered and provenance lives only in the description's `origin_kind`/`origin_ticket` lines." }
+        "followUpLabel": { "type": "string", "minLength": 1, "description": "Label the orchestrator applies to a ticket it files as a standalone follow-up (linear: `addLabels` on the filing `save_issue` call; local: frontmatter `labels`), so follow-ups are distinguishable from original scope on the board. The label must already exist in the ticket system. Unset: no label instruction is rendered and provenance lives only in the description's `origin_kind`/`origin_ticket` lines." },
+        "followUpPolicy": {
+          "type": "object",
+          "required": ["parkedLabel", "neverParkLabels"],
+          "additionalProperties": false,
+          "description": "CON-295. Optional. Holds the follow-up rules in code: which follow-ups are parked, a dispatch check that refuses a parked ticket, and filing checks. Needs followUpLabel. Not supported yet with ticketProvider.kind local (tickets in local files): sync and validate fail there, so remove it or use linear or github. Unset: nothing changes. Label names match exactly, case included.",
+          "properties": {
+            "parkedLabel": { "type": "string", "minLength": 1, "description": "Label on a follow-up that agents never pick up. Must differ from followUpLabel and must exist in the tracker." },
+            "parkPriorities": { "type": "array", "minItems": 1, "items": { "enum": ["none", "low", "medium", "high", "urgent"] }, "default": ["none", "low"], "description": "Priorities that get the parked label." },
+            "neverParkLabels": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "A ticket with one of these labels (for example Bug) is never parked. Required, and may be empty: there is no default, because a guessed name could park bugs." }
+          }
+        }
       }
     },
     "specProvider": {

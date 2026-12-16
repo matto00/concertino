@@ -14,6 +14,8 @@ A protected file is any file named `.env`, any file named `.env.<name>` (such as
 | `proc-environ` | A read of `/proc/<pid>/environ`. |
 | `env-dump` | `env`, `printenv`, a bare `set`, `export -p`, `declare -x` and `typeset -x` when they print the environment, and `ps` with the BSD `e` modifier (`ps eww`, `ps -p 123 eww`, `ps -e e`). `env VAR=x cmd` is allowed. So are `ps aux`, `ps -eo pid,etimes,args`, `ps -p 123 -o args=` and `ps -C node -o pid`. |
 | `in-place-edit` | `sed -i`, `perl -i` and similar in place edits, for the executor and the evaluator only. See the config below. |
+| `follow-up-filing` | Only with `ticketProvider.followUpPolicy` set, on Claude Code with Linear: a `save_issue` call that creates a follow-up with the wrong policy labels for its priority, a policy label or never-park label in another case or with white space around it, or a parent. The refusal names the exact labels to send, and says that using that route is not a retry. |
+| `parked-label-removal` | Only with the policy set: a `save_issue` update whose `removeLabels` holds the parked label, or a name that differs from it only by case or white space. There is no route: only the owner takes the label off, in the tracker. |
 | `bad-payload` | A call the guard cannot read. It refuses rather than guess. |
 | `guard-error` | A fault inside the guard. It refuses rather than allow. |
 
@@ -22,6 +24,12 @@ A refusal names the rule and the part of the call that matched. It tells the age
 Handing an env file to a program is refused too, for example `docker compose --env-file .env up` or `node --env-file=.env`. The guard cannot know what the program prints. Put the call in a project script instead. A script under `scripts/concertino/` may source `.concertino.env` itself, because the guard judges the command line and not what a script does.
 
 To list the key names in an env file, run `node scripts/concertino/env-keys.cjs <file>`. It prints key names only. To search code, use `git grep`, which skips untracked env files.
+
+## The follow-up filing rules
+
+With `ticketProvider.followUpPolicy` set (see [config-reference.md](config-reference.md#follow-up-policy)), the provider Linear and the guard on, `concertino sync` adds `mcp__linear__save_issue` and `mcp__claude_ai_Linear__save_issue` to the Claude Code matcher, and the guard judges those calls. A create counts as a follow-up when its `labels` or `addLabels` hold the follow-up label or the parked label (or one that differs from them only by case or by white space around it), or its description names `origin_kind: followup` as loosely as `concertino report followup-survival` matches it. Other labels are left alone. A priority that is missing, or `null`, counts as none, and `null` for `labels`, `addLabels`, `removeLabels` or `parentId` counts as absent. A list that is not a list of strings is refused. The match on the description is loose, so an ordinary ticket whose text quotes `origin_kind: followup` is refused too, for the parent it carries or for lacking the labels; dropping only the parent leads to a second refusal for the missing policy labels, so drop or reword the quoted marker, and file again. The line "Using that route is not a retry." is printed only when the refusal names the labels or the field to fix, not for a list that cannot be read or an unreadable policy. If the policy file is wired but cannot be read, such a call is refused. With the policy unset, the matcher and every verdict are as before in a synced checkout. (A checkout with no policy file and no render manifest, such as a fresh clone, cannot tell "unset" from "lost", so a guard in a group with a wide matcher refuses every `save_issue` call there until `concertino sync` runs.)
+
+What these rules do not catch is a table in [config-reference.md](config-reference.md#follow-up-policy). In short: a follow-up with no label and no `origin_kind` line, any other tool or harness or tracker, label ids instead of names, an update that adds follow-up labels, sets a parent or changes the priority later, and a full `labels` list on an update that drops the parked label. When the guard's handler sits in a group with a project's own handlers, sync keeps that group's matcher, so the rules do not run there. `concertino doctor` warns when that matcher lacks the two names. `concertino doctor` also lists `lib/follow-up-rules.cjs`, which the guard loads, among the files it expects.
 
 ## What it cannot catch
 
@@ -67,7 +75,7 @@ A project's own `.concertino/roles/<role>.md` override replaces the role body, s
 
 | Harness | Wiring | Enforced |
 | ------- | ------ | -------- |
-| Claude Code | A `PreToolUse` entry in `.claude/settings.json` for `Bash`, `Monitor`, `Read` and `Grep`. | Yes. |
+| Claude Code | A `PreToolUse` entry in `.claude/settings.json` for `Bash`, `Monitor`, `Read` and `Grep`, and the two Linear `save_issue` tools when the follow-up policy is set. | Yes. |
 | Codex | A `PreToolUse` entry in `.codex/hooks.json` for `Bash`. | Yes, after you trust the hook with `/hooks` in Codex. Until then Codex skips it. `concertino doctor` reminds you. The in place rule is off. |
 | OpenCode | The plugin `.opencode/plugins/concertino-agent-guard.js`. | Tested against the documented plugin shapes only, not a live session. The minimum version for the V1 shape is 1.18.29. The in place rule is off. |
 

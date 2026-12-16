@@ -1,0 +1,49 @@
+CON-295 cycle 5: red before the fix. HEAD a253600 plus the new tests only.
+
+$ node --test test/follow-up-rules.test.js
+not ok 28 - nearMiss: white space around a name is a near miss, like a difference in case
+# pass 27
+# fail 1
+
+$ node --test test/follow-up-policy-script.test.js
+not ok 78 - dispatch: a label with a space around the parked label is a refusal (exit 1) on every provider, and the name is quoted
+not ok 79 - labels: a name with a space around it is refused with the right spelling, as a case difference is
+not ok 80 - check: a filed ticket whose label has a space around it fails with the right spelling
+not ok 81 - check and dispatch local: epic: is read as a parent
+not ok 82 - local: epic twice is a refusal, like parent twice
+not ok 83 - local: a used key written as "Labels:" is a refusal that names the right spelling
+not ok 84 - local: a used key written as "PRIORITY:" is a refusal that names the right spelling
+not ok 85 - local: a used key written as "Parent:" is a refusal that names the right spelling
+not ok 86 - local: a used key written as "Epic:" is a refusal that names the right spelling
+not ok 87 - local: a used key written as "Id:" is a refusal that names the right spelling
+# pass 78
+# fail 10
+
+$ node --test test/agent-guard-followup.test.js
+not ok 25 - a create with a policy label that has a space around it is refused with the right spelling
+not ok 26 - an update that removes the parked label with a space around it is refused
+# pass 24
+# fail 2
+
+$ node --test test/report-parked.test.js
+not ok 11 - local: a parked ticket with a parent: or an epic: is noted with the parent
+not ok 12 - local: a used key in another case is a failed read that names the file
+not ok 13 - local: a missing tickets directory is a failed read, an empty one is "none open"
+# pass 10
+# fail 3
+
+$ bash test/scripts/triage-followup.test.sh
+  ok   missing field: FAIL on stderr
+  ok   bad ac_relevant: FAIL on stderr
+  ok   bad effort: FAIL on stderr
+  ok   non-git worktree: FAIL on stderr
+  ok   pr=open: FAIL names pr
+  FAIL empty pr= is refused
+  FAIL empty pr=: FAIL names pr
+  57 passed, 2 failed
+
+$ bash test/scripts/follow-up-policy-render.test.sh
+  FAIL 0.5 skill: the ticket placeholders in the commands are quoted (a shell reads #123 as a comment)
+  FAIL 0.6 skill: dispatch is run with a quoted id
+  FAIL 0.7 skill: check is run with a quoted id
+  157 passed, 3 failed

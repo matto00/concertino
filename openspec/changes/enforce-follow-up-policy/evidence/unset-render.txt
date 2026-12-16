@@ -1,0 +1,83 @@
+CON-295 cycle 6: render with no followUpPolicy, base a2d8fd8 against branch e948b31 (HEAD when run), 3 providers x with and without followUpLabel x 3 harnesses.
+Base is a git archive of a2d8fd8; both sides use their own core. Raw output follows.
+Result: only copies of core/scripts files and the manifest differ (all under scripts/concertino); no harness file, no role file, no follow-up-policy.json; the env file is equal (cmp -s) in all six cases.
+
+base: git archive a2d8fd8 -> scratch; head of branch: e948b31
+sync exit 0 : linear followUpLabel=0 base
+sync exit 0 : linear followUpLabel=0 branch
+--- linear followUpLabel=0: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal
+sync exit 0 : linear followUpLabel=1 base
+sync exit 0 : linear followUpLabel=1 branch
+--- linear followUpLabel=1: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal
+sync exit 0 : github followUpLabel=0 base
+sync exit 0 : github followUpLabel=0 branch
+--- github followUpLabel=0: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal
+sync exit 0 : github followUpLabel=1 base
+sync exit 0 : github followUpLabel=1 branch
+--- github followUpLabel=1: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal
+sync exit 0 : local followUpLabel=0 base
+sync exit 0 : local followUpLabel=0 branch
+--- local followUpLabel=0: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal
+sync exit 0 : local followUpLabel=1 base
+sync exit 0 : local followUpLabel=1 branch
+--- local followUpLabel=1: files that differ or exist on one side only (excluding the config copy)
+Files BASE/scripts/concertino/agent-guard.cjs and BRANCH/scripts/concertino/agent-guard.cjs differ
+Only in BRANCH/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and BRANCH/scripts/concertino/.instrumentation-manifest.json differ
+Only in BRANCH/scripts/concertino/lib: follow-up-rules.cjs
+Only in BRANCH/scripts/concertino/lib: repo-selectors.cjs
+Only in BRANCH/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and BRANCH/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and BRANCH/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and BRANCH/scripts/concertino/triage-followup.sh differ
+env file (scripts/concertino/.concertino.env): equal

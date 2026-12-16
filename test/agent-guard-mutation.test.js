@@ -9,6 +9,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { mkTmpDir } = require('./support/tmp');
+const { makeScriptsDir } = require('./support/follow-up-policy');
 
 const SRC = path.resolve(__dirname, '..', 'core', 'scripts');
 const FILES = ['agent-guard.cjs'].concat(fs.readdirSync(path.join(SRC, 'lib')).filter((f) => f.endsWith('.cjs')).map((f) => 'lib/' + f));
@@ -27,7 +28,13 @@ fs.symlinkSync(path.join(P, 'backend', '.env'), path.join(P, 'clean', 'innocent.
 const bash = (command, extra) => Object.assign({ tool_name: 'Bash', tool_input: { command }, cwd: P }, extra || {});
 const OPTS = { refuseInPlaceEdits: true };
 
-// id: [payload the rule decides, expected verdict of the intact guard, expected verdict once mutated]
+// CON-295: the filing rules read the policy file beside the guard, or the one named by scriptDir.
+const FU = makeScriptsDir();
+const FU_OFF = makeScriptsDir({ policy: null });
+const FU_OPTS = { refuseInPlaceEdits: true, scriptDir: FU.dir };
+const save = (input) => ({ tool_name: 'mcp__linear__save_issue', tool_input: Object.assign({ title: 't' }, input), cwd: P });
+
+// id: [payload the rule decides, whether the intact guard allows it, options (default OPTS)]. The mutant decides the other way.
 const CASES = {
   'env-file-read': [bash('cat backend/.env'), false],
   'env-file-read-tool': [{ tool_name: 'Read', tool_input: { file_path: path.join(P, 'missing', '.env') }, cwd: P }, false],
@@ -40,6 +47,14 @@ const CASES = {
   'in-place-edit': [bash('sed -i s/a/b/ f', { agent_type: 'concertino-executor' }), false],
   'example-exemption': [bash('cat backend/.env.example'), true],
   'failure-path': [{}, false],
+  'park-priority': [save({ priority: 4, labels: ['Follow-up', 'parked'] }), true, FU_OPTS],
+  'never-park': [save({ priority: 4, labels: ['Follow-up', 'Bug'] }), true, FU_OPTS],
+  'parked-removal': [save({ id: 'CON-9', removeLabels: ['parked'] }), false, FU_OPTS],
+  'follow-up-detect': [save({ priority: 4, labels: ['infra'] }), true, FU_OPTS],
+  'follow-up-case': [save({ priority: 4, labels: ['Follow-up', 'parked', 'bug'] }), false, FU_OPTS],
+  'follow-up-parent': [save({ priority: 4, labels: ['Follow-up', 'parked'], parentId: 'CON-9' }), false, FU_OPTS],
+  'follow-up-labels': [save({ priority: 4, labels: ['Follow-up'] }), false, FU_OPTS],
+  'policy-state': [save({ priority: 4, labels: ['Follow-up'] }), true, { refuseInPlaceEdits: true, scriptDir: FU_OFF.dir }],
 };
 
 function lineOf(text, id) {
@@ -87,11 +102,11 @@ function mutatedCopy(id) {
 
 const intact = require(path.join(SRC, 'agent-guard.cjs'));
 
-for (const [id, [payload, allowedWhenIntact]] of Object.entries(CASES)) {
+for (const [id, [payload, allowedWhenIntact, opts]] of Object.entries(CASES)) {
   test('mutation ' + id + ': the intact guard decides the case, the mutant decides it the other way', () => {
-    assert.equal(intact.evaluate(payload, OPTS).allow, allowedWhenIntact, 'intact guard');
+    assert.equal(intact.evaluate(payload, opts || OPTS).allow, allowedWhenIntact, 'intact guard');
     const mutant = mutatedCopy(id);
-    assert.equal(mutant.evaluate(payload, OPTS).allow, !allowedWhenIntact, 'mutant guard');
+    assert.equal(mutant.evaluate(payload, opts || OPTS).allow, !allowedWhenIntact, 'mutant guard');
   });
 }
 

@@ -9,6 +9,8 @@ concertino.config.json
 # endpoints included).
 scripts/concertino/.concertino.env
 scripts/concertino/speeds.json
+# CON-295: the follow-up policy, when a config sets one (also config-derived).
+scripts/concertino/follow-up-policy.json
 # Render-time digest of the scripts above, written by `concertino sync`;
 # setup-worktree.sh reads it from the main checkout, never a worktree.
 scripts/concertino/.instrumentation-manifest.json

@@ -1283,6 +1283,15 @@ TF_VALID_ARGS=(
   suggested_by=agent 'triage={"ac_relevant":"no","effort":"small","overlap":"none","recommendation":"standalone"}'
 )
 
+# CON-295: on GitHub the new ticket's id is "#<number>"; ticket.filed takes it verbatim.
+REPO="$(new_repo)"
+( cd "$REPO" && "$SCRIPT" ticket.filed ticket=GH-12 role=orchestrator ticket_id="#13" origin_ticket=GH-12 origin_repo=helio origin_role=orchestrator origin_phase=Setup origin_kind=followup suggested_by=agent 'triage={"ac_relevant":"no","effort":"small","overlap":"none","recommendation":"standalone"}' ) >/dev/null 2>&1
+RC=$?
+check "GREEN: ticket.filed with ticket_id=\"#13\" is accepted (exit 0)" "$RC" "0"
+check "GREEN: ticket.filed records ticket_id \"#13\" verbatim" \
+  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).ticket_id)' "$REPO/.concertino/runs/GH-12/events.jsonl")" \
+  "#13"
+
 # RED baseline: today ticket.filed with fields omitted is accepted silently.
 assert_red_ticket_filed_missing() {
   local field="$1"; shift

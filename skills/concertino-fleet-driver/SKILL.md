@@ -4,7 +4,7 @@ description: Drive multiple concertino orchestrator runs concurrently from direc
 license: MIT
 metadata:
   author: concertino
-  version: "1.5"
+  version: "1.6"
 ---
 
 Coordinate several concertino ticket-delivery runs at once as their **driver** —
@@ -354,6 +354,32 @@ cleanup) on each one. For a genuinely mechanical, cross-cutting, or urgent
 change — a lockfile bump unblocking every lane, a release cut — do it yourself
 directly and say so.
 
+### Check the ticket before every dispatch (follow-up policy)
+
+When the project sets `ticketProvider.followUpPolicy` in `concertino.config.json`,
+a ticket that carries the parked label is never picked up by an agent. Before
+**every** dispatch, re-dispatch and resume, run this from the main checkout:
+
+```
+node scripts/concertino/follow-up-policy.cjs dispatch "<TICKET>"
+```
+
+Queue and dispatch only a ticket for which it prints `PASS`. Any other result
+(`REFUSED ...`, exit 1 or 3) means: do not dispatch, say so in your summary, and
+leave the ticket alone. A failed read of the labels is a refusal too: it is not
+"not parked". There is no override. The owner takes the label off in the tracker
+when they want the ticket worked. Do not remove it yourself, and do not tell a
+lane to ignore it. `setup-worktree.sh` runs the same check, so a refused ticket
+gets no worktree, but a resume of a run already begun does not pass through it,
+so for a resume this call is yours to make. When the project sets no policy the
+command prints `PASS no follow-up policy is configured`, so it is safe to run
+always.
+
+The check applies just as much to a ticket you work yourself, without dispatching
+a lane (the mechanical-change exception above): that path never runs
+`setup-worktree.sh`, so the call is yours to make first, and a parked ticket is
+not worked by you either.
+
 ## 12. Everything you assert to a lane is a claim it must verify
 
 You will be wrong, and lanes will act on it. Across one batch the driver was
@@ -622,6 +648,41 @@ call (not a step you can forget afterwards):
 - apply the project's follow-up label — `ticketProvider.followUpLabel` in
   `concertino.config.json` (helio: `Follow-up`). Unset means the project has not
   opted in; then say so in your summary rather than inventing a label.
+
+**When the project sets `ticketProvider.followUpPolicy`**, do not choose the
+labels or the parent yourself. Decide the priority you will give the ticket, then:
+
+1. Run `node scripts/concertino/follow-up-policy.cjs labels priority=<none|low|medium|high|urgent>`
+   and add `labels='["Bug"]'` (a JSON array) when the ticket will carry a
+   never-park label. It prints `{"labels":[...],"parked":...,"parent":null}`.
+2. File the ticket with exactly those policy labels (your other labels may
+   stay), the same priority as a number (0 none, 1 urgent, 2 high, 3 medium,
+   4 low) and **no parent**: a follow-up is standalone, and you follow the project's
+   placement ladder to choose its project (no code checks that).
+3. Read it back: `node scripts/concertino/follow-up-policy.cjs check "<NEW_ID>"`
+   (add `priority=<word>` on GitHub, which has no priority field). On `FAIL`,
+   correct the ticket and run it again. If the ticket wrongly carries the parked
+   label, do not remove it: only the owner does that. Report it to the human.
+
+**On GitHub the same three steps look like this.** Work the labels out with the
+script first, then create the issue with `gh issue create --title "<title>" --body
+"<body>" --label "<name>" --label "<name>"`, one `--label` for each label the script
+printed and each other label. Escape any backtick, `$` or double quote in the title
+and body, or pass `--body-file <path>` for the body. `gh` splits a `--label` value at
+commas, so a name that holds a comma needs CSV quotes inside it, for example
+`--label '"a,b"'`. The body holds the summary, a link to the origin issue as
+`#<its number>`, and the lines `origin_kind: followup` and `origin_ticket: <ID>`.
+There is no parent, no `relatedTo` and no priority number. `gh` prints the new
+issue's URL; read it back with the number quoted, because an unquoted `#` starts a
+shell comment: `node scripts/concertino/follow-up-policy.cjs check "#<number>"
+priority=<word>`. On GitHub `check` takes `#<number>` or `<number>` and nothing else
+(not `GH-12`).
+
+A follow-up with Low or no priority is parked, which means agents never pick it
+up. A bug or a follow-up at Medium or above is not. The Claude Code agent guard
+also refuses a Linear filing call whose labels or parent break this, but only
+for the Claude Code tool names it knows; the `check` is yours to run. The
+scope-addition case below is not a follow-up and keeps its parent.
 
 **Do not conflate a follow-up with a scope addition.** A follow-up is a spinoff
 — a gap, defect or idea found while working ticket X that X's own acceptance

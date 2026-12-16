@@ -1132,6 +1132,7 @@ function repoSubsetCopy() {
   fs.mkdirSync(path.join(root, 'core', 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(root, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(root, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
+  fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'), path.join(root, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'));
   return { root, lib: require(path.join(root, 'lib', 'config.js')) };
 }
 
@@ -1244,6 +1245,7 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   fs.mkdirSync(path.join(copyRoot, 'core', 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'follow-up-rules.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'));
   const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
   fs.writeFileSync(renderPath, original.split(caseLine).join(''));
   const probeScriptPath = path.join(copyRoot, 'probe.js');

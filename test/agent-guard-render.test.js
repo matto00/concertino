@@ -499,3 +499,81 @@ test('final gate: disabling the guard still removes an empty hooks object after 
   const c = guard.mergeClaudeSettings(guard.mergeClaudeSettings(null, ON).text, OFF);
   assert.deepEqual(JSON.parse(c.text), {});
 });
+
+// ---------- CON-295: the follow-up filing rules widen the Claude Code matcher -------------
+const FILING_NAMES = ['mcp__linear__save_issue', 'mcp__claude_ai_Linear__save_issue'];
+const withPolicy = (kind) => (cfg) => {
+  cfg.ticketProvider = { kind: kind || 'linear', idExample: 'CON-1', followUpLabel: 'Follow-up', followUpPolicy: { parkedLabel: 'parked', neverParkLabels: ['Bug'] } };
+};
+const matcherOf = (dir) => groups(JSON.parse(rd(dir, '.claude/settings.json')), 'PreToolUse').find((g) => g.hooks.some(ours)).matcher;
+
+test('policy off: the matcher is Bash|Monitor|Read|Grep', () => {
+  const dir = project();
+  assert.equal(sync(dir).status, 0);
+  assert.equal(matcherOf(dir), 'Bash|Monitor|Read|Grep');
+});
+test('policy on with Linear: the matcher also holds the save-issue names, the guard appears once, a second sync changes nothing', () => {
+  const dir = project(withPolicy('linear'));
+  assert.equal(sync(dir).status, 0);
+  assert.equal(matcherOf(dir), ['Bash|Monitor|Read|Grep'].concat(FILING_NAMES).join('|'));
+  assert.equal(countOurs(JSON.parse(rd(dir, '.claude/settings.json'))), 1);
+  const before = rd(dir, '.claude/settings.json');
+  assert.equal(sync(dir).status, 0);
+  assert.equal(rd(dir, '.claude/settings.json'), before);
+});
+test('policy on with GitHub: the matcher is unchanged, and Codex and OpenCode are unchanged', () => {
+  for (const kind of ['github']) {
+    const off = project((c) => { c.ticketProvider = { kind, idExample: 'CON-1' }; });
+    const on = project(withPolicy(kind));
+    sync(off); sync(on);
+    assert.equal(matcherOf(on), 'Bash|Monitor|Read|Grep', kind);
+  }
+  const off = project(); const on = project(withPolicy('linear'));
+  sync(off); sync(on);
+  assert.equal(rd(on, '.codex/hooks.json'), rd(off, '.codex/hooks.json'));
+  assert.equal(rd(on, '.opencode/plugins/concertino-agent-guard.js'), rd(off, '.opencode/plugins/concertino-agent-guard.js'));
+});
+test('the policy removed from the config: the next sync puts the matcher back', () => {
+  const dir = project(withPolicy('linear'));
+  sync(dir);
+  const cfgPath = path.join(dir, 'concertino.config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  delete cfg.ticketProvider.followUpPolicy;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg));
+  assert.equal(sync(dir).status, 0);
+  assert.equal(matcherOf(dir), 'Bash|Monitor|Read|Grep');
+});
+test('the guard agrees with the config: with the policy on, the rendered guard refuses a mislabelled filing call', () => {
+  const dir = project(withPolicy('linear'));
+  sync(dir);
+  const call = (labels) => spawnSync(process.execPath, [path.join(dir, 'scripts/concertino/agent-guard.cjs'), '--in-place-edits=refuse'], {
+    input: JSON.stringify({ tool_name: 'mcp__linear__save_issue', tool_input: { title: 't', priority: 4, labels }, cwd: dir }), encoding: 'utf8',
+  });
+  assert.equal(call(['Follow-up']).status, 2);
+  assert.equal(call(['Follow-up', 'parked']).status, 0);
+});
+test('a handler in a group the project owns keeps that group\'s matcher, and doctor warns that filing calls are not checked', () => {
+  const dir = project(withPolicy('linear'));
+  fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+  const shared = { hooks: { PreToolUse: [{ matcher: 'Bash|Edit', hooks: [{ type: 'command', command: 'echo mine' }, { type: 'command', timeout: 10, command: 'node "$CLAUDE_PROJECT_DIR"/scripts/concertino/agent-guard.cjs --in-place-edits=refuse' }] }] } };
+  fs.writeFileSync(path.join(dir, '.claude/settings.json'), JSON.stringify(shared, null, 2) + '\n');
+  assert.equal(sync(dir).status, 0);
+  assert.equal(groups(JSON.parse(rd(dir, '.claude/settings.json')), 'PreToolUse')[0].matcher, 'Bash|Edit');
+  const d = run(['doctor', '--out=' + dir]);
+  assert.match(d.out, /lacks mcp__linear__save_issue and mcp__claude_ai_Linear__save_issue/);
+  assert.match(d.out, /ticket-filing calls are not checked/);
+});
+test('doctor does not warn when the matcher covers the names, or when the policy is off', () => {
+  const on = project(withPolicy('linear'));
+  sync(on);
+  assert.doesNotMatch(run(['doctor', '--out=' + on]).out, /ticket-filing calls are not checked/);
+  const off = project();
+  sync(off);
+  assert.doesNotMatch(run(['doctor', '--out=' + off]).out, /ticket-filing calls are not checked/);
+});
+test('doctor warns when the guard\'s follow-up-rules module is missing from scripts/concertino/lib', () => {
+  const dir = project();
+  sync(dir);
+  fs.rmSync(path.join(dir, 'scripts/concertino/lib/follow-up-rules.cjs'));
+  assert.match(run(['doctor', '--out=' + dir]).out, /agent-guard\.cjs is missing its lib\/ files/);
+});

@@ -1,0 +1,6 @@
+CON-295 cycle 6, 9.6: the D7 table (design.md) and the docs table (docs/config-reference.md, 'What code does not enforce'), compared with cmp.
+One row was untrue after 9.4 and is fixed in both places: report parked now also names a label in the near-miss note.
+$ cmp d7-table docs-table
+identical (header and separator included)
+80f91150d9cede9c53d00417592fb27d50e30235d16121b8ca89bde3e11cb938  d7.txt
+80f91150d9cede9c53d00417592fb27d50e30235d16121b8ca89bde3e11cb938  docs-table.txt

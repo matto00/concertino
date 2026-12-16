@@ -1,0 +1,31 @@
+CON-295 cycle 7: role files and harness files must not change where the text must stay.
+(1) GitHub without the policy: base a2d8fd8 against this working tree. (2) Linear with the policy: commit 941571d against this working tree.
+Both sides rendered with their own core and lib; three harnesses; followUpLabel set. Raw output of the script (scratch cmp7.sh), then the reading.
+
+sync exit 0 (/home/matt/Development/concertino/.concertino/scratch/CON-295/cmp7/b1 github policy=0)
+sync exit 0 (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295 github policy=0)
+--- compare github policy=0: base=b1
+Files BASE/scripts/concertino/agent-guard.cjs and HEAD/scripts/concertino/agent-guard.cjs differ
+Only in HEAD/scripts/concertino: follow-up-policy.cjs
+Files BASE/scripts/concertino/.instrumentation-manifest.json and HEAD/scripts/concertino/.instrumentation-manifest.json differ
+Only in HEAD/scripts/concertino/lib: follow-up-rules.cjs
+Only in HEAD/scripts/concertino/lib: repo-selectors.cjs
+Only in HEAD/scripts/concertino/lib: ticket-lookup.cjs
+Files BASE/scripts/concertino/README.md and HEAD/scripts/concertino/README.md differ
+Files BASE/scripts/concertino/setup-worktree.sh and HEAD/scripts/concertino/setup-worktree.sh differ
+Files BASE/scripts/concertino/triage-followup.sh and HEAD/scripts/concertino/triage-followup.sh differ
+role file equal: .claude/agents/concertino-orchestrator.md
+role file equal: .codex/roles/concertino-orchestrator.md
+role file equal: .opencode/agents/concertino-orchestrator.md
+sync exit 0 (/home/matt/Development/concertino/.concertino/scratch/CON-295/cmp7/b2 linear policy=1)
+sync exit 0 (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295 linear policy=1)
+--- compare linear policy=1: base=b2
+Files BASE/scripts/concertino/agent-guard.cjs and HEAD/scripts/concertino/agent-guard.cjs differ
+Files BASE/scripts/concertino/follow-up-policy.cjs and HEAD/scripts/concertino/follow-up-policy.cjs differ
+Files BASE/scripts/concertino/README.md and HEAD/scripts/concertino/README.md differ
+role file equal: .claude/agents/concertino-orchestrator.md
+role file equal: .codex/roles/concertino-orchestrator.md
+role file equal: .opencode/agents/concertino-orchestrator.md
+
+Reading: all three orchestrator role files are equal in both pairs, and no harness file (.claude, .codex, .opencode) differs in either pair (no 'harness file DIFFERS' line).
+(1) differs from base only in copies of core/scripts files, their README and the manifest, as in cycle 6. (2) differs from 941571d only in agent-guard.cjs (the parent refusal text), follow-up-policy.cjs (the id check and the comma) and the scripts README.

@@ -203,7 +203,7 @@ Maintain `WORKTREE_PATH/<change-dir>/workflow-state.md` so a compacted or resume
 session can recover. Write it on each phase transition (see the template in
 `.concertino/workflow-state.template.md`). On startup, if it exists for the
 requested ticket, read it and resume from the recorded phase. Overwrite after every
-transition. (The skeptic is spawned fresh each time — no persistent ID to track.)
+transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:followUpResume}}
 
 ---
 
@@ -260,7 +260,7 @@ Never let telemetry block delivery: if a call fails, continue.
 ## Setup
 
 1. **Fetch the ticket** (title + description + acceptance criteria) and set its
-   status to *In Progress*.
+   status to *In Progress*.{{block:followUpDispatch}}
    {{block:ticketProvider}}
 
    **Check for a per-ticket harness override (CON-62).** Immediately after the
@@ -1111,7 +1111,7 @@ not this run's work.
    validation, `triage=` cannot be omitted) — fall back to a minimal JSON
    object recording your own stated `ac_relevant`/`effort` and
    `overlap: unknown`/`recommendation: unknown` in that case, rather than
-   skipping the emission.
+   skipping the emission.{{block:followUpMerged}}
 4. **Raise the escalation** through "How to raise one" below, in full — the
    same TUI-liveness check, topology branch, per-call timeout, and off-ramp
    rules, not a second, hand-rolled call. Use
