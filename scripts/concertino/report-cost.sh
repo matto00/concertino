@@ -57,9 +57,7 @@ if [ -z "${CONCERTINO_TICKET:-}" ]; then
 fi
 
 # main_checkout(): identical resolution to emit-event.sh's own helper of the
-# same name (duplicated, not sourced — this script suite stays standalone,
-# see emit-event.sh's own now_ms()/assert-phase.sh's utf8_safe_char_prefix()
-# precedent for the same convention). This script is invoked from inside a
+# same name (duplicated; there is no shared lib/ version of it). This script is invoked from inside a
 # WORKTREE (whatever `cwd` the firing session has); the incremental cursor
 # (below) must live alongside events.jsonl in the MAIN checkout, never the
 # worktree, which cleanup.sh --phase4 can destroy.

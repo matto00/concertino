@@ -31,6 +31,8 @@ unset FORCE_COLOR
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLEANUP="$ROOT/core/scripts/cleanup.sh"
 EMIT="$ROOT/core/scripts/emit-event.sh"
+# shellcheck disable=SC1091
+source "$ROOT/core/scripts/lib/now-ms.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -92,6 +94,7 @@ new_pair() {
   cp "$ROOT/core/scripts/lib/git-child-env.sh" "$primary/scripts/concertino/lib/git-child-env.sh"
   cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$primary/scripts/concertino/lib/auditor-lease.sh"
   cp "$ROOT/core/scripts/lib/run-end-status.sh" "$primary/scripts/concertino/lib/run-end-status.sh"
+  cp "$ROOT/core/scripts/lib/now-ms.sh" "$primary/scripts/concertino/lib/now-ms.sh"
   chmod +x "$primary/scripts/concertino/"*.sh
   # .concertino/ (the run log emit-event.sh --await writes to) must be
   # gitignored here exactly as it is in the real project — otherwise the
@@ -472,11 +475,11 @@ advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
 WT="$BASE/TICK-11"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-START_NS=$(date +%s%N)
+START_MS=$(now_ms)
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-11
 RC=$?
-END_NS=$(date +%s%N)
-ELAPSED_MS=$(( (END_NS - START_NS) / 1000000 ))
+END_MS=$(now_ms)
+ELAPSED_MS=$(( END_MS - START_MS ))
 check "exits 0 with no TUI attached (timing run)" "$RC" "0"
 echo "  .... no-TUI dirty-tree path elapsed: ${ELAPSED_MS}ms" >&2
 [ "$ELAPSED_MS" -lt 5000 ] && ok "no-TUI path resolves in well under a second-scale escalation timeout (${ELAPSED_MS}ms)" \

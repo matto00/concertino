@@ -74,16 +74,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
 
-# Millisecond epoch. GNU date supports %3N; BSD/macOS date does not, so fall
-# back to node (already a hard requirement for Concertino).
-now_ms() {
-  local d
-  d="$(date +%s%3N 2>/dev/null)"
-  case "$d" in
-    *N*|'') node -e 'process.stdout.write(String(Date.now()))' ;;
-    *) printf '%s' "$d" ;;
-  esac
-}
+# Millisecond epoch: now_ms from the shared helper (CON-283). This script must
+# exit 0 and never write a corrupt line, so with the helper missing it falls
+# back to whole seconds times 1000 instead of failing.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/now-ms.sh" 2>/dev/null || true
+if ! declare -F now_ms >/dev/null 2>&1; then
+  now_ms() { printf '%s000' "$(date +%s 2>/dev/null)"; }
+fi
 
 # CON-188 design.md Decision 1: a short random hex suffix so two raises
 # landing in the same millisecond (a `--raise-only` bubble followed quickly by

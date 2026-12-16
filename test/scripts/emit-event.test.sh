@@ -612,6 +612,8 @@ rm -rf "$REPO"
 script_copy() {
   local d; d="$(mktemp -d)"
   cp "$SCRIPT" "$d/emit-event.sh"
+  mkdir -p "$d/lib"
+  cp "$(dirname "$SCRIPT")/lib/now-ms.sh" "$d/lib/now-ms.sh"
   chmod +x "$d/emit-event.sh"
   printf '%s' "$d"
 }
@@ -660,6 +662,8 @@ REPO="$(new_repo)"
 git -C "$REPO" worktree add -q "$REPO/wt" -b feat-env 2>/dev/null
 mkdir -p "$REPO/scripts/concertino" "$REPO/wt/scripts/concertino"
 cp "$SCRIPT" "$REPO/wt/scripts/concertino/emit-event.sh"
+mkdir -p "$REPO/wt/scripts/concertino/lib"
+cp "$(dirname "$SCRIPT")/lib/now-ms.sh" "$REPO/wt/scripts/concertino/lib/now-ms.sh"
 chmod +x "$REPO/wt/scripts/concertino/emit-event.sh"
 printf 'CONCERTINO_ESCALATION_TIMEOUT_MIN=0\n' > "$REPO/scripts/concertino/.concertino.env"
 check "no .concertino.env beside the worktree's own copy" \

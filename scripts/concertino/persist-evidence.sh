@@ -96,9 +96,8 @@ fi
 # Resolve the main checkout. `git rev-parse --git-common-dir` points at the
 # shared .git directory from a worktree as well as from the main checkout, but
 # it is RELATIVE on some git versions and absolute on others — normalise both.
-# Duplicated from emit-event.sh rather than sourced: every procedure script in
-# this suite is independent, no shared lib (see emit-event.sh's own comment on
-# why now_ms() is copied rather than imported).
+# Duplicated from emit-event.sh's main_checkout(); there is no shared lib/
+# version of it.
 main_checkout() {
   local common
   common="$(git rev-parse --git-common-dir 2>/dev/null)" || return 1

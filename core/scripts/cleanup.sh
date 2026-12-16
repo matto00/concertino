@@ -188,22 +188,10 @@ T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
 [ -n "$DEV_PORT" ]     && fuser -k "${DEV_PORT}/tcp"     2>/dev/null || true
 [ -n "$BACKEND_PORT" ] && fuser -k "${BACKEND_PORT}/tcp" 2>/dev/null || true
 
-# now_ms: millisecond epoch, for the Signal B settle-window deadline below.
-# GNU date supports `%3N`; BSD/macOS date does not (it silently returns a
-# literal "N" suffix), which would make the arithmetic in the settle loop
-# below hard-crash this WHOLE script under `set -e` on such a platform —
-# Signal B is Linux/`/proc`-only, but this script itself is not, so this
-# needs to degrade rather than abort. Falls back to `node` (already a hard
-# Concertino dependency — same fallback `emit-event.sh`'s own `now_ms()`
-# uses) when the `%3N` expansion didn't come back as pure digits.
-now_ms() {
-  local d
-  d="$(date +%s%3N 2>/dev/null)"
-  case "$d" in
-    ''|*[!0-9]*) node -e 'process.stdout.write(String(Date.now()))' 2>/dev/null || echo 0 ;;
-    *) printf '%s' "$d" ;;
-  esac
-}
+# now_ms (lib/now-ms.sh, CON-283): millisecond epoch for the Signal B settle-window
+# deadline below. It never fails, so it cannot abort this script under `set -e`.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/now-ms.sh"
 
 # --- Signal B helper (complementary, best-effort): live process cwd probe --
 # `/proc/<pid>/cwd` scan, Linux-only — degrades to "no holders found" (and
@@ -656,7 +644,7 @@ fi
 # function's caller run `concertino sync` out from under a second,
 # currently-active delivery of the same ticket).
 other_runs_live() {
-  local log t stale_hours stale_ms last_ts now_ms age_ms line i
+  local log t stale_hours stale_ms last_ts now_s_ms age_ms line i
   local -a lines
 
   stale_hours="${CONCERTINO_LIVE_RUN_STALE_HOURS:-6}"
@@ -692,8 +680,8 @@ other_runs_live() {
         LIVE_RUN_TICKET="$t"
         return 0
       fi
-      now_ms=$(( $(date +%s) * 1000 ))
-      age_ms=$(( now_ms - last_ts ))
+      now_s_ms=$(( $(date +%s) * 1000 ))
+      age_ms=$(( now_s_ms - last_ts ))
       if [ "$age_ms" -lt "$stale_ms" ]; then
         LIVE_RUN_TICKET="$t"
         return 0

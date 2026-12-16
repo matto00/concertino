@@ -1,0 +1,58 @@
+# CON-283 mutations (each applied to core/, suite run, file restored byte-exact; git status clean after each)
+
+## mutation 1 helper: date +%s%3N back in step 2 (13 digits accepted)
+exit 1
+17 passed, 7 failed
+  red: FAIL uutils date, .005123456 -> 1797390220005
+  red: FAIL uutils date, .050123456 -> 1797390220050
+  red: FAIL a date that drops digits of %N is not used (node instead)
+  red: FAIL dropped digits: node was used
+  red: FAIL assert-phase: start .095, end .120 -> duration_ms 25
+  red: FAIL start-servers: start .095, end .120 -> duration_ms 25
+  red: FAIL no non-comment line combines date and %3N
+restored: clean
+
+## mutation 2 helper: the 19-digit check removed
+exit 1
+22 passed, 2 failed
+  red: FAIL a date that drops digits of %N is not used (node instead)
+  red: FAIL dropped digits: node was used
+restored: clean
+
+## mutation 3 helper: the EPOCHREALTIME branch removed
+exit 1
+21 passed, 3 failed
+  red: FAIL bash 5 with no date and no node on PATH: near now
+  red: FAIL locale with a comma in EPOCHREALTIME -> 1797390220005
+  red: FAIL locale with a dot in EPOCHREALTIME -> 1797390220005
+restored: clean
+
+## mutation 4 assert-phase.sh: a %3N call put back
+exit 1
+22 passed, 2 failed
+  red: FAIL assert-phase: start .095, end .120 -> duration_ms 25
+  red: FAIL no non-comment line combines date and %3N
+restored: clean
+
+## mutation 5 start-servers.sh: a %3N call put back
+exit 1
+22 passed, 2 failed
+  red: FAIL start-servers: start .095, end .120 -> duration_ms 25
+  red: FAIL no non-comment line combines date and %3N
+restored: clean
+
+## mutation 6 emit-event.sh: missing-helper fallback removed
+exit 1
+23 passed, 1 failed
+  red: FAIL no lib/: line parses as JSON with a numeric t near now
+restored: clean
+
+Tree after all mutations (named paths only changed by me are committed):
+?? openspec/changes/ms-clock-wrong-digits/.openspec.yaml
+?? openspec/changes/ms-clock-wrong-digits/evidence/mutations.txt
+?? openspec/changes/ms-clock-wrong-digits/workflow-state.md
+
+## cycle 2 mutation 7 helper: the three '|| true' removed
+  FAIL set -euo pipefail, no usable date, node fails: exit 0
+  FAIL set -euo pipefail, no usable date, node fails: whole seconds, near now
+24 passed, 2 failed
