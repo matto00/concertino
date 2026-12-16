@@ -1,0 +1,6 @@
+CON-295 cycle 5, 8.8: the D7 table (design.md) and the docs table (docs/config-reference.md, 'What code does not enforce'), compared with cmp.
+$ cmp d7-table docs-table
+identical (22 rows, header and separator included)
+exit=0
+7c14215a3b23a5319db008346378b6b2137ace1efa12da6327e0ab3d640ade60  d7.txt
+7c14215a3b23a5319db008346378b6b2137ace1efa12da6327e0ab3d640ade60  docs-table.txt

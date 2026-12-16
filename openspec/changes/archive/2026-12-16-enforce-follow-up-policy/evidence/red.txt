@@ -1,0 +1,1782 @@
+# CON-295 red run: new tests against the unchanged code (base a2d8fd8 plus the planning commits). Raw output.
+# git rev: c8f043f
+
+=== $ node --test test/follow-up-policy-config.test.js
+TAP version 13
+# Subtest: a good policy is accepted and reported
+not ok 1 - a good policy is accepted and reported
+  ---
+  duration_ms: 33.814566
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:35:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /followUpPolicy/. Input:
+    
+    'concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-SUWvh7/concertino.config.json\n' +
+      '\n' +
+      '  ─── Structure ──────────────────────────\n' +
+      '  ✓ json               valid\n' +
+      '  ✓ required fields    project, ticketProvider, specProvider, worktree, gates\n' +
+      '\n' +
+      '  ─── Project ────────────────────────────\n' +
+      '  ✓ name               fixture-project\n' +
+      '  ✓ baseBranch         main\n' +
+      '  ✓ baseRemote         (defaults to origin)\n' +
+      '\n' +
+      '  ─── Integrations ───────────────────────\n' +
+      '  ✓ harnesses          claude-code\n' +
+      '  ✓ harness telemetry  static: claude-code\n' +
+      '  ✓ ticketProvider     linear  e.g. ABC-123\n' +
+      '  ✓ ticketProvider.followUpLabel Follow-up\n' +
+      '  ✓ specProvider       none\n' +
+      '\n' +
+      '  ─── Worktree ───────────────────────────\n' +
+      '  ✓ ports              frontend 5173+N  ·  backend 8080+N\n' +
+      '\n' +
+      '  ─── Gates ──────────────────────────────\n' +
+      '  ✓ count              1 gate: test\n' +
+      '\n' +
+      '  ─── Models ─────────────────────────────\n' +
+      '  ✓ claude-code.orchestrator sonnet\n' +
+      '  ✓ claude-code.executor sonnet\n' +
+      '  ✓ claude-code.evaluator sonnet\n' +
+      '  ✓ claude-code.skeptic sonnet\n' +
+      '  ✓ claude-code.auditor sonnet\n' +
+      '\n' +
+      '  ─── UI & dev servers ───────────────────\n' +
+      '  ✓ ui                 disabled  (Phase 3 N/A for all tickets)\n' +
+      '\n' +
+      '  ─── Canonical docs ─────────────────────\n' +
+      '  ✓ canonicalDocs      none configured\n' +
+      '\n' +
+      '  ─── Budgets ────────────────────────────\n' +
+      '  ✓ budgets            unset — using schema defaults\n' +
+      '\n' +
+      '  ─── Dashboard ──────────────────────────\n' +
+      '\n' +
+      '  ─── Providers ──────────────────────────\n' +
+      '  ✓ providers          none configured\n' +
+      '\n' +
+      '  ✓ valid  all checks passed\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-SUWvh7/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:38:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: no policy: validate says nothing about it and passes
+ok 2 - no policy: validate says nothing about it and passes
+  ---
+  duration_ms: 34.245604
+  type: 'test'
+  ...
+# Subtest: validate and sync refuse a policy that is not an object and name followUpPolicy
+not ok 3 - validate and sync refuse a policy that is not an object and name followUpPolicy
+  ---
+  duration_ms: 31.818548
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-T0l5lg/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse a policy that is null and name followUpPolicy
+not ok 4 - validate and sync refuse a policy that is null and name followUpPolicy
+  ---
+  duration_ms: 33.329618
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-O0ttJJ/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse a policy that is an array and name followUpPolicy
+not ok 5 - validate and sync refuse a policy that is an array and name followUpPolicy
+  ---
+  duration_ms: 29.683459
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-FtgS1f/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse no parkedLabel and name followUpPolicy.parkedLabel
+not ok 6 - validate and sync refuse no parkedLabel and name followUpPolicy.parkedLabel
+  ---
+  duration_ms: 34.716726
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-KuYA8d/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse an empty parkedLabel and name followUpPolicy.parkedLabel
+not ok 7 - validate and sync refuse an empty parkedLabel and name followUpPolicy.parkedLabel
+  ---
+  duration_ms: 30.082736
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-kt0EgE/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse a parkedLabel that is not a string and name followUpPolicy.parkedLabel
+not ok 8 - validate and sync refuse a parkedLabel that is not a string and name followUpPolicy.parkedLabel
+  ---
+  duration_ms: 29.694148
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-PBuMkl/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse no neverParkLabels and name followUpPolicy.neverParkLabels
+not ok 9 - validate and sync refuse no neverParkLabels and name followUpPolicy.neverParkLabels
+  ---
+  duration_ms: 33.861544
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-omWk9N/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse neverParkLabels that is not an array and name followUpPolicy.neverParkLabels
+not ok 10 - validate and sync refuse neverParkLabels that is not an array and name followUpPolicy.neverParkLabels
+  ---
+  duration_ms: 36.599362
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-Yj4mHi/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse a neverParkLabels entry that is not a string and name followUpPolicy.neverParkLabels
+not ok 11 - validate and sync refuse a neverParkLabels entry that is not a string and name followUpPolicy.neverParkLabels
+  ---
+  duration_ms: 37.086996
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-S7gkMS/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse an empty parkPriorities and name followUpPolicy.parkPriorities
+not ok 12 - validate and sync refuse an empty parkPriorities and name followUpPolicy.parkPriorities
+  ---
+  duration_ms: 37.218411
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-pCHXWZ/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse an unknown priority word and name followUpPolicy.parkPriorities
+not ok 13 - validate and sync refuse an unknown priority word and name followUpPolicy.parkPriorities
+  ---
+  duration_ms: 37.398689
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-tl67EM/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse a priority given as a number and name followUpPolicy.parkPriorities
+not ok 14 - validate and sync refuse a priority given as a number and name followUpPolicy.parkPriorities
+  ---
+  duration_ms: 34.860976
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-lHW8FS/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse an unknown key and name followUpPolicy.parkLabel
+not ok 15 - validate and sync refuse an unknown key and name followUpPolicy.parkLabel
+  ---
+  duration_ms: 40.676509
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-so3xlF/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse the parked label equal to the follow-up label and name followUpPolicy.parkedLabel
+not ok 16 - validate and sync refuse the parked label equal to the follow-up label and name followUpPolicy.parkedLabel
+  ---
+  duration_ms: 38.078203
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-XFmn4N/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse the parked label in neverParkLabels and name followUpPolicy.neverParkLabels
+not ok 17 - validate and sync refuse the parked label in neverParkLabels and name followUpPolicy.neverParkLabels
+  ---
+  duration_ms: 37.985118
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-XYbECB/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: validate and sync refuse the follow-up label in neverParkLabels and name followUpPolicy.neverParkLabels
+not ok 18 - validate and sync refuse the follow-up label in neverParkLabels and name followUpPolicy.neverParkLabels
+  ---
+  duration_ms: 33.966401
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:66:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    validate must fail: concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-sxk3o8/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ ticketProvider.followUpLabel Follow-up
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:68:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a policy without followUpLabel is refused
+not ok 19 - a policy without followUpLabel is refused
+  ---
+  duration_ms: 32.323583
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:76:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    concertino validate → /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-295/con295-cfg-ghlNSd/concertino.config.json
+    
+      ─── Structure ──────────────────────────
+      ✓ json               valid
+      ✓ required fields    project, ticketProvider, specProvider, worktree, gates
+    
+      ─── Project ────────────────────────────
+      ✓ name               fixture-project
+      ✓ baseBranch         main
+      ✓ baseRemote         (defaults to origin)
+    
+      ─── Integrations ───────────────────────
+      ✓ harnesses          claude-code
+      ✓ harness telemetry  static: claude-code
+      ✓ ticketProvider     linear  e.g. ABC-123
+      ✓ specProvider       none
+    
+      ─── Worktree ───────────────────────────
+      ✓ ports              frontend 5173+N  ·  backend 8080+N
+    
+      ─── Gates ──────────────────────────────
+      ✓ count              1 gate: test
+    
+      ─── Models ─────────────────────────────
+      ✓ claude-code.orchestrator sonnet
+      ✓ claude-code.executor sonnet
+      ✓ claude-code.evaluator sonnet
+      ✓ claude-code.skeptic sonnet
+      ✓ claude-code.auditor sonnet
+    
+      ─── UI & dev servers ───────────────────
+      ✓ ui                 disabled  (Phase 3 N/A for all tickets)
+    
+      ─── Canonical docs ─────────────────────
+      ✓ canonicalDocs      none configured
+    
+      ─── Budgets ────────────────────────────
+      ✓ budgets            unset — using schema defaults
+    
+      ─── Dashboard ──────────────────────────
+    
+      ─── Providers ──────────────────────────
+      ✓ providers          none configured
+    
+      ✓ valid  all checks passed
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/follow-up-policy-config.test.js:80:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: label names are compared exactly: Parked is not parked
+ok 20 - label names are compared exactly: Parked is not parked
+  ---
+  duration_ms: 35.477
+  type: 'test'
+  ...
+# Subtest: parkPriorities can name any of the five words
+ok 21 - parkPriorities can name any of the five words
+  ---
+  duration_ms: 35.689799
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 3
+# fail 18
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 772.987041
+exit=1
+
+=== $ node --test test/agent-guard-followup.test.js
+TAP version 13
+# Subtest: a low follow-up without the parked label is refused and the text names both labels
+not ok 1 - a low follow-up without the parked label is refused and the text names both labels
+  ---
+  duration_ms: 0.931625
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:25:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:27:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: a follow-up with no priority counts as none and needs both labels
+not ok 2 - a follow-up with no priority counts as none and needs both labels
+  ---
+  duration_ms: 0.200215
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:35:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:36:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: a medium or higher follow-up must not carry the parked label
+not ok 3 - a medium or higher follow-up must not carry the parked label
+  ---
+  duration_ms: 0.102022
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:42:1'
+  failureType: 'testCodeFailure'
+  error: 'priority 1'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:45:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a low follow-up with both labels is allowed, also from addLabels, with other labels kept
+ok 4 - a low follow-up with both labels is allowed, also from addLabels, with other labels kept
+  ---
+  duration_ms: 0.145102
+  type: 'test'
+  ...
+# Subtest: a low bug gets the follow-up label only
+not ok 5 - a low bug gets the follow-up label only
+  ---
+  duration_ms: 0.134713
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:54:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:56:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a bug label in another case is refused with the right spelling
+not ok 6 - a bug label in another case is refused with the right spelling
+  ---
+  duration_ms: 0.140563
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:60:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:62:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a policy label in another case is refused with the right spelling
+not ok 7 - a policy label in another case is refused with the right spelling
+  ---
+  duration_ms: 0.126036
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:66:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:68:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a follow-up with a parent is refused, with and without the right labels
+not ok 8 - a follow-up with a parent is refused, with and without the right labels
+  ---
+  duration_ms: 0.088876
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:75:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:76:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a created ticket with no policy label and no origin line is allowed, parent or not
+ok 9 - a created ticket with no policy label and no origin line is allowed, parent or not
+  ---
+  duration_ms: 0.208941
+  type: 'test'
+  ...
+# Subtest: a description that names origin_kind: followup counts, as loosely as the report matches it
+not ok 10 - a description that names origin_kind: followup counts, as loosely as the report matches it
+  ---
+  duration_ms: 0.251792
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:86:1'
+  failureType: 'testCodeFailure'
+  error: 'origin_kind: followup'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:88:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: labels that are not a list of strings are refused
+not ok 11 - labels that are not a list of strings are refused
+  ---
+  duration_ms: 0.259867
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:93:1'
+  failureType: 'testCodeFailure'
+  error: '"Follow-up"'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:95:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an unknown priority on a follow-up is refused
+not ok 12 - an unknown priority on a follow-up is refused
+  ---
+  duration_ms: 0.132318
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:100:1'
+  failureType: 'testCodeFailure'
+  error: '9'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:102:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the claude.ai tool name is judged the same way
+not ok 13 - the claude.ai tool name is judged the same way
+  ---
+  duration_ms: 0.100548
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:106:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:108:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an update that removes the parked label is refused and has no route
+not ok 14 - an update that removes the parked label is refused and has no route
+  ---
+  duration_ms: 0.124293
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:112:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:115:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: other updates pass
+ok 15 - other updates pass
+  ---
+  duration_ms: 0.64067
+  type: 'test'
+  ...
+# Subtest: with no policy file, and a manifest that does not list one, a filing call is allowed
+ok 16 - with no policy file, and a manifest that does not list one, a filing call is allowed
+  ---
+  duration_ms: 0.082103
+  type: 'test'
+  ...
+# Subtest: a policy file the manifest lists but that is missing refuses a filing call
+not ok 17 - a policy file the manifest lists but that is missing refuses a filing call
+  ---
+  duration_ms: 0.243486
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:133:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:136:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a policy file that is not valid, or has no manifest beside it, refuses a filing call
+not ok 18 - a policy file that is not valid, or has no manifest beside it, refuses a filing call
+  ---
+  duration_ms: 0.19215
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:140:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:142:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: other tools are unaffected by the filing rules
+ok 19 - other tools are unaffected by the filing rules
+  ---
+  duration_ms: 0.067095
+  type: 'test'
+  ...
+# Subtest: the real process over stdin refuses with exit 2 and the text on stderr, and allows with exit 0
+not ok 20 - the real process over stdin refuses with exit 2 and the text on stderr, and allows with exit 0
+  ---
+  duration_ms: 17.467788
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:153:1'
+  failureType: 'testCodeFailure'
+  error: '0 == 2'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/feature/follow-up-policy-enforcement/CON-295/test/agent-guard-followup.test.js:160:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 5
+# fail 15
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 69.179026
+exit=1
+
+=== $ bash test/scripts/follow-up-policy.test.sh
+follow-up-policy: setup-worktree.sh (CON-295)
+  FAIL parked: setup exits non-zero
+       expected [nonzero] got [0]
+  FAIL parked: the text says the ticket is parked
+       [carries the label "parked"] not in: note: could not fetch origin/main — cutting from local main
+Preparing worktree (new branch 'feature/x/CON-5')
+note: copied 63 untracked rendered path(s) from the main checkout into the worktree
+  FAIL parked: the text says the owner removes the label
+       [owner] not in: note: could not fetch origin/main — cutting from local main
+Preparing worktree (new branch 'feature/x/CON-5')
+note: copied 63 untracked rendered path(s) from the main checkout into the worktree
+  FAIL parked: no branch was created
+       expected [0] got [1]
+  FAIL parked: no worktree was created
+       expected [1] got [2]
+  FAIL parked: no event log exists
+       expected [no] got [yes]
+  ok   label removed: the same ticket is accepted
+  ok   label removed: READY is printed
+  2 passed, 6 failed
+exit=1
+
+=== $ bash test/scripts/triage-followup.test.sh
+triage-followup.sh
+  ok   high overlap: exits 0
+  ok   high overlap: overlap is high
+  ok   high overlap: recommends fold-in
+  ok   high overlap: names the rule
+  ok   high overlap: notes discard is always valid
+  ok   ac_relevant=yes: exits 0
+  ok   ac_relevant=yes: recommends fold-in
+  ok   ac_relevant=yes: rule cites ac_relevant=yes
+  ok   large effort: exits 0
+  ok   large effort: recommends standalone
+  ok   large effort: rule cites effort=large
+  ok   missing field: exit non-zero
+  ok   missing field: nothing on stdout
+  ok   missing field: FAIL on stderr
+  ok   missing field: names files as missing
+  ok   missing field: names effort as missing
+  ok   files=unknown: exits 0
+  ok   files=unknown: overlap is unknown
+  ok   files=unknown: recommends standalone (unknown is never overlap)
+  ok   partial overlap: exits 0
+  ok   partial overlap: overlap is partial
+  ok   partial overlap: recommends standalone
+  ok   no overlap: overlap is none
+  ok   no overlap: recommends standalone
+  ok   bad ac_relevant: exit non-zero
+  ok   bad ac_relevant: nothing on stdout
+  ok   bad ac_relevant: FAIL on stderr
+  ok   bad ac_relevant: names the bad value
+  ok   bad effort: exit non-zero
+  ok   bad effort: nothing on stdout
+  ok   bad effort: FAIL on stderr
+  ok   bad effort: names the bad value
+  ok   non-git worktree: exit non-zero
+  ok   non-git worktree: nothing on stdout
+  ok   non-git worktree: FAIL on stderr
+  ok   base defaults from CONCERTINO_BASE_BRANCH: exits 0
+  ok   base defaults from CONCERTINO_BASE_BRANCH: overlap high
+  ok   triage json line: exits 0
+  ok   triage json line: present
+  ok   triage json line: carries ac_relevant
+  ok   triage json line: carries effort
+  ok   triage json line: carries computed overlap
+  ok   triage json line: carries recommendation
+  ok   triage json line: human-readable discard note still present
+  ok   policy: small, no overlap: exits 0
+  FAIL policy: small, no overlap: recommends fold-in
+       expected [1] got [0]
+  FAIL policy: small, no overlap: names the 1-2 rounds rule
+       expected [1] got [0]
+  FAIL policy: small, no overlap: the JSON line says fold-in
+       expected [1] got [0]
+  FAIL policy: small, unknown overlap: recommends fold-in
+       expected [1] got [0]
+  ok   policy: large: still standalone
+  ok   policy, pr=merged: exits 0
+  ok   policy, pr=merged: small, no overlap: standalone again
+  ok   policy, pr=merged: small, high overlap: fold-in as in the old table
+  FAIL pr=open is refused
+       expected [nonzero] got [zero]
+  FAIL pr=open: FAIL names pr
+       expected [1] got [0]
+  ok   no policy file: small, no overlap: standalone, as before
+  50 passed, 6 failed
+exit=1

@@ -15,7 +15,8 @@ set -uo pipefail
 #     ac_relevant=<yes|no> \
 #     effort=<small|large> \
 #     worktree=<WORKTREE_PATH> \
-#     base=<base-branch, optional>
+#     base=<base-branch, optional> \
+#     pr=merged   (optional, the only accepted value, an empty `pr=` fails; see CON-295 below)
 #
 # `base=`, when omitted, defaults to ${CONCERTINO_BASE_BRANCH:-main} — the
 # same base-branch convention core/scripts/cleanup.sh and
@@ -39,6 +40,14 @@ set -uo pipefail
 #   ac_relevant=no, effort=small, overlap=high             -> fold-in
 #   ac_relevant=no, effort=small, overlap=partial|none|unknown -> standalone
 #   ac_relevant=no, effort=large (any overlap)             -> standalone
+# CON-295: when the rendered follow-up policy (follow-up-policy.json, beside
+# this script) is present, small work fits in 1 or 2 rounds and belongs in the
+# current PR, so:
+#   ac_relevant=no, effort=small (any overlap)             -> fold-in
+# After the merge there is no current PR to put it in. The caller passes
+# `pr=merged` then, and the table above applies unchanged. Without the policy
+# file the table above always applies. This is a recommendation for the person
+# who decides, not a gate.
 # `discard` is never this script's own recommendation — it has no signal for
 # "not worth doing," only for scope/cost. `discard` remains a valid human
 # choice regardless of the recommendation; the printed block says so
@@ -107,6 +116,9 @@ AC_RELEVANT="${F[ac_relevant]}"
 EFFORT="${F[effort]}"
 WORKTREE="${F[worktree]}"
 BASE="${F[base]:-${CONCERTINO_BASE_BRANCH:-main}}"
+PR_STATE="${F[pr]:-}"
+PR_GIVEN=0
+[ "${F[pr]+set}" = "set" ] && PR_GIVEN=1
 
 case "$AC_RELEVANT" in
   yes|no) ;;
@@ -116,6 +128,12 @@ esac
 case "$EFFORT" in
   small|large) ;;
   *) fail "effort must be 'small' or 'large', got '${EFFORT}'" ;;
+esac
+
+case "$PR_STATE" in
+  merged) ;;
+  "") [ "$PR_GIVEN" -eq 0 ] || fail "pr must be 'merged' when given, got an empty value (leave pr= out instead)" ;;
+  *) fail "pr must be 'merged' when given, got '${PR_STATE}'" ;;
 esac
 
 git -C "$WORKTREE" rev-parse --git-dir >/dev/null 2>&1 \
@@ -155,6 +173,9 @@ if [ "$AC_RELEVANT" = "yes" ]; then
 elif [ "$EFFORT" = "small" ] && [ "$OVERLAP" = "high" ]; then
   RECOMMENDATION="fold-in"
   RULE="ac_relevant=no, effort=small, overlap=high -> fold-in"
+elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ] && [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+  RECOMMENDATION="fold-in"
+  RULE="ac_relevant=no, effort=small, overlap=${OVERLAP} -> fold-in (the follow-up policy is set: small work fits in 1 or 2 rounds and belongs in the current PR)"
 elif [ "$EFFORT" = "small" ]; then
   RECOMMENDATION="standalone"
   RULE="ac_relevant=no, effort=small, overlap=${OVERLAP} -> standalone"

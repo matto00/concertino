@@ -126,6 +126,8 @@ leaves `concertino validate`'s output unchanged from today.
 | ----- | ---- | ------- |
 | `kind` | `"linear"` \| `"github"` \| `"local"` | Selects how the orchestrator fetches the ticket and sets status, and which tools the agents are granted. `linear` → Linear MCP tools; `github` → `gh` CLI; `local` → tracked markdown files under `tickets/`, status set via `scripts/concertino/set-ticket-state.sh`. The former `"manual"` is deprecated and reads as `"local"`; a project with no `tickets/` directory behaves exactly as `manual` did. |
 | `idExample` | string | Sample id shown in rendered examples (e.g. `HEL-26`, `#123`). |
+| `followUpLabel` | string | Label the orchestrator applies to a ticket it files as a standalone follow-up. The label must already exist in the tracker. Unset: no label instruction is rendered. |
+| `followUpPolicy` | object | Optional. Holds the follow-up rules in code. For `linear` and `github` only: with `local` (tickets in local files, also its old name `manual`) it is not supported yet and `validate` and `sync` fail. See [Follow-up policy](#follow-up-policy) below. Unset: nothing changes. |
 
 ### Local tickets
 
@@ -247,6 +249,80 @@ consequence of a protected branch, not the old bug's spurious every-run
 dirty-tree escalation. When it happens, `skip` and push the pending
 ticket-state commits to the remote manually (or grant push access and
 `retry`).
+
+### Follow-up policy
+
+`ticketProvider.followUpPolicy` turns the rules for follow-ups into code, in the places code can reach. It is optional. With it unset, a project renders and behaves as it did before the key existed. It works with `linear` and `github`. With `ticketProvider.kind` `local` (tickets in local files, also spelled `manual`) it is not supported yet: `concertino validate` and `concertino sync` fail with "ticketProvider.followUpPolicy is not supported yet with ticketProvider.kind \"local\" (tickets in local files). Remove followUpPolicy, or use linear or github.", write nothing, and `concertino report parked` says the same. Local-file tickets get their own ticket.
+
+```json
+"ticketProvider": {
+  "kind": "linear",
+  "followUpLabel": "Follow-up",
+  "followUpPolicy": {
+    "parkedLabel": "parked",
+    "parkPriorities": ["none", "low"],
+    "neverParkLabels": ["Bug"]
+  }
+}
+```
+
+| Field | Type | Purpose |
+| ----- | ---- | ------- |
+| `parkedLabel` | string, required | The label on a follow-up that agents never pick up. It must differ from `followUpLabel`. On Linear it must exist in the tracker, or every dispatch is refused. |
+| `parkPriorities` | array, default `["none", "low"]` | Priorities that get the parked label. Words from `none`, `low`, `medium`, `high`, `urgent`, at least one. |
+| `neverParkLabels` | array, required, may be `[]` | A ticket with one of these labels (for example `Bug`) is never parked. There is no default on purpose: a guessed name that does not exist in the tracker would park bugs without a sound. |
+
+With the policy set, `followUpLabel` is required. `concertino validate`, and so `concertino sync`, fail on an unknown key, a missing required key, a wrong type, the parked label equal to `followUpLabel`, and `parkedLabel` or `followUpLabel` listed in `neverParkLabels`. Label names are compared exactly, and case matters: `Parked` is not `parked`.
+
+**The rules.** A follow-up gets the follow-up label, plus the parked label when its priority is in `parkPriorities` and none of its labels is in `neverParkLabels`. It never has a parent. The filer follows the project's placement ladder to choose its project, and no code checks that (see the table below). Priorities are the words, or Linear's numbers (the tool uses them): 0 `none`, 1 `urgent`, 2 `high`, 3 `medium`, 4 `low`. On an existing ticket, no priority is `none`.
+
+**What sync writes.** `scripts/concertino/follow-up-policy.json`, only when the policy is set. It goes into the render manifest, so lane worktrees get it. When the policy is unset, sync removes a file there that carries its own `"generatedBy": "concertino sync"` marker and touches nothing else. `concertino diff` shows both. `.concertino.env` gets no new key.
+
+**What the code does.**
+
+| Where | What |
+| ----- | ---- |
+| `node scripts/concertino/follow-up-policy.cjs labels priority=<word> [labels=<JSON array or one name>]` | Prints the labels for a follow-up as one JSON line, `{"labels":[...],"parked":true,"parent":null}`. A comma in a bare `labels=` value is refused (use a JSON array, which may hold a name with a comma). A missing or unknown priority is a refusal, never `none`. A label that equals a policy label or a never-park label except for case or surrounding white space is refused, with the right spelling. |
+| `follow-up-policy.cjs dispatch <ID>` | Asks the tracker for the ticket's labels itself and exits 0 only when the answer is for that ticket, the label list is complete, and the parked label is not in it. Exit 3: the ticket is parked. Exit 1: the labels could not be read. A failed read is never "not parked". There is no argument, flag or setting that supplies labels or skips the lookup. It ignores every `GIT_*` variable, `GH_REPO` and `GH_HOST` in the caller's environment (`gh` finds its repository through `git`, and git exports `GIT_DIR` into hooks). A label that differs from the parked label only in case or in white space around it is exit 1: it cannot be told whether the ticket is parked, and the message quotes the name so a space shows. On GitHub it takes the shared id shape, `GH-12` or `#12`, because `setup-worktree.sh` accepts `GH-12` and refuses `#12`. |
+| `setup-worktree.sh` | Runs `dispatch` after the render manifest check and before it writes anything: a refused ticket gets no branch, worktree, port or event. |
+| `follow-up-policy.cjs check <NEW_ID> [priority=<word>]` | Reads a filed ticket back and compares its labels and parent with the rules. `FAIL` means correct the ticket. GitHub has no priority field, so there `check` needs `priority=` and says it used the stated one, and it does not read a parent. On GitHub the id must be the issue's number, `#12` or `12` (quote it: an unquoted `#` starts a shell comment); `HEL-12`, `GH-12`, `#0`, `12abc` and a URL are refused before `gh` is called. It runs once, right after filing. It is not part of the delivery gate, because the owner may re-label or re-prioritise a follow-up minutes after it is filed. |
+| Agent guard (Claude Code, Linear) | Two rules for the `save_issue` tools: `follow-up-filing` refuses a create of a follow-up with the wrong policy labels, a policy label or never-park label in another case or with white space around it, or a parent; `parked-label-removal` refuses an update whose `removeLabels` holds the parked label or a near miss of it. See [agent-guard.md](agent-guard.md). |
+| Orchestrator text | Rendered only with the policy set: the dispatch check at Setup step 1 (before the ticket is touched), the same check before a resume, the filing steps, and `pr=merged` at the Phase 4 triage call. The filing steps for GitHub are their own text: `gh issue create` through Bash with one `--label "<name>"` for each label, the origin linked as `#<its number>` in the body, and `check "#<number>" priority=<word>`. They name no Linear tool. |
+| Fleet-driver skill | The driver runs `dispatch` before every dispatch and resume, and files its own follow-ups with `labels` and `check` (on GitHub with `gh issue create` and `check "#<number>"`). |
+| `triage-followup.sh` | With the policy file beside it, `effort=small` is recommended as `fold-in` at any overlap, because work that fits in 1 or 2 rounds is done in the current PR. `pr=merged` keeps the older table, for after the merge. A recommendation, not a gate. |
+| `concertino report parked` | The owner's monthly review list. See below. |
+
+**Credentials.** On Linear, `dispatch` and `check` use `LINEAR_API_KEY`, the key the dashboard and `validate --ticket` already use, and send one request to Linear. Without the key every dispatch is refused. On GitHub they use `gh`. The key is never printed, not even in an error. Codex with its network sandbox on cannot reach Linear, so dispatch is refused there.
+
+**Monthly review.** `concertino report parked` lists the open tickets that carry the parked label, oldest first: id, priority, age in days, title and link, with a note on a ticket that breaks the policy. The notes depend on what the tracker gives: on Linear a never-park label, a priority that is not parked, and a parent; on GitHub only the never-park label or a near miss, because the report reads no priority and no parent there. A ticket whose label is a near miss of the parked label (`Parked`, `"parked "`) is listed too, with a note that names the label as written and says `dispatch` refuses the ticket until the spelling is fixed; the total says how many are parked and how many only have a near-miss spelling. On Linear the query asks for label names that contain the parked name in any case and the code keeps exact names and near misses only; on GitHub the report judges what `gh issue list --label` returns (that filter is gh's, so a near miss that differs by white space may not be returned), and an issue whose label list cannot be read is a failed read, never dropped. Linear is read by `teamKey`, every page; GitHub through `gh issue list` (a full page of 1000 is reported as cut off). It never writes. A failed or cut-off read is an error, never "no parked tickets". On Linear it says so when no label with that exact name exists. The review replaces an automatic stale close: Concertino never closes a ticket for age. The owner reads the list, takes the label off a ticket to have it worked, or closes it.
+
+**What code does not enforce.** Each row says what is left and why.
+
+| Part | Why | What there is |
+| --- | --- | --- |
+| A follow-up filed with no follow-up label and no `origin_kind: followup` line | Nothing in the call says it is a follow-up | Prose |
+| Filing a follow-up, or taking the parked label off, from Codex or OpenCode, with another tool name, with label ids instead of names, on GitHub, with the guard turned off, or with the guard's hook in a group whose matcher the project owns | The hook covers Claude Code and two Linear tool names. `concertino doctor` warns about the shared group | `check` after filing, if the agent runs it. For a removal, tracker or git history |
+| Whether a bug, or a follow-up at Medium or above, went through the placement ladder into the right project | The ladder is the consuming project's own text, and choosing a rung is a judgment. `labels`, `check` and the guard do not look at the project | Orchestrator and driver text: the orchestrator is told to follow the project's ladder and say which rung applied |
+| A lint, scan or length finding, a gate failure, or work that fits in 1 or 2 rounds, filed as a follow-up instead of fixed | Nothing links a filed ticket to a gate result except text the filer writes, so a check would be passed by rewording | Orchestrator text (such findings are never offered as follow-ups), the triage recommendation of `fold-in`, and CI: filing a ticket does not clear a failed check |
+| Whether the priority is honest, or whether a bug is labelled as one | A judgment by the filer; code sees only the value | `report parked` shows id, priority, age, title and link to the owner, and names a label only in the never-park and near-miss notes |
+| An agent removing the parked label with a full `labels` list that lacks it, or by changing the tracker another way, or an update that adds follow-up labels or sets a parent on an existing follow-up | An update does not show the ticket's current labels | Tracker history |
+| A session that resumes a run of a ticket parked since | A resume does not run setup | Orchestrator and driver text: run `dispatch` first |
+| Work on a parked ticket done without `setup-worktree.sh`, or inside the run of another ticket | No hook sees "working on a ticket", and setup checks only the id it is given | The Concertino scripts refuse a PR and a merge for a run with no `run.start`. A `run.start` from an earlier run of the ticket, or one written by hand with `emit-event.sh`, satisfies that check, and a hand-made PR does not meet it |
+| A caller who fakes the lookup through its own environment (`PATH`, `NODE_OPTIONS`) | True of every script | None |
+| A person or agent who edits the rendered files or the config | They own the machine | Git history, `concertino diff` |
+| A wrong parked label name in the config on GitHub, other than a difference in case or in white space around it | That difference on a ticket is refused at dispatch; any other wrong name cannot be told from another label | `report parked` finds nothing, or shows the near miss |
+| A wrong `neverParkLabels` or `followUpLabel` name, on any provider, Linear included | Nothing checks that these names exist in the tracker: `dispatch` looks up only the parked label. A wrong never-park name makes `labels` and the guard park a bug, or refuse a correct Low bug | `check` reads the labels back, so a missing follow-up label shows on the filed ticket; for a never-park name there is nothing: `report parked` shows each ticket's id, priority, age, title and link, and no note for such a bug |
+| The order "run `dispatch` before *In Progress*" | It is orchestrator and driver text; only `setup-worktree.sh` is code | An agent that skips the order touches a parked ticket before setup refuses; setup still refuses it |
+| A parent on a GitHub follow-up, and on GitHub a parked ticket whose priority is not a parked one | The GitHub reads take no parent, and GitHub has no priority field. `check` uses the priority it is told; `report parked` can note only a never-park label or a near miss there | The filing text says no parent |
+| A policy set in the config and not yet synced | There is no policy file until `concertino sync` runs, so dispatch is not restricted | Run `concertino sync`; `concertino diff` shows the file as new |
+| An update that changes the priority of a filed follow-up | The update does not show the ticket's labels, so its labels may no longer fit the new priority | `check <ID> priority=<word>`, `report parked` |
+| A ticket parked while its session is working | The check is at dispatch and at resume | None, on purpose |
+| "Fits in 1 or 2 rounds" and "caused by this PR" | Judgments | The triage recommendation |
+| Lint, scan and length findings that CI does not check | A local gate's result is compared with nothing; with no gate there is nothing to fail | Evaluator text. CI-run checks are held: `check-pr-mergeable.sh` and `check-merge-readiness.sh` refuse a PR whose CI failed |
+| The whole policy in a project whose tickets are local files | Not supported yet: the owner left it to a ticket of its own | `concertino validate` and `concertino sync` fail when `followUpPolicy` is set with the local provider, so it cannot look enforced |
+| That the monthly review happens, and that a project's own documents do not still describe a stale close | It is the owner's, and nothing reads those documents | The report. No Concertino code closes a ticket for age |
+
+The guard is also active in the owner's own Claude Code sessions in the repository, so asking Claude to "unpark X" is refused. Take the label off in the tracker.
 
 ## `specProvider`
 

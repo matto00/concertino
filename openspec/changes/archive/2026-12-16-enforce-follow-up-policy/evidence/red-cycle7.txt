@@ -1,0 +1,40 @@
+CON-295 cycle 7: red before the fix (10.1, 10.3 to 10.5). HEAD 9fb610c plus only the new tests. nice -n 19, TMPDIR outside the repo.
+
+$ node --test test/follow-up-policy-script.test.js
+# Subtest: check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+ok 48 - check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+# Subtest: check: a failed lookup is a FAIL, never a pass
+ok 49 - check: a failed lookup is a FAIL, never a pass
+not ok 59 - check github: only \#12 or 12 is an issue number; anything else is refused before gh is called
+not ok 62 - labels: a comma in a bare name is refused and says to use a JSON array; a JSON array may hold a comma
+# pass 60
+# fail 2
+
+$ node --test test/agent-guard-followup.test.js
+not ok 9 - the refusal for a parent says the filer picks the project by the ladder, not that the guard does
+# pass 26
+# fail 1
+
+$ bash test/scripts/follow-up-policy-render.test.sh
+  FAIL 7.github.claude/agents files with gh issue create
+  FAIL 7.github.claude/agents one --label per label
+  FAIL 7.github.claude/agents reads back with the issue number quoted
+  FAIL 7.github.claude/agents links the origin issue by its number
+  FAIL 7.github.claude/agents the standalone step has no mcp__linear__
+  FAIL 7.github.claude/agents the standalone step has no save_issue
+  FAIL 7.github.claude/agents the standalone step has no Linear
+  FAIL 7.github.codex/roles files with gh issue create
+  FAIL 7.github.codex/roles one --label per label
+  FAIL 7.github.codex/roles reads back with the issue number quoted
+  FAIL 7.github.codex/roles links the origin issue by its number
+  FAIL 7.github.codex/roles the standalone step has no mcp__linear__
+  FAIL 7.github.codex/roles the standalone step has no save_issue
+  FAIL 7.github.codex/roles the standalone step has no Linear
+  FAIL 7.github.opencode/agents files with gh issue create
+  FAIL 7.github.opencode/agents one --label per label
+  FAIL 7.github.opencode/agents reads back with the issue number quoted
+  FAIL 7.github.opencode/agents links the origin issue by its number
+  FAIL 7.github.opencode/agents the standalone step has no mcp__linear__
+  FAIL 7.github.opencode/agents the standalone step has no save_issue
+  FAIL 7.github.opencode/agents the standalone step has no Linear
+  163 passed, 21 failed

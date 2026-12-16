@@ -222,7 +222,7 @@ file — so they stay generic and the config is the single source of truth.
 
 | Script              | Purpose                                                    | Args                                                        |
 | ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| `setup-worktree.sh` | Create worktree, copy in untracked rendered output (CON-253) and env files, derive ports, run hooks, resolve speed | `<TICKET_ID> <BRANCH> [SPEED]`                 |
+| `setup-worktree.sh` | Create worktree, copy in untracked rendered output (CON-253) and env files, derive ports, run hooks, resolve speed; with the follow-up policy set it first runs `follow-up-policy.cjs dispatch` and refuses a parked ticket or an unreadable label list (CON-295) | `<TICKET_ID> <BRANCH> [SPEED]`                 |
 | `resolve-speed.sh`  | (speed, harness) -> resolved budgets + per-role models + slow-only flags | `[SPEED] [HARNESS]`                          |
 | `start-servers.sh`  | Start backend/frontend dev servers, health-wait            | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]`     |
 | `stop-servers.sh`   | Stop this run's dev servers by recorded process group, then by port listener — never a parent pid (a detached server's parent is the user's `systemd --user` manager; SIGTERM to it logs the desktop session out) | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>` |
@@ -234,12 +234,13 @@ file — so they stay generic and the config is the single source of truth.
 | `cleanup.sh`        | Stop servers, remove worktree                              | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>`                 |
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
-| `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
+| `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. With the follow-up policy set it also judges Linear `save_issue` filing calls (CON-295). Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
 | `env-keys.cjs` | Print the key names of an env file, never the values | `<FILE>` |
 | `redact-secrets.cjs` | Write a masked copy of a file (used by `persist-evidence.sh`) | `<SOURCE> <DEST>` |
 | `set-ticket-state.sh` | Set a local ticket's state (write-back seam for `ticketProvider.kind: "local"`) | `<tickets-dir> <TICKET_ID> <state>`               |
 | `gather-escalation-context.sh` | Format a structured context block for an escalation kind | `<dependency\|api-change\|budget\|blocker\|contradiction\|ticket-ambiguity\|ticket-drift> k=v ...` |
-| `triage-followup.sh` | Classify a suggested follow-up as fold-in/standalone from file overlap + caller-supplied judgment | `description=... files=... ac_relevant=<yes\|no> effort=<small\|large> worktree=... [base=...]` |
+| `triage-followup.sh` | Classify a suggested follow-up as fold-in/standalone from file overlap + caller-supplied judgment; with `follow-up-policy.json` beside it, small work is `fold-in` at any overlap (CON-295) | `description=... files=... ac_relevant=<yes\|no> effort=<small\|large> worktree=... [base=...] [pr=merged]` |
+| `follow-up-policy.cjs` | The follow-up policy (CON-295), only when `ticketProvider.followUpPolicy` is set: `labels` works out a follow-up's labels, `dispatch` refuses a parked ticket by asking the tracker (`setup-worktree.sh` runs it), and refuses a ticket whose label differs from the parked label only in case or white space (names match exactly, a near miss is not ignored), `check` reads a filed ticket back (on GitHub it takes the issue's number, `#12` or `12`, and nothing else). For Linear and GitHub; the local provider is not supported yet. Reads `follow-up-policy.json` beside it. See `docs/config-reference.md` | `labels priority=<word> [labels=...]` \| `dispatch <ID>` \| `check <ID> [priority=<word>]` |
 | `next-report-number.sh` | Collision-safe, disk-derived filename number for the evaluator's/skeptic's next review report | `<change-dir> <kind>`                    |
 | `watchdog.sh`        | Two-signal fleet staleness watchdog (CON-177): polls transcript mtimes and exits (nonzero, diagnose-first text) on a stall; stands down silently when no lane is tracked live | `<tasks-dir> <lanes-file>` |
 
@@ -258,6 +259,14 @@ check out into a new worktree, and fails before creating one if the manifest
 is missing or lists a path the main checkout lacks. `assert-phase.sh setup`
 checks every listed path exists in the worktree. That is what lets a project
 gitignore its rendered output; see "Rendered output" in
+`docs/config-reference.md`.
+
+`follow-up-policy.json` (CON-295) is written beside them only when
+`ticketProvider.followUpPolicy` is set, and removed on a later sync when it is
+not. It holds the normalised policy that `follow-up-policy.cjs`,
+`triage-followup.sh` and `agent-guard.cjs` read. A missing file counts as "no
+policy" only when the render manifest is readable and does not list it; a
+listed but missing file refuses every command. See "Follow-up policy" in
 `docs/config-reference.md`.
 
 ## Ports

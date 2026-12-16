@@ -1,0 +1,30 @@
+Read-only check against the real Linear API, run by hand by the orchestrator at 570f10f
+(the tests use stubs only). Scripts copied to a scratch directory with a policy file:
+followUpLabel "Follow-up", parkedLabel "parked", parkPriorities none+low, neverParkLabels "Bug".
+Nothing was written to Linear.
+
+$ follow-up-policy.cjs dispatch CON-295
+PASS CON-295 does not carry the label "parked"
+rc=0
+$ follow-up-policy.cjs dispatch HEL-1155        (a ticket that is parked)
+REFUSED HEL-1155 carries the label "parked". Agents do not pick up a parked ticket. The owner removes the label in the tracker when they want it worked.
+rc=3
+$ follow-up-policy.cjs dispatch CON-999999
+REFUSED CON-999999: could not read its labels: Linear returned an error (Entity not found: Issue). This is not "not parked". Dispatch it only when the tracker can be read.
+rc=1
+$ follow-up-policy.cjs check HEL-1155
+PASS HEL-1155 has the policy labels "Follow-up", "parked" for priority "low" and no parent.
+rc=0
+$ concertino report parked    (team HEL)
+171 open parked tickets listed, oldest first, two pages read, none marked as breaking the policy
+
+Second read-only run at 92a598a (the report's query changed to containsIgnoreCase). Nothing was written to Linear.
+
+$ dispatch CON-295   -> PASS, rc=0
+$ dispatch HEL-1155  -> REFUSED, carries the label "parked", rc=3
+$ check HEL-1155     -> PASS, rc=0
+$ dispatch CON-999999 -> REFUSED, could not read its labels (Entity not found: Issue), rc=1
+$ concertino report parked (team HEL) -> 171 open parked tickets, no notes, rc=0
+$ concertino report parked, with parkedLabel spelled "Parked" in the scratch config
+  -> says no label named "Parked" exists, and lists the 171 tickets as near misses, each with the note
+     [carries "parked", a near miss of the parked label "Parked" (names match exactly): dispatch refuses this ticket until the spelling is fixed], rc=0

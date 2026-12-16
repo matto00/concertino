@@ -1,0 +1,40 @@
+CON-295 cycle 6: red before the fix, for 9.2 (policy refused with the local provider) and 9.4 (report parked near misses).
+Run in a scratch copy of HEAD d30391b (git archive) with only the new tests copied in. TMPDIR outside the repo, nice -n 19.
+
+$ node --test test/report-parked.test.js
+not ok 8 - the local provider (and its old name) is refused with the not-supported reason, before anything is read
+not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+not ok 12 - linear: the totals say which tickets are parked and which only have a near-miss spelling, and "none open" is never printed above listed near misses
+not ok 13 - linear: a label entry without a name is a failed read
+not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+# pass 9
+# fail 5
+
+$ node --test test/follow-up-policy-config.test.js
+not ok 22 - validate and sync refuse a policy with the local provider, say why and what to do, and write nothing
+not ok 24 - validate and sync refuse a policy with the manual provider, say why and what to do, and write nothing
+# pass 24
+# fail 2
+
+$ node --test test/follow-up-rules.test.js
+not ok 29 - normalizePolicy: a policy with the local provider (or its old name) is the one error, and no policy
+not ok 30 - loadPolicy: a policy file for the local provider is an error that says so
+# pass 28
+# fail 2
+
+$ bash test/scripts/follow-up-policy-render.test.sh
+  FAIL 4.local sync with the policy exits non-zero
+  FAIL 4.local the text says it is not supported yet and what to do
+  FAIL 4.local nothing is written but the config copy and the log
+  FAIL 4.local validate exits non-zero
+  FAIL 4.local validate gives the same reason
+  FAIL 4.manual sync with the policy exits non-zero
+  FAIL 4.manual the text says it is not supported yet and what to do
+  FAIL 4.manual nothing is written but the config copy and the log
+  FAIL 4.manual validate exits non-zero
+  FAIL 4.manual validate gives the same reason
+  FAIL 4.3 a failed sync leaves an existing render as it was
+  128 passed, 11 failed
+
+$ bash test/scripts/follow-up-policy.test.sh
+  47 passed, 0 failed

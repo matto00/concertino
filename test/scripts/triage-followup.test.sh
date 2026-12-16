@@ -174,5 +174,45 @@ check "triage json line: human-readable discard note still present" \
   "$(printf '%s' "$OUT" | grep -c 'discard is always a valid choice')" "1"
 rm -rf "$REPO"
 
+# --- CON-295: with the rendered follow-up policy file beside the script ------
+# A copy of the script in a scripts dir that holds follow-up-policy.json, as
+# `concertino sync` leaves it. Small work belongs in the current PR, so
+# effort=small recommends fold-in at any overlap; pr=merged keeps the old table.
+POLICY_DIR="$(mktemp -d)"
+cp "$SCRIPT" "$POLICY_DIR/triage-followup.sh"
+printf '{"generatedBy":"concertino sync","kind":"linear","followUpLabel":"Follow-up","parkedLabel":"parked","parkPriorities":["none","low"],"neverParkLabels":["Bug"]}\n' > "$POLICY_DIR/follow-up-policy.json"
+PSCRIPT="$POLICY_DIR/triage-followup.sh"
+
+REPO="$(new_repo)"
+OUT="$("$PSCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small worktree="$REPO" base=main)"
+RC=$?
+check "policy: small, no overlap: exits 0" "$RC" "0"
+check "policy: small, no overlap: recommends fold-in" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*fold-in')" "1"
+check "policy: small, no overlap: names the 1-2 rounds rule" "$(printf '%s' "$OUT" | grep -c 'fits in 1 or 2 rounds')" "1"
+check "policy: small, no overlap: the JSON line says fold-in" "$(printf '%s\n' "$OUT" | grep '^TRIAGE_JSON:' | grep -c '"recommendation":"fold-in"')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=unknown ac_relevant=no effort=small worktree="$REPO" base=main)"
+check "policy: small, unknown overlap: recommends fold-in" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*fold-in')" "1"
+OUT="$("$PSCRIPT" description="a new screen" files=b.js ac_relevant=no effort=large worktree="$REPO" base=main)"
+check "policy: large: still standalone" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*standalone')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small pr=merged worktree="$REPO" base=main)"
+RC=$?
+check "policy, pr=merged: exits 0" "$RC" "0"
+check "policy, pr=merged: small, no overlap: standalone again" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*standalone')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=a.js ac_relevant=no effort=small pr=merged worktree="$REPO" base=main)"
+check "policy, pr=merged: small, high overlap: fold-in as in the old table" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*fold-in')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small pr=open worktree="$REPO" base=main 2>&1)"
+RC=$?
+check "pr=open is refused" "$([ "$RC" -ne 0 ] && echo nonzero || echo zero)" "nonzero"
+check "pr=open: FAIL names pr" "$(printf '%s' "$OUT" | grep -c '^FAIL.*pr')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small pr= worktree="$REPO" base=main 2>&1)"
+RC=$?
+check "empty pr= is refused" "$([ "$RC" -ne 0 ] && echo nonzero || echo zero)" "nonzero"
+check "empty pr=: FAIL names pr" "$(printf '%s' "$OUT" | grep -c '^FAIL.*pr')" "1"
+OUT="$("$PSCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small worktree="$REPO" base=main 2>&1)"
+check "pr= left out is still allowed" "$?" "0"
+OUT="$("$SCRIPT" description="rename a helper" files=b.js ac_relevant=no effort=small worktree="$REPO" base=main)"
+check "no policy file: small, no overlap: standalone, as before" "$(printf '%s' "$OUT" | grep -c 'recommendation:.*standalone')" "1"
+rm -rf "$REPO" "$POLICY_DIR"
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

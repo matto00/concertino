@@ -24,6 +24,12 @@ base-branch convention), and SHALL:
   recommends `fold-in`; `ac_relevant=no` with `effort=small` and
   `overlap=partial|none|unknown` recommends `standalone`; `ac_relevant=no`
   with `effort=large` recommends `standalone` regardless of overlap;
+- when the rendered follow-up policy file is present beside the script,
+  recommend `fold-in` for `effort=small` at any overlap, because such work
+  fits in 1 or 2 rounds and belongs in the current PR; with `pr=merged` (there
+  is no current PR any more) or without that file the table above is unchanged;
+- exit non-zero when `pr=` is given with any value other than `merged`, an
+  empty one included;
 - print a plain-text block to stdout stating all four inputs, the computed
   overlap, the resulting recommendation, and the one rule that produced it,
   and note explicitly that `discard` is always a valid human choice
@@ -70,6 +76,14 @@ mirroring `gather-escalation-context.sh`'s existing failure contract.
 #### Scenario: The human-readable context block is preserved
 - **WHEN** `triage-followup.sh` succeeds
 - **THEN** the human-readable block passed through as an escalation's `context=` is still printed, unchanged in meaning
+
+#### Scenario: Small work with the follow-up policy set
+- **WHEN** the policy file is present and the script runs with `ac_relevant=no effort=small` and overlap `none`
+- **THEN** it recommends `fold-in` and names the rule; without the policy file it recommends `standalone`
+
+#### Scenario: Small work after the merge
+- **WHEN** the policy file is present and the script runs with `ac_relevant=no effort=small pr=merged` and overlap `none`
+- **THEN** it recommends `standalone`
 
 ### Requirement: The orchestrator triages a suggested follow-up before escalating, via one shared sub-procedure
 `core/roles/orchestrator.md` SHALL define a single named sub-procedure

@@ -1,0 +1,1493 @@
+CON-295 mutation evidence. Each mutant changes one line, the named test runs, the file is restored.
+Run by a script (scratch only) that applies the change, runs the command, and restores the file in a finally block.
+Guard mutants marked guard-mutation use the repo's own anchors and the same never-fires transform as test/agent-guard-mutation.test.js.
+Test commands run with TMPDIR outside the repo, under nice -n 19.
+
+## M1 labelsFor: the priority is a parked one (Low and none park)
+file: core/scripts/lib/follow-up-rules.cjs:103
+line:   if (policy.parkPriorities.includes(priority)) parked = true; // guard-mutation:park-priority
+mutant: if (false && (policy.parkPriorities.includes(priority))) parked = true; // guard-mutation:park-priority
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 1 - labelsFor: Low gets both labels
+  raw: not ok 2 - labelsFor: no priority (none) gets both labels
+
+## M2 labelsFor: a never-park label stops parking (a low bug, a none bug)
+file: core/scripts/lib/follow-up-rules.cjs:104
+line:   if ((ticketLabels || []).some((l) => policy.neverParkLabels.includes(l))) parked = false; // guard-mutation:never-park
+mutant: if (false && ((ticketLabels || []).some((l) => policy.neverParkLabels.includes(l)))) parked = false; // guard-mutation:never-park
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 4 - labelsFor: a low bug gets the follow-up label only
+  raw: not ok 5 - labelsFor: a bug with no priority gets the follow-up label only
+
+## M3 labelsFor: the follow-up label is always first
+file: core/scripts/lib/follow-up-rules.cjs:101
+line:   const labels = policy.followUpLabel ? [policy.followUpLabel] : [];
+mutant: const labels = [];
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 1 - labelsFor: Low gets both labels
+  raw: not ok 2 - labelsFor: no priority (none) gets both labels
+
+## M4 labelsFor: the parked label is added only when parked
+file: core/scripts/lib/follow-up-rules.cjs:105
+line:   if (parked) labels.push(policy.parkedLabel);
+mutant: labels.push(policy.parkedLabel);
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 3 - labelsFor: Medium, High and Urgent get the follow-up label only
+  raw: not ok 4 - labelsFor: a low bug gets the follow-up label only
+
+## M5 labelsFor: an unknown priority throws (is not none)
+file: core/scripts/lib/follow-up-rules.cjs:100
+line:   if (!PRIORITY_WORDS.includes(priority)) throw new TypeError('unknown priority ' + JSON.stringify(priority));
+mutant: if (false) throw new TypeError('unknown priority ' + JSON.stringify(priority));
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 10 - labelsFor: an unknown priority throws, it is not none
+
+## M6 priority mapping: the number table (3 and 2 swapped)
+file: core/scripts/lib/follow-up-rules.cjs:22
+line:   const NUMBER_WORDS = ['none', 'urgent', 'high', 'medium', 'low'];
+mutant: const NUMBER_WORDS = ['none', 'urgent', 'medium', 'high', 'low'];
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 11 - priorityWord: each number by name
+
+## M7 priority mapping: only 0 to 4 are numbers
+file: core/scripts/lib/follow-up-rules.cjs:33
+line:   if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 4 ? NUMBER_WORDS[v] : null;
+mutant: if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 5 ? NUMBER_WORDS[v] : null;
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 13 - priorityWord: anything else is unknown
+
+## M8 priority mapping: an existing ticket with no priority is none
+file: core/scripts/lib/follow-up-rules.cjs:42
+line:   return v === null || v === undefined ? 'none' : priorityWord(v);
+mutant: return v === null || v === undefined ? null : priorityWord(v);
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 14 - existingPriorityWord: a missing priority on an existing ticket is none; an unknown one is still unknown
+
+## M9 near miss: a case-only difference is found
+file: core/scripts/lib/follow-up-rules.cjs:112
+line:   const lower = label.toLowerCase();
+mutant: const lower = label;
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 15 - nearMiss: a case-only difference names the right spelling; an exact match and a different name are not near misses
+  raw: not ok 16 - nearMisses: lists every near miss across the three kinds of name
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-rules.test.js  ->  # pass 27 | # fail 0
+## M1 labelsFor: the priority is a parked one (Low and none park)
+file: core/scripts/lib/follow-up-rules.cjs:103
+line:   if (policy.parkPriorities.includes(priority)) parked = true; // guard-mutation:park-priority
+mutant: if (false && (policy.parkPriorities.includes(priority))) parked = true; // guard-mutation:park-priority
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 1 - labelsFor: Low gets both labels
+  raw: not ok 2 - labelsFor: no priority (none) gets both labels
+
+## M2 labelsFor: a never-park label stops parking (a low bug, a none bug)
+file: core/scripts/lib/follow-up-rules.cjs:104
+line:   if ((ticketLabels || []).some((l) => policy.neverParkLabels.includes(l))) parked = false; // guard-mutation:never-park
+mutant: if (false && ((ticketLabels || []).some((l) => policy.neverParkLabels.includes(l)))) parked = false; // guard-mutation:never-park
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 4 - labelsFor: a low bug gets the follow-up label only
+  raw: not ok 5 - labelsFor: a bug with no priority gets the follow-up label only
+
+## M3 labelsFor: the follow-up label is always first
+file: core/scripts/lib/follow-up-rules.cjs:101
+line:   const labels = policy.followUpLabel ? [policy.followUpLabel] : [];
+mutant: const labels = [];
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 1 - labelsFor: Low gets both labels
+  raw: not ok 2 - labelsFor: no priority (none) gets both labels
+
+## M4 labelsFor: the parked label is added only when parked
+file: core/scripts/lib/follow-up-rules.cjs:105
+line:   if (parked) labels.push(policy.parkedLabel);
+mutant: labels.push(policy.parkedLabel);
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 3 - labelsFor: Medium, High and Urgent get the follow-up label only
+  raw: not ok 4 - labelsFor: a low bug gets the follow-up label only
+
+## M5 labelsFor: an unknown priority throws (is not none)
+file: core/scripts/lib/follow-up-rules.cjs:100
+line:   if (!PRIORITY_WORDS.includes(priority)) throw new TypeError('unknown priority ' + JSON.stringify(priority));
+mutant: if (false) throw new TypeError('unknown priority ' + JSON.stringify(priority));
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 10 - labelsFor: an unknown priority throws, it is not none
+
+## M6 priority mapping: the number table (3 and 2 swapped)
+file: core/scripts/lib/follow-up-rules.cjs:22
+line:   const NUMBER_WORDS = ['none', 'urgent', 'high', 'medium', 'low'];
+mutant: const NUMBER_WORDS = ['none', 'urgent', 'medium', 'high', 'low'];
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 11 - priorityWord: each number by name
+
+## M7 priority mapping: only 0 to 4 are numbers
+file: core/scripts/lib/follow-up-rules.cjs:33
+line:   if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 4 ? NUMBER_WORDS[v] : null;
+mutant: if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 5 ? NUMBER_WORDS[v] : null;
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 13 - priorityWord: anything else is unknown
+
+## M8 priority mapping: an existing ticket with no priority is none
+file: core/scripts/lib/follow-up-rules.cjs:42
+line:   return v === null || v === undefined ? 'none' : priorityWord(v);
+mutant: return v === null || v === undefined ? null : priorityWord(v);
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 14 - existingPriorityWord: a missing priority on an existing ticket is none; an unknown one is still unknown
+
+## M9 near miss: a case-only difference is found
+file: core/scripts/lib/follow-up-rules.cjs:112
+line:   const lower = label.toLowerCase();
+mutant: const lower = label;
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 15 - nearMiss: a case-only difference names the right spelling; an exact match and a different name are not near misses
+  raw: not ok 16 - nearMisses: lists every near miss across the three kinds of name
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-rules.test.js  ->  # pass 27 | # fail 0
+## M1 near miss: labels command refuses a near miss
+file: core/scripts/follow-up-policy.cjs:61
+line:   if (misses.length) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 4 - labels: a never-park label in another case is refused with the right spelling
+  raw: not ok 5 - labels: a policy label in another case is refused with the right spelling
+
+## M2 policy file: listed but missing refuses
+file: core/scripts/lib/follow-up-rules.cjs:160
+line:   if (manifest.rendered.includes(POLICY_REL)) return { state: 'error', reason: 'the render manifest lists ' + POLICY_REL + ' and it is missing' };
+mutant: if (false) return { state: 'error', reason: 'the render manifest lists ' + POLICY_REL + ' and it is missing' };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 10 - a policy file that is listed but missing refuses every command, dispatch included
+
+## M3 policy file: no readable manifest refuses
+file: core/scripts/lib/follow-up-rules.cjs:159
+line:   if (!isObject(manifest) || !Array.isArray(manifest.rendered)) return { state: 'error', reason: 'there is no policy file and no readable render manifest, so it cannot be told whether a policy was configured' };
+mutant: if (false) return { state: 'error', reason: 'there is no policy file and no readable render manifest, so it cannot be told whether a policy was configured' };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 11 - no policy file and no readable manifest refuses; so does a file that is not JSON or fails the normaliser
+
+## M4 policy file: a file failing the normaliser refuses
+file: core/scripts/lib/follow-up-rules.cjs:171
+line:   if (!policy) return { state: 'error', reason: 'the policy file is not valid: ' + errors[0].message };
+mutant: if (false) return { state: 'error', reason: 'the policy file is not valid: ' + errors[0].message };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 11 - no policy file and no readable manifest refuses; so does a file that is not JSON or fails the normaliser
+
+## M5 policy file: not JSON refuses
+file: core/scripts/lib/follow-up-rules.cjs:164
+line:   try { doc = JSON.parse(text); } catch (_) { return { state: 'error', reason: 'the policy file is not valid JSON' }; }
+mutant: try { doc = JSON.parse(text); } catch (_) { return { state: 'off' }; }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 11 - no policy file and no readable manifest refuses; so does a file that is not JSON or fails the normaliser
+
+## M6 dispatch: a parked ticket is refused (exit 3)
+file: core/scripts/follow-up-policy.cjs:85
+line:   if (t.labels.includes(policy.parkedLabel)) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 13 - dispatch linear: a parked ticket is refused with exit 3, the owner removes the label, and the same ticket passes once the label is gone
+  raw: not ok 34 - dispatch linear: no variable moves the request off Linear (the stub exits 97 on any other host)
+
+## M7 dispatch: a label compared case-insensitively would park "Parked"
+file: core/scripts/follow-up-policy.cjs:85
+line:   if (t.labels.includes(policy.parkedLabel)) {
+mutant: if (t.labels.some((l) => l.toLowerCase() === policy.parkedLabel.toLowerCase())) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 14 - dispatch linear: label names match exactly, so "Parked" does not park a ticket
+
+## M8 dispatch: extra arguments are refused (no way to pass labels)
+file: core/scripts/follow-up-policy.cjs:75
+line:   if (args.length !== 1) { err('FAIL ' + USAGE); return 1; }
+mutant: if (args.length < 1) { err('FAIL ' + USAGE); return 1; }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 36 - dispatch: no argument, flag or setting supplies labels or skips the lookup
+
+## M9 dispatch: with no policy it passes, the other commands exit 2
+file: core/scripts/follow-up-policy.cjs:147
+line:   err('no follow-up policy is configured (ticketProvider.followUpPolicy is not set), so `' + cmd + '` has nothing to apply.');
+mutant: err('no follow-up policy is configured (ticketProvider.followUpPolicy is not set), so `' + cmd + '` has nothing to apply.');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 9 - with no policy: dispatch passes, labels and check exit 2 saying so
+
+## M10 dispatch: a policy file in error refuses
+file: core/scripts/follow-up-policy.cjs:141
+line:   if (loaded.state === 'error') {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 10 - a policy file that is listed but missing refuses every command, dispatch included
+  raw: not ok 11 - no policy file and no readable manifest refuses; so does a file that is not JSON or fails the normaliser
+
+## M11 dispatch: the parked label missing in Linear refuses
+file: core/scripts/follow-up-policy.cjs:89
+line:   if (t.parkedLabelChecked && !t.parkedLabelExists) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 30 - dispatch linear: the parked label not existing in the tracker is a refusal that says the labels could not be read, never "not parked"
+
+## M12 dispatch: a lookup failure is a refusal, not a pass
+file: core/scripts/follow-up-policy.cjs:81
+line:   if (!(e instanceof LookupError)) throw e;
+mutant: if (!(e instanceof LookupError)) throw e;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 16 - dispatch linear: no key is a refusal that says the labels could not be read, never "not parked"
+  raw: not ok 17 - dispatch linear: HTTP 500 is a refusal that says the labels could not be read, never "not parked"
+
+## M13 lookup linear: no key
+file: core/scripts/lib/ticket-lookup.cjs:62
+line:   if (!key) fail('LINEAR_API_KEY is not set');
+mutant: if (false) fail('LINEAR_API_KEY is not set');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 16 - dispatch linear: no key is a refusal that says the labels could not be read, never "not parked"
+
+## M14 lookup linear: transport error
+file: core/scripts/lib/ticket-lookup.cjs:67
+line:   fail('the request to Linear failed (' + scrub(e && e.message, key) + ')');
+mutant: return { identifier: id, labels: [], priority: 'none', parent: null, parentKnown: true, parkedLabelExists: true, parkedLabelChecked: true };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 19 - dispatch linear: a timeout is a refusal that says the labels could not be read, never "not parked"
+  raw: not ok 20 - dispatch linear: a transport error is a refusal that says the labels could not be read, never "not parked"
+
+## M15 lookup linear: HTTP status
+file: core/scripts/lib/ticket-lookup.cjs:70
+line:   if (res.status < 200 || res.status >= 300) fail('Linear answered HTTP ' + res.status);
+mutant: if (false) fail('Linear answered HTTP ' + res.status);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 17 - dispatch linear: HTTP 500 is a refusal that says the labels could not be read, never "not parked"
+  raw: not ok 18 - dispatch linear: HTTP 401 is a refusal that says the labels could not be read, never "not parked"
+
+## M16 lookup linear: body is not JSON
+file: core/scripts/lib/ticket-lookup.cjs:72
+line:   try { json = JSON.parse(res.body); } catch (_) { fail('the answer from Linear was not JSON'); }
+mutant: try { json = JSON.parse(res.body); } catch (_) { json = null; }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 22 - dispatch linear: a body that is not JSON is a refusal that says the labels could not be read, never "not parked"
+
+## M17 lookup linear: GraphQL errors
+file: core/scripts/lib/ticket-lookup.cjs:73
+line:   if (json && Array.isArray(json.errors) && json.errors.length) fail('Linear returned an error (' + scrub((json.errors[0] && json.errors[0].message) || 'GraphQL error', key) + ')');
+mutant: if (false) fail('Linear returned an error (' + scrub((json.errors[0] && json.errors[0].message) || 'GraphQL error', key) + ')');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 21 - dispatch linear: GraphQL errors is a refusal that says the labels could not be read, never "not parked"
+  raw: not ok 33 - dispatch linear: a key inside an error message is never printed
+
+## M18 lookup linear: no such ticket
+file: core/scripts/lib/ticket-lookup.cjs:76
+line:   if (!issue) fail('Linear has no ticket ' + id);
+mutant: if (!issue) return { identifier: id, labels: [], priority: 'none', parent: null, parentKnown: true, parkedLabelExists: true, parkedLabelChecked: true };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 23 - dispatch linear: no such ticket is a refusal that says the labels could not be read, never "not parked"
+  raw: not ok 29 - dispatch linear: no data at all is a refusal that says the labels could not be read, never "not parked"
+
+## M19 lookup linear: another identifier came back
+file: core/scripts/lib/ticket-lookup.cjs:77
+line:   if (typeof issue.identifier !== 'string' || issue.identifier.toUpperCase() !== id.toUpperCase()) fail('Linear answered for another ticket (' + scrub(issue.identifier, key) + ')');
+mutant: if (false) fail('Linear answered for another ticket (' + scrub(issue.identifier, key) + ')');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 24 - dispatch linear: another ticket answering is a refusal that says the labels could not be read, never "not parked"
+
+## M20 lookup linear: labels missing
+file: core/scripts/lib/ticket-lookup.cjs:79
+line:   if (!conn || !Array.isArray(conn.nodes) || !conn.pageInfo) fail('the answer has no complete label list');
+mutant: if (!conn) fail('the answer has no complete label list');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 26 - dispatch linear: a label list without pageInfo is a refusal that says the labels could not be read, never "not parked"
+
+## M21 lookup linear: labels cut off
+file: core/scripts/lib/ticket-lookup.cjs:80
+line:   if (conn.pageInfo.hasNextPage !== false) fail('the label list is cut off after ' + LABEL_PAGE + ' labels');
+mutant: if (false) fail('the label list is cut off after ' + LABEL_PAGE + ' labels');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 27 - dispatch linear: a label list cut off is a refusal that says the labels could not be read, never "not parked"
+
+## M22 lookup linear: a label without a name
+file: core/scripts/lib/ticket-lookup.cjs:82
+line:   if (!labels.every((n) => typeof n === 'string')) fail('the label list has an entry without a name');
+mutant: if (false) fail('the label list has an entry without a name');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 28 - dispatch linear: a label entry without a name is a refusal that says the labels could not be read, never "not parked"
+
+## M23 lookup linear: unknown priority from the tracker
+file: core/scripts/lib/ticket-lookup.cjs:86
+line:   if (priority === null) fail('the ticket has a priority this tool does not know');
+mutant: 
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 32 - dispatch linear: an unknown priority is a refusal that says the labels could not be read, never "not parked"
+
+## M24 lookup linear: the id is checked before a query is built
+file: core/scripts/lib/ticket-lookup.cjs:173
+line:   if (typeof id !== 'string' || !ID_RE.test(id)) fail('"' + scrub(id, null) + '" is not a ticket id');
+mutant: if (false) fail('"' + scrub(id, null) + '" is not a ticket id');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 35 - dispatch: an id that is not a ticket id is refused before any request
+
+## M25 lookup github: gh missing
+file: core/scripts/lib/ticket-lookup.cjs:108
+line:   if (e && e.code === 'ENOENT') fail('gh is not installed');
+mutant: if (false) fail('gh is not installed');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 40 - dispatch github: gh missing is a refusal that says the labels could not be read
+
+## M26 lookup github: gh failing
+file: core/scripts/lib/ticket-lookup.cjs:109
+line:   fail('gh failed (' + scrub((e && e.stderr ? String(e.stderr).trim().split('\n')[0] : '') || (e && e.message) || 'error', null) + ')');
+mutant: return { identifier: id, labels: [], priority: null, parent: null, parentKnown: false, parkedLabelExists: null, parkedLabelChecked: false }; fail('gh failed (' + scrub((e && e.stderr ? String(e.stderr).trim().split('\n')[0] : '') || (e && e.message) || 'error', null) + ')');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 41 - dispatch github: gh failing is a refusal that says the labels could not be read
+
+## M27 lookup github: another issue answering
+file: core/scripts/lib/ticket-lookup.cjs:113
+line:   if (!json || Number(json.number) !== Number(number)) fail('gh answered for another ticket');
+mutant: if (!json) fail('gh answered for another ticket');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 43 - dispatch github: another issue answering is a refusal that says the labels could not be read
+
+## M28 lookup github: labels missing
+file: core/scripts/lib/ticket-lookup.cjs:114
+line:   if (!Array.isArray(json.labels) || !json.labels.every((l) => l && typeof l.name === 'string')) fail('the answer has no complete label list');
+mutant: if (!Array.isArray(json.labels)) fail('the answer has no complete label list');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 45 - dispatch github: a label without a name is a refusal that says the labels could not be read
+
+## M29 lookup github: GH_REPO cleared
+file: core/scripts/lib/ticket-lookup.cjs:102
+line:   delete childEnv.GH_REPO;
+mutant: 
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 39 - dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to
+
+## M30 lookup github: GH_HOST cleared
+file: core/scripts/lib/ticket-lookup.cjs:103
+line:   delete childEnv.GH_HOST;
+mutant: 
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 39 - dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to
+
+## M31 lookup github: gh runs in the script's checkout, not the caller's directory
+file: core/scripts/lib/ticket-lookup.cjs:106
+line:   out = execFileSync('gh', ['issue', 'view', number, '--json', 'number,labels'], { cwd: repoRoot, env: childEnv, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] });
+mutant: out = execFileSync('gh', ['issue', 'view', number, '--json', 'number,labels'], { cwd: process.cwd(), env: childEnv, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] });
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 39 - dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to
+
+## M32 lookup local: the main checkout is found from the script, not the caller's directory
+file: core/scripts/lib/ticket-lookup.cjs:144
+line:   common = execFileSync('git', ['-C', scriptDir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { env, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+mutant: common = execFileSync('git', ['-C', process.cwd(), 'rev-parse', '--path-format=absolute', '--git-common-dir'], { env, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 47 - dispatch local: parked is refused; a file with no labels line, an empty labels line or an empty list passes
+  raw: not ok 48 - dispatch local: a missing file is a refusal that says the labels could not be read
+
+## M33 lookup local: GIT_* variables are dropped
+file: core/scripts/lib/ticket-lookup.cjs:141
+line:   for (const k of Object.keys(process.env)) if (!k.startsWith('GIT_')) env[k] = process.env[k];
+mutant: for (const k of Object.keys(process.env)) env[k] = process.env[k];
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 59 - dispatch local: a git environment inherited from a hook does not redirect the lookup
+
+## M34 lookup local: frontmatter fails closed on a line that is not key: value
+file: core/scripts/lib/ticket-lookup.cjs:132
+line:   if (!kv) fail('the ticket file has a frontmatter line that is not "key: value"');
+mutant: if (!kv) continue;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 49 - dispatch local: a labels list written on following lines is a refusal that says the labels could not be read
+  raw: not ok 50 - dispatch local: a labels list on following lines with a colon is a refusal that says the labels could not be read
+
+## M35 lookup local: a labels value that is not a list
+file: core/scripts/lib/ticket-lookup.cjs:159
+line:   if (!(f.labels.startsWith('[') && f.labels.endsWith(']'))) fail('the "labels" value is not a list');
+mutant: if (false) fail('the "labels" value is not a list');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 51 - dispatch local: a labels value that is not a list is a refusal that says the labels could not be read
+
+## M36 lookup local: two labels lines
+file: core/scripts/lib/ticket-lookup.cjs:133
+line:   if (['labels', 'priority', 'parent', 'id'].includes(kv[1]) && kv[1] in fields) fail('the ticket file has "' + kv[1] + '" twice');
+mutant: if (false) fail('the ticket file has "' + kv[1] + '" twice');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 52 - dispatch local: two labels lines is a refusal that says the labels could not be read
+
+## M37 lookup local: no closing frontmatter line
+file: core/scripts/lib/ticket-lookup.cjs:127
+line:   if (!m) fail('the ticket file has no frontmatter with a closing line');
+mutant: if (!m) return {};
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 53 - dispatch local: frontmatter without a closing line is a refusal that says the labels could not be read
+  raw: not ok 54 - dispatch local: no frontmatter is a refusal that says the labels could not be read
+
+## M38 lookup local: a file for another ticket
+file: core/scripts/lib/ticket-lookup.cjs:156
+line:   if (f.id !== undefined && unquote(f.id) !== id) fail('the ticket file is for another ticket');
+mutant: if (false) fail('the ticket file is for another ticket');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 55 - dispatch local: a file for another ticket is a refusal that says the labels could not be read
+
+## M39 lookup local: a missing file
+file: core/scripts/lib/ticket-lookup.cjs:154
+line:   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { fail('the ticket file tickets/' + id + '.md ' + (e && e.code === 'ENOENT' ? 'does not exist' : 'cannot be read')); }
+mutant: try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return { identifier: id, labels: [], priority: 'none', parent: null, parentKnown: true, parkedLabelExists: null, parkedLabelChecked: false }; fail('the ticket file tickets/' + id + '.md ' + (e && e.code === 'ENOENT' ? 'does not exist' : 'cannot be read')); }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 48 - dispatch local: a missing file is a refusal that says the labels could not be read
+  raw: not ok 57 - dispatch local: a ticket file that is a directory is a refusal that says the labels could not be read
+
+## M40 check: a missing policy label
+file: core/scripts/follow-up-policy.cjs:125
+line:   if (missing.length) problems.push('it lacks the label ' + quote(missing));
+mutant: if (false) problems.push('it lacks the label ' + quote(missing));
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+  raw: not ok 65 - check local: reads the numeric priority line (no line is none) and a parent line
+
+## M41 check: a label that should not be there
+file: core/scripts/follow-up-policy.cjs:126
+line:   if (extra.length) problems.push('it should not carry the label ' + quote(extra));
+mutant: if (false) problems.push('it should not carry the label ' + quote(extra));
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+  raw: not ok 64 - check github: needs priority=<word>, says it used the stated one, and reads no parent
+
+## M42 check: a parent
+file: core/scripts/follow-up-policy.cjs:127
+line:   if (t.parent) problems.push('it has the parent ' + t.parent + '; a follow-up has none');
+mutant: if (false) problems.push('it has the parent ' + t.parent + '; a follow-up has none');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+  raw: not ok 65 - check local: reads the numeric priority line (no line is none) and a parent line
+
+## M43 check: a near miss in the ticket's labels
+file: core/scripts/follow-up-policy.cjs:121
+line:   for (const m of R.nearMisses(policy, t.labels)) problems.push('the label "' + m.given + '" should be spelled "' + m.right + '"');
+mutant: for (const m of []) problems.push('the label "' + m.given + '" should be spelled "' + m.right + '"');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - check linear: each way a filed ticket breaks the policy is a FAIL that says how to correct it
+  raw: FAIL CON-5 breaks the follow-up policy: it lacks the label "Follow-up".
+
+## M44 check: GitHub needs a stated priority
+file: core/scripts/follow-up-policy.cjs:113
+line:   if (p.kv.priority === undefined) { err('FAIL ' + id + ': this provider has no priority field, so check needs priority=<word>, the one given to `labels`.'); return 1; }
+mutant: if (false) { err('FAIL ' + id + ': this provider has no priority field, so check needs priority=<word>, the one given to `labels`.'); return 1; }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 64 - check github: needs priority=<word>, says it used the stated one, and reads no parent
+  raw: FAIL unknown priority "undefined". Use none, low, medium, high, urgent, or 0 to 4.
+
+## M45 check: a failed lookup is a FAIL
+file: core/scripts/follow-up-policy.cjs:106
+line:   err('FAIL ' + id + ': could not read the ticket: ' + e.message + '. Run the check again when it can be read.');
+mutant: return 0;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 63 - check: a failed lookup is a FAIL, never a pass
+
+## M46 labels: a missing priority is refused, not none
+file: core/scripts/follow-up-policy.cjs:55
+line:   if (p.kv.priority === undefined) { err('FAIL priority= is required. There is no default: a missing priority is not "none".'); return 1; }
+mutant: if (p.kv.priority === undefined) p.kv.priority = 'none';
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 6 - labels: a missing or unknown priority is refused, not read as none
+
+## M47 labels: an unknown priority is refused
+file: core/scripts/follow-up-policy.cjs:57
+line:   if (priority === null) { err('FAIL unknown priority "' + p.kv.priority + '". Use none, low, medium, high, urgent, or 0 to 4.'); return 1; }
+mutant: const given = parseLabelsArg(p.kv.labels);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 6 - labels: a missing or unknown priority is refused, not read as none
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-policy-script.test.js  ->  # pass 66 | # fail 0
+## M1 guard: a follow-up is detected from its labels or description
+file: core/scripts/agent-guard.cjs:96
+line:   if (!named && !described) return null; // guard-mutation:follow-up-detect
+mutant: if (false && (!named && !described)) return null; // guard-mutation:follow-up-detect
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 9 - a created ticket with no policy label and no origin line is allowed, parent or not
+
+## M2 guard: a policy or never-park label in another case
+file: core/scripts/agent-guard.cjs:98
+line:   if (misses.length) return refuse('follow-up-filing', misses[0].given, 'Label names match exactly and case matters. ' + misses.map((m) => '"' + m.given + '" is spelled "' + m.right + '"').join('; ') + '.'); // guard-mutation:follow-up-case
+mutant: if (false && (misses.length)) return refuse('follow-up-filing', misses[0].given, 'Label names match exactly and case matters. ' + misses.map((m) => '"' + m.given + '" is spelled "' + m.right + '"').join('; ') + '.'); // guard-mutation:follow-up-case
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 6 - a bug label in another case is refused with the right spelling
+
+## M3 guard: a follow-up with a parent
+file: core/scripts/agent-guard.cjs:99
+line:   if (present(input.parentId)) return refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the placement ladder picks the project.'); // guard-mutation:follow-up-parent
+mutant: if (false && (present(input.parentId))) return refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the placement ladder picks the project.'); // guard-mutation:follow-up-parent
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 8 - a follow-up with a parent is refused, with and without the right labels
+
+## M4 guard: the policy labels differ from the worked-out ones
+file: core/scripts/agent-guard.cjs:104
+line:   if (want.length !== have.length || want.some((l) => !have.includes(l))) return refuse('follow-up-filing', quoted(have) || 'no policy label', 'For priority "' + priority + '" send the policy labels ' + quoted(want) + ' and no parent. Keep your other labels. Set the same priority on the ticket.'); // guard-mutation:follow-up-labels
+mutant: if (false && (want.length !== have.length || want.some((l) => !have.includes(l)))) return refuse('follow-up-filing', quoted(have) || 'no policy label', 'For priority "' + priority + '" send the policy labels ' + quoted(want) + ' and no parent. Keep your other labels. Set the same priority on the ticket.'); // guard-mutation:follow-up-labels
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 1 - a low follow-up without the parked label is refused and the text names both labels
+  raw: not ok 2 - a follow-up with no priority counts as none and needs both labels
+
+## M5 guard: removing the parked label
+file: core/scripts/agent-guard.cjs:85
+line:   if (input.removeLabels.some((l) => l.toLowerCase() === policy.parkedLabel.toLowerCase())) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+mutant: if (false && (input.removeLabels.some((l) => l.toLowerCase() === policy.parkedLabel.toLowerCase()))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 15 - an update that removes the parked label is refused and has no route
+
+## M6 guard: policy off allows, policy unreadable refuses
+file: core/scripts/agent-guard.cjs:110
+line:   if (loaded.state !== 'on') return loaded.state === 'off' ? null : refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+mutant: if (false && (loaded.state !== 'on')) return loaded.state === 'off' ? null : refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 17 - with no policy file, and a manifest that does not list one, a filing call is allowed
+  raw: not ok 18 - a policy file the manifest lists but that is missing refuses a filing call
+
+## M7 guard: an unknown priority is refused
+file: core/scripts/agent-guard.cjs:101
+line:   if (priority === null) return refuse('follow-up-filing', 'priority', 'The priority is not one of 0 to 4 (or none, low, medium, high, urgent), so the labels cannot be worked out.');
+mutant: if (false) return refuse('follow-up-filing', 'priority', 'The priority is not one of 0 to 4 (or none, low, medium, high, urgent), so the labels cannot be worked out.');
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 13 - an unknown priority is refused even when the labels would be right for none
+
+## M8 guard: a missing priority counts as none
+file: core/scripts/agent-guard.cjs:100
+line:   const priority = input.priority === undefined ? 'none' : F.priorityWord(input.priority);
+mutant: const priority = input.priority === undefined ? 'medium' : F.priorityWord(input.priority);
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 2 - a follow-up with no priority counts as none and needs both labels
+
+## M9 guard: an unreadable policy refuses a filing call
+file: core/scripts/agent-guard.cjs:110
+line:   if (loaded.state !== 'on') return loaded.state === 'off' ? null : refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+mutant: if (loaded.state !== 'on') return loaded.state === 'off' ? null : null; refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 18 - a policy file the manifest lists but that is missing refuses a filing call
+  raw: not ok 19 - a policy file that is not valid, or has no manifest beside it, refuses a filing call
+
+## M10 guard: labels that are not a list refuse
+file: core/scripts/agent-guard.cjs:91
+line:   if (!lists.every(isNames)) return refuse('follow-up-filing', null, 'The labels of this call are not a list of strings, so it cannot be judged.');
+mutant: if (false) return refuse('follow-up-filing', null, 'The labels of this call are not a list of strings, so it cannot be judged.');
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 11 - labels that are not a list of strings are refused
+
+## M11 guard: removeLabels that is not a list refuses
+file: core/scripts/agent-guard.cjs:84
+line:   if (!isNames(input.removeLabels)) return refuse('parked-label-removal', null, 'removeLabels is not a list of strings, so the call cannot be judged.');
+mutant: if (false) return refuse('parked-label-removal', null, 'removeLabels is not a list of strings, so the call cannot be judged.');
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 15 - an update that removes the parked label is refused and has no route
+
+## M12 guard: the tool names are judged
+file: core/scripts/agent-guard.cjs:136
+line:   if (SAVE_ISSUE_TOOLS.has(tool)) return judgeFiling(input, opts) || { allow: true };
+mutant: if (false) return judgeFiling(input, opts) || { allow: true };
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 1 - a low follow-up without the parked label is refused and the text names both labels
+  raw: not ok 2 - a follow-up with no priority counts as none and needs both labels
+
+## M13 guard: the refusal names the route
+file: core/scripts/agent-guard.cjs:32
+line:   const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit', 'follow-up-filing']);
+mutant: const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit', ]);
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 1 - a low follow-up without the parked label is refused and the text names both labels
+
+## M14 sync: the matcher is widened with the policy (Linear)
+file: lib/cli/agent-guard.js:36
+line:   return { enabled, refuseInPlaceEdits: g.refuseInPlaceEdits !== false, filing: enabled && filingWanted(c) };
+mutant: return { enabled, refuseInPlaceEdits: g.refuseInPlaceEdits !== false, filing: false };
+test:   node --test test/agent-guard-render.test.js
+RED (exit 1)
+  raw: not ok 40 - policy on with Linear: the matcher also holds the save-issue names, the guard appears once, a second sync changes nothing
+  raw: not ok 44 - a handler in a group the project owns keeps that group's matcher, and doctor warns that filing calls are not checked
+
+## M15 sync: only a Linear provider widens the matcher
+file: lib/cli/follow-up.js:25
+line:   return !!policyOf(c) && c.ticketProvider.kind === 'linear';
+mutant: return !!policyOf(c);
+test:   node --test test/agent-guard-render.test.js
+RED (exit 1)
+  raw: not ok 41 - policy on with GitHub or local: the matcher is unchanged, and Codex and OpenCode are unchanged
+
+## M16 doctor: a shared group whose matcher lacks the names
+file: lib/cli/agent-guard.js:299
+line:   if (lacking.length) res.push({ level: 'warn', label: 'claude-code', message: 'the follow-up policy is set, but the matcher of the group that holds the guard hook ("' + homes[0].matcher + '") lacks ' + lacking.join(' and ') + ', so ticket-filing calls are not checked; add the names to that matcher or give the guard its own group' });
+mutant: if (false) res.push({ level: 'warn', label: 'claude-code', message: 'the follow-up policy is set, but the matcher of the group that holds the guard hook ("' + homes[0].matcher + '") lacks ' + lacking.join(' and ') + ', so ticket-filing calls are not checked; add the names to that matcher or give the guard its own group' });
+test:   node --test test/agent-guard-render.test.js
+RED (exit 1)
+  raw: not ok 44 - a handler in a group the project owns keeps that group's matcher, and doctor warns that filing calls are not checked
+
+## M17 doctor: the guard's follow-up-rules module is expected
+file: lib/cli/agent-guard.js:314
+line:   const libs = ['shell-words.cjs', 'guard-paths.cjs', 'guard-shell.cjs', 'follow-up-rules.cjs'].filter((f) => !exists(path.join(out, 'scripts', 'concertino', 'lib', f)));
+mutant: const libs = ['shell-words.cjs', 'guard-paths.cjs', 'guard-shell.cjs'].filter((f) => !exists(path.join(out, 'scripts', 'concertino', 'lib', f)));
+test:   node --test test/agent-guard-render.test.js
+RED (exit 1)
+  raw: not ok 46 - doctor warns when the guard's follow-up-rules module is missing from scripts/concertino/lib
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/agent-guard-followup.test.js  ->  # pass 21 | # fail 0
+GREEN  node --test test/agent-guard-render.test.js  ->  # pass 46 | # fail 0
+## M1 config: parked label equal to the follow-up label
+file: core/scripts/lib/follow-up-rules.cjs:84
+line:   if (parked !== null && followUp !== null && parked === followUp) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 16 - validate and sync refuse the parked label equal to the follow-up label and name followUpPolicy.parkedLabel
+
+## M2 config: parked or follow-up label inside neverParkLabels
+file: core/scripts/lib/follow-up-rules.cjs:89
+line:   if (label !== null && never.includes(label)) bad('followUpPolicy.neverParkLabels', 'ticketProvider.followUpPolicy.neverParkLabels must not contain the ' + name + ' "' + label + '"');
+mutant: if (false) bad('followUpPolicy.neverParkLabels', 'ticketProvider.followUpPolicy.neverParkLabels must not contain the ' + name + ' "' + label + '"');
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 17 - validate and sync refuse the parked label in neverParkLabels and name followUpPolicy.neverParkLabels
+  raw: not ok 18 - validate and sync refuse the follow-up label in neverParkLabels and name followUpPolicy.neverParkLabels
+
+## M3 config: neverParkLabels is required
+file: core/scripts/lib/follow-up-rules.cjs:78
+line:   if (!Array.isArray(n) || !n.every(isName)) {
+mutant: if (n !== undefined && (!Array.isArray(n) || !n.every(isName))) {
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 9 - validate and sync refuse no neverParkLabels and name followUpPolicy.neverParkLabels
+
+## M4 config: parkPriorities words only
+file: core/scripts/lib/follow-up-rules.cjs:69
+line:   if (!Array.isArray(p) || p.length === 0 || !p.every((x) => typeof x === 'string' && PRIORITY_WORDS.includes(x))) {
+mutant: if (!Array.isArray(p) || p.length === 0 || !p.every((x) => typeof x === 'string')) {
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 13 - validate and sync refuse an unknown priority word and name followUpPolicy.parkPriorities
+
+## M5 config: an unknown key
+file: core/scripts/lib/follow-up-rules.cjs:57
+line:   if (!POLICY_KEYS.includes(k)) bad('followUpPolicy.' + k, 'ticketProvider.followUpPolicy.' + k + ' is not a known key (known: ' + POLICY_KEYS.join(', ') + ')');
+mutant: if (false) bad('followUpPolicy.' + k, 'ticketProvider.followUpPolicy.' + k + ' is not a known key (known: ' + POLICY_KEYS.join(', ') + ')');
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 15 - validate and sync refuse an unknown key and name followUpPolicy.parkLabel
+
+## M6 config: followUpLabel is required with the policy
+file: core/scripts/lib/follow-up-rules.cjs:60
+line:   if (followUp === null) bad('followUpLabel', 'ticketProvider.followUpLabel is required when ticketProvider.followUpPolicy is set, and must be a non-empty string');
+mutant: if (false) bad('followUpLabel', 'ticketProvider.followUpLabel is required when ticketProvider.followUpPolicy is set, and must be a non-empty string');
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 19 - a policy without followUpLabel is refused
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-policy-config.test.js  ->  # pass 21 | # fail 0
+## M1 report: an unreadable local ticket file is an error
+file: lib/cli/report-parked.js:106
+line:   if (r.unreadable > 0) fail(r.unreadable + ' ticket file(s) under tickets/ cannot be read, so a parked ticket could be missing from the list');
+mutant: if (false) fail(r.unreadable + ' ticket file(s) under tickets/ cannot be read, so a parked ticket could be missing from the list');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 7 - local: lists open parked tickets by id with age unknown, and an unreadable ticket file is an error
+  raw: not ok 9 - the CLI: report parked is a known report, exits 1 with an error on a failed read, and writes nothing
+
+## M2 report: a cut-off GitHub list is an error
+file: lib/cli/report-parked.js:96
+line:   if (list.length >= GH_LIMIT) fail('gh returned ' + GH_LIMIT + ' issues, the limit, so the list is cut off');
+mutant: if (false) fail('gh returned ' + GH_LIMIT + ' issues, the limit, so the list is cut off');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 6 - github: lists open issues with the label through gh, and a full page is reported as cut off
+
+## M3 report: a label list cut off on a ticket is an error
+file: lib/cli/report-parked.js:69
+line:   if (!n.labels || !Array.isArray(n.labels.nodes) || !n.labels.pageInfo || n.labels.pageInfo.hasNextPage !== false) fail('the labels of ' + n.identifier + ' are cut off or missing');
+mutant: if (!n.labels || !Array.isArray(n.labels.nodes) || !n.labels.pageInfo || false) fail('the labels of ' + n.identifier + ' are cut off or missing');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 4 - linear: a failed or cut-off read is an error, never "no parked tickets"
+
+## M4 report: a missing next-page cursor is an error
+file: lib/cli/report-parked.js:79
+line:   if (!conn.pageInfo.endCursor || conn.pageInfo.endCursor === after) fail('Linear gave no next page cursor; the list is cut off');
+mutant: if (false) fail('Linear gave no next page cursor; the list is cut off');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 4 - linear: a failed or cut-off read is an error, never "no parked tickets"
+
+## M5 report: a ticket with a never-park label is marked
+file: lib/cli/report-parked.js:117
+line:   if (never.length) out.push('carries never-park label ' + never.join(', '));
+mutant: if (false) out.push('carries never-park label ' + never.join(', '));
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 2 - linear: a ticket that breaks the policy is marked: a never-park label, a priority that is not parked, a parent
+  raw: not ok 6 - github: lists open issues with the label through gh, and a full page is reported as cut off
+
+## M6 report: oldest first
+file: lib/cli/report-parked.js:126
+line:   if (a.createdAt !== null && b.createdAt !== null && a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+mutant: if (a.createdAt !== null && b.createdAt !== null && a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 1 - linear: lists every open parked ticket, oldest first, with priority, age, title and link
+  raw: not ok 6 - github: lists open issues with the label through gh, and a full page is reported as cut off
+
+## M7 report: no policy is an error
+file: lib/cli/report-parked.js:154
+line:   if (!policy) fail(errors.length ? errors[0].message : 'no follow-up policy is set (ticketProvider.followUpPolicy), so there is no parked label to list');
+mutant: if (false) fail(errors.length ? errors[0].message : 'no follow-up policy is set (ticketProvider.followUpPolicy), so there is no parked label to list');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 8 - with no policy set, or a broken one, the report is an error naming why
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/report-parked.test.js  ->  # pass 9 | # fail 0
+## M1 triage: small work is fold-in with the policy file
+file: core/scripts/triage-followup.sh:173
+line:   elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ] && [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+mutant: elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ] && [ -f "${SCRIPT_DIR}/nope.json" ]; then
+test:   bash test/scripts/triage-followup.test.sh
+RED (exit 1)
+  raw: FAIL policy: small, no overlap: recommends fold-in
+  raw: FAIL policy: small, no overlap: names the 1-2 rounds rule
+
+## M2 triage: small work is standalone without the policy file
+file: core/scripts/triage-followup.sh:173
+line:   elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ] && [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+mutant: elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ]; then
+test:   bash test/scripts/triage-followup.test.sh
+RED (exit 1)
+  raw: FAIL files=unknown: recommends standalone (unknown is never overlap)
+  raw: FAIL partial overlap: recommends standalone
+
+## M3 triage: pr=merged keeps the old table
+file: core/scripts/triage-followup.sh:173
+line:   elif [ "$EFFORT" = "small" ] && [ "$PR_STATE" != "merged" ] && [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+mutant: elif [ "$EFFORT" = "small" ] && [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+test:   bash test/scripts/triage-followup.test.sh
+RED (exit 1)
+  raw: FAIL policy, pr=merged: small, no overlap: standalone again
+
+## M4 triage: pr= with another value is a FAIL
+file: core/scripts/triage-followup.sh:133
+line:   *) fail "pr must be 'merged' when given, got '${PR_STATE}'" ;;
+mutant: *) : ; true "pr must be 'merged' when given, got '${PR_STATE}'" ;;
+test:   bash test/scripts/triage-followup.test.sh
+RED (exit 1)
+  raw: FAIL pr=open is refused
+  raw: FAIL pr=open: FAIL names pr
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  bash test/scripts/triage-followup.test.sh  ->    56 passed, 0 failed
+## M1 setup-worktree: the dispatch call is made
+file: core/scripts/setup-worktree.sh:348
+line:   if [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
+mutant: if false; then
+test:   bash test/scripts/follow-up-policy.test.sh
+RED (exit 1)
+  raw: FAIL parked: setup exits non-zero
+  raw: FAIL parked: the text says the ticket is parked
+
+## M2 setup-worktree: any non-zero exit stops setup (not only a parked ticket)
+file: core/scripts/setup-worktree.sh:351
+line:   if [ "$_fu_rc" -ne 0 ]; then
+mutant: if [ "$_fu_rc" -eq 3 ]; then
+test:   bash test/scripts/follow-up-policy.test.sh
+RED (exit 1)
+  raw: FAIL linear lookup fails (HTTP 500): setup exits non-zero
+  raw: FAIL linear lookup fails: says the labels could not be read
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  bash test/scripts/follow-up-policy.test.sh  ->    45 passed, 0 failed
+## M1 sync: a file without our marker is not removed
+file: lib/cli/follow-up.js:33
+line:   if (exists(p) && R.isOwnPolicyFile(read(p))) return { kind: 'delete', path: p };
+mutant: if (exists(p)) return { kind: 'delete', path: p };
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 2.linear a policy file without our marker is left alone
+  raw: FAIL 2.github a policy file without our marker is left alone
+
+## M2 sync: the policy file is written only when the policy is set
+file: lib/cli/follow-up.js:32
+line:   if (policy) return { kind: 'write', path: p, text: R.policyFileText(c.ticketProvider) };
+mutant: return { kind: 'write', path: p, text: R.policyFileText(c.ticketProvider) };
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 1.linear.0 sync exits 0 (real core, stripped core)
+  raw: FAIL 1.linear.0 unset: the script is copied and dispatch passes
+
+## M3 render: the dispatch block is empty without the policy
+file: lib/cli/render.js:167
+line:   case 'followUpDispatch': {
+mutant: case 'followUpDispatch': {
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 1.linear.0 unset: the whole tree equals the render with the blocks removed
+  raw: FAIL 1.linear.0 unset: no rendered text names the policy
+
+## M4 render: the resume block is empty without the policy
+file: lib/cli/render.js:176
+line:   case 'followUpResume': {
+mutant: case 'followUpResume': {
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 1.linear.0 unset: the whole tree equals the render with the blocks removed
+  raw: FAIL 1.linear.0 unset: no rendered text names the policy
+
+## M5 render: the pr=merged block is empty without the policy
+file: lib/cli/render.js:180
+line:   case 'followUpMerged': {
+mutant: case 'followUpMerged': {
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 1.linear.0 unset: the whole tree equals the render with the blocks removed
+  raw: FAIL 1.linear.1 unset: the whole tree equals the render with the blocks removed
+
+## M6 render: the filing text is replaced only with the policy
+file: lib/cli/render.js:245
+line:   const linearPolicy = policy
+mutant: const linearPolicy = false
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 2.linear orchestrator: the filing text runs labels
+  raw: FAIL 2.linear orchestrator: the filing text runs check
+
+## M7 render: the orchestrator dispatch text names the dispatch command
+file: lib/cli/render.js:170
+line:   '   ```bash\n   ' + POLICY_CMD + ' dispatch "$TICKET_ID"\n   ```\n' +
+mutant: '   ```bash\n   ' + POLICY_CMD + ' status "$TICKET_ID"\n   ```\n' +
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 2.linear orchestrator: the Setup block runs dispatch in a code fence
+  raw: FAIL 2.github orchestrator: the Setup block runs dispatch in a code fence
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): M test/scripts/follow-up-policy-render.test.sh
+GREEN  bash test/scripts/follow-up-policy-render.test.sh  ->    136 passed, 0 failed
+## Hand mutation (not reachable through a spec)
+## M-manual setup-worktree: the call comes before the worktree is created
+file: core/scripts/setup-worktree.sh (the whole dispatch if-block moved to just before the READY lines, after git worktree add)
+test:   bash test/scripts/follow-up-policy.test.sh
+  raw:   FAIL parked: no branch was created
+  raw:   FAIL parked: no worktree was created
+  raw:   FAIL parked: no event log exists
+  raw:   FAIL linear parked: no branch
+
+
+# CYCLE 2 mutants (change requests of evaluation-1.md). Same runner, same rules: change one line, run the test, restore, re-run green.
+
+## C2-M1 cycle2 env helper: only GIT_DIR is dropped, not the whole GIT_* prefix
+file: core/scripts/lib/repo-selectors.cjs:10
+line:   if (k.startsWith('GIT_') || k === 'GH_REPO' || k === 'GH_HOST') continue;
+mutant: if (k === 'GIT_DIR' || k === 'GH_REPO' || k === 'GH_HOST') continue;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 67 - dispatch github: every GIT_* variable set by the caller is cleared before gh runs
+
+## C2-M2 cycle2 env helper: GH_REPO kept
+file: core/scripts/lib/repo-selectors.cjs:10
+line:   if (k.startsWith('GIT_') || k === 'GH_REPO' || k === 'GH_HOST') continue;
+mutant: if (k.startsWith('GIT_') || k === 'GH_HOST') continue;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 39 - dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to
+
+## C2-M3 cycle2 env helper: GH_HOST kept
+file: core/scripts/lib/repo-selectors.cjs:10
+line:   if (k.startsWith('GIT_') || k === 'GH_REPO' || k === 'GH_HOST') continue;
+mutant: if (k.startsWith('GIT_') || k === 'GH_REPO') continue;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 39 - dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to
+
+## C2-M4 cycle2 env helper: GIT_* kept (setup-worktree end to end, github)
+file: core/scripts/lib/repo-selectors.cjs:10
+line:   if (k.startsWith('GIT_') || k === 'GH_REPO' || k === 'GH_HOST') continue;
+mutant: if (k === 'GH_REPO' || k === 'GH_HOST') continue;
+test:   bash test/scripts/follow-up-policy.test.sh
+RED (exit 1)
+  raw: FAIL github parked with GIT_DIR set by the caller: setup exits non-zero
+  raw: FAIL github parked with GIT_DIR set: says parked
+
+## C2-M5 cycle2 lookupGithub: the caller's environment is passed to gh as it is (setup-worktree end to end)
+file: core/scripts/lib/ticket-lookup.cjs:103
+line:   const childEnv = withoutRepoSelectors(env);
+mutant: const childEnv = Object.assign({}, env);
+test:   bash test/scripts/follow-up-policy.test.sh
+RED (exit 1)
+  raw: FAIL github parked: gh saw no GH_REPO
+  raw: FAIL github parked with GIT_DIR set by the caller: setup exits non-zero
+
+## C2-M6 cycle2 mainCheckout: GIT_* kept for the local lookup
+file: core/scripts/lib/ticket-lookup.cjs:140
+line:   const env = withoutRepoSelectors(process.env);
+mutant: const env = Object.assign({}, process.env);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 59 - dispatch local: a git environment inherited from a hook does not redirect the lookup
+
+## C2-M7 cycle2 report parked: gh runs with the caller's environment
+file: lib/cli/report-parked.js:88
+line:   const run = args.__runGh || ((a) => execFileSync('gh', a, { cwd: root, env: withoutRepoSelectors(process.env), encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }));
+mutant: const run = args.__runGh || ((a) => execFileSync('gh', a, { cwd: root, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }));
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 10 - github: the default gh runner clears every GIT_* variable, GH_REPO and GH_HOST (a stand-in gh logs what it saw)
+
+## C2-M8 cycle2 dispatch: a case-only parked label is refused as unreadable
+file: core/scripts/follow-up-policy.cjs:90
+line:   if (odd !== undefined) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 14 - dispatch linear: label names match exactly: "Parked" is not "parked" (exit 3 only for the exact name), and is refused as unreadable
+  raw: not ok 68 - dispatch linear: a label that differs from the parked label only in case is a refusal that says so (exit 1)
+
+## C2-M9 cycle2 dispatch: the case-only check compares exactly
+file: core/scripts/follow-up-policy.cjs:89
+line:   const odd = t.labels.find((l) => R.nearMiss(l, [policy.parkedLabel]));
+mutant: const odd = t.labels.find((l) => false);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 14 - dispatch linear: label names match exactly: "Parked" is not "parked" (exit 3 only for the exact name), and is refused as unreadable
+  raw: not ok 68 - dispatch linear: a label that differs from the parked label only in case is a refusal that says so (exit 1)
+
+## C2-M10 cycle2 local: a bracket inside the labels list
+file: core/scripts/lib/ticket-lookup.cjs:154
+line:   if (/[\[\]]/.test(raw)) fail('the "labels" value has a bracket inside the list');
+mutant: if (false) fail('the "labels" value has a bracket inside the list');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 72 - dispatch local: a bracket inside the list in the inline labels list is a refusal (exit 1)
+  raw: not ok 73 - dispatch local: a closing bracket inside the list in the inline labels list is a refusal (exit 1)
+
+## C2-M11 cycle2 local: an unclosed quote
+file: core/scripts/lib/ticket-lookup.cjs:157
+line:   if (!m || m[2].includes(m[1])) fail('the "labels" value has a quote that is not closed');
+mutant: if (!m) return raw;
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 74 - dispatch local: an unbalanced double quote in the inline labels list is a refusal (exit 1)
+  raw: not ok 75 - dispatch local: an unbalanced single quote in the inline labels list is a refusal (exit 1)
+
+## C2-M12 cycle2 local: a quote opened and closed by different kinds
+file: core/scripts/lib/ticket-lookup.cjs:156
+line:   const m = /^(["'])(.*)\1$/.exec(raw);
+mutant: const m = /^(["'])(.*)["']$/.exec(raw);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 76 - dispatch local: a quote closed by the other kind in the inline labels list is a refusal (exit 1)
+
+## C2-M13 cycle2 guard: removeLabels null counts as absent
+file: core/scripts/agent-guard.cjs:83
+line:   if (input.removeLabels === undefined || input.removeLabels === null) return null;
+mutant: if (input.removeLabels === undefined) return null;
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 22 - null counts as absent for removeLabels, labels, addLabels, priority and parentId
+
+## C2-M14 cycle2 guard: priority null counts as none
+file: core/scripts/agent-guard.cjs:100
+line:   const priority = input.priority === undefined || input.priority === null ? 'none' : F.priorityWord(input.priority);
+mutant: const priority = input.priority === undefined ? 'none' : F.priorityWord(input.priority);
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 22 - null counts as absent for removeLabels, labels, addLabels, priority and parentId
+
+## C2-M15 cycle2 guard: "not a retry" only for refusals that name a route
+file: core/scripts/agent-guard.cjs:47
+line:   if (ROUTED.has(r.rule) && (r.rule !== 'follow-up-filing' || r.route)) lines.push('Using that route is not a retry.');
+mutant: if (ROUTED.has(r.rule)) lines.push('Using that route is not a retry.');
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 23 - "Using that route is not a retry." is printed only when the refusal names a route
+
+## C2-M16 cycle2 guard: a labels refusal names its route
+file: core/scripts/agent-guard.cjs:104
+line:   if (want.length !== have.length || want.some((l) => !have.includes(l))) return withRoute(refuse('follow-up-filing', quoted(have) || 'no policy label', 'For priority "' + priority + '" send the policy labels ' + quoted(want) + ' and no parent. Keep your other labels. Set the same priority on the ticket.')); // guard-mutation:follow-up-labels
+mutant: if (want.length !== have.length || want.some((l) => !have.includes(l))) return (refuse('follow-up-filing', quoted(have) || 'no policy label', 'For priority "' + priority + '" send the policy labels ' + quoted(want) + ' and no parent. Keep your other labels. Set the same priority on the ticket.')); // guard-mutation:follow-up-labels
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 1 - a low follow-up without the parked label is refused and the text names both labels
+  raw: not ok 23 - "Using that route is not a retry." is printed only when the refusal names a route
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-policy-script.test.js  ->  # pass 77 | # fail 0
+GREEN  bash test/scripts/follow-up-policy.test.sh  ->    52 passed, 0 failed
+GREEN  node --test test/report-parked.test.js  ->  # pass 10 | # fail 0
+GREEN  node --test test/agent-guard-followup.test.js  ->  # pass 24 | # fail 0
+
+# CYCLE 5 mutants (final gate round 2). Same runner and rules.
+# Two candidate mutants were dropped as equivalent, with the reason: (1) not trimming the config names in nearMiss: config names are already trimmed by normalizePolicy, so the code is identical for every reachable input; (2) taking labels from the store's own reader instead of the strict one in report parked: the strict reader runs first for every ticket and throws on anything it reads differently, so both give the same list for every file that gets that far.
+
+## C5-M1 cycle5 nearMiss: white space is not trimmed
+file: core/scripts/lib/follow-up-rules.cjs:114
+line:   const same = label.trim().toLowerCase();
+mutant: const same = label.toLowerCase();
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 28 - nearMiss: white space around a name is a near miss, like a difference in case
+
+## C5-M2 cycle5 dispatch: the space-only near miss reaches the refusal (setup)
+file: core/scripts/follow-up-policy.cjs:89
+line:   const odd = t.labels.find((l) => R.nearMiss(l, [policy.parkedLabel]));
+mutant: const odd = t.labels.find((l) => l.toLowerCase() === policy.parkedLabel.toLowerCase() && l !== policy.parkedLabel);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 78 - dispatch: a label with a space around the parked label is a refusal (exit 1) on every provider, and the name is quoted
+
+## C5-M3 cycle5 guard: removal of a near miss by white space
+file: core/scripts/agent-guard.cjs:85
+line:   if (input.removeLabels.some((l) => l === policy.parkedLabel || F.nearMiss(l, [policy.parkedLabel]))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+mutant: if (input.removeLabels.some((l) => l.toLowerCase() === policy.parkedLabel.toLowerCase())) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 26 - an update that removes the parked label with a space around it is refused
+
+## C5-M4 cycle5 guard: an exact removal is still refused
+file: core/scripts/agent-guard.cjs:85
+line:   if (input.removeLabels.some((l) => l === policy.parkedLabel || F.nearMiss(l, [policy.parkedLabel]))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+mutant: if (input.removeLabels.some((l) => F.nearMiss(l, [policy.parkedLabel]))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 15 - an update that removes the parked label is refused and has no route
+
+## C5-M5 cycle5 local reader: a used key in another case
+file: core/scripts/lib/local-ticket.cjs:30
+line:   if (USED_KEYS.includes(key.toLowerCase()) && !USED_KEYS.includes(key)) fail('the ticket file has "' + key + '", and the key must be written "' + key.toLowerCase() + '" to be read');
+mutant: if (false) fail('the ticket file has "' + key + '", and the key must be written "' + key.toLowerCase() + '" to be read');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 83 - local: a used key written as "Labels:" is a refusal that names the right spelling
+  raw: not ok 84 - local: a used key written as "PRIORITY:" is a refusal that names the right spelling
+
+## C5-M6 cycle5 local reader: epic counts as a parent
+file: core/scripts/lib/local-ticket.cjs:66
+line:   return { labels, priority, parent: named(f.parent) || named(f.epic) };
+mutant: return { labels, priority, parent: named(f.parent) };
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 81 - check and dispatch local: epic: is read as a parent
+
+## C5-M7 cycle5 local reader: epic repeated
+file: core/scripts/lib/local-ticket.cjs:31
+line:   if (USED_KEYS.includes(key) && key in fields) fail('the ticket file has "' + key + '" twice');
+mutant: if (USED_KEYS.includes(key) && key !== 'epic' && key in fields) fail('the ticket file has "' + key + '" twice');
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 82 - local: epic twice is a refusal, like parent twice
+
+## C5-M8 cycle5 local reader: epic counts as a parent in the report
+file: core/scripts/lib/local-ticket.cjs:66
+line:   return { labels, priority, parent: named(f.parent) || named(f.epic) };
+mutant: return { labels, priority, parent: named(f.parent) };
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - local: a parked ticket with a parent: or an epic: is noted with the parent
+
+## C5-M9 cycle5 report: a missing tickets directory is a failed read
+file: lib/cli/report-parked.js:113
+line:   if (!r.dirExists) fail('the tickets/ directory at ' + path.join(root, 'tickets') + ' is missing or cannot be read, so a parked ticket could be missing from the list');
+mutant: if (false) fail('the tickets/ directory at ' + path.join(root, 'tickets') + ' is missing or cannot be read, so a parked ticket could be missing from the list');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 13 - local: a missing tickets directory is a failed read, an empty one is "none open"
+
+## C5-M10 cycle5 report: a file the strict reader refuses is a failed read
+file: lib/cli/report-parked.js:121
+line:   if (e instanceof LocalTicketError || (e && e.code)) fail('tickets/' + t.id + '.md cannot be read exactly (' + (e.message || 'error') + '), so a parked ticket could be missing from the list');
+mutant: if (false) fail('tickets/' + t.id + '.md cannot be read exactly (' + (e.message || 'error') + '), so a parked ticket could be missing from the list');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 12 - local: a used key in another case is a failed read that names the file
+
+## C5-M11 cycle5 report: the parent is read from the strict reader
+file: lib/cli/report-parked.js:125
+line:   rows.push({ id: t.id, number: t.number, title: t.title, url: null, priority: R.existingPriorityWord(t.priority), createdAt: null, labels: strict.labels, parent: strict.parent });
+mutant: rows.push({ id: t.id, number: t.number, title: t.title, url: null, priority: R.existingPriorityWord(t.priority), createdAt: null, labels: strict.labels, parent: null });
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - local: a parked ticket with a parent: or an epic: is noted with the parent
+
+## C5-M12 cycle5 triage: an empty pr= passes
+file: core/scripts/triage-followup.sh:135
+line:   "") [ "$PR_GIVEN" -eq 0 ] || fail "pr must be 'merged' when given, got an empty value (leave pr= out instead)" ;;
+mutant: "") [ "$PR_GIVEN" -eq 0 ] || true; : fail "pr must be 'merged' when given, got an empty value (leave pr= out instead)" ;;
+test:   bash test/scripts/triage-followup.test.sh
+RED (exit 1)
+  raw: FAIL empty pr= is refused
+  raw: FAIL empty pr=: FAIL names pr
+
+## C5-M13 cycle5 skill: the dispatch placeholder is quoted
+file: skills/concertino-fleet-driver/SKILL.md:364
+line:   node scripts/concertino/follow-up-policy.cjs dispatch "<TICKET>"
+mutant: node scripts/concertino/follow-up-policy.cjs dispatch <TICKET>
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 0.5 skill: the ticket placeholders in the commands are quoted (a shell reads #123 as a comment)
+  raw: FAIL 0.6 skill: dispatch is run with a quoted id
+
+## C5-M14 cycle5 skill: the check placeholder is quoted
+file: skills/concertino-fleet-driver/SKILL.md:662
+line:   3. Read it back: `node scripts/concertino/follow-up-policy.cjs check "<NEW_ID>"`
+mutant: 3. Read it back: `node scripts/concertino/follow-up-policy.cjs check <NEW_ID>`
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 0.5 skill: the ticket placeholders in the commands are quoted (a shell reads #123 as a comment)
+  raw: FAIL 0.7 skill: check is run with a quoted id
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-rules.test.js  ->  # pass 28 | # fail 0
+GREEN  node --test test/follow-up-policy-script.test.js  ->  # pass 88 | # fail 0
+GREEN  node --test test/agent-guard-followup.test.js  ->  # pass 26 | # fail 0
+GREEN  node --test test/report-parked.test.js  ->  # pass 13 | # fail 0
+GREEN  bash test/scripts/triage-followup.test.sh  ->    59 passed, 0 failed
+GREEN  bash test/scripts/follow-up-policy-render.test.sh  ->    160 passed, 0 failed
+
+# ===== Cycle 6 (the owner cut the scope to Linear and GitHub) =====
+# Mutants M1..M109 above that target the local-ticket reader, the local lookup, the local report and the local policy text are REMOVED along with that code (commit e948b31). Their lines stay as they were; they are history, not current proof.
+# Two cycle 6 mutants were not red and are NOT counted as proof:
+#  - 'sync writes nothing' (return a policy next to the errors): a bad mutant, since the errors are still returned and sync still fails. The no-write property is covered by test/scripts/follow-up-policy-render.test.sh 4.* (nothing written, existing render unchanged), which was red before the fix (red-cycle6.txt).
+#  - 'PROVIDER_KINDS includes local': an equivalent mutant, because loadPolicy refuses local and manual before it looks at PROVIDER_KINDS.
+
+## C6-M1 cycle6 normalizePolicy: the local provider is refused
+file: core/scripts/lib/follow-up-rules.cjs:54
+line:   if (UNSUPPORTED_KINDS.includes(tp.kind)) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 22 - validate and sync refuse a policy with the local provider, say why and what to do, and write nothing
+  raw: not ok 24 - validate and sync refuse a policy with the manual provider, say why and what to do, and write nothing
+
+## C6-M2 cycle6 normalizePolicy: the local provider is refused (rules)
+file: core/scripts/lib/follow-up-rules.cjs:54
+line:   if (UNSUPPORTED_KINDS.includes(tp.kind)) {
+mutant: if (false) {
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 29 - normalizePolicy: a policy with the local provider (or its old name) is the one error, and no policy
+
+## C6-M3 cycle6 normalizePolicy: the old name manual is refused
+file: core/scripts/lib/follow-up-rules.cjs:27
+line:   const UNSUPPORTED_KINDS = ['local', 'manual'];
+mutant: const UNSUPPORTED_KINDS = ['local'];
+test:   node --test test/follow-up-policy-config.test.js
+RED (exit 1)
+  raw: not ok 24 - validate and sync refuse a policy with the manual provider, say why and what to do, and write nothing
+
+## C6-M4 cycle6 normalizePolicy: sync writes nothing (the refusal comes before any write)
+file: core/scripts/lib/follow-up-rules.cjs:60
+line:   return { policy: null, errors };
+mutant: return { policy: {followUpLabel:'x',parkedLabel:'y',parkPriorities:['none'],neverParkLabels:[]}, errors };
+test:   bash test/scripts/follow-up-policy-render.test.sh
+NOT RED (exit 0): the test did not notice this mutant
+
+## C6-M5 cycle6 loadPolicy: a policy file for the local provider is refused
+file: core/scripts/lib/follow-up-rules.cjs:174
+line:   if (UNSUPPORTED_KINDS.includes(doc.kind)) return { state: 'error', reason: 'the policy file is for tickets in local files, which the follow-up policy does not support yet' };
+mutant: if (false) return { state: 'error', reason: 'the policy file is for tickets in local files, which the follow-up policy does not support yet' };
+test:   node --test test/follow-up-rules.test.js
+RED (exit 1)
+  raw: not ok 30 - loadPolicy: a policy file for the local provider is an error that says so
+
+## C6-M6 cycle6 loadPolicy: only linear and github are valid kinds
+file: core/scripts/lib/follow-up-rules.cjs:25
+line:   const PROVIDER_KINDS = ['linear', 'github'];
+mutant: const PROVIDER_KINDS = ['linear', 'github', 'local'];
+test:   node --test test/follow-up-rules.test.js
+NOT RED (exit 0): the test did not notice this mutant
+
+## C6-M7 cycle6 report: Linear asks for names that contain the parked name, in any case
+file: lib/cli/report-parked.js:34
+line:   ' issues(first: $pageSize, after: $after, filter: { team: { key: { eq: $teamKey } }, labels: { some: { name: { containsIgnoreCase: $parked } } }, state: { type: { nin: ["completed", "canceled"] } } }) {' +
+mutant: ' issues(first: $pageSize, after: $after, filter: { team: { key: { eq: $teamKey } }, labels: { some: { name: { eq: $parked } } }, state: { type: { nin: ["completed", "canceled"] } } }) {' +
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+
+## C6-M8 cycle6 report: a near miss is kept
+file: lib/cli/report-parked.js:117
+line:   return labels.some((l) => l === policy.parkedLabel || R.nearMiss(l, [policy.parkedLabel]));
+mutant: return labels.some((l) => l === policy.parkedLabel);
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+  raw: not ok 12 - linear: the totals say which tickets are parked and which only have a near-miss spelling, and "none open" is never printed above listed near misses
+
+## C6-M9 cycle6 report: the exact name is kept
+file: lib/cli/report-parked.js:117
+line:   return labels.some((l) => l === policy.parkedLabel || R.nearMiss(l, [policy.parkedLabel]));
+mutant: return labels.some((l) => R.nearMiss(l, [policy.parkedLabel]));
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 1 - linear: lists every open parked ticket, oldest first, with priority, age, title and link
+  raw: not ok 2 - linear: a ticket that breaks the policy is marked: a never-park label, a priority that is not parked, a parent
+
+## C6-M10 cycle6 report: a Linear ticket that only contains the name (unparked) is dropped
+file: lib/cli/report-parked.js:77
+line:   if (!isParkedOrNearMiss(n.labels.nodes.map((l) => l.name), policy)) continue;
+mutant: 
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+  raw: not ok 12 - linear: the totals say which tickets are parked and which only have a near-miss spelling, and "none open" is never printed above listed near misses
+
+## C6-M11 cycle6 report: a Linear label entry without a name is a failed read
+file: lib/cli/report-parked.js:76
+line:   if (!n.labels.nodes.every((l) => l && typeof l.name === 'string')) fail('the labels of ' + n.identifier + ' have an entry without a name');
+mutant: if (false) fail('the labels of ' + n.identifier + ' have an entry without a name');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 13 - linear: a label entry without a name is a failed read
+
+## C6-M12 cycle6 report: GitHub drops labels that are neither exact nor near
+file: lib/cli/report-parked.js:108
+line:   const rows = list.filter((i) => isParkedOrNearMiss(i.labels.map((l) => l.name), policy)).map((i) => ({
+mutant: const rows = list.map((i) => ({
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+
+## C6-M13 cycle6 report: a GitHub issue whose labels cannot be read is a failed read
+file: lib/cli/report-parked.js:106
+line:   if (!i || !Array.isArray(i.labels) || !i.labels.every((l) => l && typeof l.name === 'string')) fail('the labels of issue ' + (i && i.number) + ' are missing or unreadable, so it cannot be told whether it is parked');
+mutant: if (false) fail('the labels of issue ' + (i && i.number) + ' are missing or unreadable, so it cannot be told whether it is parked');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+
+## C6-M14 cycle6 report: the near-miss note names the label as written, quoted
+file: lib/cli/report-parked.js:124
+line:   if (near.length) out.push('carries ' + near.map((l) => JSON.stringify(l)).join(', ') + ', a near miss of the parked label ' + JSON.stringify(policy.parkedLabel) + ' (names match exactly): dispatch refuses this ticket until the spelling is fixed');
+mutant: if (near.length) out.push('carries ' + near.join(', ') + ', a near miss of the parked label ' + JSON.stringify(policy.parkedLabel) + ' (names match exactly): dispatch refuses this ticket until the spelling is fixed');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+  raw: not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+
+## C6-M15 cycle6 report: the near-miss note is printed
+file: lib/cli/report-parked.js:124
+line:   if (near.length) out.push('carries ' + near.map((l) => JSON.stringify(l)).join(', ') + ', a near miss of the parked label ' + JSON.stringify(policy.parkedLabel) + ' (names match exactly): dispatch refuses this ticket until the spelling is fixed');
+mutant: if (false) out.push('carries ' + near.map((l) => JSON.stringify(l)).join(', ') + ', a near miss of the parked label ' + JSON.stringify(policy.parkedLabel) + ' (names match exactly): dispatch refuses this ticket until the spelling is fixed');
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 11 - linear: the query asks for names that contain the parked name in any case, and the code keeps exact names and near misses only
+  raw: not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+
+## C6-M16 cycle6 report: the total counts near misses apart
+file: lib/cli/report-parked.js:151
+line:   const nearOnly = rows.filter((r) => !r.labels.includes(policy.parkedLabel)).length;
+mutant: const nearOnly = 0;
+test:   node --test test/report-parked.test.js
+RED (exit 1)
+  raw: not ok 12 - linear: the totals say which tickets are parked and which only have a near-miss spelling, and "none open" is never printed above listed near misses
+  raw: not ok 14 - github: near misses are listed with a note, other labels are dropped, and a label list that cannot be read is a failed read
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): clean
+GREEN  node --test test/follow-up-policy-config.test.js  ->  # pass 26 | # fail 0
+GREEN  node --test test/follow-up-rules.test.js  ->  # pass 30 | # fail 0
+GREEN  bash test/scripts/follow-up-policy-render.test.sh  ->    139 passed, 0 failed
+GREEN  node --test test/report-parked.test.js  ->  # pass 14 | # fail 0
+
+# ===== Cycle 7 (GitHub filing text, the GitHub check id, the comma, the guard wording) =====
+# 13 mutants, each run against its test command, restored afterwards, then the command re-run green.
+## C7-M1 cycle7 render: GitHub with the policy gets the Linear wording again
+file: lib/cli/render.js:297
+line:   github: policy ? githubFiling : linearGithubWording.replace('{{LABELS}}', () => linearLabel),
+mutant: github: linearGithubWording.replace('{{LABELS}}', () => linearPolicy),
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 2.github orchestrator: the filing text runs check with the quoted number
+  raw: FAIL 2.github orchestrator: no parent
+
+## C7-M2 cycle7 render: the check is not quoted
+file: lib/cli/render.js:286
+line:   '     ' + POLICY_CMD + ' check "#<number>" priority=<the same word>\n' +
+mutant: '     ' + POLICY_CMD + ' check #<number> priority=<the same word>\n' +
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 2.github orchestrator: the filing text runs check with the quoted number
+  raw: FAIL 7.github.claude/agents reads back with the issue number quoted
+
+## C7-M3 cycle7 render: one --label per label is not said
+file: lib/cli/render.js:275
+line:   '     gh issue create --title "<short title>" --body "<body>" --label "<name>" --label "<name>"\n' +
+mutant: '     gh issue create --title "<short title>" --body "<body>" --labels "<name>,<name>"\n' +
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 7.github.claude/agents one --label per label
+  raw: FAIL 7.github.codex/roles one --label per label
+
+## C7-M4 cycle7 render: the origin is not linked by its number
+file: lib/cli/render.js:279
+line:   '     independently of the event log). `$TICKET_ID` may read `GH-12` here: link the origin issue\n' +
+mutant: '     independently of the event log). `$TICKET_ID` may read `GH-12` here: link the origin issue\n' +
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 7.github.claude/agents links the origin issue by its number
+  raw: FAIL 7.github.codex/roles links the origin issue by its number
+
+## C7-M5 cycle7 render: ticket.filed records the Linear placeholder
+file: lib/cli/render.js:294
+line:   '     report it to the human.' + provenanceEmit.replace('"<new ticket id>"', '"#<number>"');
+mutant: '     report it to the human.' + provenanceEmit;
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 7.github.claude/agents ticket.filed records the issue as #<number>
+  raw: FAIL 7.github.codex/roles ticket.filed records the issue as #<number>
+
+## C7-M6 cycle7 render: GitHub without the policy changes (the filing text with no policy)
+file: lib/cli/render.js:297
+line:   github: policy ? githubFiling : linearGithubWording.replace('{{LABELS}}', () => linearLabel),
+mutant: github: githubFiling,
+test:   bash test/scripts/follow-up-policy-render.test.sh
+RED (exit 1)
+  raw: FAIL 1.github.0 unset: no rendered file names the policy
+  raw: FAIL 1.github.1 unset: no rendered file names the policy
+
+## C7-M7 cycle7 check: the id check is off
+file: core/scripts/follow-up-policy.cjs:109
+line:   if (kind === 'github' && !/^#?[1-9][0-9]*$/.test(id)) {
+mutant: if (false) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 59 - check github: only \#12 or 12 is an issue number; anything else is refused before gh is called
+
+## C7-M8 cycle7 check: any digits are an issue number (#0, #012)
+file: core/scripts/follow-up-policy.cjs:109
+line:   if (kind === 'github' && !/^#?[1-9][0-9]*$/.test(id)) {
+mutant: if (kind === 'github' && !/^#?[0-9]+$/.test(id)) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 59 - check github: only \#12 or 12 is an issue number; anything else is refused before gh is called
+  raw: FAIL #0: could not read the ticket: gh answered for another ticket. Run the check again when it can be read.
+
+## C7-M9 cycle7 check: the bare number 12 is not normalised
+file: core/scripts/follow-up-policy.cjs:115
+line:   t = await fetchTicket(kind, kind === 'github' ? '#' + id.replace(/^#/, '') : id, policy);
+mutant: t = await fetchTicket(kind, id, policy);
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 59 - check github: only \#12 or 12 is an issue number; anything else is refused before gh is called
+
+## C7-M10 cycle7 dispatch: made strict like check (GH-12 refused)
+file: core/scripts/follow-up-policy.cjs:75
+line:   async function cmdDispatch(policy, kind, args) {
+mutant: async function cmdDispatch(policy, kind, args) {
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 38 - dispatch github: parked is refused, not parked passes, and the request is gh issue view with the number
+  raw: not ok 61 - dispatch github keeps taking GH-12 as well as \#12 (setup-worktree.sh derives GH-12, and refuses \#12 itself)
+
+## C7-M11 cycle7 labels: the comma refusal is off
+file: core/scripts/follow-up-policy.cjs:49
+line:   if (v.includes(',')) return null;
+mutant: 
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - labels: a comma in a bare name is refused and says to use a JSON array; a JSON array may hold a comma
+
+## C7-M12 cycle7 labels: a JSON array with a comma is refused too
+file: core/scripts/follow-up-policy.cjs:47
+line:   try { const j = JSON.parse(v); return Array.isArray(j) && j.every((x) => typeof x === 'string') ? j : null; } catch (_) { return null; }
+mutant: try { const j = JSON.parse(v); return Array.isArray(j) && j.every((x) => typeof x === 'string' && !x.includes(',')) ? j : null; } catch (_) { return null; }
+test:   node --test test/follow-up-policy-script.test.js
+RED (exit 1)
+  raw: not ok 62 - labels: a comma in a bare name is refused and says to use a JSON array; a JSON array may hold a comma
+  raw: FAIL labels= must be a JSON array of strings or one label name. A comma in a bare value is refused: use a JSON array, for example labels='["Bug","UI"]'.
+
+## C7-M13 cycle7 guard: the parent refusal says the ladder picks the project again
+file: core/scripts/agent-guard.cjs:99
+line:   if (present(input.parentId)) return withRoute(refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the filer picks the project by the placement ladder of the project.')); // guard-mutation:follow-up-parent
+mutant: if (present(input.parentId)) return withRoute(refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the placement ladder picks the project.')); // guard-mutation:follow-up-parent
+test:   node --test test/agent-guard-followup.test.js
+RED (exit 1)
+  raw: not ok 9 - the refusal for a parent says the filer picks the project by the ladder, not that the guard does
+
+## Restored tree: every command above, run again with all files as committed
+git status --porcelain (tracked files): M core/scripts/README.md ;  M core/scripts/agent-guard.cjs ;  M core/scripts/follow-up-policy.cjs ;  M docs/config-reference.md ;  M lib/cli/render.js ;  M openspec/changes/enforce-follow-up-policy/design.md ;  M scripts/concertino/agent-guard.cjs ;  M scripts/concertino/follow-up-policy.cjs ;  M skills/concertino-fleet-driver/SKILL.md ;  M test/follow-up-policy-script.test.js ;  M test/scripts/emit-event.test.sh ;  M test/scripts/follow-up-policy-render.test.sh
+GREEN  bash test/scripts/follow-up-policy-render.test.sh  ->    190 passed, 0 failed
+GREEN  node --test test/follow-up-policy-script.test.js  ->  # pass 62 | # fail 0
+GREEN  node --test test/agent-guard-followup.test.js  ->  # pass 27 | # fail 0
