@@ -1,0 +1,291 @@
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('244', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('206', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('71', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('139', '0')
+MUTATION M01-last-check-removed: the last containment check before the merge (the one CON-236 asks for)
+  suite merge-pr.test.sh exit=1 passed/failed=('201', '43') -> KILLED
+  failing cases: H.squash, H.squash, H.squash, H.merge, H.merge, H.merge, H.rebase, H.rebase, H.rebase, A2.1 ... (43 in all)
+MUTATION M02-last-check-error-ignored: a failed fetch or compare at the last check is treated as a pass
+  suite merge-pr.test.sh exit=1 passed/failed=('240', '4') -> KILLED
+  failing cases: F.2, F.2, F.2, F.3
+MUTATION M03-pin-removed: gh pr merge without --match-head-commit
+  suite merge-pr.test.sh exit=1 passed/failed=('225', '19') -> KILLED
+  failing cases: H.squash, H.merge, H.rebase, O.4, O.4.1, O.4.2, O.4.3, RACE.squash.0, RACE.squash.3, RACE.squash.4 ... (19 in all)
+MUTATION M04-head-moved-check-removed: local HEAD need not equal the audited head
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: M.1, M.1.1, M.1.2
+MUTATION M05-own-worktree-check-removed: the run may be merged from any directory
+  suite merge-pr.test.sh exit=1 passed/failed=('243', '1') -> KILLED
+  failing cases: S.9.1
+MUTATION M06-own-branch-check-removed: the worktree may be on any branch
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: S.14, S.14, S.14
+MUTATION M07-permission-always-skipped: the permission check never runs
+  suite merge-pr.test.sh exit=1 passed/failed=('224', '20') -> KILLED
+  failing cases: D.1, D.1, D.1, D.1.1, D.2, D.2, D.2, D.3, D.3, D.3 ... (20 in all)
+MUTATION M08-codex-skip-ignores-claudecode: a codex run inside Claude Code skips the permission check
+  suite merge-pr.test.sh exit=1 passed/failed=('238', '6') -> KILLED
+  failing cases: D.2, D.2, D.2, D.5, D.5, D.5
+MUTATION M09-unknown-harness-skips: an unknown or missing harness skips the permission check
+  suite merge-pr.test.sh exit=1 passed/failed=('238', '6') -> KILLED
+  failing cases: D.3, D.3, D.3, D.4, D.4, D.4
+MUTATION M10-readiness-code-ignored: the readiness exit code is not acted on
+  suite merge-pr.test.sh exit=1 passed/failed=('217', '27') -> KILLED
+  failing cases: R.2, R.2, R.2, R.3, R.3, R.3, R.4, R.4, R.4, R.5 ... (27 in all)
+MUTATION M11-state-check-removed: a closed pull request is not refused
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: P.1, P.1, P.1
+MUTATION M12-draft-check-removed: a draft is not refused
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: P.2, P.2, P.2
+MUTATION M13-fork-check-removed: a pull request from a fork is not refused
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: P.3, P.3, P.3
+MUTATION M14-head-name-check-removed: a pull request for another branch is not refused
+  suite merge-pr.test.sh exit=1 passed/failed=('243', '1') -> KILLED
+  failing cases: P.4
+MUTATION M15-gh-repo-not-unset: GH_REPO and GH_HOST stay in the environment
+  suite merge-pr.test.sh exit=1 passed/failed=('243', '1') -> KILLED
+  failing cases: S.18
+MUTATION M16-extra-args-allowed: more than two arguments are accepted
+  suite merge-pr.test.sh exit=1 passed/failed=('228', '16') -> KILLED
+  failing cases: S.2, S.2, S.2, S.2.1, S.3, S.3, S.4, S.4, S.5, S.5 ... (16 in all)
+MUTATION M17-short-sha-allowed: a shortened or uppercase SHA is accepted
+  suite merge-pr.test.sh exit=1 passed/failed=('243', '1') -> KILLED
+  failing cases: S.7.1
+MUTATION M18-state-from-exit-code: the merge command's exit code decides, not GitHub's state
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: O.2, O.2.1
+MUTATION M19-failed-command-means-failed: a merge command that failed after merging is reported as not merged
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: O.3, O.3.1
+MUTATION M20-second-call-runs-merge: an already merged pull request is not recognised
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: O.5.1, O.5.3, O.5.4
+MUTATION M21-merged-other-head-accepted: merged at another head is reported as merged
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: O.6, O.6.2
+MUTATION M22-race-never-reported: the tree comparison always says equal
+  suite merge-pr.test.sh exit=1 passed/failed=('238', '6') -> KILLED
+  failing cases: RACE.squash.3, RACE.squash.4, RACE.merge.3, RACE.merge.4, RACE.rebase.3, RACE.rebase.4
+MUTATION M23-race-always-reported: the tree comparison always says different
+  suite merge-pr.test.sh exit=1 passed/failed=('241', '3') -> KILLED
+  failing cases: H.squash, H.merge, H.rebase
+MUTATION M24-race-lists-own-commits: the squash and merge list starts at the merge base, not the checked base
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: RACE.squash.7, RACE.merge.7
+MUTATION M25-rebase-list-unfiltered: the rebase list keeps the replayed commits of the PR
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: RACE.rebase.5, RACE.rebase.6
+MUTATION M26-queue-counts-as-merged: success with the pull request still open is reported as merged
+  suite merge-pr.test.sh exit=1 passed/failed=('242', '2') -> KILLED
+  failing cases: O.2, O.2.1
+MUTATION M27-method-ignored: every merge is a squash
+  suite merge-pr.test.sh exit=1 passed/failed=('234', '10') -> KILLED
+  failing cases: H.merge, H.rebase, RACE.merge.0, RACE.merge.3, RACE.merge.4, RACE.merge.8, RACE.rebase.0, RACE.rebase.3, RACE.rebase.4, RACE.rebase.8
+MUTATION M28-auto-added: gh pr merge gets --auto
+  suite merge-pr.test.sh exit=1 passed/failed=('226', '18') -> KILLED
+  failing cases: H.squash, H.squash, H.merge, H.merge, H.rebase, H.rebase, RACE.squash.0, RACE.squash.3, RACE.squash.4, RACE.squash.8 ... (18 in all)
+MUTATION R01-readiness-containment-removed: condition 0 of the readiness check is gone
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('202', '4') -> KILLED
+  failing cases: 17.1, 17.1, M1.1, M5.1
+MUTATION R02-readiness-error-passes: an error in condition 0 (fetch failed) is not a failure
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('205', '1') -> KILLED
+  failing cases: M7.1
+MUTATION R03-readiness-base-guessed: a missing base name falls back to main
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('204', '2') -> KILLED
+  failing cases: M8.1, M8.2
+MUTATION R04-readiness-after-ci: the containment check is made after the CI wait, not before
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('173', '33') -> KILLED
+  failing cases: 2.1, 2.2, 3.1, 3.4, 13.1, 14.1, 14.2, 15.1, 15.2, 15.3 ... (33 in all)
+MUTATION R05-readiness-pushes: the readiness check merges the base and pushes again
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('201', '5') -> KILLED
+  failing cases: 17.3, 17.4, 17.5, M1.7, M1.8
+MUTATION L01-ancestor-compare-inverted: any base counts as contained
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('193', '13') -> KILLED
+  failing cases: 17.1, 17.2, 17.1, 17.2, M1.1, M1.2, M1.3, M1.4, M1.5, M1.6 ... (13 in all)
+MUTATION L02-fetch-retry-removed: a lock collision on the fetch is not retried
+  suite merge-pr.test.sh exit=1 passed/failed=('149', '95') -> KILLED
+  failing cases: H.squash, H.squash, H.squash, H.squash, H.squash, H.squash, H.squash, H.squash, H.merge, H.merge ... (95 in all)
+MUTATION L03-fetch-error-ignored: a failed fetch is not an error
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('205', '1') -> KILLED
+  failing cases: M7.1
+MUTATION L04-missing-commits-not-named: the BASE-MOVED report names no commit
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('203', '3') -> KILLED
+  failing cases: 17.2, 17.2, M1.4
+MUTATION P01-third-rule-not-required: the merge script rule is not required
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('64', '7') -> KILLED
+  failing cases: 8.2, 8.3, 11.2, 11.3, 11.4, 11.6, 11.7
+MUTATION P02-deny-scan-skipped: deny and ask rules are not looked at
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('55', '16') -> KILLED
+  failing cases: 8.4, 8.5, 8.6, 8.7, 8.8, 9.project.deny, 9.project.deny.a, 9.project.ask, 9.project.ask.a, 9.local.deny ... (16 in all)
+MUTATION P03-ask-ignored: an ask rule does not count
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('62', '9') -> KILLED
+  failing cases: 8.8, 9.project.ask, 9.project.ask.a, 9.local.ask, 9.local.ask.a, 9.user.ask, 9.user.ask.a, 9.cfgdir.ask, 9.cfgdir.ask.a
+MUTATION P04-user-file-not-read: the user settings.json is not read
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('64', '7') -> KILLED
+  failing cases: 9.user.deny, 9.user.deny.a, 9.user.ask, 9.user.ask.a, 10.user, 10.user.a, 10.user.b
+MUTATION P05-config-dir-not-read: $CLAUDE_CONFIG_DIR/settings.json is not read
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('64', '7') -> KILLED
+  failing cases: 9.cfgdir.deny, 9.cfgdir.deny.a, 9.cfgdir.ask, 9.cfgdir.ask.a, 10.cfgdir, 10.cfgdir.a, 10.cfgdir.b
+MUTATION P06-local-file-not-read-for-deny: settings.local.json is not read for deny rules
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('64', '7') -> KILLED
+  failing cases: 9.local.deny, 9.local.deny.a, 9.local.ask, 9.local.ask.a, 10.local, 10.local.a, 10.local.b
+MUTATION P07-unparseable-file-passes: a settings file that cannot be parsed is skipped
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('62', '9') -> KILLED
+  failing cases: 10.local, 10.local.a, 10.local.b, 10.user, 10.user.a, 10.user.b, 10.cfgdir, 10.cfgdir.a, 10.cfgdir.b
+MUTATION P08-local-rule-not-accepted: the merge rule in settings.local.json is not accepted
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('70', '1') -> KILLED
+  failing cases: 11.1
+MUTATION P09-narrow-rule-not-covering: a narrow rule that begins with gh pr merge does not count
+  suite check-agent-merge-permission.test.sh exit=0 passed/failed=('71', '0') -> SURVIVED
+MUTATION P10-sync-advised-when-off: the fix always says to run concertino sync
+  suite check-agent-merge-permission.test.sh exit=0 passed/failed=('71', '0') -> SURVIVED
+MUTATION U01-unknown-arg-accepted: check-pr-mergeable.sh accepts any flag
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('136', '3') -> KILLED
+  failing cases: U.17, U.18, U.20
+MUTATION U02-update-without-flag: the base is merged and pushed without --update-base
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('137', '2') -> KILLED
+  failing cases: U.7, U.8
+MUTATION U03-conflict-not-aborted: a conflicting base merge is left in progress
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('138', '1') -> KILLED
+  failing cases: U.15
+MUTATION U04-update-rebases: the update force-pushes instead of merging
+  suite check-pr-mergeable.test.sh exit=0 passed/failed=('139', '0') -> SURVIVED
+SURVIVORS: P09-narrow-rule-not-covering, P10-sync-advised-when-off, U04-update-rebases
+exit 0
+
+=== SECOND RUN (after the three survivors above were fixed by new tests: 12.*, 13.*, U.21-U.25) ===
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('244', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('206', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('80', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('144', '0')
+MUTATION P09-narrow-rule-not-covering: a narrow rule that begins with gh pr merge does not count
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('76', '4') -> KILLED
+  failing cases: 12.deny, 12.ask, 12.deny, 12.ask
+MUTATION P10-sync-advised-when-off: the fix always says to run concertino sync
+  suite check-agent-merge-permission.test.sh exit=1 passed/failed=('78', '2') -> KILLED
+  failing cases: 13.2, 13.3
+MUTATION U04-update-rebases: the update force-pushes instead of merging
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('142', '2') -> KILLED
+  failing cases: U.23, U.24
+SURVIVORS: none
+exit 0
+
+=== CYCLE 2: mutations for each new refusal, and for the two cycle 1 survivors (C2-10, C2-11) ===
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('279', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('211', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('80', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('144', '0')
+MUTATION C2-01-stale-state-kept: a failed last state read keeps an older read
+  suite merge-pr.test.sh exit=1 passed/failed=('277', '2') -> KILLED
+  failing cases: X2.1, X2.2
+MUTATION C2-02-base-reread-compare-removed: the re-read base name may differ from the first
+  suite merge-pr.test.sh exit=1 passed/failed=('275', '4') -> KILLED
+  failing cases: X5, X5, X5, X5.1
+MUTATION C2-03-base-reread-unreadable-ignored: a base name that cannot be read again is replaced by the first
+  suite merge-pr.test.sh exit=1 passed/failed=('277', '2') -> KILLED
+  failing cases: X5.2, X5.2
+MUTATION C2-04-base-reread-removed: the base name is not read again before the last check
+  suite merge-pr.test.sh exit=1 passed/failed=('266', '13') -> KILLED
+  failing cases: A2.0, A2.1, A2.2, A2.3, A2.5, X5, X5, X5, X5.1, X5.2 ... (13 in all)
+MUTATION C2-05-state-after-fetch-skipped: after a failed command and a moved base, BASE-MOVED is returned without a second state read
+  suite merge-pr.test.sh exit=1 passed/failed=('278', '1') -> KILLED
+  failing cases: X8.1
+MUTATION C2-06-own-landing-check-removed: a base commit with the audited head's own content still counts as a moved base
+  suite merge-pr.test.sh exit=1 passed/failed=('276', '3') -> KILLED
+  failing cases: X3, X3.1, X3.2
+MUTATION C2-07-merged-after-fetch-ignored: a MERGED read after the fetch is not reported as merged
+  suite merge-pr.test.sh exit=1 passed/failed=('277', '2') -> KILLED
+  failing cases: X9, X9.1
+MUTATION C2-08-fork-default: a missing isCrossRepository reads as not a fork
+  suite merge-pr.test.sh exit=1 passed/failed=('276', '3') -> KILLED
+  failing cases: X4, X4, X4
+MUTATION C2-09-draft-default: a missing isDraft reads as not a draft
+  suite merge-pr.test.sh exit=1 passed/failed=('276', '3') -> KILLED
+  failing cases: X4, X4, X4
+MUTATION C2-10-base-moved-after-failed-command-removed: the BASE-MOVED answer after a failed merge command is removed
+  suite merge-pr.test.sh exit=1 passed/failed=('278', '1') -> KILLED
+  failing cases: X6
+MUTATION C2-11-closed-reported-as-merged: CLOSED after the merge command is reported as merged
+  suite merge-pr.test.sh exit=1 passed/failed=('277', '2') -> KILLED
+  failing cases: X7, X7.1
+MUTATION C2-12-stale-check-base-requeried: condition 3b asks gh for the base name a second time
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('210', '1') -> KILLED
+  failing cases: 1.3
+MUTATION C2-13-stale-check-base-falls-back-to-main: condition 3b falls back to main
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('209', '2') -> KILLED
+  failing cases: 1.6, 1.7
+SURVIVORS: none
+exit 0
+
+--- cycle 2, one more (the protected-path check had no test: C2-14 survived at first, then P3b was added)
+C2-14 first result: SURVIVED (check-merge-readiness.test.sh 211/0)
+MUTATION C2-14-protected-path-base-falls-back-to-main: the protected-path check falls back to main
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('212', '2') -> KILLED
+  failing cases: P3b.2, P3b.3
+SURVIVORS: none
+
+## Cycle 3 (evaluation-2 CR 1): hook moved to readiness's last query; raw output of the mutation run
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('286', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('214', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('80', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('144', '0')
+MUTATION C3-01-last-check-moved-before-readiness: the whole last-check block (base re-read, fetch, containment) runs before the readiness call
+  suite merge-pr.test.sh exit=1 passed/failed=('280', '6') -> KILLED
+  failing cases: A2.1, A2.2, A2.3, A2.4, A2.5, A4.4
+SURVIVORS: none
+(A4.1 alone is not order sensitive: readiness's own containment check also refuses; A4.4 is the case that kills the order mutant together with A2.1-A2.5)
+
+## Cycle 4 (skeptic-final-1 CR 3 and the new refusals): raw output
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('295', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('230', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('80', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('163', '0')
+MUTATION C4-01-ancestry-error-is-a-pass: pr_base_contained returns 0 when git merge-base --is-ancestor fails with an error
+  suite merge-pr.test.sh exit=1 passed/failed=('292', '3') -> KILLED
+  failing cases: Y1, Y1, Y1
+MUTATION C4-02-first-run-start-used: merge-pr.sh uses the first run.start instead of the last
+  suite merge-pr.test.sh exit=1 passed/failed=('294', '1') -> KILLED
+  failing cases: Y2
+MUTATION C4-03-merged-state-ignored-readiness: pr_base_name treats MERGED and CLOSED like OPEN (readiness)
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('221', '9') -> KILLED
+  failing cases: 18.1, 18.2, 18.3, 18.4, 18.9, 18.1, 18.2, 18.3, 18.4
+MUTATION C4-04-merged-state-ignored-update-base: pr_base_name treats MERGED and CLOSED like OPEN (--update-base)
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('153', '10') -> KILLED
+  failing cases: U.30, U.31, U.32, U.33, U.34, U.30, U.31, U.32, U.33, U.34
+MUTATION C4-05-missing-state-passes: a missing state is let through
+  suite check-merge-readiness.test.sh exit=1 passed/failed=('227', '3') -> KILLED
+  failing cases: 18.7, 18.8, 18.9
+MUTATION C4-06-no-state-reread-before-exit-6: merge-pr.sh does not read the state again before exit 6
+  suite merge-pr.test.sh exit=1 passed/failed=('293', '2') -> KILLED
+  failing cases: Y3, Y3.1
+MUTATION C4-07-failed-push-never-retried: pr_update_base_once does not push an unpushed merge on the next call
+  suite check-pr-mergeable.test.sh exit=1 passed/failed=('162', '1') -> KILLED
+  failing cases: U.43
+SURVIVORS: none
+
+## Cycle 5: comparison of the merged head (raw)
+# CON-236 mutation runs (one mutation per refusal; each is run against its own suite)
+# baseline first: the unmodified scripts must pass every suite
+BASELINE merge-pr.test.sh                         exit=0 passed/failed=('320', '0')
+BASELINE check-merge-readiness.test.sh            exit=0 passed/failed=('230', '0')
+BASELINE check-agent-merge-permission.test.sh     exit=0 passed/failed=('80', '0')
+BASELINE check-pr-mergeable.test.sh               exit=0 passed/failed=('163', '0')
+MUTATION C5-01-merged-head-comparison-removed: finish_merged no longer compares the merged head with the audited head
+  suite merge-pr.test.sh exit=1 passed/failed=('302', '18') -> KILLED
+  failing cases: Z1, Z1, Z1, Z2, Z2, Z2, Z4, Z4, Z4, Z5 ... (18 in all)
+MUTATION C5-02-missing-merged-head-accepted: finish_merged accepts a missing head
+  suite merge-pr.test.sh exit=1 passed/failed=('313', '7') -> KILLED
+  failing cases: Z5, Z5, Z5, Z5.4, Z5b, Z5b, Z5b
+SURVIVORS: none

@@ -17,7 +17,9 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/check-pr-mergeable.sh"
+# CONCERTINO_TEST_SCRIPTS_DIR points at another copy of core/scripts (mutation runs).
+SCRIPTS_DIR="${CONCERTINO_TEST_SCRIPTS_DIR:-$ROOT/core/scripts}"
+SCRIPT="$SCRIPTS_DIR/check-pr-mergeable.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -147,8 +149,15 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
       printf '{"headRefOid":"%s"}' "$HEAD_VAL"
       exit 0
       ;;
-    *mergeStateStatus*baseRefName*)
-      # condition-0 pre-reconcile query
+    *baseRefName,state*)
+      # (CON-236) the base-name query also asks for `state`: $GH_MOCK_DIR/state
+      # (default OPEN); a file named state-missing drops it.
+      if [ -f "$GH_MOCK_DIR/state-missing" ]; then jq 'del(.state)' "$GH_MOCK_DIR/pre.json"
+      else jq --arg s "$(cat "$GH_MOCK_DIR/state" 2>/dev/null || echo OPEN)" '.state = $s' "$GH_MOCK_DIR/pre.json"; fi
+      exit 0
+      ;;
+    *mergeStateStatus*baseRefName*|*baseRefName*)
+      # condition-0 pre-reconcile query, and (CON-236) the base-name query
       cat "$GH_MOCK_DIR/pre.json"
       exit 0
       ;;
@@ -594,7 +603,7 @@ check "K.6 an empty head in the response never passes" "$RC" "1"
 DEPLOY="$(mktemp -d)"; CLEANUP_DIRS+=("$DEPLOY")
 mkdir -p "$DEPLOY/scripts/concertino/lib"
 cp "$SCRIPT" "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
-cp "$ROOT/core/scripts/lib/pr-reconcile.sh" "$ROOT/core/scripts/lib/ci-gate.sh" "$ROOT/core/scripts/lib/ci-rollup.cjs" "$DEPLOY/scripts/concertino/lib/"
+cp "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$DEPLOY/scripts/concertino/lib/"
 chmod +x "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
 ci_case "$(empty_rollup)"
 OUT="$("$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$CREPO" "some-branch" 2>&1)"; RC=$?
@@ -626,6 +635,138 @@ printf '#!/usr/bin/env bash\ntrue\n' > "$FAKEBIN/node"
 ci_case "$(green_rollup)"
 OUT="$(PATH="$FAKEBIN:$PATH" "$SCRIPT" "$CREPO" "some-branch" 2>&1)"; RC=$?
 check "M.5 a judge with empty output exits 1" "$RC" "1"
+
+# --- case U: --update-base (CON-236) --------------------------------------------
+# upd_case <variant>: a ticket branch on a real origin; the base advances after
+# the branch was cut. GitHub says CLEAN throughout, so only git ancestry shows
+# that the base is missing. Sets UREPO, UORIGIN, UTIP.
+upd_case() {
+  UREPO="$(new_repo)"
+  GH_MOCK_DIR="$(mktemp -d)"; CLEANUP_DIRS+=("$GH_MOCK_DIR"); export GH_MOCK_DIR
+  UORIGIN="$(git -C "$UREPO" remote get-url origin)"
+  echo "base" > "$UREPO/shared.txt"; git -C "$UREPO" add shared.txt
+  git -C "$UREPO" -c user.email=t@t.test -c user.name=t commit -q -m "main: shared"
+  git -C "$UREPO" push -q origin main
+  git -C "$UREPO" checkout -q -b bug/some-ticket/CON-997
+  if [ "$1" = "conflict" ]; then echo "ticket version" > "$UREPO/shared.txt"; git -C "$UREPO" add shared.txt
+  else echo "ticket" > "$UREPO/ticket.txt"; git -C "$UREPO" add ticket.txt; fi
+  git -C "$UREPO" -c user.email=t@t.test -c user.name=t commit -q -m "ticket commit"
+  git -C "$UREPO" push -q origin HEAD:some-branch
+  UTIP="$(git -C "$UREPO" rev-parse HEAD)"
+  if [ "$1" != "contained" ]; then
+    USIB="$(mktemp -d)"; CLEANUP_DIRS+=("$USIB")
+    git clone -q "$UORIGIN" "$USIB"
+    if [ "$1" = "conflict" ]; then echo "main version" > "$USIB/shared.txt"; git -C "$USIB" add shared.txt
+    else echo "sibling" > "$USIB/sibling.txt"; git -C "$USIB" add sibling.txt; fi
+    git -C "$USIB" -c user.email=t@t.test -c user.name=t commit -q -m "sibling merge"
+    git -C "$USIB" push -q origin main
+  fi
+  printf '{"mergeStateStatus":"CLEAN","baseRefName":"main"}' > "$GH_MOCK_DIR/pre.json"
+  green_rollup > "$GH_MOCK_DIR/rollup.json"
+  merge_json "MERGEABLE" "CLEAN" "null" > "$GH_MOCK_DIR/merge.json"
+}
+
+upd_case moved
+OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.1 --update-base merges a missing base, then passes" "$RC" "0"
+has "U.2 prints PASS" "$OUT" "PASS"
+has "U.3 the branch holds the sibling's merge" "$(git -C "$UREPO" log --oneline -5)" "sibling merge"
+has "U.4 the branch still holds the ticket's own commit" "$(git -C "$UREPO" log --oneline -5)" "ticket commit"
+check "U.5 the merged head was pushed to origin" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$(git -C "$UREPO" rev-parse HEAD)"
+check "U.6 the old tip is an ancestor of the new head (a merge, not a rebase)" "$(git -C "$UREPO" merge-base --is-ancestor "$UTIP" HEAD && echo yes || echo no)" "yes"
+
+# the same fixture without the flag changes nothing: GitHub says CLEAN
+upd_case moved
+OUT="$("$SCRIPT" "$UREPO" some-branch 2>&1)"; RC=$?
+check "U.7 without the flag nothing is merged" "$(git -C "$UREPO" rev-parse HEAD)" "$UTIP"
+check "U.8 without the flag nothing is pushed" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+
+# the push is the plain, fast-forward one: a wrapper on PATH records the exact
+# arguments of every git push the script makes
+PUSHWRAP="$(mktemp -d)"; CLEANUP_DIRS+=("$PUSHWRAP")
+REAL_GIT_BIN="$(command -v git)"
+cat > "$PUSHWRAP/git" <<WEOF
+#!/usr/bin/env bash
+case " \$* " in *" push "*) echo "\$*" >> "$PUSHWRAP/pushes.log" ;; esac
+exec "$REAL_GIT_BIN" "\$@"
+WEOF
+chmod +x "$PUSHWRAP/git"
+upd_case moved
+OUT="$(PATH="$PUSHWRAP:$PATH" "$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.21 the update still passes with the push wrapper in place" "$RC" "0"
+check "U.22 exactly one push was made" "$(wc -l < "$PUSHWRAP/pushes.log" | tr -d ' ')" "1"
+has "U.23 it pushes HEAD to the branch" "$(cat "$PUSHWRAP/pushes.log")" "push origin HEAD:some-branch"
+check "U.24 it is not a force push" "$(grep -cE -- '(^| )(--force|-f|--force-with-lease|\+HEAD)' "$PUSHWRAP/pushes.log")" "0"
+check "U.25 and the branch tip is not rewritten: the old tip is an ancestor of the pushed head" "$(git --git-dir="$UORIGIN" merge-base --is-ancestor "$UTIP" some-branch && echo yes || echo no)" "yes"
+
+# contained: the flag does nothing
+upd_case contained
+OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.9 --update-base on a head that has the base passes" "$RC" "0"
+check "U.10 and leaves the head alone" "$(git -C "$UREPO" rev-parse HEAD)" "$UTIP"
+check "U.11 and pushes nothing" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+
+# conflict: aborted, nothing pushed, a human is needed
+upd_case conflict
+OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.12 a conflicting base exits 1" "$RC" "1"
+has "U.13 says a human must resolve it" "$OUT" "hit conflicts, needs human resolution"
+check "U.14 the branch tip is untouched" "$(git -C "$UREPO" rev-parse HEAD)" "$UTIP"
+check "U.15 the aborted merge leaves no merge state" "$([ -f "$UREPO/.git/MERGE_HEAD" ] && echo present || echo absent)" "absent"
+check "U.16 nothing was pushed" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+
+# not OPEN: the base holds the PR's own landing, so ancestry says "moved", but
+# nothing may be merged or pushed into a merged or closed PR's branch
+for st in MERGED CLOSED; do
+  upd_case moved
+  echo "$st" > "$GH_MOCK_DIR/state"
+  BEFORE_FETCH="$(git -C "$UREPO" rev-parse refs/remotes/origin/main)"
+  OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+  check "U.30 ($st) --update-base exits 1" "$RC" "1"
+  has "U.31 ($st) says the pull request is already $st" "$OUT" "already $st"
+  check "U.32 ($st) nothing was fetched" "$(git -C "$UREPO" rev-parse refs/remotes/origin/main)" "$BEFORE_FETCH"
+  check "U.33 ($st) the branch tip is untouched" "$(git -C "$UREPO" rev-parse HEAD)" "$UTIP"
+  check "U.34 ($st) origin's branch did not move" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+done
+upd_case moved
+touch "$GH_MOCK_DIR/state-missing"
+OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.35 a missing state refuses" "$RC" "1"
+has "U.36 says the state is missing" "$OUT" "state is missing"
+check "U.37 and origin's branch did not move" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+
+# the push failed after the local merge: the next call pushes it (fast-forward,
+# never forced)
+FAILPUSH="$(mktemp -d)"; CLEANUP_DIRS+=("$FAILPUSH")
+cat > "$FAILPUSH/git" <<WEOF
+#!/usr/bin/env bash
+case " \$* " in *" push "*) echo "\$*" >> "$FAILPUSH/pushes.log"; [ -f "$FAILPUSH/allow" ] || { echo "remote: rejected" >&2; exit 1; } ;; esac
+exec "$REAL_GIT_BIN" "\$@"
+WEOF
+chmod +x "$FAILPUSH/git"
+upd_case moved
+OUT="$(PATH="$FAILPUSH:$PATH" "$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.40 a failed push exits 1" "$RC" "1"
+check "U.41 origin's branch is still the old tip" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+touch "$FAILPUSH/allow"
+OUT="$(PATH="$FAILPUSH:$PATH" "$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.42 the next call pushes the merge and passes" "$RC" "0"
+check "U.43 origin's branch is the local head" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$(git -C "$UREPO" rev-parse HEAD)"
+check "U.44 the push was not forced" "$(grep -cE -- '(^| )(--force|-f|--force-with-lease|\+HEAD)' "$FAILPUSH/pushes.log")" "0"
+# a head that has the base and is NOT a merge is never pushed by the repair
+upd_case contained
+echo more > "$UREPO/more.txt"; git -C "$UREPO" add more.txt; git -C "$UREPO" -c user.email=t@t.test -c user.name=t commit -q -m "unpushed work"
+OUT="$("$SCRIPT" "$UREPO" some-branch --update-base 2>&1)"; RC=$?
+check "U.45 plain unpushed work is not pushed by --update-base" "$(git --git-dir="$UORIGIN" rev-parse some-branch)" "$UTIP"
+
+# arguments
+upd_case contained
+OUT="$("$SCRIPT" "$UREPO" some-branch --force 2>&1)"; RC=$?
+check "U.17 an unknown flag is refused" "$RC" "1"
+has "U.18 names the flag" "$OUT" "unknown argument: --force"
+OUT="$("$SCRIPT" "$UREPO" some-branch extra 2>&1)"; RC=$?
+check "U.19 a third positional argument is refused" "$RC" "1"
+check "U.20 no gh call was made for a refused argument" "$([ -f "$GH_MOCK_DIR/mergecalls" ] || [ -f "$GH_MOCK_DIR/rollupcalls" ] && echo called || echo none)" "none"
 
 echo "check-pr-mergeable.sh: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

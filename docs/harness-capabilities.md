@@ -83,9 +83,9 @@ playing each role in turn:
 4. Evaluator: re-run gates → three-phase review → PASS / change requests.
 5. Skeptic (final gate): re-establish ground truth, trace ACs, run the app, judge UI.
 6. Orchestrator: squash → archive → push → PR → comment.
-7. Auditor (agent-merge only): verify the four merge conditions
-   (`check-merge-readiness.sh` plus a cold AC trace) and merge, or escalate with
-   the reason — strictly after step 6, since it operates on the PR step 6 just
+7. Auditor (agent-merge only): verify the merge conditions
+   (`check-merge-readiness.sh` plus a cold AC trace) and merge with
+   `merge-pr.sh`, or escalate with the reason — strictly after step 6, since it operates on the PR step 6 just
    created. Skipped entirely when agent-merge is disabled for the run.
 
 **The one property that degrades is *coldness*.** On Claude Code the skeptic (and,

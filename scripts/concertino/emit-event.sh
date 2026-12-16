@@ -56,7 +56,7 @@ set -uo pipefail
 # `role=auditor` also RELEASES the auditor's script-owned Phase-4 teardown
 # lease (see core/scripts/lib/auditor-lease.sh, taken by
 # check-merge-readiness.sh) — this is the auditor's one terminal action, and
-# every completing verdict path (MERGE, ESCALATE, BLOCKER, ESCALATION-RAISE)
+# every completing verdict path (MERGE, ESCALATE, BLOCKER, STALE, BASE-MOVED, ESCALATION-RAISE)
 # goes through this call, so every completing path releases. The release
 # happens on RECOGNITION of the call shape, regardless of whether the event
 # write itself succeeds, is truncated, or is skipped by an early-exit /
@@ -474,7 +474,7 @@ TICKET="$(printf '%s' "$TICKET" | tr '[:lower:]' '[:upper:]')"
 # which are structurally below :178. This is the earliest point downstream of
 # :178 where both are settled (design-gate round 4 non-blocking note 1).
 # Reuses the already-resolved $ROOT from :178 rather than re-resolving it.
-# Every completing auditor verdict (MERGE/ESCALATE/BLOCKER/
+# Every completing auditor verdict (MERGE/ESCALATE/BLOCKER/STALE/BASE-MOVED/
 # ESCALATION-RAISE) reaches this line before any early-exit below, since none
 # of KIND/ROLE/TICKET-shape is auditor-verdict-specific past this point.
 if [ "$KIND" = "verdict" ] && [ "$ROLE" = "auditor" ]; then

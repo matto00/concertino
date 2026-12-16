@@ -69,13 +69,11 @@ file — so they stay generic and the config is the single source of truth.
 - `check-merge-readiness.sh` can block for a while (bounded, a few minutes
   worst case) rather than failing on the first look: a pending/in-progress CI
   check and GitHub's transient post-push "still computing" mergeability state
-  are both polled up to their own timeout before producing a `FAIL`, and a
-  `BEHIND` branch is reconciled once — fetch, `git merge` (never rebase or
-  force-push, so existing commits are never rewritten), push — before
-  conditions are (re-)checked on the new HEAD. A caller invoking it through a
-  tool with its own shorter default timeout must raise that timeout
-  explicitly, or a still-genuinely-pending CI run reads as a tool timeout
-  instead of this script's own, more informative, `FAIL`.
+  are both polled up to their own timeout before producing a `FAIL`. It never
+  changes the branch (CON-236): a base that has moved is exit 6, below. A
+  caller invoking it through a tool with its own shorter default timeout must
+  raise that timeout explicitly, or a still-genuinely-pending CI run reads as a
+  tool timeout instead of this script's own, more informative, `FAIL`.
 - `check-merge-readiness.sh` exits **4** with one `STALE <role> reviewed=<sha>
   head=<sha> changed=<paths>` line per stale role when condition 3's
   reviewed-source-has-moved check (CON-166) fires — distinct from `FAIL`
@@ -84,6 +82,31 @@ file — so they stay generic and the config is the single source of truth.
   it is never a permanent block. The 4th positional argument is the
   planning-artifact prefix (e.g. `openspec`) this check excludes — supplied
   by the caller, never hardcoded.
+- `check-merge-readiness.sh` exits **6** with `BASE-MOVED` (CON-236) when the
+  base branch has commits the branch does not contain, checked first, before
+  CI. It lists up to 10 `<sha> <subject>` lines and what to do. It pushes
+  nothing. The check is `git merge-base --is-ancestor <base tip> HEAD` on a
+  fresh fetch, retried once. Anything the check cannot decide (no remote, no
+  PR base) is exit 1, never a pass. So is a pull request whose state is not
+  `OPEN` (read with the base name): it says the PR is already merged or
+  closed, before any fetch, and `check-pr-mergeable.sh --update-base` does the
+  same, so nothing is pushed to a merged PR's branch.
+- `merge-pr.sh <TICKET_ID> <AUDITED_HEAD>` (CON-236) is the one way an agent
+  merges. It re-checks the worktree, the branch, the permission grant, the PR,
+  the readiness script and that the base is contained in the branch, then runs
+  `gh pr merge --<method> --match-head-commit <AUDITED_HEAD>` with nothing
+  between the last check and the merge. Exit codes: 0 merged (a `RACED` or
+  `RACE-CHECK unknown` line may follow), 1 refused or failed, 3 pending, 4
+  stale, 5 protected path, 6 base moved. A PR already merged at the audited
+  head reports `MERGED` and exits 0, so a re-run after a tool timeout is safe.
+  Remaining race, stated plainly: a base commit can land between the last check
+  and the merge. The script reads the result afterwards and prints `RACED` with
+  the commits when it happened; it cannot prevent it.
+- `check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH> --update-base` (CON-236) is
+  the orchestrator's one repair for exit 6: fetch, `git merge` of the base
+  (never a rebase or a force-push), push. A conflict aborts the merge and
+  pushes nothing. Without the flag the older reconcile still runs: when GitHub
+  says the PR is `BEHIND`, the base is merged in and pushed once, as before.
 
 - `watchdog.sh` is a driver's whenever-a-lane-is-dispatched tool, not
   optional tooling for large batches only (CON-177) — it runs whenever any
@@ -153,8 +176,9 @@ file — so they stay generic and the config is the single source of truth.
 | `start-servers.sh`  | Start backend/frontend dev servers, health-wait            | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]`     |
 | `stop-servers.sh`   | Stop this run's dev servers by recorded process group, then by port listener — never a parent pid (a detached server's parent is the user's `systemd --user` manager; SIGTERM to it logs the desktop session out) | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>` |
 | `assert-phase.sh`   | Postcondition gate per phase                               | `<setup\|servers\|delivery\|cleanup> <WORKTREE_PATH> [...] [TICKET_ID]` |
-| `check-merge-readiness.sh` | Deterministic pre-merge gate for the auditor (agent-merge): CI green on evidence (CON-207: an empty check list is not green; polling through running checks), PR mergeable (auto-reconciling a BEHIND branch once), this run's gates passed, reviewed source not stale (CON-166) | `<WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>` |
-| `check-pr-mergeable.sh` | Pre-present mergeable check for the orchestrator's Delivery phase (CON-122): auto-reconciles a BEHIND branch once (shared `lib/pr-reconcile.sh`), judges CI on evidence (shared `lib/ci-gate.sh` and `lib/ci-rollup.cjs`, CON-207: an empty check list is not green, `ci.requiredChecks` must be present, a list for another commit is not judged), then requires `mergeable != CONFLICTING` and `mergeStateStatus == CLEAN` before a PR is ever presented as "ready" — human-merge path had no equivalent to `check-merge-readiness.sh`'s conditions 1-2 | `<WORKTREE_PATH> <BRANCH>` |
+| `check-merge-readiness.sh` | Deterministic pre-merge gate for the auditor (agent-merge): CI green on evidence (CON-207: an empty check list is not green; polling through running checks), PR mergeable, base contained in the branch (exit 6, CON-236), this run's gates passed, reviewed source not stale (CON-166) | `<WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>` |
+| `check-pr-mergeable.sh` | Pre-present mergeable check for the orchestrator's Delivery phase (CON-122): merges the base in once when GitHub says BEHIND, or, with `--update-base`, whenever the head lacks the base (shared `lib/pr-reconcile.sh`), judges CI on evidence (shared `lib/ci-gate.sh` and `lib/ci-rollup.cjs`, CON-207: an empty check list is not green, `ci.requiredChecks` must be present, a list for another commit is not judged), then requires `mergeable != CONFLICTING` and `mergeStateStatus == CLEAN` before a PR is ever presented as "ready" — human-merge path had no equivalent to `check-merge-readiness.sh`'s conditions 1-2 | `<WORKTREE_PATH> <BRANCH> [--update-base]` |
+| `merge-pr.sh` | The auditor's one merge command (CON-236): re-checks everything, then `gh pr merge --match-head-commit`; reports `MERGED`/`RACED` | `<TICKET_ID> <AUDITED_HEAD>` |
 | `resolve-review-base.sh` | Resolve the review diff base ONCE per run (CON-152): merge-base of HEAD against a freshly-fetched `<remote>/<baseBranch>`, recorded as `REVIEW_BASE_SHA` in `workflow-state.md` so every review-bearing role diffs the identical surface instead of a bare, never-advancing local base ref | `<WORKTREE_PATH> [BASE_BRANCH] [BASE_REMOTE]` |
 | `cleanup.sh`        | Stop servers, remove worktree                              | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>`                 |
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |

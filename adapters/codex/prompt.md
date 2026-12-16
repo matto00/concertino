@@ -43,9 +43,9 @@ that completes and one that dies mid-stream when the context fills.
 5. **Skeptic (final gate)** (same file as step 2) — re-establish ground truth, trace each AC, run the app,
    judge the UI; CONFIRM or change requests (bounded loop back to Executor).
 6. **Orchestrator** (same file as step 1) — squash, archive, push, open PR, comment on the ticket.
-7. **Auditor** (`.codex/roles/concertino-auditor.md`) — when agent-merge is enabled for this run, verify the four merge
-   conditions (`check-merge-readiness.sh` plus a cold AC trace) and merge, or
-   escalate with the reason. This stage runs strictly after step 6, never before —
+7. **Auditor** (`.codex/roles/concertino-auditor.md`) — when agent-merge is enabled for this run, verify the merge
+   conditions (`check-merge-readiness.sh` plus a cold AC trace) and merge with
+   `merge-pr.sh`, or escalate with the reason. This stage runs strictly after step 6, never before —
    it operates on the PR step 6 just created. On `ESCALATE`/`BLOCKER`, there is no
    "wait in chat" concept the way Claude Code's slash-command layer has: this
    single thread stops here, states the reason, and hands off to whoever is

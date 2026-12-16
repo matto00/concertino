@@ -1,0 +1,341 @@
+# Red run: new cases against the unchanged scripts (HEAD 7d3ad90)
+## nice -n 19 bash test/scripts/check-merge-readiness.test.sh | sed -n '/^  ok   M\|^  FAIL M\|passed/p'
+exit=1
+  FAIL M1.1 base moved past the head exits 6
+       expected [6] got [0]
+  FAIL M1.2 names BASE-MOVED
+       expected to find [BASE-MOVED] in /tmp/concertino-test-scratch.H3FrLM/tmp.aZJVgMbu3C
+  FAIL M1.3 names the missing commit's sha
+       expected to find [0b102ecd0d7c7134abaab4335217a7c1685c5c17] in /tmp/concertino-test-scratch.H3FrLM/tmp.aZJVgMbu3C
+  FAIL M1.4 names the missing commit's subject
+       expected to find [main: other pr landed] in /tmp/concertino-test-scratch.H3FrLM/tmp.aZJVgMbu3C
+  FAIL M1.5 tells the next step
+       expected to find [rebase needed] in /tmp/concertino-test-scratch.H3FrLM/tmp.aZJVgMbu3C
+  FAIL M1.6 prints no PASS
+       expected [] got [PASS]
+  ok   M1.7 the local branch is unchanged (no base merge)
+  ok   M1.8 the remote branch is unchanged (no push)
+  ok   M2.1 an up-to-date head passes
+  ok   M2.2 an up-to-date head prints PASS
+  ok   M3.1 head with the base merged in passes
+  ok   M3.2 earlier verdicts stay valid when the base merge touches none of the lane's files
+  ok   M4.1 a lane file changed after review is stale (exit 4)
+  ok   M4.2 names the stale gate
+  FAIL M5.1 a moved base is reported before CI is judged
+       expected [6] got [1]
+  FAIL M5.2 CI was never queried
+       expected [not-queried] got [queried]
+  ok   M6.1 BEHIND from GitHub with the base contained exits 1
+  ok   M6.2 names the status
+  ok   M6.3 the remote branch got no push
+  FAIL M7.1 a failed fetch exits 1
+       expected [1] got [4]
+  ok   M7.2 says the fetch failed
+  ok   M7.3 prints no PASS
+  FAIL M8.1 a missing base name exits 1
+       expected [1] got [0]
+  FAIL M8.2 says the base name is missing
+       expected to find [base branch] in /tmp/concertino-test-scratch.H3FrLM/tmp.NkJG1LWi0C
+  FAIL M9.1 readiness then merge: no merge call for a head that lacks the base
+       expected [0] got [1]
+  191 passed, 12 failed
+
+## nice -n 19 bash test/scripts/check-agent-merge-permission.test.sh (cases 8.x)
+exit=1
+  ok   8.1 all three rules present passes
+  FAIL 8.2 the two older rules without the merge script rule fail
+       expected [nonzero] got [zero]
+  FAIL 8.3 names the merge script rule
+       expected to find [missing permission rule: Bash(scripts/concertino/merge-pr.sh:*)] in /tmp/concertino-test-scratch.Xua7mE/tmp.5mkU0473hQ
+  FAIL 8.4 a deny rule on gh pr merge fails although every allow rule is there
+       expected [nonzero] got [zero]
+  FAIL 8.5 names the deny rule
+       expected to find [Bash(gh pr merge:*)] in /tmp/concertino-test-scratch.Xua7mE/tmp.j7rclOM73r
+  FAIL 8.6 names the file
+       expected to find [.claude/settings.json] in /tmp/concertino-test-scratch.Xua7mE/tmp.j7rclOM73r
+  FAIL 8.7 prints no PASS
+       expected [] got [PASS]
+  FAIL 8.8 an ask rule on gh pr merge fails
+       expected [nonzero] got [zero]
+  ok   8.9 a deny rule for another command does not refuse
+  18 passed, 7 failed
+
+=== cycle 2: new tests run against the cycle 1 scripts and text (commit 0e35152), before any fix ===
+(X6 and X7 pass on cycle 1 code on purpose: they guard behaviour the fix must keep; mutations show they can fail)
+--- bash test/scripts/merge-pr.test.sh (failures only)
+  FAIL A2.0 the hook ran (the base really moved mid-run)
+       expected [fired] got [not-fired]
+  FAIL A2.1 base moved after readiness: exit 6
+       expected [6] got [0]
+  FAIL A2.2 no merge call
+       expected [0] got [1]
+  FAIL A2.3 names BASE-MOVED
+       expected to find [BASE-MOVED] in /tmp/concertino-test-scratch.4YFGDC/tmp.wVgVagWtJD
+--
+  FAIL A2.5 says what to do
+       expected to find [rebase needed] in /tmp/concertino-test-scratch.4YFGDC/tmp.wVgVagWtJD
+--
+  FAIL X1 failed command, merged, last reads failing: exit 1 (never 6)
+       expected [1] got [6]
+--
+  FAIL X1.2 says it may have merged
+       expected to find [may have merged] in /tmp/concertino-test-scratch.4YFGDC/tmp.gCWKmP9Uew
+  FAIL X1.3 never says BASE-MOVED
+       did NOT expect [BASE-MOVED] in /tmp/concertino-test-scratch.4YFGDC/tmp.gCWKmP9Uew
+--
+  FAIL X2.1 says the state could not be read
+       expected to find [could not query PR state] in /tmp/concertino-test-scratch.4YFGDC/tmp.Hz290TRxJk
+  FAIL X2.2 does not claim it is still OPEN
+       did NOT expect [still OPEN] in /tmp/concertino-test-scratch.4YFGDC/tmp.Hz290TRxJk
+  FAIL X3 failed command, merged, reads lagging at OPEN: exit 1 (never 6)
+       expected [1] got [6]
+  FAIL X3.1 says it may have merged
+       expected to find [may have merged] in /tmp/concertino-test-scratch.4YFGDC/tmp.O2iJ1Tf1KU
+  FAIL X3.2 never says BASE-MOVED
+       did NOT expect [BASE-MOVED] in /tmp/concertino-test-scratch.4YFGDC/tmp.O2iJ1Tf1KU
+--
+  FAIL X4 a PR answer without isCrossRepository exits 1
+       expected [1] got [0]
+  FAIL X4 a PR answer without isCrossRepository made no merge call
+       expected [0] got [1]
+  FAIL X4 a PR answer without isCrossRepository left origin's main alone
+       expected [5133f4b689a3d727376b09e7c407ecb997af11c2] got [e0a0df5a70a9f12f8fd18a2725ab44e0842559af]
+  FAIL X4 a PR answer without isDraft exits 1
+       expected [1] got [0]
+  FAIL X4 a PR answer without isDraft made no merge call
+       expected [0] got [1]
+  FAIL X4 a PR answer without isDraft left origin's main alone
+       expected [5133f4b689a3d727376b09e7c407ecb997af11c2] got [628bff394858d89a580e62cc8962e45d32ff6524]
+  FAIL X5 the PR was pointed at another base during readiness exits 1
+       expected [1] got [0]
+  FAIL X5 the PR was pointed at another base during readiness made no merge call
+       expected [0] got [1]
+  FAIL X5 the PR was pointed at another base during readiness left origin's main alone
+       expected [5321aa62787a33a09e09a2128fb2df3e86165536] got [fa0dfda2bc885714f4deeab43ea788a5425c23af]
+  FAIL X5.1 says the base changed
+       expected to find [base branch changed] in /tmp/concertino-test-scratch.4YFGDC/tmp.v2plpu5dCN
+  FAIL X5.2 the base name cannot be read again exits 1
+       expected [1] got [0]
+  FAIL X5.2 the base name cannot be read again made no merge call
+       expected [0] got [1]
+  FAIL X5.2 the base name cannot be read again left origin's main alone
+       expected [5321aa62787a33a09e09a2128fb2df3e86165536] got [bda1fd7ee204f04a840c23e76a18836dac10c9ff]
+--
+  FAIL X5.4 and the base name was read again before the merge
+       expected [1] got [0]
+--
+  247 passed, 27 failed
+--- bash test/scripts/check-merge-readiness.test.sh (failures only)
+  FAIL 1.3 the PR's base name is read exactly once
+       expected [1] got [2]
+--
+  206 passed, 1 failed
+--- bash test/scripts/auditor-render.test.sh (failures only)
+  FAIL d.12 .claude the head is recorded before the acceptance-criteria trace
+       expected [before] got [not-before (327 vs 220)]
+  FAIL d.13 .claude the recorded head is never read again
+       expected to find [never read it again] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-auditor.md
+  FAIL d.14 .claude could not fetch is a BLOCKER in both places
+       expected [yes] got [no]
+  FAIL d.15 .claude the re-run count never restarts
+       expected to find [The count never restarts.] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-auditor.md
+  FAIL d.16 .claude a third timeout says the merge may have happened
+       expected to find [it may have merged] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-auditor.md
+  FAIL d.17 .claude the permission grant is not a second BLOCKER rule
+       unexpectedly found [permission grant being absent] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-auditor.md
+  FAIL d.18 .claude orchestrator gives one limit, not the third BASE-MOVED
+       unexpectedly found [the third `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.19 .claude orchestrator: three updates, the fourth goes to a human
+       expected to find [the fourth `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.20 .claude orchestrator: the escalation names the rounds and the commits
+       expected to find [names the number of rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+--
+  FAIL d.22 .claude orchestrator no longer says the flag is for that path only
+       unexpectedly found [only on that path] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.23 .claude orchestrator no longer says the script only reads
+       unexpectedly found [the script only reads] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.24 .claude orchestrator: RACED look is bounded to 3 rounds
+       expected to find [at most 3 rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.25 .claude orchestrator: no gh pr checks for a base commit
+       unexpectedly found [gh pr checks] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.26 .claude orchestrator: RACE-CHECK unknown has its own text
+       expected to find [RACE-CHECK unknown] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.27 .claude orchestrator: reports no CI on that commit as such
+       expected to find [no CI on that commit] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+  FAIL d.28 .claude orchestrator: ESCALATE after a possible merge checks the PR first
+       expected to find [check the PR's state first] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.claude/agents/concertino-orchestrator.md
+--
+  FAIL d.12 .codex the head is recorded before the acceptance-criteria trace
+       expected [before] got [not-before (315 vs 208)]
+  FAIL d.13 .codex the recorded head is never read again
+       expected to find [never read it again] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-auditor.md
+  FAIL d.14 .codex could not fetch is a BLOCKER in both places
+       expected [yes] got [no]
+  FAIL d.15 .codex the re-run count never restarts
+       expected to find [The count never restarts.] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-auditor.md
+  FAIL d.16 .codex a third timeout says the merge may have happened
+       expected to find [it may have merged] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-auditor.md
+  FAIL d.17 .codex the permission grant is not a second BLOCKER rule
+       unexpectedly found [permission grant being absent] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-auditor.md
+  FAIL d.18 .codex orchestrator gives one limit, not the third BASE-MOVED
+       unexpectedly found [the third `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.19 .codex orchestrator: three updates, the fourth goes to a human
+       expected to find [the fourth `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.20 .codex orchestrator: the escalation names the rounds and the commits
+       expected to find [names the number of rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+--
+  FAIL d.22 .codex orchestrator no longer says the flag is for that path only
+       unexpectedly found [only on that path] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.23 .codex orchestrator no longer says the script only reads
+       unexpectedly found [the script only reads] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.24 .codex orchestrator: RACED look is bounded to 3 rounds
+       expected to find [at most 3 rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.25 .codex orchestrator: no gh pr checks for a base commit
+       unexpectedly found [gh pr checks] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.26 .codex orchestrator: RACE-CHECK unknown has its own text
+       expected to find [RACE-CHECK unknown] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.27 .codex orchestrator: reports no CI on that commit as such
+       expected to find [no CI on that commit] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+  FAIL d.28 .codex orchestrator: ESCALATE after a possible merge checks the PR first
+       expected to find [check the PR's state first] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.codex/roles/concertino-orchestrator.md
+--
+  FAIL d.12 .opencode the head is recorded before the acceptance-criteria trace
+       expected [before] got [not-before (319 vs 212)]
+  FAIL d.13 .opencode the recorded head is never read again
+       expected to find [never read it again] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-auditor.md
+  FAIL d.14 .opencode could not fetch is a BLOCKER in both places
+       expected [yes] got [no]
+  FAIL d.15 .opencode the re-run count never restarts
+       expected to find [The count never restarts.] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-auditor.md
+  FAIL d.16 .opencode a third timeout says the merge may have happened
+       expected to find [it may have merged] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-auditor.md
+  FAIL d.17 .opencode the permission grant is not a second BLOCKER rule
+       unexpectedly found [permission grant being absent] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-auditor.md
+  FAIL d.18 .opencode orchestrator gives one limit, not the third BASE-MOVED
+       unexpectedly found [the third `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.19 .opencode orchestrator: three updates, the fourth goes to a human
+       expected to find [the fourth `BASE-MOVED`] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.20 .opencode orchestrator: the escalation names the rounds and the commits
+       expected to find [names the number of rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+--
+  FAIL d.22 .opencode orchestrator no longer says the flag is for that path only
+       unexpectedly found [only on that path] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.23 .opencode orchestrator no longer says the script only reads
+       unexpectedly found [the script only reads] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.24 .opencode orchestrator: RACED look is bounded to 3 rounds
+       expected to find [at most 3 rounds] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.25 .opencode orchestrator: no gh pr checks for a base commit
+       unexpectedly found [gh pr checks] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.26 .opencode orchestrator: RACE-CHECK unknown has its own text
+       expected to find [RACE-CHECK unknown] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.27 .opencode orchestrator: reports no CI on that commit as such
+       expected to find [no CI on that commit] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.28 .opencode orchestrator: ESCALATE after a possible merge checks the PR first
+       expected to find [check the PR's state first] in /tmp/concertino-test-scratch.zSyUeX/tmp.6KzDh8deh4/.opencode/agents/concertino-orchestrator.md
+  FAIL d.29 scripts README: no false 'only reads' (flag bullet)
+       unexpectedly found [Without the flag the script only reads] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/core/scripts/README.md
+  FAIL d.30 scripts README: no false 'reads only' (table row)
+       unexpectedly found [reads only unless] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/core/scripts/README.md
+  FAIL d.31 config reference names --disallowedTools as unseen
+       expected to find [--disallowedTools] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/docs/config-reference.md
+  FAIL d.32 config reference names autoMode rules as unseen
+       expected to find [autoMode] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/docs/config-reference.md
+  FAIL d.33 config reference: per-run use adds the rule to settings.local.json
+       expected to find [adds `Bash(scripts/concertino/merge-pr.sh:*)` once to `.claude/settings.local.json`] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/docs/config-reference.md
+  FAIL d.34 config reference: finish or restart lanes running during a sync
+       expected to find [finish or restart] in /home/matt/Development/concertino/.concertino/worktrees/bug/merge-gate-base-containment/CON-236/docs/config-reference.md
+  51 passed, 54 failed
+
+## Cycle 4 (skeptic-final-1): new tests run against the previous head's scripts (HEAD ac5b749), raw
+### check-merge-readiness.test.sh
+  FAIL 18.1 (MERGED) exits 1, not 6
+  FAIL 18.2 (MERGED) says the pull request is already MERGED
+  FAIL 18.3 (MERGED) never says BASE-MOVED
+  FAIL 18.4 (MERGED) nothing was fetched
+  FAIL 18.7 a missing state refuses (exit 1)
+  FAIL 18.8 says the state is missing
+  FAIL 18.9 and nothing was fetched
+  FAIL 18.1 (CLOSED) exits 1, not 6
+  FAIL 18.2 (CLOSED) says the pull request is already CLOSED
+  FAIL 18.3 (CLOSED) never says BASE-MOVED
+  FAIL 18.4 (CLOSED) nothing was fetched
+  219 passed, 11 failed
+### check-pr-mergeable.test.sh
+  FAIL U.30 (MERGED) --update-base exits 1
+  FAIL U.31 (MERGED) says the pull request is already MERGED
+  FAIL U.32 (MERGED) nothing was fetched
+  FAIL U.33 (MERGED) the branch tip is untouched
+  FAIL U.34 (MERGED) origin's branch did not move
+  FAIL U.30 (CLOSED) --update-base exits 1
+  FAIL U.31 (CLOSED) says the pull request is already CLOSED
+  FAIL U.32 (CLOSED) nothing was fetched
+  FAIL U.33 (CLOSED) the branch tip is untouched
+  FAIL U.34 (CLOSED) origin's branch did not move
+  FAIL U.35 a missing state refuses
+  FAIL U.36 says the state is missing
+  FAIL U.37 and origin's branch did not move
+  FAIL U.43 origin's branch is the local head
+check-pr-mergeable.sh: 149 passed, 14 failed
+### merge-pr.test.sh
+  FAIL Y3 merged by someone else while the last check ran: exit 0, not 6
+  FAIL Y3.1 reports MERGED
+  293 passed, 2 failed
+### auditor-render.test.sh (role files at the previous head)
+  FAIL d.36 .claude auditor: running CI and a lagging base are not a fact for a human
+  FAIL d.37 .claude auditor: guardrail no longer files a behind branch under ESCALATE
+  FAIL d.38 .claude auditor: no 'branch behind' sentence left at all
+  FAIL d.39 .claude auditor: a moved base is BASE-MOVED, never ESCALATE
+  FAIL d.40 .claude auditor: names its own handling for exits 3, 4 and 6
+  FAIL d.41 .claude auditor: an already merged or closed PR is named, not a base move
+  FAIL d.42 .claude orchestrator: an already merged PR is told to the human, no --update-base again
+  FAIL d.36 .codex auditor: running CI and a lagging base are not a fact for a human
+  FAIL d.37 .codex auditor: guardrail no longer files a behind branch under ESCALATE
+  FAIL d.38 .codex auditor: no 'branch behind' sentence left at all
+  FAIL d.39 .codex auditor: a moved base is BASE-MOVED, never ESCALATE
+  FAIL d.40 .codex auditor: names its own handling for exits 3, 4 and 6
+  FAIL d.41 .codex auditor: an already merged or closed PR is named, not a base move
+  FAIL d.42 .codex orchestrator: an already merged PR is told to the human, no --update-base again
+  FAIL d.36 .opencode auditor: running CI and a lagging base are not a fact for a human
+  FAIL d.37 .opencode auditor: guardrail no longer files a behind branch under ESCALATE
+  FAIL d.38 .opencode auditor: no 'branch behind' sentence left at all
+  FAIL d.39 .opencode auditor: a moved base is BASE-MOVED, never ESCALATE
+  FAIL d.40 .opencode auditor: names its own handling for exits 3, 4 and 6
+  FAIL d.41 .opencode auditor: an already merged or closed PR is named, not a base move
+  FAIL d.42 .opencode orchestrator: an already merged PR is told to the human, no --update-base again
+  109 passed, 21 failed
+
+## Cycle 5 (evaluation-4 CR 1, final skeptic wording): new tests against the previous head's scripts and role files, raw
+### merge-pr.test.sh (scripts at d7aed43)
+  FAIL Z1 merged at an unaudited head before the last check exit 1
+  FAIL Z1 merged at an unaudited head before the last check.1 says it merged at another head
+  FAIL Z1 merged at an unaudited head before the last check.2 no MERGED line
+  FAIL Z2 merged at an unaudited head during the merge command exit 1
+  FAIL Z2 merged at an unaudited head during the merge command.1 says it merged at another head
+  FAIL Z2 merged at an unaudited head during the merge command.2 no MERGED line
+  FAIL Z4 merged at an unaudited head, seen only after the fetch exit 1
+  FAIL Z4 merged at an unaudited head, seen only after the fetch.1 says it merged at another head
+  FAIL Z4 merged at an unaudited head, seen only after the fetch.2 no MERGED line
+  FAIL Z5 merged, no head in gh's answer, after the merge command exit 1
+  FAIL Z5 merged, no head in gh's answer, after the merge command.1 says it merged at another head
+  FAIL Z5 merged, no head in gh's answer, after the merge command.2 no MERGED line
+  FAIL Z5.4 says the head is unknown
+  FAIL Z5b merged, no head in gh's answer, at the last check exit 1
+  FAIL Z5b merged, no head in gh's answer, at the last check.1 says it merged at another head
+  FAIL Z5b merged, no head in gh's answer, at the last check.2 no MERGED line
+  FAIL Z7.1 exactly one exit 0
+  303 passed, 17 failed
+(Z6, Z7 and Z7.1's one-echo half pass on the old script by design; Z7.1 is red)
+### auditor-render.test.sh (roles at d7aed43)
+  FAIL d.43 .claude orchestrator: a CLOSED, unmerged PR is not a Phase 4
+  FAIL d.45 .claude orchestrator: names the head other than the audited one
+  FAIL d.46 .claude auditor: merged at another head is an ESCALATE, not a MERGE
+  FAIL d.47 .claude auditor: only a third PENDING is an ESCALATE
+  FAIL d.43 .codex orchestrator: a CLOSED, unmerged PR is not a Phase 4
+  FAIL d.45 .codex orchestrator: names the head other than the audited one
+  FAIL d.46 .codex auditor: merged at another head is an ESCALATE, not a MERGE
+  FAIL d.47 .codex auditor: only a third PENDING is an ESCALATE
+  FAIL d.43 .opencode orchestrator: a CLOSED, unmerged PR is not a Phase 4
+  FAIL d.45 .opencode orchestrator: names the head other than the audited one
+  FAIL d.46 .opencode auditor: merged at another head is an ESCALATE, not a MERGE
+  FAIL d.47 .opencode auditor: only a third PENDING is an ESCALATE
+  133 passed, 12 failed

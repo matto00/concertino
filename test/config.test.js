@@ -638,6 +638,12 @@ test('regression: " !record/**" (round-2 leading-space shape) is rejected by the
 // (never this checkout's own .claude/), mirroring the isolation
 // check-merge-readiness.test.sh already uses at the shell-test layer.
 const REPO_SCRIPT = path.join(__dirname, '..', 'core', 'scripts', 'check-agent-merge-permission.sh');
+const REPO_MERGE_SETTINGS = path.join(__dirname, '..', 'core', 'scripts', 'lib', 'merge-settings.cjs');
+// CON-236: the check also reads the user's settings.json. These tests run it
+// under a scratch HOME and no CLAUDE_CONFIG_DIR, so the real settings of
+// whoever runs the suite are never read (each test file is its own process).
+process.env.HOME = require('./support/tmp').mkTmpDir('concertino-home-');
+delete process.env.CLAUDE_CONFIG_DIR;
 
 function agentMergeProject({ settings, noScript } = {}) {
   const dir = mkTmpDir('concertino-agentmerge-');
@@ -655,7 +661,12 @@ function agentMergeProject({ settings, noScript } = {}) {
     fs.mkdirSync(path.join(dir, 'scripts', 'concertino'), { recursive: true });
     fs.copyFileSync(REPO_SCRIPT, path.join(dir, 'scripts', 'concertino', 'check-agent-merge-permission.sh'));
     fs.chmodSync(path.join(dir, 'scripts', 'concertino', 'check-agent-merge-permission.sh'), 0o755);
+    fs.mkdirSync(path.join(dir, 'scripts', 'concertino', 'lib'), { recursive: true });
+    fs.copyFileSync(REPO_MERGE_SETTINGS, path.join(dir, 'scripts', 'concertino', 'lib', 'merge-settings.cjs'));
   }
+  // Agent-merge is on in the project config, as it is whenever this check runs
+  // from doctor and validate. It decides whether `concertino sync` is the fix.
+  fs.writeFileSync(path.join(dir, 'concertino.config.json'), JSON.stringify({ agentMerge: { enabled: true } }));
   if (settings !== undefined) {
     fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify(settings));
@@ -663,11 +674,11 @@ function agentMergeProject({ settings, noScript } = {}) {
   return dir;
 }
 
-const BOTH_RULES_SETTINGS = { permissions: { allow: ['Bash(gh pr merge:*)', 'Task(concertino-auditor)'] } };
+const BOTH_RULES_SETTINGS = { permissions: { allow: ['Bash(gh pr merge:*)', 'Task(concertino-auditor)', 'Bash(scripts/concertino/merge-pr.sh:*)'] } };
 const ONE_RULE_SETTINGS = { permissions: { allow: ['Bash(gh pr merge:*)'] } };
 
-test('agentMergePermissionRules returns the two required Claude Code allow rules', () => {
-  assert.deepEqual(configLib.agentMergePermissionRules(), ['Bash(gh pr merge:*)', 'Task(concertino-auditor)']);
+test('agentMergePermissionRules returns the three required Claude Code allow rules', () => {
+  assert.deepEqual(configLib.agentMergePermissionRules(), ['Bash(gh pr merge:*)', 'Task(concertino-auditor)', 'Bash(scripts/concertino/merge-pr.sh:*)']);
 });
 
 test('Agent-merge section: enabled + claude-code + grant present -> ok, no warning', () => {
@@ -822,10 +833,19 @@ test('Agent-merge section: the check script itself missing (never synced) warns 
 // (e.g. the shell script's own "no .claude/settings.json found" message, if
 // it or a future message ever embeds that phrase again).
 
-test('withAgentMergeFixHint appends the instruction once when reason has none', () => {
-  const msg = configLib.withAgentMergeFixHint('missing permission rule: Bash(gh pr merge:*)');
+test('withAgentMergeFixHint appends the sync instruction once to the one reason that has no fix of its own', () => {
+  const msg = configLib.withAgentMergeFixHint('scripts/concertino/check-agent-merge-permission.sh not found');
   const hits = (msg.match(/concertino sync/g) || []).length;
   assert.equal(hits, 1);
+});
+
+// CON-236: the script names its own fix for every other failure, and sync is
+// not always it (a deny rule, an unreadable file, agent-merge off in the config).
+test('withAgentMergeFixHint adds nothing to a reason the script already explained', () => {
+  const reason = 'missing permission rule: Bash(gh pr merge:*); fix: run `concertino sync` in the main checkout';
+  assert.equal(configLib.withAgentMergeFixHint(reason), reason);
+  const deny = '/x/.claude/settings.json has a deny rule that covers gh pr merge: Bash(gh pr merge:*); fix: the owner decides';
+  assert.equal(configLib.withAgentMergeFixHint(deny), deny);
 });
 
 test('withAgentMergeFixHint does not double the instruction when reason already has one', () => {
@@ -1111,6 +1131,7 @@ function repoSubsetCopy() {
   fs.cpSync(path.join(src, 'core', 'roles'), path.join(root, 'core', 'roles'), { recursive: true });
   fs.mkdirSync(path.join(root, 'core', 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(root, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
+  fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(root, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
   return { root, lib: require(path.join(root, 'lib', 'config.js')) };
 }
 
@@ -1222,6 +1243,7 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   fs.cpSync(path.join(__dirname, '..', 'config'), path.join(copyRoot, 'config'), { recursive: true });
   fs.mkdirSync(path.join(copyRoot, 'core', 'scripts', 'lib'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
   const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
   fs.writeFileSync(renderPath, original.split(caseLine).join(''));
   const probeScriptPath = path.join(copyRoot, 'probe.js');

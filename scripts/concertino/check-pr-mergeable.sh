@@ -5,7 +5,14 @@ set -uo pipefail
 # check-pr-mergeable.sh: deterministic pre-present gate (CON-122, CON-207).
 #
 # Usage:
-#   check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH>
+#   check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH> [--update-base]
+#
+# --update-base (CON-236) is for the orchestrator on an agent-merge run. It
+# judges step 0 by git ancestry instead of GitHub's BEHIND: when the head does
+# not contain the current base, the base is merged into the branch and pushed
+# (never a rebase or force-push), so CI runs on the new head. A conflict aborts
+# the merge, pushes nothing, and fails for a human. Without the flag nothing
+# changes. Any other argument is refused.
 #
 # Verifies a PR's LIVE state before the orchestrator tells a human it is ready
 # to merge (the AGENT_MERGE=false path). The agent-merge path gets the same
@@ -17,7 +24,8 @@ set -uo pipefail
 # Procedure:
 #   0. Reconcile BEHIND once (lib/pr-reconcile.sh): merge the base and push,
 #      never rebase or force-push. A real conflict aborts the merge and falls
-#      through to the ordinary BEHIND failure.
+#      through to the ordinary BEHIND failure. With --update-base this step
+#      is judged by git ancestry (see above).
 #   1. CI, by lib/ci-gate.sh (judged by lib/ci-rollup.cjs). A pass needs at
 #      least one successful check on the commit being merged, every check in
 #      `ci.requiredChecks` successful, and nothing failed, cancelled or
@@ -53,9 +61,22 @@ source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/ci-gate.sh"
 
-USAGE="usage: check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH>"
-WORKTREE_PATH="${1:?$USAGE}"
-BRANCH="${2:?$USAGE}"
+USAGE="usage: check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH> [--update-base]"
+UPDATE_BASE=0
+POSITIONAL=()
+for arg in "$@"; do
+  case "$arg" in
+    --update-base) UPDATE_BASE=1 ;;
+    -*) echo "FAIL unknown argument: ${arg} (${USAGE})" >&2; exit 1 ;;
+    *) POSITIONAL+=("$arg") ;;
+  esac
+done
+if [ "${#POSITIONAL[@]}" -ne 2 ]; then
+  echo "FAIL ${USAGE}" >&2
+  exit 1
+fi
+WORKTREE_PATH="${POSITIONAL[0]}"
+BRANCH="${POSITIONAL[1]}"
 
 MERGE_RECHECK_TIMEOUT="${CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC:-90}"
 MERGE_RECHECK_INTERVAL="${CONCERTINO_MERGE_RECHECK_INTERVAL_SEC:-10}"
@@ -71,7 +92,11 @@ fail() {
 }
 
 # --- 0: reconcile a BEHIND branch once, before checking anything else ------
-RECONCILE_MSG="$(pr_reconcile_behind_once "$WORKTREE_PATH" "$BRANCH")"
+if [ "$UPDATE_BASE" -eq 1 ]; then
+  RECONCILE_MSG="$(pr_update_base_once "$WORKTREE_PATH" "$BRANCH")"
+else
+  RECONCILE_MSG="$(pr_reconcile_behind_once "$WORKTREE_PATH" "$BRANCH")"
+fi
 if [ $? -ne 0 ]; then
   fail "$RECONCILE_MSG"
 fi

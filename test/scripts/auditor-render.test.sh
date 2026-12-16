@@ -22,8 +22,8 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-hasnt(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
+has()  { if grep -qF -- "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
+hasnt(){ if grep -qF -- "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
 
 echo "auditor rendering (CON-24 agent-merge-role)"
 
@@ -100,6 +100,86 @@ RC=$?
 check "c.1 validate exits zero with agentMerge + models[\"claude-code\"].auditor set" "$RC" "0"
 has "c.2 validate reports the auditor model" "auditor" "$VALIDATE_OUT"
 
+rm -rf "$OUT"
+
+# ===========================================================================
+# (d) CON-236: the merge goes through merge-pr.sh and BASE-MOVED is handled by
+#     the orchestrator, in every harness that renders the roles
+# ===========================================================================
+OUT="$(mktemp -d)"
+node -e '
+  const fs = require("fs");
+  const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  cfg.harnesses = ["claude-code", "codex", "opencode"];
+  cfg.agentMerge = { enabled: true, mergeMethod: "squash" };
+  fs.writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
+' "$ROOT/config/examples/generic.json" "$OUT/concertino.config.json"
+node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync-out.txt" 2>&1
+check "d.0 sync exits zero for all three harnesses" "$?" "0"
+
+for pair in \
+  ".claude/agents/concertino-auditor.md:.claude/agents/concertino-orchestrator.md" \
+  ".codex/roles/concertino-auditor.md:.codex/roles/concertino-orchestrator.md" \
+  ".opencode/agents/concertino-auditor.md:.opencode/agents/concertino-orchestrator.md"; do
+  A="$OUT/${pair%%:*}"; O="$OUT/${pair##*:}"; H="${pair%%/*}"
+  [ -f "$A" ] && [ -f "$O" ] || { bad "d.1 $H role files exist" "missing $A or $O"; continue; }
+  has "d.1 $H auditor runs merge-pr.sh with the audited head" 'scripts/concertino/merge-pr.sh "$TICKET_ID"' "$A"
+  hasnt "d.2 $H auditor has no bare gh pr merge command to type" 'gh pr merge "$BRANCH"' "$A"
+  hasnt "d.3 $H auditor no longer reconciles a BEHIND branch" 'auto-reconciled once' "$A"
+  has "d.4 $H auditor knows BASE-MOVED" 'BASE-MOVED' "$A"
+  has "d.5 $H auditor counts re-runs, three in total" '3 runs in total' "$A"
+  has "d.6 $H auditor handles RACED" 'RACED' "$A"
+  has "d.7 $H orchestrator handles BASE-MOVED with --update-base" '"<branch>" --update-base' "$O"
+  has "d.8 $H orchestrator bounds it with BASE_UPDATES" 'BASE_UPDATES' "$O"
+  has "d.9 $H orchestrator offers update-again,human-merge,halt" 'update-again,human-merge,halt' "$O"
+  hasnt "d.10 $H orchestrator no longer says the script reconciles BEHIND" 'BEHIND auto-reconcile' "$O"
+  hasnt "d.11 $H no unresolved template token in the auditor" '{{' "$A"
+  # CON-236 cycle 2
+  REV_LINE="$(grep -n -m1 -F 'git rev-parse HEAD' "$A" | cut -d: -f1)"
+  AC_LINE="$(grep -n -m1 -F '### 4. Acceptance criteria' "$A" | cut -d: -f1)"
+  check "d.12 $H the head is recorded before the acceptance-criteria trace" "$([ -n "$REV_LINE" ] && [ -n "$AC_LINE" ] && [ "$REV_LINE" -lt "$AC_LINE" ] && echo before || echo "not-before ($REV_LINE vs $AC_LINE)")" "before"
+  has "d.13 $H the recorded head is never read again" 'never read it again' "$A"
+  check "d.14 $H could not fetch is a BLOCKER in both places" "$([ "$(grep -c 'could not fetch' "$A")" -ge 2 ] && echo yes || echo no)" "yes"
+  has "d.15 $H the re-run count never restarts" 'The count never restarts.' "$A"
+  has "d.16 $H a third timeout says the merge may have happened" 'it may have merged' "$A"
+  hasnt "d.17 $H the permission grant is not a second BLOCKER rule" 'permission grant being absent' "$A"
+  hasnt "d.18 $H orchestrator gives one limit, not the third BASE-MOVED" 'the third `BASE-MOVED`' "$O"
+  has "d.19 $H orchestrator: three updates, the fourth goes to a human" 'the fourth `BASE-MOVED`' "$O"
+  has "d.20 $H orchestrator: the escalation names the rounds and the commits" 'names the number of rounds' "$O"
+  STEP7_LINE="$(grep -n -m1 -E -- '^ *scripts/concertino/check-pr-mergeable\.sh "\$WORKTREE_PATH" "<branch>" --update-base' "$O" | cut -d: -f1)"
+  S7A_LINE="$(grep -n -m1 -F '7a. **Post the PR link' "$O" | cut -d: -f1)"
+  check "d.21 $H step 7 itself calls check-pr-mergeable.sh with --update-base" "$([ -n "$STEP7_LINE" ] && [ "$STEP7_LINE" -lt "$S7A_LINE" ] && echo yes || echo "no ($STEP7_LINE vs $S7A_LINE)")" "yes"
+  hasnt "d.22 $H orchestrator no longer says the flag is for that path only" 'only on that path' "$O"
+  hasnt "d.23 $H orchestrator no longer says the script only reads" 'the script only reads' "$O"
+  has "d.24 $H orchestrator: RACED look is bounded to 3 rounds" 'at most 3 rounds' "$O"
+  hasnt "d.25 $H orchestrator: no gh pr checks for a base commit" 'gh pr checks' "$O"
+  has "d.26 $H orchestrator: RACE-CHECK unknown has its own text" 'RACE-CHECK unknown' "$O"
+  has "d.27 $H orchestrator: reports no CI on that commit as such" 'no CI on that commit' "$O"
+  has "d.28 $H orchestrator: ESCALATE after a possible merge checks the PR first" "check the PR's state first" "$O"
+  has "d.28b $H orchestrator: a PR found merged goes to the human for Phase 4" "ask for the go-ahead" "$O"
+  # skeptic-final-1 CR 1 and 2
+  hasnt "d.36 $H auditor: running CI and a lagging base are not a fact for a human" 'still running, branch behind base' "$A"
+  hasnt "d.37 $H auditor: guardrail no longer files a behind branch under ESCALATE" 'CI red, branch behind' "$A"
+  hasnt "d.38 $H auditor: no 'branch behind' sentence left at all" 'branch behind' "$A"
+  has "d.39 $H auditor: a moved base is BASE-MOVED, never ESCALATE" 'is `BASE-MOVED`, never `ESCALATE`' "$A"
+  has "d.40 $H auditor: names its own handling for exits 3, 4 and 6" 'a stale head (exit 4' "$A"
+  has "d.41 $H auditor: an already merged or closed PR is named, not a base move" 'already `MERGED` or `CLOSED`' "$A"
+  has "d.42 $H orchestrator: an already merged PR is told to the human, no --update-base again" 'already `MERGED` or `CLOSED`' "$O"
+  has "d.43 $H orchestrator: a CLOSED, unmerged PR is not a Phase 4" 'leave the worktree and the branch alone: no Phase 4' "$O"
+  has "d.44 $H orchestrator: merged at another head is not a clean merge" 'it is not a' "$O"
+  has "d.45 $H orchestrator: names the head other than the audited one" 'merged at another' "$O"
+  has "d.46 $H auditor: merged at another head is an ESCALATE, not a MERGE" 'not at the audited head" (exit 1) is `ESCALATE`' "$A"
+  has "d.47 $H auditor: only a third PENDING is an ESCALATE" 'only a third `PENDING` is an `ESCALATE`' "$A"
+done
+SR="$ROOT/core/scripts/README.md"
+hasnt "d.29 scripts README: no false 'only reads' (flag bullet)" 'Without the flag the script only reads' "$SR"
+hasnt "d.30 scripts README: no false 'reads only' (table row)" 'reads only unless' "$SR"
+CR="$ROOT/docs/config-reference.md"
+has "d.31 config reference names --disallowedTools as unseen" '--disallowedTools' "$CR"
+has "d.32 config reference names autoMode rules as unseen" 'autoMode' "$CR"
+has "d.33 config reference: per-run use adds the rule to settings.local.json" '`Bash(scripts/concertino/merge-pr.sh:*)` once to' "$CR"
+has "d.34 config reference: finish or restart lanes running during a sync" 'or restart such lanes' "$CR"
+has "d.35 config reference: old role text still merges the old way" 'still merges the old way' "$CR"
 rm -rf "$OUT"
 
 echo "  $PASS passed, $FAIL failed"

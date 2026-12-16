@@ -407,15 +407,54 @@ opt-in**, not one:
    visibility into `concertino.config.json`, so from its point of view the
    config opt-in is only the agent's own assertion, not evidence a human
    authorized anything. `concertino sync` closes this gap by additively
-   merging the two allow rules the auditor spawn and its one mutating
-   command need — `Bash(gh pr merge:*)` and `Task(concertino-auditor)` —
-   into `.claude/settings.json`'s `permissions.allow` array, every time it
-   runs while `agentMerge.enabled` is `true` (never removed if you later set
-   it back to `false`; a stale grant is inert, not harmful). `concertino
-   doctor`/`concertino validate` warn, in a dedicated "Agent-merge" section,
-   if this config key is `true` but the harness grant is missing or has
-   drifted (e.g. `.claude/settings.json` was hand-edited or never synced) —
-   run `concertino sync` to add it. The orchestrator itself also checks for
+   merging three allow rules into `.claude/settings.json`'s
+   `permissions.allow` array, every time it runs while `agentMerge.enabled`
+   is `true`: `Bash(gh pr merge:*)`, `Task(concertino-auditor)` and
+   `Bash(scripts/concertino/merge-pr.sh:*)` (CON-236). The last is the one
+   command the auditor runs to merge. Setting `agentMerge.enabled` back to
+   `false` removes that one rule and no other; the two older rules stay (a
+   stale grant is inert), and a rule in `.claude/settings.local.json` is never
+   touched. The check script also accepts the merge script rule from
+   `.claude/settings.local.json` in the main checkout.
+
+   Files the check reads: `.claude/settings.json` and
+   `.claude/settings.local.json` in the main checkout, `~/.claude/settings.json`
+   and `$CLAUDE_CONFIG_DIR/settings.json` (a deny or ask rule that covers
+   `gh pr merge`, such as `Bash`, `Bash(gh pr merge:*)`, `Bash(gh:*)`, would
+   stop the merge). Files and sources it does not see are listed below. A deny or ask rule found
+   is a `FAIL` that says which file; it is the owner's decision to remove, and
+   sync never edits it.
+
+   The same list of what the check cannot see, in full: managed or
+   organization settings, `--disallowedTools` and `--settings` flags given to
+   Claude Code, approvals made in a session, hooks, and the free-text
+   `autoMode` rules. Claude Code still applies those to the script call
+   itself, but the check cannot read them first.
+
+   Per-run use: a repo with `agentMerge.enabled: false` that merges one run
+   with `--agent-merge` has no grant for the new script until its owner adds
+   `Bash(scripts/concertino/merge-pr.sh:*)` once to
+   `.claude/settings.local.json` in the main checkout. Sync never writes that
+   file, and the permission check accepts the rule from there. Until it is
+   there, the pre-check asks before anything is merged.
+
+   The merge is bounded, not impossible to race. `merge-pr.sh` checks that the
+   base is contained in the branch right before `gh pr merge`, and the
+   orchestrator may update the branch at most 3 times per run
+   (`BASE_UPDATES`, then it asks you). A base commit that lands in the
+   moment between that check and the merge still merges; the script then
+   prints `RACED` with the commits and the orchestrator follows up on CI. A
+   lane that is already running while `concertino sync` runs can end up with
+   new role text and no `merge-pr.sh` (or old role text and the new script).
+   With new role text and no script, nothing is merged: the missing script stops
+   the auditor. With old role text, the auditor still merges the old way,
+   without the last check and without the pinned head. Finish
+   or restart such lanes after a sync; do not sync while a lane is in its
+   Delivery phase.
+   `concertino doctor`/`concertino validate` warn, in a dedicated
+   "Agent-merge" section, if this config key is `true` but the grant is
+   missing or a deny or ask rule is in the way; the message carries the
+   script's own fix text. The orchestrator itself also checks for
    the grant immediately before spawning the auditor and asks the human
    *before* attempting the spawn if it's missing, rather than discovering a
    classifier denial only after the PR already exists.
@@ -426,7 +465,7 @@ so part 2 is a no-op on those harnesses — part 1 alone is sufficient there.
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
 | `enabled` | boolean | `false` | Project-level default. `false` preserves today's human-confirms-merge flow for every run that doesn't explicitly override it. |
-| `mergeMethod` | `squash` \| `merge` \| `rebase` | `squash` | Passed to `gh pr merge --<mergeMethod>` when the auditor merges. |
+| `mergeMethod` | `squash` \| `merge` \| `rebase` | `squash` | Passed to `gh pr merge --<mergeMethod>` by `merge-pr.sh` when the auditor merges. |
 | `protectedPaths` | array of strings | `[]` | Path globs that force a human merge even when every other check passes (CON-193). See below. |
 
 ### `agentMerge.protectedPaths`
