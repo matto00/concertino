@@ -190,7 +190,7 @@ to make.
   If genuinely stale, unstick it by hand (do **not** wait for the fix to
   land):
   ```bash
-  echo "{\"t\":$(date +%s%3N),\"kind\":\"run.end\",\"project\":\"<project>\",\"ticket\":\"<TICKET>\",\"role\":\"script\",\"status\":\"abandoned-stale\"}" >> .concertino/runs/<TICKET>/events.jsonl
+  echo "{\"t\":$(( $(date +%s) * 1000 )),\"kind\":\"run.end\",\"project\":\"<project>\",\"ticket\":\"<TICKET>\",\"role\":\"script\",\"status\":\"abandoned-stale\"}" >> .concertino/runs/<TICKET>/events.jsonl
   ```
   If a live process **is** attached (a real dev server, an in-progress
   worktree), leave it alone — that's a true positive, not the bug.

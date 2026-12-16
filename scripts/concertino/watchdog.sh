@@ -128,10 +128,8 @@ POLL_SEC=${WATCHDOG_POLL_SEC:-60}
 # Portable "mtime of a file, following symlinks" (constraint 2: tasks/ entries
 # are symlinks into subagents/agent-*.jsonl — `-L` is required). GNU `stat`
 # takes `-Lc %Y`; BSD/macOS `stat` takes `-Lf %m` and has no `-c`. Fall back to
-# node (already a hard requirement for Concertino), mirroring the now_ms()
-# GNU/BSD `date` fallback duplicated across emit-event.sh/start-servers.sh/
-# assert-phase.sh/cleanup.sh — these procedure scripts stay standalone rather
-# than sourcing each other.
+# node (already a hard requirement for Concertino), the same last resort as
+# the shared now_ms() in lib/now-ms.sh.
 mtime_of() {
   local f="$1" m
   m="$(stat -Lc %Y "$f" 2>/dev/null)"

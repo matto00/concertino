@@ -21,6 +21,8 @@ READINESS="$PROJECT_ROOT/core/scripts/check-merge-readiness.sh"
 EMIT="$PROJECT_ROOT/core/scripts/emit-event.sh"
 CLEANUP="$PROJECT_ROOT/core/scripts/cleanup.sh"
 # shellcheck disable=SC1091
+source "$PROJECT_ROOT/core/scripts/lib/now-ms.sh"
+# shellcheck disable=SC1091
 source "$PROJECT_ROOT/core/scripts/lib/auditor-lease.sh"
 
 PASS=0; FAIL=0
@@ -318,9 +320,9 @@ new_fixture "bug/x/CONT-83"
 ( cd "$WT" && exec sleep 30 ) &
 HOLDER_PID=$!
 wait_holder_ready "$HOLDER_PID" "$WT" || bad "15.0 holder actually chdir'd into WT before probing" "wait_holder_ready timed out"
-_T0=$(date +%s%3N)
+_T0=$(now_ms)
 run_cleanup "$REPO" nofoce "$WT" CONT-83
-_T1=$(date +%s%3N)
+_T1=$(now_ms)
 _ELAPSED_MS=$((_T1 - _T0))
 check "15.1 a holder persisting past the 3s bound: refuses" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"
 # CR-1's own regression guard: the settle window's bound is a genuine

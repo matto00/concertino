@@ -1,0 +1,136 @@
+# CON-283 red evidence, taken against UNCHANGED core/scripts (HEAD 1bf8589)
+
+## Standalone probe (old now_ms, uutils-style %3N stub, fixed instants)
+start reading (true .095123456): 1797390220951
+end reading   (true .120000000): 1797390220120
+duration_ms = end - start = -831   (true difference: 25)
+
+## bash test/scripts/now-ms.test.sh (exit 1)
+now-ms
+  HOST-DATE-PROBE for @1797390220.005123456 (expect 1797390220005 / 1797390220005123456):
+  HOST-DATE-PROBE %s%3N: 1797390220005
+  HOST-DATE-PROBE %s%N:  1797390220005123456
+  HOST-DATE-PROBE version: date (GNU coreutils) 9.12
+  HOST-DATE-PROBE bash: 5.3.20(1)-release
+- helper
+  FAIL uutils date, .005123456 -> 1797390220005
+       expected [1797390220005] got []
+  FAIL uutils date, .050123456 -> 1797390220050
+       expected [1797390220050] got []
+  FAIL uutils date, .123456789 -> 1797390220123
+       expected [1797390220123] got []
+  FAIL GNU date, .005123456 -> 1797390220005
+       expected [1797390220005] got []
+  ok   GNU date starts no node
+  FAIL BSD date (no %N): value comes from node, near now
+       expected [near] got [bad-shape:]
+  FAIL BSD date (no %N): node was used
+       expected [1] got [0]
+  FAIL a date that drops digits of %N is not used (node instead)
+       expected [near] got [bad-shape:]
+  FAIL dropped digits: node was used
+       expected [1] got [0]
+  FAIL no usable date and node fails: whole seconds times 1000, near now
+       expected [near] got [bad-shape:]
+  FAIL node fails as well: value ends in 000
+       got []
+  FAIL bash 5 with no date and no node on PATH: near now
+       expected [near] got [bad-shape:]
+  FAIL locale with a comma in EPOCHREALTIME -> 1797390220005
+       expected [1797390220005] got []
+  FAIL locale with a dot in EPOCHREALTIME -> 1797390220005
+       expected [1797390220005] got []
+- emit-event.sh on its own
+  ok   no lib/: exit 0
+  ok   no lib/: line parses as JSON with a numeric t near now
+- assert-phase.sh at a fixed instant
+  ok   assert-phase: exit 0
+  ok   assert-phase: status pass
+  FAIL assert-phase: start .095, end .120 -> duration_ms 25
+       expected [25] got [-831]
+- start-servers.sh (reuse branch) at a fixed instant
+  ok   start-servers: exit 0
+  ok   start-servers: took the reuse path
+  ok   start-servers: status pass
+  FAIL start-servers: start .095, end .120 -> duration_ms 25
+       expected [25] got [-831]
+- no %3N clock call remains
+  FAIL no non-comment line combines date and %3N
+       expected [] got [core/scripts/start-servers.sh:76:  d="$(date +%s%3N 2>/dev/null)"
+core/scripts/assert-phase.sh:82:  d="$(date +%s%3N 2>/dev/null)"
+core/scripts/cleanup.sh:201:  d="$(date +%s%3N 2>/dev/null)"
+core/scripts/emit-event.sh:81:  d="$(date +%s%3N 2>/dev/null)"
+scripts/concertino/start-servers.sh:76:  d="$(date +%s%3N 2>/dev/null)"
+scripts/concertino/assert-phase.sh:82:  d="$(date +%s%3N 2>/dev/null)"
+scripts/concertino/cleanup.sh:201:  d="$(date +%s%3N 2>/dev/null)"
+scripts/concertino/emit-event.sh:81:  d="$(date +%s%3N 2>/dev/null)"
+skills/concertino-fleet-driver/SKILL.md:193:  echo "{\"t\":$(date +%s%3N),\"kind\":\"run.end\",\"project\":\"<project>\",\"ticket\":\"<TICKET>\",\"role\":\"script\",\"status\":\"abandoned-stale\"}" >> .concertino/runs/<TICKET>/events.jsonl
+test/scripts/phase4-teardown-guard.test.sh:321:_T0=$(date +%s%3N)
+test/scripts/phase4-teardown-guard.test.sh:323:_T1=$(date +%s%3N)]
+
+8 passed, 16 failed
+
+## Probe source
+#!/usr/bin/env bash
+# Standalone probe: the old now_ms() (copied from core/scripts/assert-phase.sh)
+# against a uutils-style `date` stub, at the fixed instants of the failing tests.
+STUBS="$(mktemp -d)"; trap 'rm -rf "$STUBS"' EXIT
+cat > "$STUBS/date" <<'STUB'
+#!/usr/bin/env bash
+# uutils 0.10.0 %3N: strip leading zeros of the 9-digit fraction, take 3 digits
+inst="$(cat "$STUBS_INST")"; sec="${inst%.*}"; ns="${inst#*.}"
+z="${ns#"${ns%%[!0]*}"}"
+[ "$1" = "+%s%3N" ] && printf '%s%s\n' "$sec" "${z:0:3}"
+STUB
+chmod +x "$STUBS/date"
+now_ms() {
+  local d
+  d="$(date +%s%3N 2>/dev/null)"
+  case "$d" in
+    *N*|'') node -e 'process.stdout.write(String(Date.now()))' ;;
+    *) printf '%s' "$d" ;;
+  esac
+}
+export PATH="$STUBS:$PATH" STUBS_INST="$STUBS/inst" STUBS
+echo 1797390220.095123456 > "$STUBS/inst"; A="$(now_ms)"
+echo 1797390220.120000000 > "$STUBS/inst"; B="$(now_ms)"
+echo "start reading (true .095123456): $A"
+echo "end reading   (true .120000000): $B"
+echo "duration_ms = end - start = $(( B - A ))   (true difference: 25)"
+
+## Cycle 2: set -e case, against the unchanged helper (HEAD c83f665)
+- helper
+  ok   uutils date, .005123456 -> 1797390220005
+  ok   uutils date, .050123456 -> 1797390220050
+  ok   uutils date, .123456789 -> 1797390220123
+  ok   GNU date, .005123456 -> 1797390220005
+  ok   GNU date starts no node
+  ok   BSD date (no %N): value comes from node, near now
+  ok   BSD date (no %N): node was used
+  ok   a date that drops digits of %N is not used (node instead)
+  ok   dropped digits: node was used
+  ok   no usable date and node fails: whole seconds times 1000, near now
+  ok   node fails as well: value ends in 000 (whole seconds)
+  FAIL set -euo pipefail, no usable date, node fails: exit 0
+       expected [0] got [1]
+  FAIL set -euo pipefail, no usable date, node fails: whole seconds, near now
+       expected [near] got [bad-shape:]
+  ok   bash 5 with no date and no node on PATH: near now
+  ok   locale with a comma in EPOCHREALTIME -> 1797390220005
+  ok   locale with a dot in EPOCHREALTIME -> 1797390220005
+- emit-event.sh on its own
+  ok   no lib/: exit 0
+  ok   no lib/: line parses as JSON with a numeric t near now
+- assert-phase.sh at a fixed instant
+  ok   assert-phase: exit 0
+  ok   assert-phase: status pass
+  ok   assert-phase: start .095, end .120 -> duration_ms 25
+- start-servers.sh (reuse branch) at a fixed instant
+  ok   start-servers: exit 0
+  ok   start-servers: took the reuse path
+  ok   start-servers: status pass
+  ok   start-servers: start .095, end .120 -> duration_ms 25
+- no %3N clock call remains
+  ok   no non-comment line combines date and %3N
+
+24 passed, 2 failed

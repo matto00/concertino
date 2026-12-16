@@ -33,6 +33,7 @@ new_scripts() {
   mkdir -p "$d/lib"
   cp "$ROOT/core/scripts/lib/git-child-env.sh" "$d/lib/"
   cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$d/lib/"
+  cp "$ROOT/core/scripts/lib/now-ms.sh" "$d/lib/"
   chmod +x "$d/resolve-speed.sh" "$d/setup-worktree.sh" "$d/emit-event.sh"
   # CON-253: setup-worktree.sh requires the render manifest. With no
   # `files` key it carries no digest baseline (case 1's "no baseline").

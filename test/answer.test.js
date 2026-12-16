@@ -29,6 +29,8 @@ function newRoot() {
   const scriptsDir = path.join(dir, 'scripts', 'concertino');
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(REAL_EMIT_EVENT, path.join(scriptsDir, 'emit-event.sh'));
+  fs.mkdirSync(path.join(scriptsDir, 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(path.dirname(REAL_EMIT_EVENT), 'lib', 'now-ms.sh'), path.join(scriptsDir, 'lib', 'now-ms.sh'));
   fs.chmodSync(path.join(scriptsDir, 'emit-event.sh'), 0o755);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });

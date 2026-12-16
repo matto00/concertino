@@ -43,8 +43,7 @@ source "${SCRIPT_DIR}/lib/git-child-env.sh"
 # silently byte-oriented (splitting a multi-byte character) under `C`/`POSIX`,
 # the default for many minimal CI/container images. A no-op for all-ASCII
 # input, where 200 characters is also 200 bytes. Duplicated from
-# emit-event.sh's analogous helper rather than sourced — these procedure
-# scripts stay standalone (see now_ms() above for the same pattern).
+# emit-event.sh's analogous helper rather than sourced.
 utf8_safe_char_prefix() {
   local n="$1"
   node -e '
@@ -73,18 +72,9 @@ fail() {
 FAILED=0
 FIRST_ERROR=""
 
-# Millisecond epoch. GNU date supports %3N; BSD/macOS date does not, so fall
-# back to node (already a hard requirement for Concertino). Duplicated from
-# emit-event.sh's now_ms() rather than sourced — these procedure scripts stay
-# standalone.
-now_ms() {
-  local d
-  d="$(date +%s%3N 2>/dev/null)"
-  case "$d" in
-    *N*|'') node -e 'process.stdout.write(String(Date.now()))' ;;
-    *) printf '%s' "$d" ;;
-  esac
-}
+# Millisecond epoch: now_ms from the shared helper (CON-283).
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/now-ms.sh"
 
 # Resolve a health URL template ($DEV_PORT / $BACKEND_PORT in scope).
 resolve_url() { eval "echo \"$1\""; }

@@ -67,18 +67,9 @@ for f in ${CONCERTINO_ENV_FILES:-}; do
   fi
 done
 
-# Millisecond epoch. GNU date supports %3N; BSD/macOS date does not, so fall
-# back to node (already a hard requirement for Concertino). Duplicated from
-# emit-event.sh's now_ms() rather than sourced — these procedure scripts stay
-# standalone.
-now_ms() {
-  local d
-  d="$(date +%s%3N 2>/dev/null)"
-  case "$d" in
-    *N*|'') node -e 'process.stdout.write(String(Date.now()))' ;;
-    *) printf '%s' "$d" ;;
-  esac
-}
+# Millisecond epoch: now_ms from the shared helper (CON-283).
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/now-ms.sh"
 
 # CON-165: parse the local host:port (if any) out of an already-resolved
 # health URL. Prints the port on stdout when the host is a local address;

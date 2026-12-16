@@ -41,6 +41,11 @@ file — so they stay generic and the config is the single source of truth.
   raised from inside a worktree, whose own copy of this directory has no
   `.concertino.env`, so without that fallback the configured timeout would
   never apply and `--await` would silently use its hardcoded default.
+- `lib/now-ms.sh` defines `now_ms`, the one millisecond clock `emit-event.sh`,
+  `assert-phase.sh`, `start-servers.sh` and `cleanup.sh` source (CON-283). It
+  uses bash 5's `EPOCHREALTIME`, then `date +%s%N` (accepted only as 19
+  digits), then node, then whole seconds. Never build a timestamp from
+  the `%3N` format of `date`: uutils prints `512` for `.005123456`.
 - `persist-evidence.sh` copies an artifact into
   `<main checkout>/.concertino/runs/<TICKET>/evidence/` — unlike
   `emit-event.sh`, it can genuinely fail (missing source, unwritable
