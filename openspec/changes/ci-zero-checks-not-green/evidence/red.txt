@@ -1,0 +1,387 @@
+# Red run: new CON-207 cases against the UNCHANGED scripts (HEAD cf5eb13)
+# command: nice -n 19 bash test/scripts/check-pr-mergeable.test.sh   (exit status is the last line)
+check-pr-mergeable.sh (CON-122)
+  ok   CLEAN exits 0
+  ok   CLEAN prints PASS
+  ok   DIRTY exits 1 (never claims clean)
+  ok   DIRTY names the actual status
+  ok   CONFLICTING exits 1
+  ok   CONFLICTING names the mergeable field, not just mergeStateStatus
+  ok   BLOCKED+REVIEW_REQUIRED exits 1
+  ok   BLOCKED+REVIEW_REQUIRED names branch protection
+  ok   UNKNOWN timeout exits 1 (never silently passes)
+  ok   UNKNOWN timeout names the state
+  ok   gh failure exits 1
+  ok   gh failure worded distinctly from a real conflict
+  ok   pending CI exits 3 (re-invoke, not a failure)
+  ok   pending CI reports PENDING
+  ok   failed required CI job exits 1
+  ok   failed CI names the job
+  ok   CI resolves across a real poll -> exits 0
+  ok   CI resolves across a real poll -> PASS
+  ok   BEHIND is actually reconciled then passes
+  ok   reconcile result prints PASS
+  ok   the branch actually contains the sibling's merge after reconcile
+  ok   stale headRefOid (never matches local HEAD) exits 1, never a false PASS
+  ok   stale headRefOid names the mismatch
+  ok   UNKNOWN resolves to CLEAN across a real poll -> exits 0
+  ok   UNKNOWN resolves to CLEAN across a real poll -> PASS
+  FAIL A.1 empty rollup exits 1
+       expected [1] got [0]
+  FAIL A.2 empty rollup says no checks are registered
+       expected to find [no CI checks are registered] in: PASS
+  FAIL A.3 empty rollup says it is not a check failure
+       expected to find [not a check failure] in: PASS
+  FAIL A.4 empty rollup names the config setting
+       expected to find [hasChecks] in: PASS
+  ok   A.5 empty rollup is not reported as a failed check
+  FAIL A.6 empty rollup does not print PASS
+       did NOT expect to find [PASS] in: PASS
+  FAIL A.7 null rollup exits 1
+       expected [1] got [0]
+  FAIL A.8 null rollup says no checks are registered
+       expected to find [no CI checks are registered] in: PASS
+  FAIL B.1 unparseable response exits 1
+       expected [1] got [0]
+  FAIL B.2 unparseable response is the gh-query failure
+       expected to find [could not query PR status via gh] in: PASS
+  FAIL B.3 response without the key exits 1
+       expected [1] got [0]
+  FAIL B.4 response without the key is the gh-query failure
+       expected to find [could not query PR status via gh] in: PASS
+  FAIL C.1 only skipped/neutral checks exits 1
+       expected [1] got [0]
+  FAIL C.2 names the skipped check
+       expected to find [label-update-type (SKIPPED)] in: PASS
+  FAIL C.3 names the neutral check
+       expected to find [advisory (NEUTRAL)] in: PASS
+  ok   D.1 cancelled alone exits 1
+  FAIL D.2 cancelled alone names the leg
+       expected to find [cancelled before a result: test (16)] in: FAIL CI failed: test (16)
+  FAIL D.3 cancelled alone says it is not a test failure
+       expected to find [not a test failure] in: FAIL CI failed: test (16)
+  FAIL D.4 cancelled alone is not listed as failed
+       did NOT expect to find [CI failed] in: FAIL CI failed: test (16)
+  ok   D.5 failed plus cancelled exits 1
+  FAIL D.6 the failed leg is listed with its conclusion
+       expected to find [CI failed: test (16) (FAILURE)] in: FAIL CI failed: test (16), test (22)
+  FAIL D.7 the cancelled leg is listed separately
+       expected to find [cancelled, no result: test (22)] in: FAIL CI failed: test (16), test (22)
+  ok   D.8 the cancelled leg is not in the failed list
+  ok   E.1 a running leg exits 3
+  FAIL E.2 the running leg is named with its state
+       expected to find [PENDING test (16) (IN_PROGRESS)] in: PENDING test (16) (still running after 30s — not a failure; re-invoke)
+  ok   E.3 a pending commit status exits 3
+  FAIL E.4 a pending commit status is named with its state
+       expected to find [PENDING ci/external (PENDING)] in: PENDING ci/external (still running after 30s — not a failure; re-invoke)
+  ok   E.5 a successful commit status passes
+  ok   E.6 an unknown conclusion fails closed
+  FAIL E.7 an unknown conclusion is named as failed
+       expected to find [CI failed: test (16) (STARTUP_FAILURE)] in: FAIL CI failed: test (16)
+  FAIL F.1 a required check that never appears exits 1
+       expected [1] got [0]
+  FAIL F.2 the absent check is named
+       expected to find [required CI check not reported: test (22)] in: PASS
+  FAIL F.3 the message names the config key
+       expected to find [ci.requiredChecks] in: PASS
+  FAIL F.4 a required check that was skipped exits 1
+       expected [1] got [0]
+  FAIL F.5 the skipped required check is named with its conclusion
+       expected to find [test (22) (SKIPPED)] in: PASS
+  ok   F.6 every required check successful passes
+  ok   F.7 prints exactly PASS
+  FAIL F.8 a required name reported twice needs every entry successful
+       expected [1] got [0]
+  FAIL F.9 the non-successful entry is named
+       expected to find [test (16) (SKIPPED)] in: PASS
+  ok   F.10 green without requiredChecks passes
+  ok   F.11 stdout is exactly PASS
+  FAIL F.12 stderr notes that only reported checks were seen
+       expected to find [only the checks reported] in: 
+  ok   G.1 declared no CI: empty list passes
+  ok   G.2 declared no CI: stdout is exactly PASS
+  FAIL G.3 declared no CI: stderr says no CI was checked
+       expected to find [no CI was checked] in: 
+  ok   G.4 declared no CI: a failed check still fails
+  ok   G.5 declared no CI: the failed check is named
+  ok   G.6 declared no CI: a running check is still pending
+  ok   G.7 declared no CI: a cancelled check still fails
+  ok   G.8 declared no CI: only a skipped bot job passes
+  FAIL G.9 declared no CI: the note is printed
+       expected to find [no CI was checked] in: PASS
+  FAIL G.10 a worktree's own config cannot declare no CI
+       expected [1] got [0]
+  FAIL G.11 the repo is treated as having CI
+       expected to find [no CI checks are registered] in: PASS
+  ok   G.12 the main checkout's config applies from a worktree
+  FAIL H.1 malformed config exits 1
+       expected [1] got [0]
+  FAIL H.2 malformed config names the file
+       expected to find [concertino.config.json] in: PASS
+  FAIL H.3 hasChecks false with required checks exits 1
+       expected [1] got [0]
+  FAIL H.4 the conflict is named
+       expected to find [hasChecks] in: PASS
+  FAIL H.5 an unknown ci key exits 1
+       expected [1] got [0]
+  FAIL H.6 a required name with leading whitespace exits 1
+       expected [1] got [0]
+  FAIL H.7 a non-boolean hasChecks exits 1
+       expected [1] got [0]
+  ok   I.1 checks that register during the wait pass
+  FAIL I.2 the list was read again after the empty one
+       expected [2] got [1]
+  FAIL J.1 nothing registered ends in exit 1
+       expected [1] got [0]
+  FAIL J.2 the message states the wait
+       expected to find [after 2s] in: PASS
+  ok   J.3 it ended within the register limit
+  ok   J.4 checks running past the overall limit exit 3
+  FAIL J.5 the running check is named
+       expected to find [PENDING test (16) (IN_PROGRESS)] in: PENDING test (16) (still running after 2s — not a failure; re-invoke)
+  ok   J.6 it waited for the overall limit
+  ok   J.7 a non-numeric wait setting still ends
+  FAIL J.8 the fallback is noted
+       expected to find [CONCERTINO_CI_WAIT_TIMEOUT_SEC] in: PASS
+  FAIL J.9 a zero poll interval is noted
+       expected to find [CONCERTINO_CI_POLL_INTERVAL_SEC] in: PASS
+  ok   K.1 after the gate's own push the run passes on the new commit
+  FAIL K.2 the old commit's list was not accepted (a second read was needed)
+       expected [2] got [1]
+  FAIL K.3 a list for another commit never passes
+       expected [1] got [0]
+  FAIL K.4 the refusal names the mismatch
+       expected to find [does not match the pull request's head] in: PASS
+  FAIL K.5 the refusal names the other commit
+       expected to find [1111111111111111111111111111111111111111] in: PASS
+  FAIL K.6 an empty head in the response never passes
+       expected [1] got [0]
+check-pr-mergeable.sh: 51 passed, 52 failed
+exit=1
+
+# command: nice -n 19 bash test/scripts/check-merge-readiness.test.sh   (exit status is the last line)
+check-merge-readiness.sh (CON-24 agent-merge-role + CI-wait/BEHIND-reconcile hotfix + CON-166 verdict-SHA binding)
+  ok   0.1 auditor renders the change-dir ROOT, not the per-change directory
+  ok   1.1 all-pass exits zero
+  ok   1.2 all-pass prints PASS
+  ok   2.1 pending CI exits 3, not 0 and not a FAIL's 1
+  ok   2.2 pending CI names the check as pending, not failed
+  ok   3.1 failed CI names the check as failed, not pending
+  ok   3.2 SKIPPED/NEUTRAL alongside SUCCESS exits zero
+  ok   3.3 SKIPPED/NEUTRAL alongside SUCCESS prints PASS
+  ok   3.4 a real FAILURE beside a SKIPPED is still named as failed
+  FAIL 4.1 empty rollup does not pass overall
+       expected [1] got [0]
+  ok   5.DIRTY not mergeable names the status
+  ok   5.UNSTABLE not mergeable names the status
+  ok   6.1 BLOCKED+REVIEW_REQUIRED names branch protection specifically
+  ok   7.1 BLOCKED without REVIEW_REQUIRED names BLOCKED generically
+  ok   8.DRAFT fails closed (non-zero exit)
+  ok   8.DRAFT names mergeability as not yet determined
+  ok   8.SOMETHING_NEW fails closed (non-zero exit)
+  ok   8.SOMETHING_NEW names mergeability as not yet determined
+  ok   8.4 UNKNOWN mergeability names the timeout
+  ok   9.1 non-PASS evaluator verdict fails, naming the gate
+  ok   10.1 non-CONFIRM skeptic verdict fails, naming the gate
+  ok   20.1 an override after a REFUTE exits zero
+  ok   20.2 an override after a REFUTE prints PASS
+  ok   20.3 the override is reported as an override, not as a CONFIRM
+  ok   21.1 an override PRECEDING the latest REFUTE does not clear the gate
+  ok   22.1 a non-proceed escalation answer does not clear the gate
+  ok   11.1 latest evaluator verdict (PASS) wins over an earlier FAIL
+  ok   12.1 a torn line elsewhere in the log does not blind the check
+  ok   13.1 a gh failure is worded 'could not query ... via gh'
+  ok   14.1 CI that flips IN_PROGRESS->SUCCESS across a poll passes
+  ok   14.2 CI that flips IN_PROGRESS->SUCCESS prints PASS
+  ok   15.1 CI still running past the window reports PENDING, after really waiting
+  ok   15.2 the PENDING line says it is not a failure and is re-invokable
+  ok   15.3 PENDING exits 3, distinguishable from a FAIL's 1
+  ok   15.4 PENDING must not also emit a FAIL line
+  ok   15.5 a failed check still FAILs rather than reporting PENDING
+  ok   15.6 a failed check exits 1, not 3
+  ok   16.1 mergeability that flips UNKNOWN->CLEAN across a poll passes
+  ok   17.3 current work commit still present after reconcile
+  ok   17.4 remote's new commit landed after reconcile
+  ok   17.5 reconciled branch was pushed back to origin
+  ok   18.1 BEHIND with a real conflict fails (non-zero exit)
+  ok   18.2 conflict names BEHIND and the need for human resolution
+  ok   18.3 current work's branch tip is untouched after an aborted reconcile
+  ok   18.4 the aborted merge leaves no in-progress merge state
+  ok   18.5 origin's branch ref is untouched (no partial push)
+  ok   166.1.1 a source commit after review exits 4
+  ok   166.1.2 exact STALE line for evaluator
+  ok   166.1.3 exact STALE line for skeptic
+  ok   166.1.4 STALE must not also emit a FAIL line
+  ok   166.2.1 re-review at the new head clears the refusal (exits zero)
+  ok   166.2.2 re-review at the new head prints PASS
+  ok   166.3.1 squash-shaped archive-only diff passes (exit 0)
+  ok   166.3.2 squash-shaped archive-only diff prints PASS
+  ok   166.4.1 unresolvable reviewed SHA refuses (exit 4)
+  ok   166.4.2 unresolvable SHA is named
+  ok   166.5.1 an absent head_sha refuses (exit 4)
+  ok   166.5.2 absent head_sha names the unbound verdict
+  ok   166.6.1 local HEAD != PR headRefOid exits 1, not the exit-4 STALE outcome
+  ok   166.6.2 names the divergence
+  ok   166.7.1 override run still refuses on the evaluator content leg (exit 4)
+  ok   166.7.2 evaluator STALE line still fires
+  ok   166.7.3 skeptic content check reported as not performed
+  ok   166.8.1 a base merge touching only untouched paths passes
+  ok   166.8.2 a base merge touching only untouched paths prints PASS
+Auto-merging shared.txt
+  ok   166.9.1 a base merge touching a branch-touched path refuses (exit 4)
+  ok   166.9.2 STALE line names shared.txt
+  ok   166.10.1 already-merged base, stale local tracking ref, still passes once fetched
+  ok   166.10.2 already-merged base, stale local tracking ref, prints PASS
+  ok   166.11.0 (setup) tree object exists as a loose object before corruption
+  ok   166.11.0b (setup) corrupted tree genuinely breaks git diff
+  ok   166.11.0c (setup) the commit object itself still resolves (cat-file -e)
+  ok   166.11.1 an erroring git diff in the comparison refuses (exit 4)
+  ok   166.11.2 names the failure, not a false 'no drift'
+  ok   166.11.3 must not misreport as an empty-changed-paths STALE
+  ok   166.12.1 empty-PATHS (no branch divergence at all) passes
+  ok   166.12.2 empty-PATHS passes cleanly (prints PASS)
+  ok   189.1.1 uncategorized evaluator+skeptic verdicts: still all-pass exits zero
+  ok   189.1.2 uncategorized evaluator+skeptic verdicts: still prints PASS
+  ok   189.2.1 malformed (8-char) skeptic head_sha: refuses exactly as an unresolvable SHA does (exit 4)
+  ok   189.2.2 malformed head_sha is named in the refusal, same as 166.4's unresolvable-SHA message shape
+  ok   P1.1 a protected-path match refuses with exit 5
+  ok   P1.2 a protected-path match does not print PASS
+  ok   P1.2b PASS not printed on stdout either
+  ok   P1.3 the matched path is named
+  ok   P2.1 multiple matches: exit 5
+  ok   P2.2 first matched path named
+  ok   P2.3 second matched path named
+  ok   P2.4 third matched path named
+  ok   P3.1 non-matching diff with protectedPaths configured: exits zero
+  ok   P3.2 non-matching diff with protectedPaths configured: prints PASS
+  ok   P3.3 no PROTECTED line emitted
+  ok   P4.1 absent protectedPaths: exits zero
+  ok   P4.2 absent protectedPaths: prints PASS
+  ok   P4.3 no PROTECTED line emitted
+  ok   P42.1 explicit empty-array protectedPaths: exits zero
+  ok   P42.2 explicit empty-array protectedPaths: prints PASS
+  ok   P42.3 no PROTECTED line emitted
+  ok   P43.1 empty protectedPaths adds no git merge-base calls beyond condition 3's own baseline of 4
+  ok   P5.1 a hard CI failure alongside a protected match: exit 1, not 5
+  ok   P5.2 the CI failure reason is still reported
+  ok   P6.1 a protected match alongside a stale SHA: exit 5, not 4
+  ok   P6.2 the matched path is still named
+  ok   P7.1 record/** matches a deeply nested path: exit 5
+  ok   P7.2 the nested path is named
+  ok   P8.1 scripts/check-*.sh does not cross into a subdirectory: exits zero
+  ok   P8.2 scripts/check-*.sh does not cross into a subdirectory: prints PASS
+  ok   P9.1 root-anchored CHARTER.md does not match docs/CHARTER.md: exits zero
+  ok   P9.2 root-anchored CHARTER.md does not match docs/CHARTER.md: prints PASS
+  ok   P10.1 a malformed (unclosed '[') glob does not silently pass
+  ok   P10.2 PASS is not printed for a malformed glob
+  ok   P10.3 the malformed pattern is surfaced
+  ok   P11.1 a leading-'!' (exclude-magic) glob does not silently pass
+  ok   P11.2 PASS is not printed for an exclude-magic glob
+  ok   P11.3 the pathspec-magic pattern is surfaced as malformed
+  ok   P12.1 a leading-':' (:(exclude) magic) glob does not silently pass
+  ok   P12.2 PASS is not printed for a :(exclude)-magic glob
+  ok   P12.3 the pathspec-magic pattern is surfaced as malformed
+  ok   P13.1 positive control: the plain (non-magic) glob still refuses via exit 5
+  ok   P13.2 positive control: the matched path is still named
+  ok   P14.1 a leading-space (exclude-magic) glob does not silently pass
+  ok   P14.2 PASS is not printed for a leading-space exclude-magic glob
+  ok   P14.3 the malformed pattern is surfaced
+  ok   P15.1 positive control: the plain glob (no leading space) still refuses via exit 5
+  ok   P15.2 positive control: the matched path is still named
+  ok   P16.1 a '..'-containing pattern does not silently pass
+  ok   P16.2 PASS is not printed for a '..'-containing pattern
+  ok   P16.3 the malformed pattern is surfaced
+  ok   P17.1 a diacritic ('récord/**') glob does not silently pass
+  ok   P17.2 PASS is not printed for a diacritic glob
+  ok   P17.3 the malformed pattern is surfaced
+  ok   P18.1 positive control: the plain (ASCII) glob still refuses via exit 5
+  ok   P18.2 positive control: the matched path is still named
+  ok   P19.1 consuming repo (no lib/config.js), config present but no protectedPaths: exits zero
+  ok   P19.2 consuming repo (no lib/config.js), config present but no protectedPaths: prints PASS
+  ok   P20.1 consuming repo (no lib/config.js), protectedPaths configured: fails closed, not a silent pass
+  ok   P20.2 PASS is not printed when the predicate cannot be reached
+  ok   P20.3 the failure names that protectedPaths could not be validated
+  FAIL C1.1 empty rollup exits 1
+       expected [1] got [0]
+  FAIL C1.2 empty rollup says no checks are registered
+       expected to find [no CI checks are registered] in /tmp/concertino-test-scratch.Yxz2TR/tmp.aUo6zE6lLc
+  FAIL C1.3 empty rollup says it is not a check failure
+       expected to find [not a check failure] in /tmp/concertino-test-scratch.Yxz2TR/tmp.aUo6zE6lLc
+  FAIL C1.4 empty rollup names the config setting
+       expected to find [hasChecks] in /tmp/concertino-test-scratch.Yxz2TR/tmp.aUo6zE6lLc
+  ok   C1.5 empty rollup is not reported as a failed check
+  FAIL C1.6 empty rollup does not print PASS
+       expected [] got [PASS]
+  FAIL C2.1 unparseable response exits 1
+       expected [1] got [0]
+  FAIL C2.2 unparseable response is the gh-query failure
+       expected to find [could not query PR status via gh] in /tmp/concertino-test-scratch.Yxz2TR/tmp.EcGTt30JUv
+  FAIL C3.1 response without the list exits 1
+       expected [1] got [0]
+  FAIL C3.2 response without the list is the gh-query failure
+       expected to find [could not query PR status via gh] in /tmp/concertino-test-scratch.Yxz2TR/tmp.mD5XYZ55G4
+  FAIL C4.1 only skipped/neutral checks exits 1
+       expected [1] got [0]
+  FAIL C4.2 names the skipped check
+       expected to find [label-update-type (SKIPPED)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.WFJnhNBbZ8
+  ok   C5.1 cancelled alone exits 1
+  FAIL C5.2 cancelled alone names the leg
+       expected to find [cancelled before a result: test (16)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.AI5qs1aF1K
+  FAIL C5.3 cancelled alone says it is not a test failure
+       expected to find [not a test failure] in /tmp/concertino-test-scratch.Yxz2TR/tmp.AI5qs1aF1K
+  FAIL C5.4 cancelled alone is not listed as failed
+       did NOT expect to find [CI failed] in /tmp/concertino-test-scratch.Yxz2TR/tmp.AI5qs1aF1K
+  FAIL C6.1 the failed leg is listed with its conclusion
+       expected to find [CI failed: test (16) (FAILURE)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.qbZE0Scyi8
+  FAIL C6.2 the cancelled leg is listed separately
+       expected to find [cancelled, no result: test (22)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.qbZE0Scyi8
+  ok   C7.1 a running leg exits 3
+  FAIL C7.2 the running leg is named with its state
+       expected to find [PENDING test (16) (IN_PROGRESS)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.4nvIIGr6ES
+  FAIL C8.1 a required check that never appears exits 1
+       expected [1] got [0]
+  FAIL C8.2 the absent check is named
+       expected to find [required CI check not reported: test (22)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.65XC6zFhyF
+  FAIL C9.1 a skipped required check exits 1
+       expected [1] got [0]
+  FAIL C9.2 the skipped required check is named with its conclusion
+       expected to find [test (22) (SKIPPED)] in /tmp/concertino-test-scratch.Yxz2TR/tmp.MZIgINx2d0
+  ok   C10.1 declared no CI: empty list passes overall
+  ok   C10.2 declared no CI: stdout is exactly PASS
+  FAIL C10.3 declared no CI: stderr says no CI was checked
+       expected to find [no CI was checked] in /tmp/concertino-test-scratch.Yxz2TR/tmp.mIooxkgQhZ
+  ok   C11.1 declared no CI: a failed check still fails
+  ok   C12.1 a malformed config exits 1
+  ok   C12.2 a malformed config names the file
+  ok   C13.1 an old commit's green list is skipped, the new one passes
+  FAIL C13.2 a second list read was needed
+       expected [2] got [1]
+  FAIL C14.1 a list for another commit never passes
+       expected [1] got [0]
+  FAIL C14.2 the refusal names the mismatch
+       expected to find [does not match the pull request's head] in /tmp/concertino-test-scratch.Yxz2TR/tmp.Wb1NEPWZ46
+  FAIL C15.1 nothing registered ends in exit 1
+       expected [1] got [0]
+  FAIL C15.2 the message states the wait
+       expected to find [after 2s] in /tmp/concertino-test-scratch.Yxz2TR/tmp.I9bkbC1YBt
+  ok   C15.3 it ended within the register limit
+  ok   C16.1 consuming-repo layout: declared no CI passes
+  FAIL C17.1 consuming-repo layout: empty list refuses
+       expected [1] got [0]
+  FAIL C17.2 consuming-repo layout: says no checks are registered
+       expected to find [no CI checks are registered] in /tmp/concertino-test-scratch.Yxz2TR/tmp.OGdoHGFjiM
+  148 passed, 30 failed
+exit=1
+
+# Cycle 2: status rule. Command: nice -n 19 node --test test/ci-rollup.test.js against the cycle-1 ci-rollup.cjs (exit 1)
+# Subtest: judge: a running check is PENDING with its state; a failure beats it
+ok 18 - judge: a running check is PENDING with its state; a failure beats it
+not ok 21 - judge: a check run whose status is not COMPLETED is running, whatever its conclusion says
+  error: "'PASS' == 'PENDING'"
+  expected: 'PENDING'
+  actual: 'PASS'
+# Subtest: cli: UNSETTLED carries the fail message with the elapsed seconds; PASS carries notes
+ok 34 - cli: UNSETTLED carries the fail message with the elapsed seconds; PASS carries notes
+# tests 34
+# pass 33
+# fail 1

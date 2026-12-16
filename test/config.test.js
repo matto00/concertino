@@ -135,7 +135,7 @@ test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level 
   assert.deepEqual(order, [
     'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
     'gates', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
-    'providers', 'speeds', 'agentMerge', 'costTracking', 'agentGuard', 'commitTrailer',
+    'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'commitTrailer',
   ]);
 });
 
@@ -1109,6 +1109,8 @@ function repoSubsetCopy() {
   fs.cpSync(path.join(src, 'lib'), path.join(root, 'lib'), { recursive: true });
   fs.cpSync(path.join(src, 'config'), path.join(root, 'config'), { recursive: true });
   fs.cpSync(path.join(src, 'core', 'roles'), path.join(root, 'core', 'roles'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'core', 'scripts', 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(root, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   return { root, lib: require(path.join(root, 'lib', 'config.js')) };
 }
 
@@ -1218,6 +1220,8 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   const copyRoot = mkTmpDir('con195-render-copy-');
   fs.cpSync(path.join(__dirname, '..', 'lib'), path.join(copyRoot, 'lib'), { recursive: true });
   fs.cpSync(path.join(__dirname, '..', 'config'), path.join(copyRoot, 'config'), { recursive: true });
+  fs.mkdirSync(path.join(copyRoot, 'core', 'scripts', 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
   fs.writeFileSync(renderPath, original.split(caseLine).join(''));
   const probeScriptPath = path.join(copyRoot, 'probe.js');
@@ -1280,4 +1284,47 @@ test('the schema documents both agentGuard keys with their defaults', () => {
   const flat = configLib.flattenSchema(configLib.loadSchema(), {});
   assert.equal(flat.get('agentGuard.enabled').default, true);
   assert.equal(flat.get('agentGuard.refuseInPlaceEdits').default, true);
+});
+
+// --- ci (CON-207) -------------------------------------------------------------
+
+test('withDefaults gives ci the defaults that never pass on zero checks', () => {
+  const cfg = configLib.withDefaults(baseConfig({}));
+  assert.deepEqual(cfg.ci, { requiredChecks: [], hasChecks: true });
+});
+
+test('withDefaults keeps a configured ci block', () => {
+  const cfg = configLib.withDefaults(baseConfig({ ci: { requiredChecks: ['test (16)'] } }));
+  assert.deepEqual(cfg.ci, { requiredChecks: ['test (16)'], hasChecks: true });
+});
+
+test('withDefaults tolerates a malformed ci value (collectConfigIssues reports it)', () => {
+  assert.doesNotThrow(() => configLib.withDefaults(baseConfig({ ci: 'x' })));
+});
+
+test('collectConfigIssues accepts a valid ci block and an absent one', () => {
+  const a = configLib.collectConfigIssues(baseConfig({ ci: { requiredChecks: ['test (16)'], hasChecks: true } }), { out: __dirname });
+  assert.equal(a.errors.filter((e) => e.path === 'ci').length, 0);
+  const b = configLib.collectConfigIssues(baseConfig({}), { out: __dirname });
+  assert.equal(b.errors.filter((e) => e.path === 'ci').length, 0);
+});
+
+test('collectConfigIssues reports every invalid ci shape through the shared validator', () => {
+  [
+    'x',
+    { extra: 1 },
+    { requiredChecks: [''] },
+    { requiredChecks: [' test'] },
+    { hasChecks: 'no' },
+    { hasChecks: false, requiredChecks: ['test (16)'] },
+  ].forEach((ci) => {
+    const { errors } = configLib.collectConfigIssues(baseConfig({ ci }), { out: __dirname });
+    assert.ok(errors.some((e) => e.path === 'ci'), 'expected a ci error for ' + JSON.stringify(ci));
+  });
+});
+
+test('the schema declares ci with the same keys the validator accepts', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'concertino.schema.json'), 'utf8'));
+  assert.deepEqual(Object.keys(schema.properties.ci.properties).sort(), ['hasChecks', 'requiredChecks']);
+  assert.equal(schema.properties.ci.additionalProperties, false);
 });

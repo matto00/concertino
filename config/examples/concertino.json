@@ -63,6 +63,9 @@
       "evaluatorCleanWorktree": true
     }
   },
+  "ci": {
+    "requiredChecks": ["test (16)", "test (22)"]
+  },
   "commitTrailer": "Co-Authored-By: Claude <noreply@anthropic.com>",
   "dashboard": {
     "launchPad": {

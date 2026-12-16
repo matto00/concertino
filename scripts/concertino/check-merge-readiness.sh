@@ -27,18 +27,19 @@ set -uo pipefail
 #      is used, and a real conflict aborts the merge and falls through to
 #      the ordinary BEHIND failure below for a human to resolve. See
 #      "Reconciliation (condition 0)" below.
-#   1. CI green      — every check reported on BRANCH's PR is SUCCESS,
-#      SKIPPED or NEUTRAL. SKIPPED/NEUTRAL are terminal non-failures, not
-#      passes-in-waiting: a workflow that deliberately no-ops on PRs it
-#      does not apply to (e.g. a Dependabot-metadata job gated on the PR
-#      author) reports SKIPPED on every other PR, and treating that as a
-#      failed check fails closed on every such PR forever. A
-#      PENDING/QUEUED/IN_PROGRESS/missing conclusion is a DISTINCT failure
-#      from an actual failed check ("a pending check is not a pass" — the
-#      ticket is explicit these are never collapsed into one message), but
-#      it is not an immediate fail either: this script polls, bounded by
-#      CONCERTINO_CI_WAIT_TIMEOUT_SEC, before giving up. An empty rollup (no
-#      checks configured) passes immediately.
+#   1. CI green      — judged by lib/ci-gate.sh and lib/ci-rollup.cjs (CON-207).
+#      A pass needs at least one SUCCESS check on the commit being merged,
+#      every name in `ci.requiredChecks` (main checkout's
+#      concertino.config.json) SUCCESS, and nothing failed, cancelled or
+#      running. SKIPPED and NEUTRAL are terminal non-failures but are not
+#      evidence: a list that is empty, missing or only SKIPPED/NEUTRAL waits
+#      for CONCERTINO_CI_REGISTER_TIMEOUT_SEC and then FAILs with a message
+#      saying no checks are registered (not a check failure) and naming
+#      `ci.hasChecks`. A repo that sets `ci.hasChecks: false` passes such a
+#      list with a NOTE that no CI was checked; a failed, cancelled or
+#      running check is still judged. A running check is a DISTINCT outcome
+#      from a failed one (PENDING, exit 3, below). A cancelled check is
+#      reported as "cancelled before a result", not as a failure.
 #   2. Mergeable     — mergeStateStatus == CLEAN passes. BEHIND/DIRTY/
 #      UNSTABLE/BLOCKED fail naming the status, except BLOCKED with
 #      reviewDecision == REVIEW_REQUIRED, which fails with the specific
@@ -113,8 +114,7 @@ set -uo pipefail
 # skipped in that case — they would be judging a HEAD whose CI is still
 # moving.
 #
-# A
-# failure whose reason begins "could not query ... via gh" is an
+# A failure whose reason begins "could not query ... via gh" is an
 # environmental failure (gh unauthenticated, GitHub unreachable) — the
 # auditor treats that shape of failure as BLOCKER, and every other failure
 # as a named ESCALATE reason.
@@ -152,7 +152,9 @@ set -uo pipefail
 # Tunables (env, not sourced from .concertino.env — override directly when
 # needed, e.g. in tests):
 #   CONCERTINO_CI_WAIT_TIMEOUT_SEC        (default 540 = 9m)
-#   CONCERTINO_CI_POLL_INTERVAL_SEC       (default 20)
+#   CONCERTINO_CI_REGISTER_TIMEOUT_SEC    (default 180: wait while nothing runs
+#                                          and there is no verdict yet)
+#   CONCERTINO_CI_POLL_INTERVAL_SEC       (default 20, at least 1)
 #   CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC  (default 90 = 1.5m)
 #   CONCERTINO_MERGE_RECHECK_INTERVAL_SEC (default 10)
 # ===========================================================================
@@ -176,6 +178,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ci-gate.sh"
 
 USAGE="usage: check-merge-readiness.sh <WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>"
 WORKTREE_PATH="${1:?$USAGE}"
@@ -186,14 +190,12 @@ TICKET_ID="${3:?$USAGE}"
 # project archiving outside `openspec/` is not refused on every delivery.
 ARCHIVE_PREFIX="${4:?$USAGE}"
 
-CI_WAIT_TIMEOUT="${CONCERTINO_CI_WAIT_TIMEOUT_SEC:-540}"
-CI_POLL_INTERVAL="${CONCERTINO_CI_POLL_INTERVAL_SEC:-20}"
 MERGE_RECHECK_TIMEOUT="${CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC:-90}"
 MERGE_RECHECK_INTERVAL="${CONCERTINO_MERGE_RECHECK_INTERVAL_SEC:-10}"
 
 FAILED=0
 CI_PENDING=0
-CI_PENDING_NAMES=""
+CI_PENDING_MESSAGE=""
 # CON-166: set unconditionally here (not only inside the block that computes
 # it) — the script runs under `set -u`, and the exit-code decision at the
 # bottom references this even on paths (ROOT unresolvable, no event log)
@@ -278,48 +280,19 @@ if [ $? -ne 0 ]; then
 fi
 
 # --- 1: CI green, polled ----------------------------------------------------
-# A `gh` call failing outright (not authenticated, GitHub unreachable, `gh`
-# missing) is worded distinctly ("could not query ... via gh") so the
-# auditor can tell an environmental BLOCKER apart from a real ESCALATE
-# reason without re-deriving it from prose.
+# lib/ci-gate.sh judges the checks (see there for the states and settings).
+# A failure beginning "could not query ... via gh" is environmental (gh
+# unauthenticated, GitHub unreachable); the auditor treats it as a BLOCKER and
+# every other failure as a named ESCALATE reason.
 if [ "$FAILED" -eq 0 ]; then
-  ci_elapsed=0
-  while :; do
-    ROLLUP_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json statusCheckRollup 2>&1)"
-    ROLLUP_RC=$?
-    if [ $ROLLUP_RC -ne 0 ]; then
-      fail "could not query PR status via gh: $(printf '%s' "$ROLLUP_RAW" | tr '\n' ' ' | cut -c1-200)"
-      break
-    fi
-    PENDING_NAMES="$(printf '%s' "$ROLLUP_RAW" | jq -r '
-      [.statusCheckRollup[]? |
-        ((.conclusion // .state // "") | ascii_upcase) as $c |
-        select($c == "" or $c == "PENDING" or $c == "QUEUED" or $c == "IN_PROGRESS" or $c == "WAITING" or $c == "EXPECTED") |
-        (.name // .context // "unnamed check")
-      ] | join(", ")' 2>/dev/null)"
-    FAILED_NAMES="$(printf '%s' "$ROLLUP_RAW" | jq -r '
-      [.statusCheckRollup[]? |
-        ((.conclusion // .state // "") | ascii_upcase) as $c |
-        select($c != "" and $c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL" and $c != "PENDING" and $c != "QUEUED" and $c != "IN_PROGRESS" and $c != "WAITING" and $c != "EXPECTED") |
-        (.name // .context // "unnamed check")
-      ] | join(", ")' 2>/dev/null)"
-    if [ -n "$FAILED_NAMES" ]; then
-      fail "CI failed: ${FAILED_NAMES}"
-      break
-    fi
-    if [ -z "$PENDING_NAMES" ]; then
-      break # every check SUCCESS, or an empty rollup — condition 1 passes
-    fi
-    if [ "$ci_elapsed" -ge "$CI_WAIT_TIMEOUT" ]; then
-      # NOT a fail: these checks are running, not broken. Report the state
-      # and let the caller come back to it. See CON-159 in the header.
-      CI_PENDING=1
-      CI_PENDING_NAMES="$PENDING_NAMES"
-      break
-    fi
-    sleep "$CI_POLL_INTERVAL"
-    ci_elapsed=$((ci_elapsed + CI_POLL_INTERVAL))
-  done
+  ci_gate_wait "$WORKTREE_PATH" "$BRANCH"
+  CI_RC=$?
+  if [ "$CI_RC" -eq 3 ]; then
+    CI_PENDING=1
+    CI_PENDING_MESSAGE="$CI_GATE_MESSAGE"
+  elif [ "$CI_RC" -ne 0 ]; then
+    fail "$CI_GATE_MESSAGE"
+  fi
 fi
 
 # --- 2: mergeable, polled only on the transient UNKNOWN state --------------
@@ -398,7 +371,7 @@ fi
 
 # --- 3: this run's own gates passed -----------------------------------------
 if [ "$CI_PENDING" -ne 0 ]; then
-  echo "PENDING ${CI_PENDING_NAMES} (still running after ${CI_WAIT_TIMEOUT}s — not a failure; re-invoke)" >&2
+  echo "PENDING ${CI_PENDING_MESSAGE}" >&2
   exit 3
 fi
 

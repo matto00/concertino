@@ -101,7 +101,15 @@ for a in "$@"; do
     *statusCheckRollup*)
       n=0; [ -f "$GH_MOCK_DIR/rollupcalls" ] && n="$(cat "$GH_MOCK_DIR/rollupcalls")"
       n=$((n+1)); echo "$n" > "$GH_MOCK_DIR/rollupcalls"
-      if [ -f "$GH_MOCK_DIR/rollup-$n.json" ]; then cat "$GH_MOCK_DIR/rollup-$n.json"; else cat "$GH_MOCK_DIR/rollup.json"; fi
+      if [ -f "$GH_MOCK_DIR/rollup-$n.json" ]; then RFILE="$GH_MOCK_DIR/rollup-$n.json"; else RFILE="$GH_MOCK_DIR/rollup.json"; fi
+      # Like a real `gh pr view --json statusCheckRollup,headRefOid`, the
+      # response carries the PR head: a file naming its own headRefOid keeps
+      # it (stale-commit cases), else live HEAD of the calling worktree.
+      if jq -e . "$RFILE" >/dev/null 2>&1; then
+        jq --arg h "$(git rev-parse HEAD 2>/dev/null)" '.headRefOid //= $h' "$RFILE"
+      else
+        cat "$RFILE"
+      fi
       exit 0
       ;;
     *mergeStateStatus*|*headRefOid*|*baseRefName*)
@@ -221,8 +229,8 @@ EOF
 #
 # `deployed_script_dir()` builds that real shape: a throwaway directory
 # containing ONLY a copy of the script and its two sourced lib/*.sh
-# dependencies (auditor-lease.sh, pr-reconcile.sh — the full source list;
-# neither sources anything further), laid out exactly as
+# dependencies (auditor-lease.sh, pr-reconcile.sh, ci-gate.sh and the
+# ci-rollup.cjs it runs — the full source list; none sources anything further), laid out exactly as
 # `scripts/concertino/` is, with NO top-level `lib/config.js` anywhere in
 # its tree. `run_check_deployed` invokes THAT copy, not `$SCRIPT`, so
 # `REPO_ROOT` genuinely resolves to a directory with no `lib/config.js` --
@@ -231,7 +239,7 @@ deployed_script_dir() {
   local dir; dir="$(mktemp -d)"
   mkdir -p "$dir/scripts/concertino/lib"
   cp "$SCRIPT" "$dir/scripts/concertino/check-merge-readiness.sh"
-  cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$ROOT/core/scripts/lib/pr-reconcile.sh" "$dir/scripts/concertino/lib/"
+  cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$ROOT/core/scripts/lib/pr-reconcile.sh" "$ROOT/core/scripts/lib/ci-gate.sh" "$ROOT/core/scripts/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh"
   printf '%s' "$dir"
 }
@@ -317,7 +325,7 @@ run_check "$REPO" branch-33 TEST-33
 has "3.4 a real FAILURE beside a SKIPPED is still named as failed" "CI failed: build" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
-# --- an empty rollup passes the CI check ------------------------------------
+# --- an empty rollup is not green (CON-207) ---------------------------------
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-4 "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
@@ -326,7 +334,7 @@ printf '%s' '{"statusCheckRollup":[]}' > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-4 TEST-4
-check "4.1 empty rollup passes overall" "$RC" "0"
+check "4.1 empty rollup does not pass overall" "$RC" "1"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
 # --- DIRTY/UNSTABLE fail naming the status (BEHIND now auto-reconciles —
@@ -1627,6 +1635,155 @@ check "P20.1 consuming repo (no lib/config.js), protectedPaths configured: fails
 lacks "P20.2 PASS is not printed when the predicate cannot be reached" "PASS" "$OUT"
 has "P20.3 the failure names that protectedPaths could not be validated" "protectedPaths" "$ERR"
 rm -rf "$DEPLOY" "$REPO" "$GH_MOCK_DIR" "$ERR"
+
+# ===========================================================================
+# CON-207: a CI pass needs positive evidence (condition 1). Each case uses a
+# CLEAN mergeable state and valid verdicts, so only the check list decides.
+# ===========================================================================
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=0
+
+# rd_case <ticket> <rollup-json>: repo + verdicts + mock dir, all else green.
+rd_case() {
+  REPO="$(new_repo)"
+  HS="$(head_sha_of "$REPO")"
+  write_events "$REPO" "$1" "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$2" > "$GH_MOCK_DIR/rollup.json"
+  merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+}
+rd_done() { rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"; }
+lacks_in() { if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "did NOT expect to find [$2] in $3"; else ok "$1"; fi; }
+
+rd_case TEST-C1 '{"statusCheckRollup":[]}'
+run_check "$REPO" branch-c1 TEST-C1
+check "C1.1 empty rollup exits 1" "$RC" "1"
+has "C1.2 empty rollup says no checks are registered" "no CI checks are registered" "$ERR"
+has "C1.3 empty rollup says it is not a check failure" "not a check failure" "$ERR"
+has "C1.4 empty rollup names the config setting" "hasChecks" "$ERR"
+lacks_in "C1.5 empty rollup is not reported as a failed check" "CI failed" "$ERR"
+check "C1.6 empty rollup does not print PASS" "$OUT" ""
+rd_done
+
+rd_case TEST-C2 'not json'
+run_check "$REPO" branch-c2 TEST-C2
+check "C2.1 unparseable response exits 1" "$RC" "1"
+has "C2.2 unparseable response is the gh-query failure" "could not query PR status via gh" "$ERR"
+rd_done
+
+rd_case TEST-C3 '{"other":1}'
+run_check "$REPO" branch-c3 TEST-C3
+check "C3.1 response without the list exits 1" "$RC" "1"
+has "C3.2 response without the list is the gh-query failure" "could not query PR status via gh" "$ERR"
+rd_done
+
+rd_case TEST-C4 '{"statusCheckRollup":[{"name":"label-update-type","conclusion":"SKIPPED"},{"name":"advisory","conclusion":"NEUTRAL"}]}'
+run_check "$REPO" branch-c4 TEST-C4
+check "C4.1 only skipped/neutral checks exits 1" "$RC" "1"
+has "C4.2 names the skipped check" "label-update-type (SKIPPED)" "$ERR"
+rd_done
+
+rd_case TEST-C5 '{"statusCheckRollup":[{"name":"test (16)","conclusion":"CANCELLED"}]}'
+run_check "$REPO" branch-c5 TEST-C5
+check "C5.1 cancelled alone exits 1" "$RC" "1"
+has "C5.2 cancelled alone names the leg" "cancelled before a result: test (16)" "$ERR"
+has "C5.3 cancelled alone says it is not a test failure" "not a test failure" "$ERR"
+lacks_in "C5.4 cancelled alone is not listed as failed" "CI failed" "$ERR"
+rd_done
+
+rd_case TEST-C6 '{"statusCheckRollup":[{"name":"test (16)","conclusion":"FAILURE"},{"name":"test (22)","conclusion":"CANCELLED"}]}'
+run_check "$REPO" branch-c6 TEST-C6
+has "C6.1 the failed leg is listed with its conclusion" "CI failed: test (16) (FAILURE)" "$ERR"
+has "C6.2 the cancelled leg is listed separately" "cancelled, no result: test (22)" "$ERR"
+rd_done
+
+rd_case TEST-C7 '{"statusCheckRollup":[{"name":"test (16)","status":"IN_PROGRESS","conclusion":""}]}'
+run_check "$REPO" branch-c7 TEST-C7
+check "C7.1 a running leg exits 3" "$RC" "3"
+has "C7.2 the running leg is named with its state" "PENDING test (16) (IN_PROGRESS)" "$ERR"
+rd_done
+
+rd_case TEST-C8 '{"statusCheckRollup":[{"name":"test (16)","conclusion":"SUCCESS"}]}'
+printf '%s' '{"ci":{"requiredChecks":["test (16)","test (22)"]}}' > "$REPO/concertino.config.json"
+run_check "$REPO" branch-c8 TEST-C8
+check "C8.1 a required check that never appears exits 1" "$RC" "1"
+has "C8.2 the absent check is named" "required CI check not reported: test (22)" "$ERR"
+rd_done
+
+rd_case TEST-C9 '{"statusCheckRollup":[{"name":"test (16)","conclusion":"SUCCESS"},{"name":"test (22)","conclusion":"SKIPPED"}]}'
+printf '%s' '{"ci":{"requiredChecks":["test (16)","test (22)"]}}' > "$REPO/concertino.config.json"
+run_check "$REPO" branch-c9 TEST-C9
+check "C9.1 a skipped required check exits 1" "$RC" "1"
+has "C9.2 the skipped required check is named with its conclusion" "test (22) (SKIPPED)" "$ERR"
+rd_done
+
+rd_case TEST-C10 '{"statusCheckRollup":[]}'
+printf '%s' '{"ci":{"hasChecks":false}}' > "$REPO/concertino.config.json"
+run_check "$REPO" branch-c10 TEST-C10
+check "C10.1 declared no CI: empty list passes overall" "$RC" "0"
+check "C10.2 declared no CI: stdout is exactly PASS" "$OUT" "PASS"
+has "C10.3 declared no CI: stderr says no CI was checked" "no CI was checked" "$ERR"
+rd_done
+
+rd_case TEST-C11 '{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE"}]}'
+printf '%s' '{"ci":{"hasChecks":false}}' > "$REPO/concertino.config.json"
+run_check "$REPO" branch-c11 TEST-C11
+check "C11.1 declared no CI: a failed check still fails" "$RC" "1"
+rd_done
+
+rd_case TEST-C12 '{"statusCheckRollup":[{"name":"build","conclusion":"SUCCESS"}]}'
+printf '%s' '{ not json' > "$REPO/concertino.config.json"
+run_check "$REPO" branch-c12 TEST-C12
+check "C12.1 a malformed config exits 1" "$RC" "1"
+has "C12.2 a malformed config names the file" "concertino.config.json" "$ERR"
+rd_done
+
+# stale commit: the first list names an older commit (all green), the next
+# names the head that is being merged.
+export CONCERTINO_CI_WAIT_TIMEOUT_SEC=30
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=30
+rd_case TEST-C13 '{"statusCheckRollup":[{"name":"build","conclusion":"SUCCESS"}]}'
+printf '%s' '{"statusCheckRollup":[{"name":"build","conclusion":"SUCCESS"}],"headRefOid":"1111111111111111111111111111111111111111"}' > "$GH_MOCK_DIR/rollup-1.json"
+run_check "$REPO" branch-c13 TEST-C13
+check "C13.1 an old commit's green list is skipped, the new one passes" "$RC" "0"
+check "C13.2 a second list read was needed" "$(cat "$GH_MOCK_DIR/rollupcalls")" "2"
+rd_done
+export CONCERTINO_CI_WAIT_TIMEOUT_SEC=0
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=0
+
+rd_case TEST-C14 '{"statusCheckRollup":[{"name":"build","conclusion":"SUCCESS"}],"headRefOid":"1111111111111111111111111111111111111111"}'
+run_check "$REPO" branch-c14 TEST-C14
+check "C14.1 a list for another commit never passes" "$RC" "1"
+has "C14.2 the refusal names the mismatch" "does not match the pull request's head" "$ERR"
+rd_done
+
+# the wait always ends: nothing registered, register limit 2s, overall 30s
+export CONCERTINO_CI_WAIT_TIMEOUT_SEC=30
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=2
+rd_case TEST-C15 '{"statusCheckRollup":[]}'
+START=$SECONDS
+run_check "$REPO" branch-c15 TEST-C15
+TOOK=$((SECONDS - START))
+check "C15.1 nothing registered ends in exit 1" "$RC" "1"
+has "C15.2 the message states the wait" "after 2s" "$ERR"
+if [ "$TOOK" -le 6 ]; then ok "C15.3 it ended within the register limit"; else bad "C15.3 it ended within the register limit" "took ${TOOK}s"; fi
+rd_done
+export CONCERTINO_CI_WAIT_TIMEOUT_SEC=0
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=0
+
+# a deployed copy (no lib/config.js above it) still reads the ci block
+DEPLOY="$(deployed_script_dir)"
+rd_case TEST-C16 '{"statusCheckRollup":[]}'
+printf '%s' '{"ci":{"hasChecks":false}}' > "$REPO/concertino.config.json"
+run_check_deployed "$DEPLOY" "$REPO" branch-c16 TEST-C16
+check "C16.1 consuming-repo layout: declared no CI passes" "$RC" "0"
+rd_done
+rd_case TEST-C17 '{"statusCheckRollup":[]}'
+run_check_deployed "$DEPLOY" "$REPO" branch-c17 TEST-C17
+check "C17.1 consuming-repo layout: empty list refuses" "$RC" "1"
+has "C17.2 consuming-repo layout: says no checks are registered" "no CI checks are registered" "$ERR"
+rd_done
+rm -rf "$DEPLOY"
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -1,0 +1,18 @@
+- `core/scripts/lib/ci-rollup.cjs` — new: the one judge of a PR's checks (verdict order, `ci` validator, config loader, `judge` CLI)
+- `core/scripts/lib/ci-gate.sh` — new: shared poll loop `ci_gate_wait` (register/overall limits, setting validation, NOTE lines)
+- `core/scripts/check-pr-mergeable.sh` — condition 1 loop replaced by `ci_gate_wait`; header rewritten
+- `core/scripts/check-merge-readiness.sh` — condition 1 loop replaced by `ci_gate_wait`; header and tunables updated
+- `core/scripts/README.md` — script table rows updated
+- `scripts/concertino/check-pr-mergeable.sh`, `scripts/concertino/check-merge-readiness.sh`, `scripts/concertino/README.md`, `scripts/concertino/lib/ci-gate.sh`, `scripts/concertino/lib/ci-rollup.cjs` — tracked copies, byte-identical to core
+- `lib/config.js` — `ci` default and validation through the shared module
+- `config/concertino.schema.json` — `ci` block
+- `config/examples/concertino.json` — `ci.requiredChecks`
+- `docs/config-reference.md` — new `ci` section, top-level row, stale empty-rollup sentence corrected
+- `docs/verification-vacuity-2026-09.md` — finding 3 marked fixed
+- `core/roles/orchestrator.md` — step 7: new refusals, no self-declared `hasChecks: false`, relay NOTE lines
+- `core/roles/auditor.md` — CI paragraph: evidence rule, no-checks and cancelled wording, no self-declared `hasChecks: false`
+- `test/ci-rollup.test.js` — new: unit tests for the module and its CLI
+- `test/scripts/check-pr-mergeable.test.sh` — rollup stub carries `headRefOid`; case 1 and fixtures use a real green check; new cases A-M
+- `test/scripts/check-merge-readiness.test.sh` — same stub change; 4.1 inverted; new cases C1-C17; deployed copy includes the new lib files
+- `test/config.test.js` — `ci` default/validation tests; section order; repo-copy helpers include the module
+- `openspec/changes/ci-zero-checks-not-green/` — tasks ticked, `evidence/red.txt`, `evidence/mutations.txt`, `evidence/full-suite.txt`

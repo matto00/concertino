@@ -80,9 +80,11 @@ to run it.** The script can now block for a while on its own (see below) —
 your tool's own default timeout (often ~2 minutes) firing first would read as
 a tool failure instead of the script's own, more informative, `FAIL`.
 
-This checks, deterministically: **CI is green** (every reported check
-`SUCCESS` — a pending check is not a pass, but it is not an instant fail
-either: the script polls, bounded, before giving up — see below),
+This checks, deterministically: **CI is green** (at least one `SUCCESS`
+check on the PR's current head, every name in `ci.requiredChecks` `SUCCESS`,
+and nothing failed, cancelled or running; an empty check list is not green —
+a pending check is not a pass, but it is not an instant fail either: the
+script polls, bounded, before giving up — see below),
 **the PR is mergeable** against its current base (fails closed on anything
 but a clean `mergeStateStatus`, including the branch-protection-requires-
 review case; a `BEHIND` branch is auto-reconciled once — see below;
@@ -98,8 +100,17 @@ it prints one `FAIL <reason>` line per failed check to stderr.
   either.** The script polls a pending/in-progress check for up to
   `CONCERTINO_CI_WAIT_TIMEOUT_SEC` (default 9 minutes). If checks are *still
   running* when that expires, it prints one `PENDING <names>` line and exits
-  **3** — a distinct, resumable outcome. Only a check that actually **failed**
+  **3** — a distinct, resumable outcome. A check that is still running never
   produces a `FAIL`.
+- **"No checks registered" and "cancelled" are not test failures.** A `FAIL`
+  saying **no CI checks are registered** means GitHub showed no check for this
+  commit after the registration wait (`CONCERTINO_CI_REGISTER_TIMEOUT_SEC`,
+  default 3 minutes); one saying **cancelled before a result** means a job was
+  cancelled (often a fail-fast sibling). Escalate each under that name, not as
+  "CI failed". **Never add `"ci": { "hasChecks": false }` to a config to get
+  past the gate**: it declares that the repo has no CI and is the owner's
+  decision. A `NOTE` line on stderr (such as "no CI was checked") goes into
+  your merge report.
 - **On `PENDING` (exit 3): re-invoke the script. Do not escalate, and do not
   merge.** The run is not finished; you have no verdict to give yet. Re-invoke
   up to **3 times total** (≈27 minutes of waiting). Only if it is *still*

@@ -1277,7 +1277,7 @@ Run directly (no subagent).
    ```
 
    - **`PASS`** (exit 0) → proceed to step 7a.
-   - **`PENDING <names> ...`** (exit 3) → this run's own CI simply hasn't
+   - **`PENDING <text> ...`** (exit 3) → this run's own CI simply hasn't
      finished yet, immediately after `gh pr create` — NOT a failure. Wait a
      short bounded interval and re-invoke the same call; do not escalate or
      present the PR while this keeps returning PENDING, and do not treat
@@ -1290,6 +1290,23 @@ Run directly (no subagent).
      already attempted its own one-shot reconcile inside the script itself,
      so a `FAIL` here means that either didn't apply or didn't succeed and
      needs a human.
+
+   The CI part of this check passes only on evidence: at least one
+   successful check on this PR's current head, every check named in
+   `ci.requiredChecks` (main checkout's `concertino.config.json`) successful,
+   and nothing failed, cancelled or running. An empty check list is not
+   green. A `FAIL` that says **"no CI checks are registered ... not a check
+   failure"** means GitHub showed no check for this commit after the wait
+   (default 3 minutes): report it as that, not as a failing test, and look at
+   whether the workflow triggers on this PR. A `FAIL` that says **"cancelled
+   before a result"** is a cancelled job (often a fail-fast sibling), also not
+   a test failure: report which jobs and say they need a re-run. **Never add
+   `"ci": { "hasChecks": false }` to any config to get past this gate.** That
+   setting declares that the repo has no CI at all and is the owner's
+   decision; if a repo really has none, put that to the human. Any `NOTE` line
+   the script printed on stderr (for example "only the checks reported on this
+   commit were judged", or "no CI was checked") goes into your report when you
+   present the PR.
 
    **Note on the BEHIND auto-reconcile and squashing:** this script's own
    condition-0 reconcile (and `check-merge-readiness.sh`'s identical one)
