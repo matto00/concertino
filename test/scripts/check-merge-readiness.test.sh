@@ -17,7 +17,9 @@ export NO_COLOR=1
 unset FORCE_COLOR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="$ROOT/core/scripts/check-merge-readiness.sh"
+# CONCERTINO_TEST_SCRIPTS_DIR points at another copy of core/scripts (mutation runs).
+SCRIPTS_DIR="${CONCERTINO_TEST_SCRIPTS_DIR:-$ROOT/core/scripts}"
+SCRIPT="$SCRIPTS_DIR/check-merge-readiness.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -92,6 +94,12 @@ merge_json() {
 MOCKBIN="$(mktemp -d)"
 cat > "$MOCKBIN/gh" <<'EOF'
 #!/usr/bin/env bash
+# CON-236: every call is logged, so a test can say "no merge call was made".
+[ -n "${GH_MOCK_DIR:-}" ] && echo "$*" >> "$GH_MOCK_DIR/calls.log"
+if [ "${1:-}" = "pr" ] && [ "${2:-}" = "merge" ]; then
+  echo "gh: stub merged" >&2
+  exit 0
+fi
 if [ -n "${GH_MOCK_FAIL:-}" ]; then
   echo "gh: mock failure: $GH_MOCK_FAIL" >&2
   exit 1
@@ -115,7 +123,15 @@ for a in "$@"; do
     *mergeStateStatus*|*headRefOid*|*baseRefName*)
       n=0; [ -f "$GH_MOCK_DIR/mergecalls" ] && n="$(cat "$GH_MOCK_DIR/mergecalls")"
       n=$((n+1)); echo "$n" > "$GH_MOCK_DIR/mergecalls"
-      if [ -f "$GH_MOCK_DIR/merge-$n.json" ]; then cat "$GH_MOCK_DIR/merge-$n.json"; else cat "$GH_MOCK_DIR/merge.json"; fi
+      if [ -f "$GH_MOCK_DIR/merge-$n.json" ]; then MF="$GH_MOCK_DIR/merge-$n.json"; else MF="$GH_MOCK_DIR/merge.json"; fi
+      # The base-name query also asks for `state` (CON-236): the PR's state
+      # is $GH_MOCK_DIR/state (default OPEN); a file named state-missing drops it.
+      if [[ "$*" == *baseRefName,state* ]]; then
+        if [ -f "$GH_MOCK_DIR/state-missing" ]; then jq 'del(.state)' "$MF"
+        else jq --arg s "$(cat "$GH_MOCK_DIR/state" 2>/dev/null || echo OPEN)" '.state = $s' "$MF"; fi
+      else
+        cat "$MF"
+      fi
       exit 0
       ;;
   esac
@@ -239,7 +255,7 @@ deployed_script_dir() {
   local dir; dir="$(mktemp -d)"
   mkdir -p "$dir/scripts/concertino/lib"
   cp "$SCRIPT" "$dir/scripts/concertino/check-merge-readiness.sh"
-  cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$ROOT/core/scripts/lib/pr-reconcile.sh" "$ROOT/core/scripts/lib/ci-gate.sh" "$ROOT/core/scripts/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/auditor-lease.sh" "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh"
   printf '%s' "$dir"
 }
@@ -265,7 +281,36 @@ export GH_MOCK_DIR
 run_check "$REPO" branch-1 TEST-1
 check "1.1 all-pass exits zero" "$RC" "0"
 check "1.2 all-pass prints PASS" "$OUT" "PASS"
+# CON-236: the base name is read ONCE (condition 0) and reused. A second read
+# that fell back to `main` when it failed could compare the wrong paths.
+check "1.3 the PR's base name is read exactly once" "$(grep -c 'baseRefName' "$GH_MOCK_DIR/calls.log")" "1"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
+
+# CON-236: the PR's base is `release`, not main. Every fetch the script makes is
+# for `release`; none falls back to main (a wrong base compares the wrong paths).
+REPO="$(new_repo)"
+git -C "$REPO" push -q origin main:release
+HS="$(head_sha_of "$REPO")"
+write_events "$REPO" TEST-1 "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+GH_MOCK_DIR="$(mktemp -d)"
+printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+merge_json MERGEABLE CLEAN null "$HS" release > "$GH_MOCK_DIR/merge.json"
+export GH_MOCK_DIR
+GITLOG="$(mktemp -d)"; REAL_GIT_BIN="$(command -v git)"
+cat > "$GITLOG/git" <<WEOF
+#!/usr/bin/env bash
+case " \$* " in *" fetch "*) echo "\$*" >> "$GITLOG/fetches.log" ;; esac
+exec "$REAL_GIT_BIN" "\$@"
+WEOF
+chmod +x "$GITLOG/git"
+OLDPATH="$PATH"; PATH="$GITLOG:$PATH"
+run_check "$REPO" branch-1 TEST-1
+PATH="$OLDPATH"
+check "1.4 a PR on base release passes" "$RC" "0"
+check "1.5 the script fetched something" "$([ -s "$GITLOG/fetches.log" ] && echo yes || echo no)" "yes"
+check "1.6 every fetch names release" "$(grep -vc 'release' "$GITLOG/fetches.log")" "0"
+check "1.7 and none names main" "$(grep -c 'main' "$GITLOG/fetches.log")" "0"
+rm -rf "$REPO" "$GH_MOCK_DIR" "$GITLOG" "$ERR"
 
 # --- a pending CI check is distinct from a failed one, and times out named -
 REPO="$(new_repo)"
@@ -515,7 +560,11 @@ GH_MOCK_DIR="$(mktemp -d)"
 export GH_MOCK_DIR
 export GH_MOCK_FAIL="not authenticated"
 run_check "$REPO" branch-13 TEST-13
-has "13.1 a gh failure is worded 'could not query ... via gh'" "could not query PR status via gh" "$ERR"
+# CON-236: the base is the first thing queried now, so that is the first
+# environmental failure named; the status and mergeability queries keep their
+# own wording (C2.2, C3.2).
+has "13.1 a gh failure is worded 'could not query ... via gh'" "could not query PR base via gh" "$ERR"
+check "13.2 a gh failure exits 1" "$RC" "1"
 unset GH_MOCK_FAIL
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -596,104 +645,99 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 export CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC=0
 export CONCERTINO_MERGE_RECHECK_INTERVAL_SEC=1
 
-# --- BEHIND auto-reconcile: real fetch+merge+push, current work preserved,
-# new remote changes land, mergeability re-verified CLEAN on the new HEAD --
-ORIGIN="$(mktemp -d)"
-git init -q --bare -b main "$ORIGIN"
+# --- CON-236: a branch that lacks the base is refused, never reconciled -----
+# These two fixtures used to prove the reconcile (a BEHIND branch got the base
+# merged in and pushed). Readiness only checks now: the same shapes exit 6, and
+# the branch and origin are left exactly as they were. The reconcile itself,
+# with its conflict handling, is proven in check-pr-mergeable.test.sh
+# (--update-base).
+for variant in clean conflict; do
+  ORIGIN="$(mktemp -d)"
+  git init -q --bare -b main "$ORIGIN"
 
-SEED="$(mktemp -d)"
-git init -q -b main "$SEED"
-git -C "$SEED" config user.email t@t.test; git -C "$SEED" config user.name t
-echo "line1" > "$SEED/shared.txt"
-git -C "$SEED" add shared.txt
-git -C "$SEED" commit -q -m "main: init"
-git -C "$SEED" remote add origin "$ORIGIN"
-git -C "$SEED" push -q origin main
+  SEED="$(mktemp -d)"
+  git init -q -b main "$SEED"
+  git -C "$SEED" config user.email t@t.test; git -C "$SEED" config user.name t
+  echo "line1" > "$SEED/shared.txt"
+  git -C "$SEED" add shared.txt
+  git -C "$SEED" commit -q -m "main: init"
+  git -C "$SEED" remote add origin "$ORIGIN"
+  git -C "$SEED" push -q origin main
 
-WORK="$(mktemp -d)"
-git clone -q "$ORIGIN" "$WORK"
-git -C "$WORK" config user.email t@t.test; git -C "$WORK" config user.name t
-git -C "$WORK" checkout -q -b feature-behind
-echo "feature work" > "$WORK/feature.txt"
-git -C "$WORK" add feature.txt
-git -C "$WORK" commit -q -m "feature: current work"
-git -C "$WORK" push -q origin feature-behind
-FEATURE_TIP_BEFORE="$(git -C "$WORK" rev-parse feature-behind)"
+  WORK="$(mktemp -d)"
+  git clone -q "$ORIGIN" "$WORK"
+  git -C "$WORK" config user.email t@t.test; git -C "$WORK" config user.name t
+  git -C "$WORK" checkout -q -b feature-behind
+  if [ "$variant" = "conflict" ]; then echo "feature version" > "$WORK/shared.txt"; git -C "$WORK" add shared.txt
+  else echo "feature work" > "$WORK/feature.txt"; git -C "$WORK" add feature.txt; fi
+  git -C "$WORK" commit -q -m "feature: current work"
+  git -C "$WORK" push -q origin feature-behind
+  FEATURE_TIP_BEFORE="$(git -C "$WORK" rev-parse feature-behind)"
+  ORIGIN_TIP_BEFORE="$(git --git-dir="$ORIGIN" rev-parse feature-behind)"
 
-# main advances upstream (a different PR merged) while feature-behind was in flight
-echo "line2" >> "$SEED/other.txt"
-git -C "$SEED" add other.txt
-git -C "$SEED" commit -q -m "main: advanced"
-git -C "$SEED" push -q origin main
+  if [ "$variant" = "conflict" ]; then echo "main version" > "$SEED/shared.txt"; git -C "$SEED" add shared.txt
+  else echo "line2" >> "$SEED/other.txt"; git -C "$SEED" add other.txt; fi
+  git -C "$SEED" commit -q -m "main: advanced"
+  git -C "$SEED" push -q origin main
 
-write_events "$WORK" TEST-17 "$(eval_pass "$FEATURE_TIP_BEFORE")" "$(skeptic_confirm "$FEATURE_TIP_BEFORE")"
-GH_MOCK_DIR="$(mktemp -d)"
-printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
-printf '{"mergeStateStatus":"BEHIND","baseRefName":"main"}' > "$GH_MOCK_DIR/merge.json"
-export GH_MOCK_DIR
-# The script itself performs the reconcile commit mid-run, so the new tip is
-# not knowable when this static fixture is written — the condition-2/2b
-# headRefOid served below deliberately will NOT match the post-reconcile
-# local HEAD, so this run is expected to end in the CON-166 Decision-5
-# divergence FAIL (exit 1) rather than PASS. That is fine: this fixture's
-# job is to prove the git-level reconciliation side effects (17.3-17.5),
-# which happen unconditionally in condition 0, before any of condition
-# 2/2b/3 runs. PR-headRefOid equality on a non-reconciling head is proven
-# directly in the CON-166 section below.
-merge_json MERGEABLE CLEAN null "0000000000000000000000000000000000000000" main > "$GH_MOCK_DIR/merge-2.json"
-run_check "$WORK" feature-behind TEST-17
-FEATURE_LOG="$(git -C "$WORK" log feature-behind --oneline)"
-has "17.3 current work commit still present after reconcile" "feature: current work" <(printf '%s\n' "$FEATURE_LOG")
-has "17.4 remote's new commit landed after reconcile" "main: advanced" <(printf '%s\n' "$FEATURE_LOG")
-ORIGIN_LOG="$(git --git-dir="$ORIGIN" log feature-behind --oneline)"
-has "17.5 reconciled branch was pushed back to origin" "main: advanced" <(printf '%s\n' "$ORIGIN_LOG")
-rm -rf "$ORIGIN" "$SEED" "$WORK" "$GH_MOCK_DIR" "$ERR"
+  write_events "$WORK" TEST-17 "$(eval_pass "$FEATURE_TIP_BEFORE")" "$(skeptic_confirm "$FEATURE_TIP_BEFORE")"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  printf '{"mergeStateStatus":"BEHIND","baseRefName":"main"}' > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+  run_check "$WORK" feature-behind TEST-17
+  check "17.1 ($variant) a branch behind its base exits 6" "$RC" "6"
+  has "17.2 ($variant) names the missing commit" "main: advanced" "$ERR"
+  check "17.3 ($variant) the branch tip is untouched" "$(git -C "$WORK" rev-parse feature-behind)" "$FEATURE_TIP_BEFORE"
+  check "17.4 ($variant) origin's branch is untouched (no push)" "$(git --git-dir="$ORIGIN" rev-parse feature-behind)" "$ORIGIN_TIP_BEFORE"
+  check "17.5 ($variant) no merge is left in progress" "$([ -f "$WORK/.git/MERGE_HEAD" ] && echo present || echo absent)" "absent"
+  rm -rf "$ORIGIN" "$SEED" "$WORK" "$GH_MOCK_DIR" "$ERR"
+done
 
-# --- BEHIND auto-reconcile: a genuine conflict aborts cleanly, current work
-# and origin both left exactly as they were, ESCALATE reason names it ------
-ORIGIN="$(mktemp -d)"
-git init -q --bare -b main "$ORIGIN"
-
-SEED="$(mktemp -d)"
-git init -q -b main "$SEED"
-git -C "$SEED" config user.email t@t.test; git -C "$SEED" config user.name t
-echo "line1" > "$SEED/shared.txt"
-git -C "$SEED" add shared.txt
-git -C "$SEED" commit -q -m "main: init"
-git -C "$SEED" remote add origin "$ORIGIN"
-git -C "$SEED" push -q origin main
-
-WORK="$(mktemp -d)"
-git clone -q "$ORIGIN" "$WORK"
-git -C "$WORK" config user.email t@t.test; git -C "$WORK" config user.name t
-git -C "$WORK" checkout -q -b feature-conflict
-echo "feature version" > "$WORK/shared.txt"
-git -C "$WORK" add shared.txt
-git -C "$WORK" commit -q -m "feature: current work"
-git -C "$WORK" push -q origin feature-conflict
-FEATURE_TIP_BEFORE="$(git -C "$WORK" rev-parse feature-conflict)"
-ORIGIN_TIP_BEFORE="$(git --git-dir="$ORIGIN" rev-parse feature-conflict)"
-
-# main advances the SAME line — a real, unresolvable-without-a-human conflict
-echo "main version" > "$SEED/shared.txt"
-git -C "$SEED" add shared.txt
-git -C "$SEED" commit -q -m "main: advanced, conflicting"
-git -C "$SEED" push -q origin main
-
-write_events "$WORK" TEST-18 "$(eval_pass "$FEATURE_TIP_BEFORE")" "$(skeptic_confirm "$FEATURE_TIP_BEFORE")"
-GH_MOCK_DIR="$(mktemp -d)"
-printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
-printf '{"mergeStateStatus":"BEHIND","baseRefName":"main"}' > "$GH_MOCK_DIR/merge.json"
-export GH_MOCK_DIR
-run_check "$WORK" feature-conflict TEST-18
-check "18.1 BEHIND with a real conflict fails (non-zero exit)" "$([ "$RC" -ne 0 ] && echo nonzero || echo zero)" "nonzero"
-has "18.2 conflict names BEHIND and the need for human resolution" "not mergeable: BEHIND (auto-reconcile with origin/main hit conflicts" "$ERR"
-FEATURE_TIP_AFTER="$(git -C "$WORK" rev-parse feature-conflict)"
-check "18.3 current work's branch tip is untouched after an aborted reconcile" "$FEATURE_TIP_AFTER" "$FEATURE_TIP_BEFORE"
-check "18.4 the aborted merge leaves no in-progress merge state" "$([ -f "$WORK/.git/MERGE_HEAD" ] && echo present || echo absent)" "absent"
-ORIGIN_TIP_AFTER="$(git --git-dir="$ORIGIN" rev-parse feature-conflict)"
-check "18.5 origin's branch ref is untouched (no partial push)" "$ORIGIN_TIP_AFTER" "$ORIGIN_TIP_BEFORE"
-rm -rf "$ORIGIN" "$SEED" "$WORK" "$GH_MOCK_DIR" "$ERR"
+# --- CON-236 (skeptic-final-1 CR 2): a PR that is not OPEN is never "behind" ---
+# After the PR's own merge the base holds its landing commit, so ancestry says
+# "base moved". The state is read with the base name; anything but OPEN exits 1
+# naming the state, before any fetch.
+for st in MERGED CLOSED; do
+  ORIGIN="$(mktemp -d)"; git init -q --bare -b main "$ORIGIN"
+  SEED="$(mktemp -d)"; git init -q -b main "$SEED"
+  git -C "$SEED" config user.email t@t.test; git -C "$SEED" config user.name t
+  echo "line1" > "$SEED/shared.txt"; git -C "$SEED" add shared.txt; git -C "$SEED" commit -q -m "main: init"
+  git -C "$SEED" remote add origin "$ORIGIN"; git -C "$SEED" push -q origin main
+  WORK="$(mktemp -d)"; git clone -q "$ORIGIN" "$WORK"
+  git -C "$WORK" config user.email t@t.test; git -C "$WORK" config user.name t
+  git -C "$WORK" checkout -q -b feature-done
+  echo "feature work" > "$WORK/feature.txt"; git -C "$WORK" add feature.txt; git -C "$WORK" commit -q -m "feature: current work"
+  git -C "$WORK" push -q origin feature-done
+  TIP="$(git -C "$WORK" rev-parse feature-done)"
+  echo "landed" > "$SEED/landed.txt"; git -C "$SEED" add landed.txt; git -C "$SEED" commit -q -m "main: the PR's own landing"; git -C "$SEED" push -q origin main
+  BASE_REF_BEFORE="$(git -C "$WORK" rev-parse refs/remotes/origin/main)"
+  ORIGIN_TIP_BEFORE="$(git --git-dir="$ORIGIN" rev-parse feature-done)"
+  write_events "$WORK" TEST-18 "$(eval_pass "$TIP")" "$(skeptic_confirm "$TIP")"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  printf '{"mergeStateStatus":"CLEAN","baseRefName":"main"}' > "$GH_MOCK_DIR/merge.json"
+  echo "$st" > "$GH_MOCK_DIR/state"
+  export GH_MOCK_DIR
+  run_check "$WORK" feature-done TEST-18
+  check "18.1 ($st) exits 1, not 6" "$RC" "1"
+  has "18.2 ($st) says the pull request is already $st" "already $st" "$ERR"
+  lacks "18.3 ($st) never says BASE-MOVED" "BASE-MOVED" "$ERR"
+  check "18.4 ($st) nothing was fetched" "$(git -C "$WORK" rev-parse refs/remotes/origin/main)" "$BASE_REF_BEFORE"
+  check "18.5 ($st) origin's branch did not move" "$(git --git-dir="$ORIGIN" rev-parse feature-done)" "$ORIGIN_TIP_BEFORE"
+  check "18.6 ($st) no merge call" "$(grep -c '^pr merge' "$GH_MOCK_DIR/calls.log")" "0"
+  if [ "$st" = MERGED ]; then
+    touch "$GH_MOCK_DIR/state-missing"
+    run_check "$WORK" feature-done TEST-18
+    check "18.7 a missing state refuses (exit 1)" "$RC" "1"
+    has "18.8 says the state is missing" "state is missing" "$ERR"
+    check "18.9 and nothing was fetched" "$(git -C "$WORK" rev-parse refs/remotes/origin/main)" "$BASE_REF_BEFORE"
+    rm -f "$GH_MOCK_DIR/state-missing"; echo OPEN > "$GH_MOCK_DIR/state"
+    run_check "$WORK" feature-done TEST-18
+    check "18.10 control: the same fixture, state OPEN, is the base-moved exit 6" "$RC" "6"
+  fi
+  rm -rf "$ORIGIN" "$SEED" "$WORK" "$GH_MOCK_DIR" "$ERR"
+done
 
 # ============================================================================
 # CON-166: verdict-SHA binding (design.md; see tasks.md section 4)
@@ -1207,6 +1251,41 @@ check "P3.2 non-matching diff with protectedPaths configured: prints PASS" "$OUT
 lacks "P3.3 no PROTECTED line emitted" "PROTECTED" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
+# --- P3b (CON-236): base release, and the stale check's own fetch fails: the
+# protected-path check fetches the PR's base again, never main --------------
+REPO="$(new_repo)"
+git -C "$REPO" push -q origin main:release
+mkdir -p "$REPO/src"; echo "x" > "$REPO/src/thing.txt"
+git -C "$REPO" add src/thing.txt
+git -C "$REPO" -c user.email=t@t.test -c user.name=t commit -q -m "ordinary change"
+HS="$(head_sha_of "$REPO")"
+write_events "$REPO" TEST-83 "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+write_protected_config "$REPO" '"record/**"'
+GH_MOCK_DIR="$(mktemp -d)"
+printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+merge_json MERGEABLE CLEAN null "$HS" release > "$GH_MOCK_DIR/merge.json"
+export GH_MOCK_DIR
+GITLOG="$(mktemp -d)"; REAL_GIT_BIN="$(command -v git)"
+cat > "$GITLOG/git" <<WEOF
+#!/usr/bin/env bash
+case " \$* " in *" fetch "*)
+  echo "\$*" >> "$GITLOG/fetches.log"
+  # the stale check's own plain fetch is the first one with these exact words
+  if [ "\$*" = "fetch origin release" ] && [ ! -f "$GITLOG/failed-once" ]; then
+    : > "$GITLOG/failed-once"; echo "fatal: stub: could not fetch" >&2; exit 1
+  fi ;;
+esac
+exec "$REAL_GIT_BIN" "\$@"
+WEOF
+chmod +x "$GITLOG/git"
+OLDPATH="$PATH"; PATH="$GITLOG:$PATH"
+run_check "$REPO" branch-p3b TEST-83
+PATH="$OLDPATH"
+check "P3b.1 the stub failed the stale check's fetch" "$([ -f "$GITLOG/failed-once" ] && echo yes || echo no)" "yes"
+check "P3b.2 the protected-path check fetched release again" "$(grep -c '^fetch origin release$' "$GITLOG/fetches.log")" "2"
+check "P3b.3 and no fetch names main" "$(grep -c 'main' "$GITLOG/fetches.log")" "0"
+rm -rf "$REPO" "$GH_MOCK_DIR" "$GITLOG" "$ERR"
+
 # --- P4: an empty/absent protectedPaths list is a complete no-op -----------
 REPO="$(new_repo)"
 mkdir -p "$REPO/record"
@@ -1263,7 +1342,9 @@ printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check_spied "$REPO" branch-p43 TEST-P43
-check "P43.1 empty protectedPaths adds no git merge-base calls beyond condition 3's own baseline of 4" "$MERGEBASE_CALLS" "4"
+# CON-236: the baseline is FIVE now: condition 0's containment check makes one
+# `git merge-base --is-ancestor` call on every run, on top of condition 3's four.
+check "P43.1 empty protectedPaths adds no git merge-base calls beyond the baseline of 5 (4 from condition 3, 1 from condition 0)" "$MERGEBASE_CALLS" "5"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
 # --- P5: exit 1 dominates exit 5 (a hard failure alongside a match) --------
@@ -1784,6 +1865,138 @@ check "C17.1 consuming-repo layout: empty list refuses" "$RC" "1"
 has "C17.2 consuming-repo layout: says no checks are registered" "no CI checks are registered" "$ERR"
 rd_done
 rm -rf "$DEPLOY"
+
+# ===========================================================================
+# CON-236 / CON-231: the head must contain the current base (condition 0).
+# GitHub says CLEAN in every case here; only git ancestry decides.
+# ===========================================================================
+export CONCERTINO_CI_REGISTER_TIMEOUT_SEC=0
+
+# bm_case <ticket> <moved: yes|no> : a feature branch pushed to a real origin.
+# With "yes", another change lands on main after the branch was cut.
+bm_case() {
+  BM_ORIGIN="$(mktemp -d)"; git init -q --bare -b main "$BM_ORIGIN"
+  BM_SEED="$(mktemp -d)"; git init -q -b main "$BM_SEED"
+  git -C "$BM_SEED" config user.email t@t.test; git -C "$BM_SEED" config user.name t
+  echo "line1" > "$BM_SEED/shared.txt"; git -C "$BM_SEED" add shared.txt
+  git -C "$BM_SEED" commit -q -m "main: init"
+  git -C "$BM_SEED" remote add origin "$BM_ORIGIN"; git -C "$BM_SEED" push -q origin main
+  REPO="$(mktemp -d)"; git clone -q "$BM_ORIGIN" "$REPO"
+  git -C "$REPO" config user.email t@t.test; git -C "$REPO" config user.name t
+  git -C "$REPO" checkout -q -b feature-bm
+  echo "feature work" > "$REPO/feature.txt"; git -C "$REPO" add feature.txt
+  git -C "$REPO" commit -q -m "feature: own work"
+  git -C "$REPO" push -q origin feature-bm
+  HS="$(head_sha_of "$REPO")"
+  if [ "$2" = "yes" ]; then
+    echo "other" > "$BM_SEED/other.txt"; git -C "$BM_SEED" add other.txt
+    git -C "$BM_SEED" commit -q -m "main: other pr landed"
+    git -C "$BM_SEED" push -q origin main
+    BM_OTHER="$(git -C "$BM_SEED" rev-parse HEAD)"
+  fi
+  write_events "$REPO" "$1" "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+}
+bm_done() { rm -rf "$REPO" "$BM_ORIGIN" "$BM_SEED" "$GH_MOCK_DIR" "$ERR"; }
+merge_calls() { grep -c '^pr merge' "$GH_MOCK_DIR/calls.log" 2>/dev/null || true; }
+
+# B5: the base moved past the head, GitHub still says CLEAN
+bm_case TEST-M1 yes
+ORIGIN_FEATURE_BEFORE="$(git --git-dir="$BM_ORIGIN" rev-parse feature-bm)"
+run_check "$REPO" feature-bm TEST-M1
+check "M1.1 base moved past the head exits 6" "$RC" "6"
+has "M1.2 names BASE-MOVED" "BASE-MOVED" "$ERR"
+has "M1.3 names the missing commit's sha" "$BM_OTHER" "$ERR"
+has "M1.4 names the missing commit's subject" "main: other pr landed" "$ERR"
+has "M1.5 tells the next step" "rebase needed" "$ERR"
+check "M1.6 prints no PASS" "$OUT" ""
+check "M1.7 the local branch is unchanged (no base merge)" "$(head_sha_of "$REPO")" "$HS"
+check "M1.8 the remote branch is unchanged (no push)" "$(git --git-dir="$BM_ORIGIN" rev-parse feature-bm)" "$ORIGIN_FEATURE_BEFORE"
+bm_done
+
+# the same fixture with the base not moved is the single condition fixed (B6)
+bm_case TEST-M2 no
+run_check "$REPO" feature-bm TEST-M2
+check "M2.1 an up-to-date head passes" "$RC" "0"
+check "M2.2 an up-to-date head prints PASS" "$OUT" "PASS"
+bm_done
+
+# the base merged into the branch, its own files untouched: passes, and the
+# earlier verdicts (reviewed before the base merge) still count (B4)
+bm_case TEST-M3 yes
+git -C "$REPO" fetch -q origin main
+git -C "$REPO" merge -q --no-edit origin/main
+NEWHS="$(head_sha_of "$REPO")"
+merge_json MERGEABLE CLEAN null "$NEWHS" main > "$GH_MOCK_DIR/merge.json"
+run_check "$REPO" feature-bm TEST-M3
+check "M3.1 head with the base merged in passes" "$RC" "0"
+check "M3.2 earlier verdicts stay valid when the base merge touches none of the lane's files" "$OUT" "PASS"
+bm_done
+
+# B4, the other half: the base merge changes a file the lane also changed
+bm_case TEST-M4 no
+echo "other pr edits the lane's file" >> "$BM_SEED/shared.txt"
+git -C "$BM_SEED" add shared.txt; git -C "$BM_SEED" commit -q -m "main: touches shared"; git -C "$BM_SEED" push -q origin main
+# the lane's reviewed commit also changed shared.txt
+echo "lane edit" > "$REPO/lane-shared.txt"
+git -C "$REPO" add lane-shared.txt; git -C "$REPO" commit -q -m "feature: second"
+REVIEWED="$(head_sha_of "$REPO")"
+write_events "$REPO" TEST-M4 "$(eval_pass "$REVIEWED")" "$(skeptic_confirm "$REVIEWED")"
+git -C "$REPO" fetch -q origin main
+git -C "$REPO" merge -q --no-edit origin/main
+echo "lane edit after base merge" >> "$REPO/lane-shared.txt"
+git -C "$REPO" commit -q -am "feature: after base merge"
+NEWHS="$(head_sha_of "$REPO")"
+merge_json MERGEABLE CLEAN null "$NEWHS" main > "$GH_MOCK_DIR/merge.json"
+run_check "$REPO" feature-bm TEST-M4
+check "M4.1 a lane file changed after review is stale (exit 4)" "$RC" "4"
+has "M4.2 names the stale gate" "STALE" "$ERR"
+bm_done
+
+# the check comes before the wait for CI
+bm_case TEST-M5 yes
+printf '%s' '{"statusCheckRollup":[{"name":"build","conclusion":"FAILURE"}]}' > "$GH_MOCK_DIR/rollup.json"
+run_check "$REPO" feature-bm TEST-M5
+check "M5.1 a moved base is reported before CI is judged" "$RC" "6"
+check "M5.2 CI was never queried" "$([ -f "$GH_MOCK_DIR/rollupcalls" ] && echo queried || echo not-queried)" "not-queried"
+bm_done
+
+# GitHub's BEHIND while git says the base is contained is an ordinary refusal
+bm_case TEST-M6 no
+merge_json MERGEABLE BEHIND null "$HS" main > "$GH_MOCK_DIR/merge.json"
+run_check "$REPO" feature-bm TEST-M6
+check "M6.1 BEHIND from GitHub with the base contained exits 1" "$RC" "1"
+has "M6.2 names the status" "not mergeable: BEHIND" "$ERR"
+check "M6.3 the remote branch got no push" "$(git --git-dir="$BM_ORIGIN" rev-parse feature-bm)" "$HS"
+bm_done
+
+# a fetch failure is never a pass
+bm_case TEST-M7 no
+git -C "$REPO" remote set-url origin "$REPO/does-not-exist.git"
+run_check "$REPO" feature-bm TEST-M7
+check "M7.1 a failed fetch exits 1" "$RC" "1"
+has "M7.2 says the fetch failed" "could not fetch" "$ERR"
+check "M7.3 prints no PASS" "$OUT" ""
+bm_done
+
+# the base name is never guessed
+bm_case TEST-M8 no
+printf '{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":null,"headRefOid":"%s"}' "$HS" > "$GH_MOCK_DIR/merge.json"
+run_check "$REPO" feature-bm TEST-M8
+check "M8.1 a missing base name exits 1" "$RC" "1"
+has "M8.2 says the base name is missing" "base branch" "$ERR"
+bm_done
+
+# CON-236, the sequence the auditor role documents today: run readiness, and
+# merge when it prints PASS. A moved base must never reach the merge command.
+bm_case TEST-M9 yes
+run_check "$REPO" feature-bm TEST-M9
+if [ "$RC" -eq 0 ]; then (cd "$REPO" && gh pr merge feature-bm --squash >/dev/null 2>&1); fi
+check "M9.1 readiness then merge: no merge call for a head that lacks the base" "$(merge_calls)" "0"
+bm_done
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

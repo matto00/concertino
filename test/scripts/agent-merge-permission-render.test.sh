@@ -144,10 +144,10 @@ node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.j
 rm -f "$OUT/.claude/settings.json"
 DOCTOR_OUT="$OUT/doctor-out.txt"
 node "$ROOT/bin/concertino" doctor --out="$OUT" --config="$OUT/concertino.config.json" > "$DOCTOR_OUT" 2>&1
-has "f.1 doctor warns on a missing agent-merge grant" 'to add the missing grant' "$DOCTOR_OUT"
+has "f.1 doctor warns on a missing agent-merge grant" 'fix: run `concertino sync`' "$DOCTOR_OUT"
 VALIDATE_OUT="$OUT/validate-out.txt"
 node "$ROOT/bin/concertino" validate --out="$OUT" --config="$OUT/concertino.config.json" > "$VALIDATE_OUT" 2>&1
-has "f.2 validate warns on a missing agent-merge grant" 'to add the missing grant' "$VALIDATE_OUT"
+has "f.2 validate warns on a missing agent-merge grant" 'fix: run `concertino sync`' "$VALIDATE_OUT"
 
 # Re-sync to add the grant back, then confirm both go silent again.
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync-out-2.txt" 2>&1

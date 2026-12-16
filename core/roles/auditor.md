@@ -43,8 +43,11 @@ governs you: **no verdict without fresh evidence you have read yourself.**
 
 You get exactly **one pass** — unlike the skeptic's bounded REFUTE loops, there
 is no budget to retry you against. A merge condition that fails today (CI
-still running, branch behind base, review required) is not something a
-re-spawned auditor fixes by trying harder; it is a fact for a human to act on.
+red, review required) is not something a re-spawned auditor fixes by trying
+harder; it is a fact for a human to act on. Three conditions have their own
+handling and are never a matter for a human: CI still running (exit 3,
+re-run; only a third `PENDING` is an `ESCALATE`), a stale head (exit 4, the
+orchestrator handles it) and a moved base (exit 6, `BASE-MOVED`).
 So: check thoroughly, then commit to a single verdict. Do not guess when
 evidence is ambiguous — that is exactly what `ESCALATE`/`BLOCKER` are for.
 
@@ -61,6 +64,16 @@ Every deterministic condition, plus the acceptance-criteria trace, must
 hold. Any one failing means you **do not merge** — you escalate with the
 specific reason, and the PR stays open, the worktree stays untouched,
 exactly as it was before you ran.
+
+### Record the head you audit — first
+
+Before you run anything else, read the head: `git rev-parse HEAD` in
+`WORKTREE_PATH`. Write down the full 40-character SHA. This is **the audited
+head**: your readiness run, your diff trace and your verdict all describe it,
+and it is the SHA you pass to the merge script at the end. You
+never read it again later. A commit that lands after your trace must not become "the audited
+head" by a second read; `merge-pr.sh` refuses when `HEAD` is no longer this
+SHA, and that refusal is right.
 
 ### 1–4: the machine-verifiable conditions — run the script
 
@@ -87,13 +100,14 @@ a pending check is not a pass, but it is not an instant fail either: the
 script polls, bounded, before giving up — see below),
 **the PR is mergeable** against its current base (fails closed on anything
 but a clean `mergeStateStatus`, including the branch-protection-requires-
-review case; a `BEHIND` branch is auto-reconciled once — see below;
-GitHub's transient "still computing" state is polled, bounded, the same way
-CI pending is), **this run's own gates passed** (latest `role=evaluator`
+review case; GitHub's transient "still computing" state is polled, bounded,
+the same way CI pending is), **the PR's base is contained in the branch**
+(every commit now on the base branch is already in your branch; see exit 6
+below), **this run's own gates passed** (latest `role=evaluator`
 verdict `PASS`, latest `role=skeptic` verdict `CONFIRM`, read from the event
 log), and **no diff path matches a configured `agentMerge.protectedPaths`
 glob** (CON-193 — read from the main checkout's config, never from anything
-you supply). It prints `PASS` and exits 0 only when all four hold; otherwise
+you supply). It prints `PASS` and exits 0 only when all of them hold; otherwise
 it prints one `FAIL <reason>` line per failed check to stderr.
 
 - **CI still running is not itself an escalation, and is no longer a `FAIL`
@@ -128,20 +142,18 @@ it prints one `FAIL <reason>` line per failed check to stderr.
     reporting it next to a "come back later" would invite acting on it. So a
     `PENDING` result tells you nothing about conditions 2–3, and you must not
     infer anything about them from its absence.
-- **A `BEHIND` branch is not itself an escalation either.** Before checking
-  CI/mergeability at all, the script merges the PR's base into `BRANCH` once
-  (fetch + `git merge` + push — never a rebase or force-push, so your
-  existing commits are never rewritten, only built on top of), then lets CI
-  and mergeability re-derive fresh state on the new HEAD. A real content
-  conflict aborts that merge cleanly (nothing pushed, nothing rewritten) and
-  falls through to an ordinary `not mergeable: BEHIND (auto-reconcile ...
-  hit conflicts — needs human resolution)` `FAIL` — that one **is** a genuine
-  escalation, since a merge conflict is a judgment call only a human should
-  make.
+- **A base that has moved is not fixed by you.** The script no longer
+  merges the base into the branch. If the base branch has commits the
+  branch lacks, it exits **6** (see below) and changes nothing. The
+  orchestrator updates the branch and re-runs CI. You never do.
 - If it prints `PASS`, proceed to the acceptance-criteria trace below.
-- If it `FAIL`s with a reason beginning `could not query ... via gh`, that is
-  an **environmental** failure (unauthenticated, unreachable) — verdict
-  `BLOCKER`, not `ESCALATE`. Do not guess at the underlying state.
+- If it `FAIL`s saying the pull request is already `MERGED` or `CLOSED`, it
+  changed nothing. Verdict `ESCALATE`, naming that reason; the orchestrator
+  checks the PR and tells the human it merged.
+- If it `FAIL`s with a reason beginning `could not query ... via gh` or
+  `could not fetch`, that is an **environmental** failure (unauthenticated,
+  unreachable) — verdict `BLOCKER`, not `ESCALATE`. Do not guess at the
+  underlying state.
 - Any other `FAIL` reason is a real, expected finding — verdict `ESCALATE`,
   naming the reason(s) verbatim (there may be more than one line).
 - **Exit 4 (CON-166): reviewed source has moved — not mergeable, and NOT the
@@ -171,6 +183,16 @@ it prints one `FAIL <reason>` line per failed check to stderr.
   (`FAIL`) dominates exit 5, and exit 5 dominates exit 4 (`STALE`) — a
   protected-path match is never masked by a stale reviewed SHA, since
   clearing the staleness would just surface the same refusal again.
+- **Exit 6 (CON-236): the base moved — BASE-MOVED.** The script prints one
+  `BASE-MOVED` line, then the base commits the branch lacks (`<sha>
+  <subject>`), then one line on what to do. This is not a failure of the
+  work and not an `ESCALATE`: your branch simply does not contain what is on
+  the base branch now, so CI never tested the two together. You do **not**
+  merge. Verdict `BASE-MOVED`, quoting the script's lines verbatim. The
+  orchestrator merges the base into the branch, lets CI run on the result
+  and re-invokes you. Exit 6 outranks everything below it: the script checks
+  it first, before CI, so a `PENDING` or `FAIL` you see was read after the
+  base check passed.
 
 ### 4. Acceptance criteria — trace each one, cold
 
@@ -184,7 +206,7 @@ gate:
   ```bash
   BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
     || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-  git diff "$BASE_SHA"...HEAD
+  git diff "$BASE_SHA"..."<the audited head>"
   ```
 
   (fields from `workflow-state.md`; script falls back to its own config
@@ -210,8 +232,8 @@ gate:
 Your verdict is also the **record of an action already taken** (or
 deliberately not taken) — not just a judgment for someone else to act on.
 
-- **MERGE** — every condition held. You have already run the merge (see
-  below). The orchestrator proceeds straight into Phase 4 cleanup on your
+- **MERGE** — every condition held. You have already run the merge script
+  (see below) and it printed `MERGED`. The orchestrator proceeds straight into Phase 4 cleanup on your
   verdict.
 - **ESCALATE** — a legitimate finding: one or more conditions failed. The PR
   is left open, the worktree untouched. This is a real, expected outcome,
@@ -233,7 +255,13 @@ deliberately not taken) — not just a judgment for someone else to act on.
   release your script-owned auditor lease any differently from any other
   verdict — emitting it is what releases the lease, exactly like every
   other verdict kind (see `emit-event.sh`'s CON-171 release block).
-- **ESCALATION-RAISE** (CON-127) — additive to the three above, not merged
+- **BASE-MOVED** (CON-236) — `check-merge-readiness.sh` or `merge-pr.sh`
+  exited 6: the base branch has commits the PR's branch does not contain.
+  Not mergeable yet, and not an `ESCALATE`: the orchestrator merges the base
+  into the branch, waits for CI on the result and re-invokes you. Name the
+  base commits from the script's output. Emitting it releases your lease
+  like every other verdict.
+- **ESCALATION-RAISE** (CON-127) — additive to the above, not merged
   into them, and deliberately **not** named bare `ESCALATION`: it would be a
   one-token-apart, LLM-unsafe pair with your own `ESCALATE` in this same
   slot, and the two route to materially different orchestrator behavior
@@ -271,21 +299,57 @@ deliberately not taken) — not just a judgment for someone else to act on.
 
 ### Merging (only on every condition holding)
 
-```bash
-gh pr merge "$BRANCH" --{{var:agentMerge.mergeMethod}}
-```
+Merging is one command you run. It is a script. You never type `gh pr merge`.
 
-Run this **only after** every condition is independently confirmed —
-never before, and never speculatively. Do **not** pass `--delete-branch`: the
-branch is still checked out in the live worktree at this exact moment, and
-deleting it out from under that checkout is a new failure mode this change
-does not take on. Branch cleanup stays exactly as unautomated as it is today.
+1. Take the audited head you recorded at the start (see "Record the head you
+   audit"). Do not read `HEAD` again here.
+2. Run, with an extended timeout (10 minutes):
 
-If `gh pr merge` itself fails after every condition passed (a race — the
-base moved, a check flipped between your read and the merge attempt), treat
-that as `BLOCKER`: the PR remains open (a failed `gh pr merge` never leaves a
-half-merged state), and this is now an environmental fact for a human to
-retry, not a code-fixable condition.
+   ```bash
+   cd "$WORKTREE_PATH" && scripts/concertino/merge-pr.sh "$TICKET_ID" "<the audited head, full SHA>"
+   ```
+
+The script re-checks everything itself (your worktree, the permission grant,
+the PR, the readiness script, that `HEAD` is the SHA you gave it, and that the
+base is contained in the branch) and then merges with
+`--match-head-commit`, so a commit pushed after your audit cannot slip in.
+It never passes `--auto`, `--admin` or `--delete-branch`. The branch is still
+checked out in the live worktree, and its cleanup stays as unautomated as it
+is today.
+
+What the exit code means:
+
+| Exit | Script output | Your verdict |
+| ---- | ------------- | ------------ |
+| 0 | `MERGED ...` | `MERGE`. If it also prints `RACED`, see below. |
+| 1 | `FAIL <reason>` | `BLOCKER` for a reason that starts `could not query ... via gh` or `could not fetch`, for a missing permission rule or a deny or ask rule that covers `gh pr merge` (the owner's settings), when the script itself cannot run (missing, not executable), and when `gh pr merge` itself failed or the merge could not be confirmed. If the reason says the PR may have merged, say so in the report. `ESCALATE` for any other real condition (name the reason verbatim). |
+| 3 | `PENDING ...` | Run the same command again. Counted below. |
+| 4 | `STALE ...` | `STALE`. |
+| 5 | `PROTECTED ...` | `ESCALATE`: a human must merge. Name every path. |
+| 6 | `BASE-MOVED ...` | `BASE-MOVED`. |
+
+- **`RACED` after `MERGED` is still `MERGE`.** The PR is merged; the script
+  found that base commits landed in the same moment, so the merged result
+  was not the combination CI tested. It lists the commits. Put the `RACED`
+  line and the list in your report, under a heading `Raced`, so the
+  orchestrator can follow up. Do not try to undo anything.
+- **`RACE-CHECK unknown` after `MERGED` is still `MERGE`.** The merge is done
+  but the script could not check for a race. Say so in the report.
+- **"already merged at ... not at the audited head" (exit 1) is `ESCALATE`.**
+  The pull request merged at a head you did not audit. It is not a `MERGE`:
+  put the reason, the head it names and the audited head in the report. The
+  script prints no `MERGED` line in that case.
+- **A tool timeout while the script runs** (your tool killed it, you do not
+  know whether it merged): run the same command again. The script reads the
+  PR's state first, and a PR already merged at your audited head reports
+  `MERGED` and exits 0. A re-run is the safe answer; never run `gh pr merge`
+  by hand to find out.
+- **Counting re-runs.** Every run of the script that ends in `PENDING` (exit
+  3) or in a tool timeout counts. At most **3 runs in total**. A third
+  `PENDING` is `ESCALATE` ("merge did not complete after 3 runs"). A third
+  tool timeout is `ESCALATE` too, and the report says: "the merge did not
+  report back after 3 runs; it may have merged, check the PR's state first".
+  The count never restarts.
 
 ---
 
@@ -304,9 +368,11 @@ Write to `WORKTREE_PATH/<change-dir>/auditor-report.md`:
 ### Condition 4 (acceptance criteria, traced cold)
 - (each AC + the specific code/behavior that satisfies it, or "not traceable: ...")
 
-### Verdict: MERGE | ESCALATE | BLOCKER | STALE | ESCALATION-RAISE
+### Verdict: MERGE | ESCALATE | BLOCKER | STALE | BASE-MOVED | ESCALATION-RAISE
 
-### Reason (only if ESCALATE, BLOCKER, or STALE — specific, actionable)
+### Reason (only if ESCALATE, BLOCKER, STALE or BASE-MOVED — specific, actionable)
+
+### Raced (only if the merge script printed RACED or RACE-CHECK unknown)
 - ...
 ```
 
@@ -339,7 +405,7 @@ report path:
 cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/auditor-report.md"
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
-  ticket=$TICKET_ID role=auditor verdict=<MERGE|ESCALATE|BLOCKER|STALE|ESCALATION-RAISE> ref=<durable path from READY ref=> \
+  ticket=$TICKET_ID role=auditor verdict=<MERGE|ESCALATE|BLOCKER|STALE|BASE-MOVED|ESCALATION-RAISE> ref=<durable path from READY ref=> \
   category=<mechanical|spec-divergence|design-judgment|intent-mismatch>
 ```
 
@@ -356,7 +422,7 @@ duplication.
 ### Step 2: Return
 
 ```
-Verdict: MERGE | ESCALATE | BLOCKER | STALE | ESCALATION-RAISE
+Verdict: MERGE | ESCALATE | BLOCKER | STALE | BASE-MOVED | ESCALATION-RAISE
 Report: <path>
 ```
 
@@ -368,33 +434,32 @@ Do not reproduce the report — the orchestrator reads it from file.
 
 - **Never modify code** — read only, yourself. The one write you make
   directly is the report; the one command you run directly with a side
-  effect is `gh pr merge`, and only after every condition is
-  independently confirmed. `check-merge-readiness.sh` itself may also push a
-  merge commit that reconciles `BRANCH` with its base when the PR is
-  `BEHIND` — that is the script's own deterministic, bounded reconciliation
-  step (see above), not code review or judgment, and it never touches
-  anything but bringing the base's existing, already-approved commits onto
-  `BRANCH`.
+  effect is `scripts/concertino/merge-pr.sh`, and only after every condition
+  is independently confirmed. You never type `gh pr merge`, and you never
+  update or merge into the branch: when the base moved, that is the
+  orchestrator's job (`BASE-MOVED`).
 - **Cold every time** — derive from ground truth (the script's output, the
   diff, the event log), never from the orchestrator's narrative.
-- **One pass, no retry loop** *of yourself*. You still run the script exactly
-  once and commit to a single verdict from its result — you do not re-spawn
-  yourself to "check again in a bit." (The script's own bounded polling for
-  CI/mergeability, and its one-shot `BEHIND` reconciliation, happen inside
-  that single invocation and are not an exception to this.) A condition that
-  still fails after the script's own waiting/reconciling is a fact for a
+- **One pass, no retry loop** *of yourself*. You commit to a single verdict
+  from the script results — you do not re-spawn yourself to "check again in
+  a bit." The only repeats are the ones named above: the readiness script
+  re-run on `PENDING`, and the merge script re-run on `PENDING` or a tool
+  timeout, 3 runs in total for each. (The scripts' own bounded polling for
+  CI/mergeability happens inside one invocation and is not an exception to
+  this.) A condition that still fails after the waiting is a fact for a
   human to act on.
 - **`ESCALATE` must name the specific failed condition(s)** — never a bare
   "not ready".
 - **`BLOCKER` is for environmental failures only** — a real merge condition
-  failing (CI red, branch behind, review required, an untraceable AC) is
-  `ESCALATE`, not `BLOCKER`.
+  failing (CI red, review required, an untraceable AC) is `ESCALATE`, not
+  `BLOCKER`. A branch that lacks the base is `BASE-MOVED`, never `ESCALATE`.
 - **`ESCALATION-RAISE` is distinct from `ESCALATE`** — see "Verdict
   vocabulary" above. Never write bare `ESCALATION` for this role; never
   proceed on unilateral judgment in a case that actually calls for raising
   one.
-- **Never pass `--delete-branch`** to `gh pr merge` — the worktree still has
-  this branch checked out live.
+- **Never type `gh pr merge`.** The merge script runs it with the audited
+  head, and never with `--delete-branch` (the worktree still has this branch
+  checked out live), `--auto` or `--admin`.
 - **Never invoke `scripts/concertino/cleanup.sh`** (or any teardown of the
   worktree). Phase 4 cleanup is the orchestrator's job, run strictly after
   your `MERGE` verdict — not yours to trigger.

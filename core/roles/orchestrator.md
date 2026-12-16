@@ -192,7 +192,8 @@ below for the full raise/bubble/resume protocol this exception exists for.
 | MERGE        | Auditor           | PR already merged — proceed directly to Phase 4 (agent-merge runs only)                          |
 | ESCALATE     | Auditor           | Read report, surface the specific reason, fall back to wait-for-"merged" (agent-merge runs only) |
 | `STALE`      | Auditor           | (CON-166) Reviewed source moved since the named role's verdict — **not** an escalation and **not** a permanent block: re-run the named gate(s) (evaluator and/or skeptic) against the CURRENT head, then re-invoke the auditor. Does not consume the auditor's one-attempt circuit-breaker entry — that entry governs `ESCALATE`/`BLOCKER` reached after a completed pass, not a mechanically resumable "do work, then retry" outcome (agent-merge runs only) |
-| `ESCALATION-RAISE` | Auditor     | Same as sub-agent `ESCALATION` above, but raised *before* the auditor has reached `MERGE`/`ESCALATE`/`BLOCKER`/`STALE` — distinct from `ESCALATE` (a post-hoc finding); relay to human, do not decide it yourself |
+| `BASE-MOVED` | Auditor           | (CON-236) The base branch has commits the PR branch lacks — **not** an escalation: run `check-pr-mergeable.sh "$WORKTREE_PATH" "<branch>" --update-base` once, let CI finish on the result, then spawn the auditor fresh. Counts against `BASE_UPDATES` (limit 3, see the circuit-breaker table). Never `git rebase`, never force-push (agent-merge runs only) |
+| `ESCALATION-RAISE` | Auditor     | Same as sub-agent `ESCALATION` above, but raised *before* the auditor has reached `MERGE`/`ESCALATE`/`BLOCKER`/`STALE`/`BASE-MOVED` — distinct from `ESCALATE` (a post-hoc finding); relay to human, do not decide it yourself |
 
 ---
 
@@ -419,9 +420,9 @@ Never let telemetry block delivery: if a call fails, continue.
    unrelated work. **Recording a resolved SHA once has the identical
    failure mode one layer later** (a first cut of this fix tried exactly
    that, and cycle-2 review caught it): the moment ANY reconciliation
-   happens mid-run — this run's own step 7a `check-pr-mergeable.sh` BEHIND
-   auto-reconcile, `check-merge-readiness.sh`'s condition 0, or a human
-   manually merging the base in — a cached SHA is now stale in the other
+   happens mid-run — this run's own step 7 `check-pr-mergeable.sh --update-base`
+   (the `BASE-MOVED` handling in step 8), or a human manually merging the
+   base in — a cached SHA is now stale in the other
    direction (it under-counts commits the branch has since absorbed), and a
    diff against it re-flags already-merged-in base commits as though they
    were still under review. So only the REMOTE and BRANCH NAME are resolved
@@ -1276,6 +1277,21 @@ Run directly (no subagent).
    scripts/concertino/check-pr-mergeable.sh "$WORKTREE_PATH" "<branch>"
    ```
 
+   On an **agent-merge run** (`AGENT_MERGE = true`) make the FIRST call of this
+   step with `--update-base` instead (CON-236), so a base that moved during
+   execution is merged into the branch now, before the auditor is spawned,
+   and does not cost an auditor run and one of the 3 update rounds:
+
+   ```bash
+   scripts/concertino/check-pr-mergeable.sh "$WORKTREE_PATH" "<branch>" --update-base
+   ```
+
+   If that call returns `PENDING`, call it again WITHOUT the flag: a base that
+   keeps moving must not restart CI from inside the wait. Where branch
+   protection requires up-to-date branches, the older `BEHIND` reconcile still
+   runs on every call, with or without the flag, as it always did. The
+   human-merge path never uses the flag.
+
    - **`PASS`** (exit 0) → proceed to step 7a.
    - **`PENDING <text> ...`** (exit 3) → this run's own CI simply hasn't
      finished yet, immediately after `gh pr create` — NOT a failure. Wait a
@@ -1286,10 +1302,16 @@ Run directly (no subagent).
      the human (or spawn the auditor) as clean. Treat it exactly like the
      existing escalation table's `BLOCKER` case: surface the specific
      reason (never a re-derived guess like "expected clean") to the human,
-     and do not proceed to step 7a until it resolves — a `BEHIND` reason
-     already attempted its own one-shot reconcile inside the script itself,
-     so a `FAIL` here means that either didn't apply or didn't succeed and
-     needs a human.
+     and do not proceed to step 7a until it resolves. A `BEHIND` reason
+     already attempted its own one-shot reconcile (merge the base, push) inside
+     the script, so a `FAIL` here means that did not apply or did not succeed.
+     A conflict on that merge aborts cleanly, pushes nothing and is a `FAIL`
+     for a human.
+     A `FAIL` saying the pull request is already `MERGED` or `CLOSED` changed
+     nothing (no fetch, merge or push); do not run `--update-base` again.
+     If it is `MERGED`, tell the human it is merged and ask for the go-ahead
+     for Phase 4. If it is `CLOSED` and not merged, ask the human what to do
+     and leave the worktree and the branch alone: no Phase 4, no cleanup.
 
    The CI part of this check passes only on evidence: at least one
    successful check on this PR's current head, every check named in
@@ -1308,17 +1330,15 @@ Run directly (no subagent).
    commit were judged", or "no CI was checked") goes into your report when you
    present the PR.
 
-   **Note on the BEHIND auto-reconcile and squashing:** this script's own
-   condition-0 reconcile (and `check-merge-readiness.sh`'s identical one)
-   merges the base into the branch with an ordinary `git merge`, adding a
-   merge commit — it never rebases or re-squashes. Phase 3 step 2 above
-   already squashed this branch's own commits before the PR was created, so
-   a reconcile that fires AFTER that point leaves the branch as one squashed
-   ticket commit plus one merge commit, not a single flat commit. The human
-   (or `gh pr merge`) should still use a **squash merge** when actually
-   merging the PR — squashing at merge time collapses both into the one
-   commit landing on the base branch, so this is cosmetic to the branch's
-   own history, never a reason to re-run `squash-branch.sh`.
+   **Note on `--update-base` and squashing:** the update merges the base
+   into the branch with an ordinary `git merge`, adding a merge commit. It
+   never rebases or re-squashes. Phase 3 step 2 already squashed this
+   branch's own commits before the PR was created, so an update after that
+   point leaves the branch as one squashed ticket commit plus one merge
+   commit. The merge method at merge time (`{{var:agentMerge.mergeMethod}}`
+   for an agent merge) decides what lands on the base branch; the extra merge
+   commit is cosmetic to the branch's own history, never a reason to re-run
+   `squash-branch.sh`.
 7a. **Post the PR link back to the ticket** (only after step 7 above returns
    `PASS`).
 8. **Branch on `AGENT_MERGE`** (resolved once at Setup — see above):
@@ -1358,12 +1378,54 @@ Run directly (no subagent).
        persisting its report, so acting on an out-of-band observation risks
        tearing down the worktree while the auditor is still writing into it.
        Wait for the spawn call to actually return.
+       If the auditor's report has a `Raced` section that lists commits (a
+       `RACED` line), the PR merged, but those base commits landed in the same
+       moment, so CI never ran on the exact merged result. Enter Phase 4 as
+       normal. Then, as a bounded follow-up that does not hold up Phase 4:
+       look at the base branch's CI for the merged commit (read only, for
+       example `gh run list --commit <merged commit>`), at most 3 rounds of
+       about 9 minutes. Tell the human the `Raced` commits and the result as it
+       is: green, red, "no CI on that commit", or "still running" at the end.
+       If it is red, say so plainly and propose a revert or fix-forward
+       ticket; do not revert yourself.
+       If the `Raced` section says `RACE-CHECK unknown`, nothing is known to
+       have landed: the script only could not compare. Tell the human exactly
+       that, and look at the same CI once.
      - **`ESCALATE` / `BLOCKER`** → read the auditor's report, surface the
        specific reason to the human, and **fall back to the existing
        wait-for-"merged" flow** exactly as the `AGENT_MERGE = false` path
        above (do not auto-retry the auditor — see the circuit-breaker table).
-       The PR remains open and the worktree remains intact; nothing about
-       this run has left a half-merged state.
+       The PR normally remains open and the worktree intact. If the report says
+       the PR may have merged (the merge command failed or its result could not
+       be read), check the PR's state first (`gh pr view`, read only) before
+       you tell the human it is unmerged, and before the wait-for-"merged"
+       flow. If it IS merged, tell the human it merged and ask for the go-ahead
+       for Phase 4. If the report says the pull request is merged at another
+       head than the audited one, tell the human exactly that: it is not a
+       clean merge, and code nobody audited may be on the base branch. If it
+       is `CLOSED` and not merged, ask the human what to do and leave the
+       worktree and the branch alone: no Phase 4.
+     - **`BASE-MOVED`** (CON-236) → the base branch moved after the branch
+       was last tested with it. Read `BASE_UPDATES` from `workflow-state.md`
+       (absent reads as 0).
+       - If it is **below 3**: add 1 and write it back, then run
+         `scripts/concertino/check-pr-mergeable.sh "$WORKTREE_PATH" "<branch>" --update-base`.
+         On `PASS` or `PENDING`, wait for CI on the new head by re-invoking
+         the same call without the flag until it is `PASS` (same bounded
+         waiting as step 7), then spawn the auditor fresh. A `FAIL` (a
+         conflict, an unreachable `gh`) is a human matter: surface the reason
+         and fall back to the wait-for-"merged" flow. The update is a merge
+         commit pushed to the branch, never a rebase and never a force-push.
+         The new head carries new code from the base, but your own
+         evaluator/skeptic verdicts are about this run's changes: the
+         readiness script's `STALE` check tells you if a re-review is needed,
+         and you handle `STALE` as above.
+       - If it is **3 or more** (this is the fourth `BASE-MOVED`): raise an
+         escalation that names the number of rounds so far and the missing
+         commits from the auditor's report, with
+         `options=update-again,human-merge,halt`. `update-again` sets
+         `BASE_UPDATES` back to 0 and repeats this branch. `human-merge`
+         lands on the wait-for-"merged" flow. `halt` stops the run.
 
 Update `workflow-state.md` (PHASE: Cleanup).
 
@@ -1972,6 +2034,11 @@ Every bound named below is `workflow-state.md`'s resolved value for this run
   retry — fall back to the wait-for-"merged" flow (see Non-Goals of the
   agent-merge design: an `ESCALATE` reflects a merge-time fact the executor
   cannot "fix" by writing code).
+- **Auditor `BASE-MOVED`** (CON-236, agent-merge runs only): a counted
+  loop, `BASE_UPDATES` in `workflow-state.md`, limit 3. A busy base branch
+  can outrun an update, so the loop is bounded: 3 updates per run, and the
+  fourth `BASE-MOVED` goes to the human with
+  `options=update-again,human-merge,halt`.
 - **Auditor `STALE`** (CON-166, agent-merge runs only): NOT a circuit-breaker
   entry — this is a mechanically resumable "do work, then retry", not a
   post-hoc finding. Re-run the named role's gate (evaluator and/or skeptic,
@@ -2009,6 +2076,7 @@ model a role runs on move.
 | Speed resolution (`resolve-speed.sh`, via `setup-worktree.sh`) | 1 attempt | `BLOCKER` → human (unrecognized speed, or a harness with no model-tier data) |
 | Agent-merge permission grant (pre-check, claude-code only) | 1 attempt per ask (`retry` re-runs the check, does not consume a budget) | `FAIL` → escalate `options=retry,fallback`; `fallback` lands on the `AGENT_MERGE = false` flow |
 | Agent-merge (auditor)        | 1 attempt, no retry                    | `ESCALATE`/`BLOCKER` → human decides next step |
+| Agent-merge base updates (`BASE_UPDATES`) | 3 updates per run (`update-again` resets to 0) | `BASE-MOVED` a fourth time → escalate `options=update-again,human-merge,halt` |
 
 ---
 

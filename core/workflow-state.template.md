@@ -40,6 +40,11 @@ LAST_SKEPTIC_VERDICT: CONFIRM | REFUTE | BLOCKER | —
 # default) and never recomputed — survives compaction/resume like every other
 # run-level decision here.
 AGENT_MERGE: true | false
+# CON-236. How many times the base branch was merged into the PR branch after
+# an auditor `BASE-MOVED` verdict (agent-merge runs only). Limit 3, then an
+# escalation; `update-again` resets it to 0. Absent from an existing file
+# reads as 0 (never a parse failure).
+BASE_UPDATES: <n> | 0
 # design-ticket-type (CON-100). Resolved once at Setup, alongside AGENT_MERGE:
 # label `type:design` (exact match) wins; else title prefix `[DESIGN] `; else
 # `feature`. Never recomputed later in the run.

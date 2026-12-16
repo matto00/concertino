@@ -1,0 +1,8 @@
+# Full run of `npm test` at the cycle 5 head (CON-236)
+
+Generated from the log; only totals are kept.
+
+command: nice -n 19 npm test
+exit code: 0
+node --test: tests 4029, pass 4029, fail 0
+shell suites: 54 summary lines with 0 failed, 0 with failures (grep of the log)

@@ -1,0 +1,54 @@
+- `README.md` — auditor row: base contained, merge through one pinned script
+- `adapters/codex/prompt.md` — auditor stage merges with merge-pr.sh
+- `core/roles/auditor.md` — head recorded before the trace and never re-read; Merging section is one script; exit table (BLOCKER for could not query/fetch and the permission rules); exit 6 BASE-MOVED; RACED; re-run counting
+- `core/roles/orchestrator.md` — step 7 first call with --update-base (D5), BASE-MOVED row and step 8 branch, BASE_UPDATES limit 3 (fourth goes to a human, one wording everywhere), bounded RACED look, may-have-merged check (a PR found merged goes to the human for the Phase 4 go-ahead)
+- `core/scripts/README.md` — exit 6, merge-pr.sh, --update-base, the remaining race
+- `core/scripts/check-agent-merge-permission.sh` — third rule, deny/ask scan of four files, fix text, stale comment corrected
+- `core/scripts/check-merge-readiness.sh` — condition 0 is the containment check, exit 6, no push; the stale and protected-path checks use condition 0's base name (no second query, no main fallback)
+- `core/scripts/check-pr-mergeable.sh` — `--update-base`, unknown arguments refused
+- `core/scripts/emit-event.sh` — comments only: verdict list
+- `core/scripts/lib/merge-settings.cjs` — new: matcher, scan, archive prefix, merge method
+- `core/scripts/lib/pr-reconcile.sh` — pr_base_name, pr_base_contained, pr_update_base_once; header comments corrected
+- `core/scripts/merge-pr.sh` — new: the one merge command; base name re-read before the last check; only the last state read counts; a possible own landing is never BASE-MOVED; no default for the fork and draft fields (a missing field is named as missing); the base re-read failure starts `could not query ... via gh`; the 6 after a failed merge command adds the `gh pr merge was run and failed` line
+- `core/workflow-state.template.md` — BASE_UPDATES
+- `docs/config-reference.md` — the grant, files read and the sources not seen, per-run use, the race, the limit of 3, lanes running during a sync (old role text still merges the old way)
+- `docs/harness-capabilities.md` — auditor stage text
+- `lib/cli/claude-settings.js` — sync removes only the merge script rule when agent-merge is off
+- `lib/cli/render.js` — permission check block uses the script's own fix lines
+- `lib/config.js` — three rules, shared merge-settings module, fix hint only for a missing script
+- `package.json` — merge-pr.test.sh in the test chain
+- `scripts/concertino/README.md` — tracked copy of core/scripts/README.md
+- `scripts/concertino/check-agent-merge-permission.sh` — tracked copy
+- `scripts/concertino/check-merge-readiness.sh` — tracked copy
+- `scripts/concertino/check-pr-mergeable.sh` — tracked copy
+- `scripts/concertino/emit-event.sh` — tracked copy
+- `scripts/concertino/lib/merge-settings.cjs` — tracked copy (new)
+- `scripts/concertino/lib/pr-reconcile.sh` — tracked copy
+- `scripts/concertino/merge-pr.sh` — tracked copy (new)
+- `test/config.test.js` — three rules, scratch HOME, merge-settings copies, fix hint tests
+- `test/emit.test.js` — sync adds and removes only the merge script rule
+- `test/merge-settings.test.js` — new: matcher table, scan, archive prefix, merge method
+- `test/scripts/agent-merge-permission-render.test.sh` — doctor and validate fix text
+- `test/scripts/auditor-render.test.sh` — role text in all three harnesses
+- `test/scripts/check-agent-merge-permission.test.sh` — deny/ask, four files, local rule, fix text
+- `test/scripts/check-merge-readiness.test.sh` — base moved (B5/B6), exit 6, old reconcile cases rewritten; base read once, base release (1.3-1.7, P3b)
+- `test/scripts/check-pr-mergeable.test.sh` — --update-base cases (U)
+- `test/scripts/merge-pr.test.sh` — new: every row of the criteria map, gh stub with call log and scripted state reads; X1-X9
+- `openspec/changes/merge-gate-base-containment/tasks.md` — ticked
+- `openspec/changes/merge-gate-base-containment/evidence/red.txt` — raw red runs (cycle 1 and cycle 2)
+- `openspec/changes/merge-gate-base-containment/evidence/mutations.py` — mutation driver (C3-01: last check moved before readiness)
+- `openspec/changes/merge-gate-base-containment/evidence/mutations.txt` — raw mutation output
+- `openspec/changes/merge-gate-base-containment/evidence/full-suite.txt` — short record of the full run (command, exit code, totals, one line per suite)
+- `core/roles/auditor.md` — skeptic-final-1 CR 1: no "branch behind" or running CI as a matter for a human; exits 3, 4, 6 named; an already merged or closed PR
+- `core/scripts/lib/pr-reconcile.sh` — CR 2: `pr_base_name` reads `state` with the base name, refuses anything but OPEN before any fetch; note 2: an unpushed base merge is pushed (fast-forward) on the next `--update-base`
+- `core/scripts/merge-pr.sh` — note 1: state read again before exit 6, merged goes to the existing report
+- `core/scripts/check-agent-merge-permission.sh` — note 3: comment on `.claude/settings.json` no longer says gitignored
+- `scripts/concertino/lib/pr-reconcile.sh`, `scripts/concertino/merge-pr.sh`, `scripts/concertino/check-agent-merge-permission.sh` — tracked copies refreshed
+- `test/scripts/check-merge-readiness.test.sh`, `test/scripts/check-pr-mergeable.test.sh`, `test/scripts/merge-pr.test.sh`, `test/scripts/auditor-render.test.sh` — MERGED/CLOSED/missing state, push retry, ancestry error, last run.start, state re-read, render assertions in three harnesses
+- `openspec/changes/merge-gate-base-containment/specs/merge-base-containment/spec.md` — scenarios for a merged or closed PR, a missing state, an unpushed merge
+- `openspec/changes/merge-gate-base-containment/evidence/red.txt`, `mutations.py`, `mutations.txt`, `full-suite.txt` — cycle 4 red output, C4-01..07 all killed, new full run
+- `core/scripts/merge-pr.sh` — evaluation-4: `finish_merged` is the only place that prints MERGED and the only `exit 0`; it compares the merged head with the audited head first; the four paths call it
+- `core/roles/orchestrator.md`, `core/roles/auditor.md` — a CLOSED unmerged PR goes to the human with the worktree and branch left alone; merged at another head is not a clean merge; only a third PENDING is an ESCALATE
+- `core/scripts/lib/pr-reconcile.sh` (comment), `scripts/concertino/merge-pr.sh`, `scripts/concertino/lib/pr-reconcile.sh` — unpushed-work wording; tracked copies refreshed
+- `test/scripts/merge-pr.test.sh`, `test/scripts/auditor-render.test.sh` — Z1-Z7, d.43-d.47
+- `openspec/changes/merge-gate-base-containment/design.md`, `specs/merge-base-containment/spec.md` — D3 list of the four paths; unpushed-work sentence

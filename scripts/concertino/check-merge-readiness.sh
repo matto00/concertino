@@ -20,13 +20,16 @@ set -uo pipefail
 # satisfies the ticket's acceptance criteria — is cold subjective judgment
 # and stays entirely with the auditor; this script never attempts it.
 #
-#   0. Reconcile BEHIND  — if the PR is behind its base when this script
-#      starts, merge the base into BRANCH once, push, and let conditions 1-2
-#      re-derive fresh state on the new HEAD, instead of failing outright.
-#      Current work is never discarded: a merge (not a rebase/force-push)
-#      is used, and a real conflict aborts the merge and falls through to
-#      the ordinary BEHIND failure below for a human to resolve. See
-#      "Reconciliation (condition 0)" below.
+#   0. Base contained — (CON-236, CON-231) after a fresh fetch, the head
+#      (local HEAD) must contain the current base branch commit. GitHub's
+#      `mergeStateStatus` is not the test: it says BEHIND only for a repo that
+#      requires up-to-date branches. A head that lacks the base is reported as
+#      one "BASE-MOVED base=<sha> head=<sha> missing=<n>" line, one line per
+#      missing commit, and exit 6, before any other condition (CI on an
+#      outdated head is wasted time). Any error finding out (no base name,
+#      fetch failed) is a FAIL, never a pass. This script only checks: it
+#      never merges the base and never pushes. The orchestrator updates the
+#      branch, with check-pr-mergeable.sh --update-base.
 #   1. CI green      — judged by lib/ci-gate.sh and lib/ci-rollup.cjs (CON-207).
 #      A pass needs at least one SUCCESS check on the commit being merged,
 #      every name in `ci.requiredChecks` (main checkout's
@@ -45,7 +48,7 @@ set -uo pipefail
 #      reviewDecision == REVIEW_REQUIRED, which fails with the specific
 #      "branch protection requires human review" reason instead of a
 #      generic one. UNKNOWN — GitHub's transient still-computing state,
-#      expected right after this script's own reconciliation push, or after
+#      expected right after a push to the branch (this script never pushes), or after
 #      Phase 3's `git push` + `gh pr create` — is polled, bounded by
 #      CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC, before giving up. DRAFT or
 #      anything else not enumerated here fails CLOSED immediately as
@@ -142,6 +145,10 @@ set -uo pipefail
 # just surface the same protected-path refusal on the next invocation.
 #
 
+# CON-236: a head that lacks the current base is reported as "BASE-MOVED ..."
+# and exit code 6, distinct from 1, 3, 4 and 5. It means "merge the base into
+# the branch, let CI run, audit again". It is decided first and exits at once.
+#
 # This invocation can block for a while (bounded by the two timeouts below,
 # worst case a few minutes) — a caller invoking this via a tool with its own
 # default timeout (e.g. a 2-minute default Bash-tool timeout) must raise it
@@ -264,17 +271,24 @@ main_checkout() {
   ( cd "$(dirname "$common")" 2>/dev/null && pwd ) || return 1
 }
 
-# --- 0: reconcile a BEHIND branch once, before anything else ---------------
-# A merge (never a rebase/force-push) so current work is never rewritten or
-# lost — it only ever gains the base's new commits on top. Run before
-# conditions 1-2 so that, on success, both re-derive fresh state against the
-# new HEAD (CI restarts on a new commit; mergeability recomputes) rather
-# than judging a HEAD this script just moved past. Shared with
-# check-pr-mergeable.sh via lib/pr-reconcile.sh (CON-122 cycle 2) — one
-# implementation, not two independently-maintained copies.
-RECONCILE_MSG="$(pr_reconcile_behind_once "$WORKTREE_PATH" "$BRANCH")"
-if [ $? -ne 0 ]; then
-  fail "$RECONCILE_MSG"
+# --- 0: the head contains the current base (CON-236, CON-231) ---------------
+# Before the CI wait: CI on a head that lacks the base proves nothing about
+# what will land. Exits here, for a moved base (6) and for any error (1).
+# Nothing is merged or pushed. The shared helper (lib/pr-reconcile.sh) is the
+# one implementation merge-pr.sh uses for its own last check.
+if ! pr_base_name "$WORKTREE_PATH" "$BRANCH"; then
+  fail "$PR_BASE_MESSAGE"
+  exit 1
+fi
+BASE0_HEAD="$(git -C "$WORKTREE_PATH" rev-parse HEAD 2>/dev/null)"
+pr_base_contained "$WORKTREE_PATH" "$PR_BASE_NAME" "$BASE0_HEAD"
+BASE0_RC=$?
+if [ "$BASE0_RC" -eq 6 ]; then
+  printf '%s\n' "$PR_BASE_MESSAGE" >&2
+  exit 6
+elif [ "$BASE0_RC" -ne 0 ]; then
+  fail "$PR_BASE_MESSAGE"
+  exit 1
 fi
 
 # --- 1: CI green, polled ----------------------------------------------------
@@ -300,10 +314,8 @@ fi
 if [ "$FAILED" -eq 0 ] && [ "$CI_PENDING" -eq 0 ]; then
   merge_elapsed=0
   while :; do
-    # CON-166 (design.md Decision 5): `headRefOid` is added HERE, to the
-    # condition-2 query — never to condition-0's pre-reconcile query, whose
-    # value would be pre-push and mismatch local HEAD on every reconciled
-    # run (a false refusal on the healthy path).
+    # CON-166 (design.md Decision 5): `headRefOid` is read here, in the
+    # condition-2 query, and compared with local HEAD in 2b below.
     MERGE_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json mergeable,mergeStateStatus,reviewDecision,headRefOid 2>&1)"
     MERGE_RC=$?
     if [ $MERGE_RC -ne 0 ]; then
@@ -438,20 +450,14 @@ else
     # dominates exit 4 regardless (Decision 6a), so this is skipped whenever
     # $FAILED is already set.
     if [ "$FAILED" -eq 0 ] && [ -n "$VERIFIED_HEAD" ]; then
-      # Decision 1b: resolve BASE_REF at a scope this condition can see (the
-      # script runs under `set -u`, and condition 0's own BASE_REF is set
-      # only inside its own success branch), then fetch unconditionally
-      # before any merge-base is computed — this is IN ADDITION to
-      # condition 0's own BEHIND-path fetch, not a replacement for it. A
-      # stale (behind) local origin/<base> is the failure direction that
-      # bites: it would re-admit paths the branch already merged in as
+      # Decision 1b: the base is the name condition 0 read from the PR
+      # (PR_BASE_NAME), never a second query and never a guess, then fetch
+      # unconditionally before any merge-base is computed — this is IN
+      # ADDITION to condition 0's own containment fetch, not a replacement
+      # for it. A stale (behind) local origin/<base> is the failure direction
+      # that bites: it would re-admit paths the branch already merged in as
       # though they were still under review.
-      C3_BASE_REF=""
-      C3_BASE_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json baseRefName 2>&1)"
-      if [ $? -eq 0 ]; then
-        C3_BASE_REF="$(printf '%s' "$C3_BASE_RAW" | jq -r '.baseRefName // ""' 2>/dev/null)"
-      fi
-      [ -z "$C3_BASE_REF" ] && C3_BASE_REF="${CONCERTINO_BASE_BRANCH:-main}"
+      C3_BASE_REF="$PR_BASE_NAME"
       C3_FETCH_OUT="$(cd "$WORKTREE_PATH" && git fetch origin "$C3_BASE_REF" 2>&1)"
       C3_FETCH_RC=$?
       C3_BASE_REMOTE="origin/${C3_BASE_REF}"
@@ -648,12 +654,7 @@ else
           if [ -n "${C3_BASE_REMOTE:-}" ] && [ "${C3_FETCH_RC:-1}" -eq 0 ]; then
             PP_BASE_REMOTE="$C3_BASE_REMOTE"
           else
-            PP_BASE_REF=""
-            PP_BASE_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json baseRefName 2>&1)"
-            if [ $? -eq 0 ]; then
-              PP_BASE_REF="$(printf '%s' "$PP_BASE_RAW" | jq -r '.baseRefName // ""' 2>/dev/null)"
-            fi
-            [ -z "$PP_BASE_REF" ] && PP_BASE_REF="${CONCERTINO_BASE_BRANCH:-main}"
+            PP_BASE_REF="$PR_BASE_NAME"
             (cd "$WORKTREE_PATH" && git fetch origin "$PP_BASE_REF" >/dev/null 2>&1)
             PP_BASE_REMOTE="origin/${PP_BASE_REF}"
           fi

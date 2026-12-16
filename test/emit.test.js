@@ -271,3 +271,144 @@ test('emitClaude wires both mergeAgentMergeSettings and mergeCostHookSettings in
   assert.ok(settings.hooks.SessionEnd.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
   assert.ok(settings.hooks.SubagentStop.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
 });
+
+// ---------------------------------------------------------------------------
+// CON-236: the merge script rule. Sync adds exactly one new rule,
+// `Bash(scripts/concertino/merge-pr.sh:*)`, with agent-merge on and claude-code
+// a harness; with agent-merge off it removes that one string and nothing else.
+// ---------------------------------------------------------------------------
+const { spawnSync } = require('node:child_process');
+const { mergeAgentMergeSettings, planClaudeSettings } = require('../lib/cli/claude-settings');
+const MERGE_RULE = 'Bash(scripts/concertino/merge-pr.sh:*)';
+const OLD_RULES = ['Bash(gh pr merge:*)', 'Task(concertino-auditor)'];
+
+function writeSettings(out, obj, raw) {
+  fs.mkdirSync(path.join(out, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(out, '.claude', 'settings.json'), raw !== undefined ? raw : JSON.stringify(obj));
+}
+function settingsText(out) { return fs.readFileSync(path.join(out, '.claude', 'settings.json'), 'utf8'); }
+// The agent guard (CON-261) also writes settings.json; off here so only the merge rules are in play.
+function mergeOn(on) { return baseConfig({ harnesses: ['claude-code'], agentGuard: { enabled: false }, agentMerge: { enabled: on, mergeMethod: 'squash' } }); }
+
+test('CON-236 P1: agent-merge on adds all three rules, the merge script rule among them', () => {
+  const out = tmpOut();
+  silently(() => emitClaude(mergeOn(true), out, CORE, false));
+  const allow = readSettings(out).permissions.allow;
+  for (const rule of OLD_RULES.concat([MERGE_RULE])) assert.ok(allow.includes(rule), rule);
+  assert.equal(allow.length, 3, 'exactly three rules, no others');
+});
+
+test('CON-236 P1: syncing twice does not duplicate the rule', () => {
+  const out = tmpOut();
+  silently(() => emitClaude(mergeOn(true), out, CORE, false));
+  silently(() => emitClaude(mergeOn(true), out, CORE, false));
+  assert.equal(readSettings(out).permissions.allow.filter((r) => r === MERGE_RULE).length, 1);
+});
+
+test('CON-236 P1: agent-merge on without claude-code writes no settings.json', () => {
+  const out = tmpOut();
+  const cfg = path.join(out, 'cfg.json');
+  const raw = JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'examples', 'generic.json'), 'utf8'));
+  raw.harnesses = ['codex'];
+  raw.agentMerge = { enabled: true, mergeMethod: 'squash' };
+  fs.writeFileSync(cfg, JSON.stringify(raw));
+  const proj = tmpOut();
+  const r = spawnSync(process.execPath, [path.join(REPO, 'bin', 'concertino'), 'sync', '--out=' + proj, '--config=' + cfg], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(path.join(proj, '.claude', 'settings.json')), false);
+  assert.ok(fs.existsSync(path.join(proj, 'scripts', 'concertino')), 'the sync itself ran');
+});
+
+test('CON-236 P4: agent-merge off removes exactly the merge script rule and nothing else', () => {
+  const out = tmpOut();
+  writeSettings(out, {
+    model: 'x',
+    permissions: { allow: ['Bash(git *)'].concat(OLD_RULES, [MERGE_RULE, 'Read(~/x)']), deny: ['Bash(rm -rf:*)'] },
+    hooks: { PreToolUse: [] },
+  });
+  silently(() => emitClaude(mergeOn(false), out, CORE, false));
+  const s = readSettings(out);
+  assert.deepEqual(s.permissions.allow, ['Bash(git *)'].concat(OLD_RULES, ['Read(~/x)']));
+  assert.deepEqual(s.permissions.deny, ['Bash(rm -rf:*)']);
+  assert.equal(s.model, 'x');
+  assert.deepEqual(s.hooks, { PreToolUse: [] });
+});
+
+test('CON-236 P4: agent-merge off leaves the two older rules, even all by themselves', () => {
+  const out = tmpOut();
+  writeSettings(out, { permissions: { allow: OLD_RULES.slice() } });
+  const before = settingsText(out);
+  silently(() => emitClaude(mergeOn(false), out, CORE, false));
+  assert.equal(settingsText(out), before, 'byte for byte');
+});
+
+test('CON-236 P4: agent-merge off never creates settings.json', () => {
+  const out = tmpOut();
+  silently(() => emitClaude(mergeOn(false), out, CORE, false));
+  assert.equal(fs.existsSync(path.join(out, '.claude', 'settings.json')), false);
+});
+
+test('CON-236 P4: agent-merge off leaves a wrong-typed permissions or allow, and an unreadable file, as they are', () => {
+  for (const body of [
+    '{"permissions":"nope"}',
+    '{"permissions":{"allow":"nope"}}',
+    '{"permissions":["a"]}',
+    '{"permissions":{"allow":{"0":"Bash(scripts/concertino/merge-pr.sh:*)"}}}',
+    '{ this is not json',
+  ]) {
+    const out = tmpOut();
+    writeSettings(out, null, body);
+    silently(() => emitClaude(mergeOn(false), out, CORE, false));
+    assert.equal(settingsText(out), body, body);
+  }
+});
+
+test('CON-236 P4: off then on then off round-trips', () => {
+  const out = tmpOut();
+  silently(() => emitClaude(mergeOn(true), out, CORE, false));
+  silently(() => emitClaude(mergeOn(false), out, CORE, false));
+  const afterOff = readSettings(out).permissions.allow;
+  assert.deepEqual(afterOff, OLD_RULES);
+  silently(() => emitClaude(mergeOn(true), out, CORE, false));
+  assert.ok(readSettings(out).permissions.allow.includes(MERGE_RULE));
+});
+
+test('CON-236 P4: diff and sync share the planner, so diff shows the removal', () => {
+  const out = tmpOut();
+  writeSettings(out, { permissions: { allow: OLD_RULES.concat([MERGE_RULE]) } });
+  const plan = planClaudeSettings(mergeOn(false), out);
+  assert.equal(plan.kind, 'write');
+  assert.ok(!JSON.parse(plan.text).permissions.allow.includes(MERGE_RULE));
+  const planOn = planClaudeSettings(mergeOn(true), tmpOut());
+  assert.equal(planOn.kind, 'write');
+  assert.ok(JSON.parse(planOn.text).permissions.allow.includes(MERGE_RULE));
+});
+
+test('CON-236 P1: the one-feature writer keeps working with the new rule', () => {
+  const out = tmpOut();
+  silently(() => mergeAgentMergeSettings(mergeOn(true), out, false));
+  assert.ok(readSettings(out).permissions.allow.includes(MERGE_RULE));
+});
+
+test('CON-236 P2: a repo with agent-merge off keeps its merge rule in settings.local.json through a sync, and the permission check passes before and after', () => {
+  const proj = tmpOut();
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: proj });
+  spawnSync('git', ['-c', 'user.email=t@t.test', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: proj });
+  fs.writeFileSync(path.join(proj, 'concertino.config.json'), JSON.stringify({ agentMerge: { enabled: false } }));
+  writeSettings(proj, { permissions: { allow: OLD_RULES.slice() } });
+  const local = path.join(proj, '.claude', 'settings.local.json');
+  fs.writeFileSync(local, JSON.stringify({ permissions: { allow: [MERGE_RULE] } }));
+  const localBefore = fs.readFileSync(local, 'utf8');
+  const lib = path.join(proj, 'scripts', 'concertino', 'lib');
+  fs.mkdirSync(lib, { recursive: true });
+  fs.copyFileSync(path.join(CORE, 'scripts', 'check-agent-merge-permission.sh'), path.join(proj, 'scripts', 'concertino', 'check-agent-merge-permission.sh'));
+  fs.chmodSync(path.join(proj, 'scripts', 'concertino', 'check-agent-merge-permission.sh'), 0o755);
+  fs.copyFileSync(path.join(CORE, 'scripts', 'lib', 'merge-settings.cjs'), path.join(lib, 'merge-settings.cjs'));
+  const env = Object.assign({}, process.env, { HOME: mkTmpDir('concertino-home-') });
+  delete env.CLAUDE_CONFIG_DIR;
+  const check = () => spawnSync(path.join(proj, 'scripts', 'concertino', 'check-agent-merge-permission.sh'), [proj], { encoding: 'utf8', env });
+  assert.equal(check().status, 0, 'before the sync: ' + check().stderr);
+  silently(() => emitClaude(mergeOn(false), proj, CORE, false));
+  assert.equal(fs.readFileSync(local, 'utf8'), localBefore, 'sync never touches settings.local.json');
+  assert.equal(check().status, 0, 'after the sync: ' + check().stderr);
+});
