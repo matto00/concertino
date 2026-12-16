@@ -42,7 +42,10 @@ that completes and one that dies mid-stream when the context fills.
 4. **Evaluator** (`.codex/roles/concertino-evaluator.md`) — re-run the gates yourself; three-phase review; PASS or change requests.
 5. **Skeptic (final gate)** (same file as step 2) — re-establish ground truth, trace each AC, run the app,
    judge the UI; CONFIRM or change requests (bounded loop back to Executor).
-6. **Orchestrator** (same file as step 1) — squash, archive, push, open PR, comment on the ticket.
+6. **Orchestrator** (same file as step 1) — squash, archive, push, open PR, comment on the ticket. The PR is
+   opened only when the run's log holds a design-gate CONFIRM, an evaluator PASS and a final-gate CONFIRM, each with
+   a report that exists (`check-gate-verdicts.sh`, run by `assert-phase.sh delivery`); a verdict given only as text
+   counts as none.
 7. **Auditor** (`.codex/roles/concertino-auditor.md`) — when agent-merge is enabled for this run, verify the merge
    conditions (`check-merge-readiness.sh` plus a cold AC trace) and merge with
    `merge-pr.sh`, or escalate with the reason. This stage runs strictly after step 6, never before —

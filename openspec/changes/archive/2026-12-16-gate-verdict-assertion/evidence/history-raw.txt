@@ -1,0 +1,459 @@
+concertino|CON-100|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-104|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-105|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-106|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-107|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-108|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-109|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-110|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-111|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-112|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-113|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-114|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-121|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL evaluator gate not passed (latest role=evaluator verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-126|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-127|NOT-DELIVERED|true|none||
+concertino|CON-128|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-129|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-130|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-131|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-132|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-133|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-134|NOT-DELIVERED|true|none||
+concertino|CON-136|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-138|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-140|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-160|REFUSED|true|auditor|6293b2cc69f444a57f90c41aa5f54ad0156cffff|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-161|REFUSED|true|auditor|28ec0dd4b35b3bc2398528332b874e536dc4475c|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-162|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-163|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-164|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-165|REFUSED|true|auditor|7b6908132183de83f9d6e9116d408e56f2003230|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-166|REFUSED|true|auditor|8ee1475eb1040cee422a8d963591f06e861db6b3|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-169|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-170|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-171|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-172|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-174|NOT-DELIVERED|true|auditor|7a5ff48cab8be43e5dc99e65e14bb20eeba5bed3|
+concertino|CON-185|NOT-DELIVERED|false|evaluator|1276b3a8aafd7981624651be4e7d62008c17ac20|
+concertino|CON-188|REFUSED|true|evaluator|b1f0d14b1b7d9bd2a4bd60ce692c915d32a86971|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-189|PASS|false|evaluator|dc00be6fa77b33f517ed818868b8b039295c0335|exit=0 
+concertino|CON-190|STALE|false|evaluator|09fe94b34deae15e613c8abd79983e5988701287|exit=4 STALE skeptic reviewed=15ca062a798909f17bfd7b3f2ea00329f136f339 head=09fe94b34deae15e613c8abd79983e5988701287 changed=core/scripts/setup-worktree.sh,lib/cli/emit.js,scripts/concertino/setup-worktree.sh,test/emit.test.js,test/scripts/instrumentation-digest.test.sh
+concertino|CON-192|REFUSED|false|evaluator|e01b46e0a94c0f4df54d75cbe1b10d7e90a189e0|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: REFUTE): the latest verdict is REFUTE, not CONFIRM NOTE skeptic gate cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: REFUTE) — not a skeptic CONFIRM
+concertino|CON-193|STALE|false|evaluator|b4a124f921658c4faf5bbaee803d28e7aa49d17b|exit=4 STALE skeptic reviewed=4b1c3c63c4ab4cee182e97a8ace9866ad2275e52 head=b4a124f921658c4faf5bbaee803d28e7aa49d17b changed=core/scripts/check-merge-readiness.sh,docs/config-reference.md,lib/config.js,scripts/concertino/check-merge-readiness.sh,test/config.test.js,test/scripts/check-merge-readiness.test.sh
+concertino|CON-195|REFUSED|true|evaluator|c3fafbcad16cd8b5fd7f02b7fb603ff65b3d9ee2|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-200|PASS|true|evaluator|1dda670b6ef604c30020d56c1b1836cfb5a8a380|exit=0 
+concertino|CON-207|REFUSED|false|evaluator|0239ce5815dab817ef5590ba1728d89f008a6fce|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: CONFIRM): no report recorded for this verdict
+concertino|CON-20|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-21|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-236|PASS|false|auditor|a961313f84f9b703b3f9f5dce62d54bfda80e44e|exit=0 
+concertino|CON-261|STALE|false|evaluator|3924af460cf695bfba518110999fd9111a530917|exit=4 STALE skeptic reviewed=f321b97b2c92ea08b00cc20a41d8c60f79e4b8cc head=3924af460cf695bfba518110999fd9111a530917 changed=core/scripts/agent-guard.cjs,core/scripts/lib/guard-shell.cjs,core/scripts/redact-secrets.cjs,docs/agent-guard.md,lib/cli/agent-guard.js,lib/cli/render.js,scripts/concertino/agent-guard.cjs,scripts/concertino/lib/guard-shell.cjs,scripts/concertino/redact-secrets.cjs,skills/concertino-fleet-driver/SKILL.md,test/agent-guard-render.test.js,test/agent-guard.test.js,test/redact-secrets.test.js
+concertino|CON-283|PASS|false|auditor|b239b74d643b0e8d229cc0d5837aa63aba186a42|exit=0 
+concertino|CON-32|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-43|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-49|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-50|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-51|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-52|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-53|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-54|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-55|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-56|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-57|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-58|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-59|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-62|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-63|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-71|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-73|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-75|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-76|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-77|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-78|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|con-79|NOT-DELIVERED|false|none||
+concertino|CON-79|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-80|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-81|NOT-DELIVERED|true|none||
+concertino|CON-84|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-85|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-86|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-87|NOT-DELIVERED|true|none||
+concertino|CON-88|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-90|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-91|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-92|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-93|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-94|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-95|NOT-DELIVERED|true|none||
+concertino|CON-96|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-97|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-98|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+concertino|CON-99|REFUSED|true|none||exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+helio|HEL-1010|PASS|false|auditor|cb0f81f01940123c0b3e8d899b111fda66efa475|exit=0 
+helio|HEL-1012|PASS|false|auditor|0c1797bc2735c81e84bed6666701127753f398fa|exit=0 
+helio|HEL-1013|PASS|false|auditor|3a0e944dad5a86b65aab3de89f3aec33f4696930|exit=0 
+helio|HEL-1160|PASS|false|auditor|03855866754c6f2e2209533b53a0ef38bacfd359|exit=0 
+helio|HEL-1161|PASS|false|auditor|4948fea48401b8d326dc9a749766e6ff6d27e143|exit=0 
+helio|HEL-1162|PASS|false|auditor|054911a33526cb971669871c6891be7f6b048deb|exit=0 
+helio|HEL-1163|PASS|false|auditor|16b4bcbec4bed1c80c190ed4ee4abf444eee2481|exit=0 
+helio|HEL-1167|PASS|false|auditor|748016c9893dbde2b2e8568a8d9f890b49fb55eb|exit=0 
+helio|HEL-1172|PASS|false|auditor|70db70bea27e3351e553d131e0ea6ea0e83cf24a|exit=0 
+helio|HEL-1175|PASS|false|auditor|017c1f30934d28eae564efc17c4783214aa98128|exit=0 
+helio|HEL-1248|PASS|false|auditor|91bf7cc0343b69f6ddb11a1e438a4cf09631f264|exit=0 
+helio|HEL-1312|PASS|false|auditor|8e47964e5104227ef715b21b12288023d5c35b0d|exit=0 
+helio|HEL-1517|PASS|false|auditor|869698509877e663017d28ab2a8e5c4293d5b79e|exit=0 
+helio|HEL-1541|PASS|false|auditor|a0ddd331a9e818280c65aa73d16ada4b70390eb9|exit=0 
+helio|HEL-1542|PASS|false|auditor|3cc09d7c2dc51e9a82652a464f9cbbe779af6d3b|exit=0 
+helio|HEL-1561|PASS|false|auditor|591a09c193b05e2bda50125d14b34c8f82b91e1a|exit=0 
+helio|HEL-1577|PASS|false|auditor|38d59f10dbc27a40a0b006264215536bf6ca2e80|exit=0 
+helio|HEL-1585|PASS|false|auditor|25af446b21f9d92735b9f5fe01ef45a9bc6a4ecf|exit=0 
+helio|HEL-1587|PASS|false|auditor|e1e2b474cc4f17b81f405d9abb570bd8f7b24a39|exit=0 
+helio|HEL-1615|PASS|false|auditor|36cd2df87a8934881d128b70bb25fccdbb6aae35|exit=0 
+helio|HEL-1618|PASS|false|auditor|5ba82a0d3f1c9f7e75cabcf0bc38c1d1450790ee|exit=0 
+helio|HEL-1621|PASS|false|auditor|5d85173fc0b8beb82267f7de2e8f96b2db523544|exit=0 
+helio|HEL-1622|PASS|false|auditor|af1270144f7abed78ed5bf9e347b751746fe6ebb|exit=0 
+helio|HEL-1623|PASS|false|auditor|8f54847478107f716394e5ccfd0f72e73661d3d7|exit=0 
+helio|HEL-1624|PASS|false|auditor|3e7b5f433b92121baf0db4a26fe8c8e80c9f529e|exit=0 
+helio|HEL-1625|PASS|false|auditor|fd41afc1a41ce0920ec67fcc568ebc4706b32dde|exit=0 
+helio|HEL-1626|PASS|false|auditor|e0a7550961f1679ab08e1a2dab68ca42d9a3ba2a|exit=0 
+helio|HEL-1633|PASS|false|auditor|050c17aa07a7b98dfd5a099f28ac6103529b353e|exit=0 
+helio|HEL-1634|PASS|false|auditor|228110b97a41bb30c2ea1af7d5ac15b394d940f5|exit=0 
+helio|HEL-1636|PASS|false|auditor|7783e706246f278128bcee4e0ef295ae05664d66|exit=0 
+helio|HEL-1637|PASS|false|auditor|55b4434146c1767cbeb8be1f12dee6a1ee4229ca|exit=0 
+helio|HEL-1638|PASS|false|auditor|23024a16c0238a8f700428dde84643d5930681a4|exit=0 
+helio|HEL-1639|PASS|false|auditor|684c60eec5a5c14055c51fe9d09c8ef161093656|exit=0 
+helio|HEL-1640|PASS|false|auditor|2bebb996689a59948970bd9eac21a6df474a6e57|exit=0 
+helio|HEL-1643|PASS|false|auditor|035e91961a6c22f06a6a6d34569bc4c4284869ad|exit=0 
+helio|HEL-1644|PASS|false|auditor|66f4951501f0c34f2c129cdca88f116a792f0327|exit=0 
+helio|HEL-1649|PASS|false|auditor|b54adb872ffdf6f4f65e38fc25f1f6bed843fb17|exit=0 
+helio|HEL-1651|PASS|false|auditor|1f50bcb83cfd2022e065e2d6709e3b6b7e938f9d|exit=0 
+helio|HEL-1657|PASS|false|auditor|37f88b93618b9ed949a72e76ee648343b59d9a20|exit=0 
+helio|HEL-1661|PASS|false|auditor|6034c2d2b5085dbb081742085a181d6afa8218d0|exit=0 
+helio|HEL-1671|PASS|false|auditor|4cde6d56dceba922d685bdc7380ceba1276ecf52|exit=0 
+helio|HEL-1675|PASS|false|auditor|746b6b8e9f69cabf30a99459e29272accff9ad12|exit=0 
+helio|HEL-1678|PASS|false|auditor|155c402d814e5e5ec55c442d968ffdd1a05b8282|exit=0 
+helio|HEL-1684|PASS|false|auditor|e4df06528506b1298f0a409b24a8a068a64f2112|exit=0 
+helio|HEL-1692|PASS|false|auditor|929436193616bdf8512e4792d9befd1ab6d47886|exit=0 
+helio|HEL-1696|PASS|false|auditor|ed28c961716a0371ebd63d127a0628ea9f03ba6e|exit=0 
+helio|HEL-1697|PASS|false|auditor|bba5f68660c7af2a69f73f7cc6a8dc3158b8811d|exit=0 
+helio|HEL-1700|REFUSED|false|none||exit=1 FAIL evaluator gate not passed (latest role=evaluator verdict: MISSING): no verdict recorded in this run FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: MISSING): no verdict recorded in this run
+helio|HEL-1701|PASS|false|auditor|8ba6f4584475e7279fcbeb55f41d64779a263fee|exit=0 
+helio|HEL-1704|PASS|false|auditor|25837be9a39237e9dbd84e1c47966a87dcb39004|exit=0 
+helio|HEL-1705|PASS|false|auditor|26ecd6ac8674092fafa1b922c22cf466433f46ea|exit=0 
+helio|HEL-1707|PASS|false|auditor|379500ee17593543ddbf6df34454b853dd77c891|exit=0 
+helio|HEL-1711|PASS|false|auditor|c2899e42b909ee6a4db869847a45287aadaf05aa|exit=0 
+helio|HEL-1713|PASS|false|auditor|1335a411ec40047d468fd115d1e3b931427ccf92|exit=0 
+helio|HEL-1715|PASS|false|auditor|03004ed0b3ebf1ff73c6ae83961d4689e2140e67|exit=0 
+helio|HEL-1718|PASS|false|auditor|45a6ac2ee74f93488a0cdbedbf704df4344caeed|exit=0 
+helio|HEL-1720|PASS|false|auditor|8dd78025b8f4540facf0fe187668a1ec64f88e5e|exit=0 
+helio|HEL-1722|PASS|false|auditor|0f15710a18e16184c224ba76a78f724a9b949e12|exit=0 
+helio|HEL-1723|PASS|false|auditor|028361d1a3c9748ec982af0dd8c59faa5c652bdc|exit=0 
+helio|HEL-1724|PASS|false|auditor|7bececf05fd45c3f8e2d9250ca439b5fbd6ea03f|exit=0 
+helio|HEL-1727|PASS|false|auditor|137f1407b27ebfbddd55f49334baeea77c1b3fe4|exit=0 
+helio|HEL-1728|PASS|false|auditor|ad6f8da37cf6f5f9a7384e20e03982208cf90d41|exit=0 
+helio|HEL-1729|PASS|false|auditor|4a72add19b3cd98a05919399000813ce66caf9c9|exit=0 
+helio|HEL-1731|PASS|false|auditor|1a58a7ec00fd0ce28683faebbbf319690367b500|exit=0 
+helio|HEL-1732|PASS|false|auditor|7021702413c4f0f26ff0399cdb71977acfd4a31d|exit=0 
+helio|HEL-1733|PASS|false|auditor|9f5a832768e73ef031094425132755d9dfa85c53|exit=0 
+helio|HEL-1734|PASS|false|auditor|fcc9bdead639618404ef8eab065602bbe9806b9e|exit=0 
+helio|HEL-1735|PASS|false|auditor|9c44f5325e800d1c604a86a2ebee750c1b389363|exit=0 
+helio|HEL-1736|PASS|false|auditor|2deb30cdd9f1f0427ff5f913f3bba458897eb055|exit=0 
+helio|HEL-1737|PASS|false|auditor|403db0a42033ea740b5fc8a25c637d7e65a8d786|exit=0 
+helio|HEL-1738|PASS|false|auditor|c5cacad0f30470ac528b0bc376ccf37e4e8818a0|exit=0 
+helio|HEL-1739|PASS|false|auditor|1cf9a40dac96db510f696e0e4a74a31b056b5c78|exit=0 
+helio|HEL-1740|PASS|false|auditor|5e25a3471be3aa1c9ed9136eb535ce944535de7f|exit=0 
+helio|HEL-1741|PASS|false|auditor|6f6bb29c404e6102cbbf007a1efbddc803ae4a0e|exit=0 
+helio|HEL-1742|PASS|false|auditor|a4ed17509fb65762f9eb47560107364dbe1b7920|exit=0 
+helio|HEL-1743|PASS|false|auditor|2f5d7e372e33bf0e05e7852d6d38f6d89c7482d4|exit=0 NOTE skeptic design gate cleared by owner override (proceed-to-execution answered after the latest role=skeptic gate=design verdict: REFUTE) — not a skeptic CONFIRM
+helio|HEL-1744|PASS|false|auditor|d6dac0213060db5930b6fd702480d0067c5e9636|exit=0 
+helio|HEL-1745|PASS|false|auditor|570a85e5bbdf26e2921a0fe17841927e6c4df92a|exit=0 
+helio|HEL-1746|PASS|false|auditor|898224b3c417ec20b2a7d0e132be2d6e13b705c8|exit=0 
+helio|HEL-1747|PASS|false|auditor|96332568013d90d8064aa4834661c12ffd1fffdb|exit=0 
+helio|HEL-1749|PASS|false|auditor|c92bc16215f990eda7147f79ed20d8b80cff31ce|exit=0 
+helio|HEL-1750|PASS|false|auditor|834885863fcc57644785c565b024b89155b201ff|exit=0 
+helio|HEL-1751|PASS|false|auditor|08442537ca4e824d99dfb1cd3f27bfdecec58b68|exit=0 
+helio|HEL-1752|PASS|false|auditor|e2c359f27eda68621178e7b7d5dbaa89a976d90f|exit=0 
+helio|HEL-1753|PASS|false|auditor|87bf4c00f47a2a537607406d6261b8498508d9cb|exit=0 
+helio|HEL-1754|PASS|false|auditor|64ba023d20cf1792fb61f4074782613aff7dd66d|exit=0 
+helio|HEL-1755|PASS|false|auditor|62585f97ae3250937c24bea402975e87274247a1|exit=0 
+helio|HEL-1756|PASS|false|auditor|461d4a4397a022bb7d1f8c7ea3df7368f7814702|exit=0 
+helio|HEL-1757|PASS|false|auditor|c6e600c7960edeec6673c8c946a8dd7eaa98b96d|exit=0 
+helio|HEL-1758|PASS|false|auditor|827a7dc5a7091dce9e7602f7c606b81c8136ca38|exit=0 
+helio|HEL-1759|PASS|false|auditor|a38b0d2b951cb5310a1db104d34f1eb410fc0bf8|exit=0 
+helio|HEL-1760|PASS|false|auditor|14f2396d41d3c9838f93a748becf71556d4a23e9|exit=0 
+helio|HEL-1761|PASS|false|auditor|4ab6855271d4f058f8ac8154dd2cbe7ff7301462|exit=0 
+helio|HEL-1762|PASS|false|auditor|4438df3f13b42012bb46117367ed747d097eaf5b|exit=0 
+helio|HEL-1763|PASS|false|auditor|2d69f516f616f380012669910483265805e4c3f8|exit=0 
+helio|HEL-1765|PASS|false|auditor|6fa8d3cc1a62715f7ec94d3ba9f16c7316b0c53d|exit=0 
+helio|HEL-1766|PASS|false|auditor|92a3eb6d86e3e335b18465ffa06b880f63df169b|exit=0 
+helio|HEL-1768|PASS|false|auditor|870985e5b092ad0ecb460ffc8f1d21b705328568|exit=0 
+helio|HEL-1771|PASS|false|auditor|a115d9d1ed6bfddfc085fb48bd0fd0064ee5a730|exit=0 
+helio|HEL-1772|PASS|false|auditor|d467bec79eae42c03c319a86ecc53a93cdc82509|exit=0 
+helio|HEL-1773|PASS|false|auditor|480c591ad4632112cc2ddd61825ca89325a04c23|exit=0 
+helio|HEL-1774|PASS|false|auditor|863bf78e8bc9380379855052890eec3482b52024|exit=0 
+helio|HEL-1775|PASS|false|auditor|d760e264fac05e213457afe0c2b600d37cf9dc0c|exit=0 
+helio|HEL-1776|PASS|false|auditor|5f49dcebcac1a0e5ffaa1edd12143635d9502129|exit=0 
+helio|HEL-1777|PASS|false|auditor|b070d417739eebf5ec07c54c36e2e87d4f92fbcc|exit=0 
+helio|HEL-1778|PASS|false|auditor|e2b3f506d87d4efe4dee88320af3316c909b645a|exit=0 
+helio|HEL-1779|PASS|false|auditor|e9a5de8209cd4676c2a1b01e34fd5c6d02a0a33b|exit=0 
+helio|HEL-1780|PASS|false|auditor|205172e1c694961ce26e2a13019620d50078d31b|exit=0 
+helio|HEL-1781|PASS|false|auditor|9c790db6939cbee7100482909e8c919f62239abe|exit=0 
+helio|HEL-1782|PASS|false|auditor|46306c7bac575005cf63b18a4f76068bfc554607|exit=0 
+helio|HEL-1783|REFUSED|false|auditor|613424aa450aacc597064f8a354e90432024af93|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: REFUTE): the latest verdict is REFUTE, not CONFIRM
+helio|HEL-1784|PASS|false|auditor|9cc04b32d009f141c31291b08922a6c744511849|exit=0 
+helio|HEL-1785|PASS|false|auditor|139fc2e2297f896e23895ef3fd0dcccb03e15cf5|exit=0 
+helio|HEL-1786|PASS|false|auditor|87461bf07c146458e14ee22f128e6d9a4673baed|exit=0 
+helio|HEL-1787|PASS|false|auditor|9c6c96b74949f305511da10e2f210ebe96fc9dd6|exit=0 
+helio|HEL-1788|PASS|false|auditor|f28d0392404430cfd93700840897ed4af7bad20e|exit=0 
+helio|HEL-1789|PASS|false|auditor|c249e22cffc7cd81b9870bcdb86ca7aae37c02c1|exit=0 
+helio|HEL-1790|PASS|false|auditor|947bb017b64b3c09d79084650bc837bb92105496|exit=0 
+helio|HEL-1791|PASS|false|auditor|79087236c147fc7b4d35cbc33b2f93509e684c4e|exit=0 
+helio|HEL-1792|PASS|false|auditor|793927ba3b15a468cc1f82c14fc39f75880ceb0d|exit=0 
+helio|HEL-1793|PASS|false|auditor|703aa752755ddb8687be61754abb306ee9ea3a52|exit=0 
+helio|HEL-1794|PASS|false|auditor|5e0b6ef2657609b23ecabf0e4820b626be61df06|exit=0 
+helio|HEL-1795|PASS|false|auditor|3755983b36da6e65ba7604f402ded4a90949a887|exit=0 
+helio|HEL-1796|PASS|false|auditor|0bc081f68aeaf38808ea412ecad5482e7fe92a65|exit=0 
+helio|HEL-1797|PASS|false|auditor|ed8f0effe1dfb42f2c548e1c7ce4bd69c1bd807a|exit=0 
+helio|HEL-1798|PASS|false|auditor|5031e477f3c10937f9423c5ad2dbfa27e938e240|exit=0 
+helio|HEL-1799|PASS|false|auditor|3c8bbc93ea7b7d70ce0de3d6fcf6330bb5060a6a|exit=0 
+helio|HEL-1800|PASS|false|auditor|9a57cf77d3ff04b69464195d4d98fc4b14dfd4f5|exit=0 
+helio|HEL-1802|PASS|false|auditor|8ff63c4540796f379fb3a4289dd3fc7654770ee6|exit=0 
+helio|HEL-1803|PASS|false|auditor|5ff0e0a785914918e5c5c9d16f32274ff6315ef5|exit=0 
+helio|HEL-1804|PASS|false|auditor|e9847edccb23c1d6eaede8b14f720d4d4a7543b6|exit=0 
+helio|HEL-1805|PASS|false|auditor|ed12fd1700e14bf58f98375366baed9c8cf1ec95|exit=0 
+helio|HEL-1806|PASS|false|auditor|a88b3a3c6c67ddb2acb8f8b31965ccf13c7bae83|exit=0 
+helio|HEL-1807|PASS|false|auditor|d3847d3df9ed53839d7109db73ae1877be731dc6|exit=0 
+helio|HEL-1808|PASS|false|auditor|19c26dcabde4c17ffcc633cc4199ecd3bfcd1bd6|exit=0 
+helio|HEL-1809|PASS|false|auditor|71043081ea496e4df2a8c8c4716ac9c08704cecc|exit=0 
+helio|HEL-1810|PASS|false|auditor|30479c68ed4f24a2a36883514a2afa62dbce6470|exit=0 
+helio|HEL-1811|PASS|false|auditor|89be496659f640b0eb7392a03b135cdaf52200ec|exit=0 
+helio|HEL-1812|PASS|false|auditor|452ba3a2482788c1c18314bf8490861286e2d726|exit=0 
+helio|HEL-1813|PASS|false|auditor|b4dd6743c9401d8c322764424ab72ab8cc9a9d90|exit=0 
+helio|HEL-1814|PASS|false|auditor|af6de948fac509f1d8f3a2c985054370e8f7465c|exit=0 
+helio|HEL-1815|PASS|false|auditor|da9faf5e8649803d1c1c79d5e44ef00c405b6e0e|exit=0 
+helio|HEL-1816|PASS|false|auditor|e4f1127253833a0943cffb79251946792451af11|exit=0 
+helio|HEL-1817|PASS|false|auditor|833d7ddbe329619acaf4f2b97000e407cb58bd74|exit=0 
+helio|HEL-1818|PASS|false|auditor|4cb5171e88dc7e7e1ae5bbdad60544e82d909b45|exit=0 
+helio|HEL-1819|PASS|false|auditor|3ac65ec79889ef3192d965a183f8c323e5a1760a|exit=0 
+helio|HEL-1820|DELIVERED-NO-MERGE-COMMIT-FOUND|false|none||
+helio|HEL-1821|PASS|false|auditor|f55bb6aa2e7669c366ff62236448152c55525387|exit=0 
+helio|HEL-1822|PASS|false|auditor|e69af60d372a9a674c14079436580c6fc06051fe|exit=0 
+helio|HEL-1823|PASS|false|auditor|fad22c330dfe16d73f09223ad5442a91f6d076a0|exit=0 
+helio|HEL-1824|PASS|false|auditor|1940d9af2553057ae72adfccc53b3670bb208680|exit=0 
+helio|HEL-1825|PASS|false|auditor|c6826e633f2f695b07a7c960d6699e1ba4e6ad26|exit=0 
+helio|HEL-1826|PASS|false|auditor|1fa601b99551f737a705ede1ed9f7c9944cefbfa|exit=0 
+helio|HEL-1827|PASS|false|auditor|b2bcceba65ce8edfd73f7a3497e2d589162663be|exit=0 
+helio|HEL-1828|PASS|false|auditor|4e7eb4f269fcd47597e09a3c510e8465f08ee63f|exit=0 
+helio|HEL-1829|PASS|false|auditor|a3af10b49eeccc5139b80252327814d3ba7defa0|exit=0 
+helio|HEL-1830|PASS|false|auditor|6767b40697d2d35840f06ad3e60f25f1eb8bc551|exit=0 
+helio|HEL-1831|PASS|false|auditor|2d87526b36dbfaa487521c36f1a511f3dbaf5b13|exit=0 
+helio|HEL-1832|NOT-DELIVERED|false|none||
+helio|HEL-1833|PASS|false|auditor|08c54accd74703b817fe7d6b9b80f3d735fc58ad|exit=0 
+helio|HEL-1834|PASS|false|auditor|a26a67b03c65c069fd960d49b21c663c62d08988|exit=0 
+helio|HEL-1835|PASS|false|evaluator|95cd05307ebccbacb8f573cd9732ec59a3ec2e79|exit=0 
+helio|HEL-1836|PASS|false|auditor|834787328a0c1323c0b01b9b7c3b8701a852c456|exit=0 
+helio|HEL-1837|PASS|false|auditor|f2278072ac270acd923a1dae0e0e25b2954f3df1|exit=0 
+helio|HEL-1838|PASS|false|auditor|30f201a8ab988492d1761f21d109f0382da5f67f|exit=0 
+helio|HEL-1839|PASS|false|auditor|6d34799052a543c57a2fe728ae9962d1f6aa7861|exit=0 
+helio|HEL-1840|PASS|false|auditor|e255445b90246771f35bdb8694667af7da39c02f|exit=0 
+helio|HEL-1841|PASS|false|auditor|d5a5b74da6805b04c07654657e82c9499feb84f7|exit=0 
+helio|HEL-1842|PASS|false|auditor|479ff4e847b04e53e0837daefea15f7686a281bb|exit=0 
+helio|HEL-1850|PASS|false|auditor|d3a7b0ac4563f30d249cee7689c0f03bcf1c7af7|exit=0 
+helio|HEL-1852|PASS|false|auditor|9b7166f1b18a5f6582756c6f323bafc725e6fc34|exit=0 
+helio|HEL-1856|PASS|false|auditor|63b294bbf751a0f1218ad9ba786a4ee0b164f5bf|exit=0 
+helio|HEL-1857|PASS|false|auditor|319713ca689f92adac2ed6d284ffba41535d4a6b|exit=0 
+helio|HEL-1858|PASS|false|auditor|d19d8c0133ab506673bd6e9ea4091faa33d1f674|exit=0 
+helio|HEL-1859|NOT-DELIVERED|false|evaluator|cd651dead7487c2e2b5fca37da43ec90fa39e04a|
+helio|HEL-1861|PASS|false|auditor|2902cc8a5a85f533793803a64faee90bc113f564|exit=0 
+helio|HEL-1862|PASS|false|auditor|2ea43ca81ad3a487119f1b0bdba518dfbb7bd23b|exit=0 
+helio|HEL-1863|PASS|false|auditor|3d21f9239122df520336cbe89ed3bf3f20951e0e|exit=0 
+helio|HEL-1864|PASS|false|auditor|e8f3cef8ae002c14bff6a9121c45653d8f71e2c9|exit=0 NOTE skeptic design gate cleared by owner override (proceed-to-execution answered after the latest role=skeptic gate=design verdict: REFUTE) — not a skeptic CONFIRM
+helio|HEL-1877|PASS|false|auditor|8c48d90bb0b533bcca91118ac9c65101e650a23c|exit=0 
+helio|HEL-1882|PASS|false|auditor|2c0cbd9354c4ec547b071f7b06dabcbba73d8c96|exit=0 
+helio|HEL-1889|PASS|false|auditor|db09d2508ce949bd2d990b182dd393e6e974cdc9|exit=0 
+helio|HEL-1893|PASS|false|auditor|078767f8dec1c318089bf81673e57ecaaa8d196f|exit=0 
+helio|HEL-1894|PASS|false|auditor|ea3938ca8dda552a5cc943df4437945191b9e5bd|exit=0 
+helio|HEL-1895|PASS|false|auditor|ae9e82bf0958a7a50c28854a72eff0fa159a6635|exit=0 
+helio|HEL-1896|PASS|false|auditor|b6a00e9aa8f55ff980d92c53ade5656014d0b91a|exit=0 
+helio|HEL-1897|PASS|false|auditor|82f43ce5ef21ce492b43286e5406884b9a4bdf66|exit=0 
+helio|HEL-1898|PASS|false|auditor|788fa9ea73b8329e7244536660cbe7d527dfc519|exit=0 
+helio|HEL-1899|PASS|false|auditor|f819a8767ff4574ae8785748c2b08e4220f3d73e|exit=0 
+helio|HEL-1900|REFUSED|false|auditor|99cedabaaa9c1d4d4b21a698829c4199e25b5c70|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=design verdict: CONFIRM): no report recorded for this verdict
+helio|HEL-1901|PASS|false|auditor|0d78750b6938d02e70c6c662a290c0e2a74d31d5|exit=0 
+helio|HEL-1902|PASS|false|auditor|9bcdaed83d427a9c15f217e80b9db039f62fe0d8|exit=0 
+helio|HEL-1903|PASS|false|auditor|8fe23e1c7e2fcc130065e1aaec86a9168e0c555c|exit=0 
+helio|HEL-1904|PASS|false|auditor|ff318eec17242bd80bb7720a49dcfeb162c4c855|exit=0 
+helio|HEL-1905|PASS|false|auditor|4a0b2f59c862f7eb6af22bdaa5e74a481d987d2f|exit=0 
+helio|HEL-1906|PASS|false|auditor|2707f23d7fd43eac2f4e1e89a7133fcdf7631406|exit=0 
+helio|HEL-1907|PASS|false|auditor|7cd25261c302ddf53693814222ffda3d2a0e12e2|exit=0 
+helio|HEL-1908|PASS|false|auditor|285fb84bcd89ed543e7871b5d21fddcda3503a0c|exit=0 
+helio|HEL-1909|PASS|false|auditor|10d71ee88369ead43c7f7fff4e9cde010adf44f3|exit=0 
+helio|HEL-1911|PASS|false|auditor|f8097b1cf4c07169f5cceb5450784a5c355ce138|exit=0 
+helio|HEL-1912|PASS|false|auditor|e49df297edfd9f4d710420b080ab67bd32b7bad6|exit=0 
+helio|HEL-1913|PASS|false|auditor|4543a42e7a29999f6c2267b1ad5ad792fc16667e|exit=0 
+helio|HEL-1914|PASS|false|auditor|586e60948db7baa3acc081fde920ff96b41f26d5|exit=0 
+helio|HEL-1915|PASS|false|auditor|fc72a555071c832e1c180ff889c31eec4e6332e0|exit=0 
+helio|HEL-1916|PASS|false|auditor|8db9b2d7337d419bf6f80f00b376b993454fed14|exit=0 
+helio|HEL-1917|PASS|false|auditor|275b57cea35f20d793301ade6068c39a17582a45|exit=0 
+helio|HEL-1918|PASS|false|auditor|fbd7c889fe985ea11e879f05a1e3be01cc5109a1|exit=0 
+helio|HEL-1919|PASS|false|auditor|6f609368867e45af61bca2cd91357ce63729ed6b|exit=0 
+helio|HEL-1920|PASS|false|auditor|a60f329ac1446572e7f1bbd4902254a373f545f2|exit=0 
+helio|HEL-1921|PASS|false|auditor|255a72ef1a10eebdd13751ececfe21fe0d457214|exit=0 
+helio|HEL-1922|PASS|false|auditor|93462030ffff5770da06adfe107272f6c4b5174c|exit=0 
+helio|HEL-1923|PASS|false|auditor|e58e6c97e54049688c63f1a9b62a9e760c0c1139|exit=0 
+helio|HEL-1924|PASS|false|auditor|d9a129d88ae27dd46b36463580ba4a720ad97128|exit=0 
+helio|HEL-1925|PASS|false|auditor|d540a4941f56de2c923312f21c4bcadefc3add29|exit=0 
+helio|HEL-1926|PASS|false|auditor|17f8f7226fa78937f42a3c3e0fdf912cc363505c|exit=0 
+helio|HEL-1927|PASS|false|auditor|d2037be4f99dc02c9141b0ec31e1ef1fd5aed732|exit=0 
+helio|HEL-1928|PASS|false|auditor|c254a4c4862440b48304cc767d5d083280756fa2|exit=0 
+helio|HEL-1932|PASS|false|auditor|c2988ea2a0ef8287891e28169d2e6d9ac7dfbbae|exit=0 
+helio|HEL-1935|PASS|false|auditor|b75adfa2501c889f14e125740dd8e5453984f139|exit=0 
+helio|HEL-1936|PASS|false|auditor|04922329798b9bba61f64970fa3f7fd0b37d184f|exit=0 
+helio|HEL-1939|PASS|false|auditor|3d6d5b0b31151249eddd7ce7ba77af4ecb526641|exit=0 
+helio|HEL-1940|PASS|false|auditor|815e1ed085ed20dbc571a4a4230d21d29b4650a7|exit=0 
+helio|HEL-1943|PASS|false|auditor|58aeadf6c65bea2a9d568cc0c6f3485bbd27bc4b|exit=0 
+helio|HEL-1945|PASS|false|auditor|2530899d6ec968066a3c50466e179c5a9d6e7707|exit=0 
+helio|HEL-1946|PASS|false|auditor|0ec6f6b5aa951fd077faddfc95d77ac49dde94c8|exit=0 
+helio|HEL-1947|DELIVERED-NO-MERGE-COMMIT-FOUND|false|auditor|29813464c9dc331767890b1ccd9854fef352b5dc|
+helio|HEL-1948|DELIVERED-NO-MERGE-COMMIT-FOUND|false|auditor|6e6839851bc55dc2bfe6e1431fb62a4b7c8ad72f|
+helio|HEL-1949|NOT-DELIVERED|false|none||
+helio|HEL-1950|PASS|false|auditor|03c314e82b8db6100e104c58b27275156896e348|exit=0 
+helio|HEL-1951|PASS|false|auditor|9f24239718a0779e44e1bed18bb3eb5e3a6d8fae|exit=0 
+helio|HEL-1955|PASS|false|auditor|887226485496423ced58236fa5df9793211df54a|exit=0 
+helio|HEL-1959|PASS|false|auditor|1c75c9fa8deaf87516bcc5ddceb3a5cec7c0d364|exit=0 
+helio|HEL-1960|PASS|false|auditor|449492e1c75313dba97502fd76da924565482035|exit=0 
+helio|HEL-1961|PASS|false|auditor|9007eaf2618c0a73d1ababc880eac2fee01388af|exit=0 
+helio|HEL-1963|PASS|false|auditor|1438bf99204ce45649d66136639bb94637586ab9|exit=0 NOTE skeptic design gate cleared by owner override (proceed-to-execution answered after the latest role=skeptic gate=design verdict: REFUTE) — not a skeptic CONFIRM
+helio|HEL-1964|PASS|false|auditor|a02de44f104dff630de11595f4b3328aa0919a73|exit=0 
+helio|HEL-1966|PASS|false|auditor|aa2573eab511cf519ac2f117591a392451e02281|exit=0 
+helio|HEL-1967|PASS|false|auditor|49fc3b22a13642a7b7b29ff35f7a6031d8264f25|exit=0 
+helio|HEL-1968|PASS|false|auditor|ab054381d3be465729b6e0cf22c7bd6a8fb50863|exit=0 
+helio|HEL-1969|PASS|false|auditor|7eace83e92da85b6ef7cae610f8ff9b7be5f912b|exit=0 
+helio|HEL-1971|PASS|false|auditor|0c3b8293271fb5478276556b0e870ac74b4f94f1|exit=0 
+helio|HEL-1973|PASS|false|auditor|d06a2c98024eebc3e64b012935773b528a76c757|exit=0 
+helio|HEL-1974|STALE|false|auditor|f563278f988373487168a9422cde8092ca331248|exit=4 NOTE skeptic gate cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: REFUTE) — not a skeptic CONFIRM STALE evaluator reviewed=a4e6ce2209aa53e27d2fe9b89963ee1bc3781108 head=f563278f988373487168a9422cde8092ca331248 changed=backend/project/test-suite-weights.tsv NOTE skeptic content check not performed — skeptic gate cleared by owner override
+helio|HEL-1975|PASS|false|auditor|f91f1a9bb36664ebe54405cb656f0e2ad65a3579|exit=0 
+helio|HEL-1976|PASS|false|auditor|e8cf81eca503c51e99f92e7e4137c9869ddf80cd|exit=0 
+helio|HEL-1977|PASS|false|auditor|05504919d604ffa7dbd22f7c795f8e4920e55fd5|exit=0 
+helio|HEL-1979|PASS|false|auditor|0b6658ffd7f20705e378541f1929e65c81b4e2ce|exit=0 
+helio|HEL-1982|PASS|false|auditor|ab7bf08222fe0dc5879811c91d6a558114a58677|exit=0 
+helio|HEL-1983|PASS|false|auditor|10707bd29400d5ea54b9ac71e3c68a455adaefc2|exit=0 
+helio|HEL-1984|PASS|false|auditor|3765e1b57105ae23c71f6c7fad2ee4a985a85faf|exit=0 
+helio|HEL-1985|PASS|false|auditor|beef30cb575a8f9e5644aef0e58f7bd9f9161dcb|exit=0 
+helio|HEL-1986|PASS|false|auditor|ab0ca039e5da3ce83176421bc12755e85ea0f269|exit=0 
+helio|HEL-1987|PASS|false|auditor|734785f7125f42f80ec1ab59a2b962e3452c6b50|exit=0 
+helio|HEL-1988|PASS|false|auditor|5e92688e038f4980b32e56593b82a260482968a2|exit=0 
+helio|HEL-1989|PASS|false|auditor|7b487ded0976a3258e28ff379026e7e911381237|exit=0 
+helio|HEL-1990|PASS|false|auditor|b157634842b5665e02b0279b7fcf521bf96696a7|exit=0 
+helio|HEL-1991|PASS|false|auditor|ae703ff05e902e19b2fe062802f5d0afccdeb15c|exit=0 
+helio|HEL-1993|PASS|false|auditor|d5e0481b9c0e46acc7f0f3c6361362ef2cfbe3e1|exit=0 
+helio|HEL-1995|PASS|false|auditor|f0300d906090a4bb113a6a7b8b0be47aac0a1cfd|exit=0 
+helio|HEL-1996|PASS|false|auditor|7f62f88dc9e1f7b877284fc6dc647c72a3ecb07d|exit=0 
+helio|HEL-2000|PASS|false|auditor|30ac64bb5cafc026835c0b5f9d9976fe598fb23d|exit=0 
+helio|HEL-2001|PASS|false|auditor|b62ea87d124cc4ce6c629ef7695de949562289d5|exit=0 
+helio|HEL-2002|PASS|false|auditor|3991b83b4da135588fcc121e22821fa2325e41f7|exit=0 
+helio|HEL-2003|PASS|false|auditor|c1d5547b45d5f303ce078f37a93e66d80373443f|exit=0 
+helio|HEL-2004|PASS|false|auditor|603bb745ef864f439a7349321d9e7be9a078ea16|exit=0 
+helio|HEL-2007|PASS|false|auditor|6e26ad25b2858b79b4f3a564b20a9a5030c7eb31|exit=0 
+helio|HEL-2010|PASS|false|auditor|c67f1c910502ab1153cf21316365e17de297b8eb|exit=0 
+helio|HEL-2011|PASS|false|auditor|dfdf9682f3633d869dfec74bced46f2763cfc715|exit=0 
+helio|HEL-2012|PASS|false|auditor|cc8afbe61b912cf5bf4baed22af052ea679719d4|exit=0 
+helio|HEL-2013|PASS|false|auditor|e1f1e39181cf9d440fa1fd4e65601a5dbdb2f397|exit=0 
+helio|HEL-2014|PASS|false|auditor|8ecbf3c89d27dbd2bbf5c91904c9546c0f97e0ba|exit=0 
+helio|HEL-2016|PASS|false|auditor|a2870cc8ecd4bd02462498ca6d9ac10e2157063d|exit=0 
+helio|HEL-2017|PASS|false|auditor|4a632e025817de17fbf34d716cf38db0370860c2|exit=0 
+helio|HEL-2028|PASS|false|auditor|794c18f497a2c7ccc137cf930eaa8030593fa168|exit=0 
+helio|HEL-2029|PASS|false|auditor|67ae9ca5e560495746a77a23ebe17e54de57e981|exit=0 NOTE skeptic design gate cleared by owner override (proceed-to-execution answered after the latest role=skeptic gate=design verdict: REFUTE) — not a skeptic CONFIRM
+helio|HEL-2030|REFUSED|false|auditor|f0d472b9af5bb8c78df6685ac59128d2877e3977|exit=1 FAIL skeptic gate not confirmed (latest role=skeptic gate=final verdict: REFUTE): the latest verdict is REFUTE, not CONFIRM
+helio|HEL-2031|PASS|false|auditor|aa82de18d84a68a877026199e4e7ff9bc29371c9|exit=0 
+helio|HEL-2032|PASS|false|auditor|ec58330159bf22868413b19135cc0b8b6477f329|exit=0 
+helio|HEL-2033|PASS|false|auditor|4a72249b7edd9054c9726a06c74763f3686cfb22|exit=0 
+helio|HEL-2034|PASS|false|auditor|a88b7c4a3b8261f6c9109ff8049f1115cf662df2|exit=0 
+helio|HEL-2035|PASS|false|auditor|35d5f0d763ea00706d9d8fcae16719dbee492df2|exit=0 
+helio|HEL-2038|PASS|false|auditor|4e7b59c8551d563735ad2ce57039fea774ba7bbe|exit=0 
+helio|HEL-2039|PASS|false|auditor|b9b4c2baa3b4a77118988d499269a5bdb92b76c2|exit=0 
+helio|HEL-2040|PASS|false|auditor|03e4412cf1b9d3f7a4e3d0fe4cbf96675abccdab|exit=0 
+helio|HEL-2041|PASS|false|auditor|bc35d40fb58d86d800088a6d0513fc154ee69e87|exit=0 
+helio|HEL-2042|PASS|false|auditor|ae9eae7ff072ec386a9ec1bd16b1be1fa154987b|exit=0 
+helio|HEL-2043|NOT-DELIVERED|false|evaluator|203d910d2088821086bd31a04f35e765f1e9a585|
+helio|HEL-2046|DELIVERED-NO-MERGE-COMMIT-FOUND|false|none||
+helio|HEL-2047|PASS|false|auditor|4f8a437f0831ab8b431aded0a075ed53d9424108|exit=0 
+helio|HEL-2048|PASS|false|auditor|d43215ad47f08d524ec2b2f22a7cbf0806e559a2|exit=0 
+helio|HEL-2049|PASS|false|auditor|b2b8f1295f6935fb7f96030a0b3d166d2b638847|exit=0 
+helio|HEL-2052|PASS|false|auditor|1d9ac4bb321417782f95963951b373f13db7eb92|exit=0 
+helio|HEL-2053|PASS|false|auditor|bf0219acf4276101ca5866737da726fd8328a9c8|exit=0 
+helio|HEL-2054|PASS|false|auditor|3746f58a7fefaedb2abc5546079cc8cd3499a1bc|exit=0 
+helio|HEL-2055|PASS|false|auditor|8d8efd90f3fd765eede9495335d7b6b023a5ddd3|exit=0 
+helio|HEL-2063|PASS|false|auditor|84f2d7c193eabd37d1c6fd4f38feaf70b0c93ebb|exit=0 
+helio|HEL-2066|PASS|false|auditor|81bc98a879643f30e2bc8ccb416dbe9c3e2a135c|exit=0 
+helio|HEL-2068|PASS|false|auditor|4922cc8b55805cae2e47b00ca0cf7e34c2ac37c3|exit=0 
+helio|HEL-2074|PASS|false|auditor|ea7c0c8a906aa3a04d5bb5c42c0c0fa0f870c6c3|exit=0 
+helio|HEL-2075|PASS|false|auditor|63ba83b670172f8812da586861b4ebbdc72d1f3c|exit=0 
+helio|HEL-2076|PASS|false|auditor|c93e70e659465039aa0df185eb3c35c0c92af1bb|exit=0 
+helio|HEL-2077|PASS|false|auditor|c8963f7ec70ae97cd32547cf73a7073397f8f98b|exit=0 
+helio|HEL-2078|PASS|false|auditor|1092973c0a157cd3503aa3847ea82c2e7710c0b9|exit=0 
+helio|HEL-2079|PASS|false|auditor|89392f0b636fecb866dfc54060e2b37b93bb0a9c|exit=0 
+helio|HEL-2080|REFUSED|false|auditor|94e2951e75e39dc7fa52f610368fbe4088c885d8|exit=1 FAIL evaluator gate not passed (latest role=evaluator verdict: PASS): no report recorded for this verdict
+helio|HEL-2081|PASS|false|auditor|a6f2845dcf85eb1d5f290ff64db70b7baa14aa66|exit=0 
+helio|HEL-2082|PASS|false|auditor|f8edfff6cb4372dd769627c038330d87c80a8c4d|exit=0 
+helio|HEL-2083|PASS|false|auditor|7f654ff026e577ea3ebcb575ee4498c90f93a634|exit=0 
+helio|HEL-2084|PASS|false|auditor|b75f4e2e19029b03de28b7109a69a7f7c3bf6be9|exit=0 
+helio|HEL-2086|PASS|false|auditor|541f58dca5f2fcbd6df0493639edf31f2010b288|exit=0 
+helio|HEL-2087|PASS|false|auditor|127253cf0fb2b73a0424b136af2eae014a4a6a3b|exit=0 
+helio|HEL-2088|PASS|false|auditor|7228ad0aec29d15448c10caaae222b4850f23a2a|exit=0 
+helio|HEL-2089|PASS|false|auditor|52dcf70428cc40ba336ae9e3468cceb9566e3a37|exit=0 
+helio|HEL-2090|PASS|false|auditor|b6e9b618f319be87d7136ccb70e29daabffd0e82|exit=0 
+helio|HEL-2091|PASS|false|auditor|f5a8aabc51f84f0462beff1420f3c4383c282211|exit=0 
+helio|HEL-2093|PASS|false|auditor|ffdb9aae356f6c4e1681df638fd995b5d3fccbbe|exit=0 
+helio|HEL-2094|PASS|false|auditor|f5c70f879fb409142291fc9854f9604e39b3da5c|exit=0 
+helio|HEL-2096|PASS|false|auditor|100daa80f95376fae1b9b2d2201b2a8a605d68c1|exit=0 
+helio|HEL-2097|PASS|false|auditor|8b81e727203f87994ff0e2fe061b02d966158135|exit=0 
+helio|HEL-2098|PASS|false|auditor|337666aff6a1623d302cc547b5d928656bd2aa67|exit=0 
+helio|HEL-2099|PASS|false|auditor|18c8e4c590d33e92303c518b1255c6991ff4fe45|exit=0 
+helio|HEL-2100|PASS|false|auditor|d67773f4ec63595604a8bec90769cfa15a5d878f|exit=0 
+helio|HEL-2101|PASS|false|auditor|1ff6e3fa4c77537635b2a9ca31bd120b9b6a59dd|exit=0 
+helio|HEL-2102|PASS|false|auditor|722fd801d5e4a94c9d6316b7e88d61fbfc919433|exit=0 
+helio|HEL-2103|PASS|false|auditor|dab7a0fd1b7ea6af0c0f6256d38d808e6cb7a882|exit=0 
+helio|HEL-2104|PASS|false|auditor|99220a24e224c44eed2edfd202b3aa24663bb583|exit=0 
+helio|HEL-2105|PASS|false|auditor|35cab2a1193901e4d9d92f5aeac72beddf3924f9|exit=0 
+helio|HEL-2106|PASS|false|auditor|82d7eaa9f04813def3f9a275bb402c7f8ebf694c|exit=0 
+helio|HEL-2107|PASS|false|auditor|4276ab46184e132f1f8df6ce07820f9d2db2bc96|exit=0 
+helio|HEL-2108|PASS|false|auditor|c84d039529498bc88f9254c98124dabc232c24ee|exit=0 
+helio|HEL-2109|PASS|false|auditor|6d924bf93240b7b1545d2335892700e9182e5bfe|exit=0 
+helio|HEL-2110|PASS|false|auditor|dee1422b28aff91614ad8d63b3e6747950ca5c79|exit=0 
+helio|HEL-2111|PASS|false|auditor|b11d4bb161e68cdf531ab0035f389b3a04ab939d|exit=0 
+helio|HEL-2112|PASS|false|auditor|33957217b9fd642fa392da8b82f4a488c3e45648|exit=0 
+helio|HEL-2113|PASS|false|auditor|075782530ea157b08fdfd2becf4919331a2f0fea|exit=0 
+helio|HEL-2114|PASS|false|auditor|0b9edd8bb596b85ecd3ae85c0ff63bd6573d10b8|exit=0 
+helio|HEL-2115|PASS|false|auditor|919485b83f697c8ebaf9336c72e492918ac895a7|exit=0 
+helio|HEL-2116|PASS|false|auditor|216f2725654bb7cef34bafda0f35f0b2f643858e|exit=0 
+helio|HEL-2117|PASS|false|auditor|f276f3c7d9d019c7dfdf1e38a0f9b64fe2587cb5|exit=0 
+helio|HEL-2118|PASS|false|auditor|481b2ad5accb9218a9c428e42b684d8fef144e6c|exit=0 
+helio|HEL-2119|PASS|false|auditor|01b8555a66e2221551781314f676fdecb662c8df|exit=0 
+helio|HEL-2120|PASS|false|auditor|b266ff33f4fb7dc3d36df28003154794eecd7e98|exit=0 
+helio|HEL-2121|PASS|false|auditor|794124018cc462df8d59c87ae1946965b58ad494|exit=0 
+helio|HEL-2122|PASS|false|auditor|e798b8b818a8c2e4f49da2b33bc37359cd27b51d|exit=0 
+helio|HEL-2123|PASS|false|auditor|610e6d35681a703851257a1d223e2a4532a18b6e|exit=0 
+helio|HEL-2124|PASS|false|auditor|5e7907d78bf245e96f5f43f44e1b754c3bea9167|exit=0 
+helio|HEL-2125|PASS|false|auditor|f1d4925bfdc267bb2a298a0937866788ed2061f0|exit=0 
+helio|HEL-2126|PASS|false|auditor|a59f036a363fc0485454d598a03d2a0e62606079|exit=0 
+helio|HEL-2127|PASS|false|auditor|252c18ee7dcbfa603933f2a46f75e6ca8718ed97|exit=0 
+helio|HEL-2128|PASS|false|auditor|c129e914c4f69d785165130bb0f5d035bf8c2d03|exit=0 
+helio|HEL-2129|PASS|false|auditor|93e5d80690772d6d4f20e338e5c06318985cefee|exit=0 
+helio|HEL-2130|PASS|false|auditor|ea59109b64cf96588ac601dd0439f762f35fdb29|exit=0 
+helio|HEL-2131|PASS|false|auditor|231c6b17e5f4470fe464cdce55d5050b08e14290|exit=0 
+helio|HEL-2132|PASS|false|auditor|f931c460238cdf09c4aed39c18290aa44602380d|exit=0 
+helio|HEL-2133|PASS|false|auditor|2215f7907840ddfd1531aefc19602974a802f19f|exit=0 
+helio|HEL-2134|PASS|false|auditor|602960bac27b602e54a8f9c8081f791218ae3bd0|exit=0 
+helio|HEL-2135|PASS|false|auditor|168ca8e8aa7a3657c0d3b02e6c8274703dcfef5f|exit=0 
+helio|HEL-2136|PASS|false|auditor|af18f3561758bb6d6599a7e39946800769ce522f|exit=0 
+helio|HEL-2138|PASS|false|auditor|81b718e7ad6db2cc6679adedd15bf2d1f787a541|exit=0 
+helio|HEL-2142|PASS|false|auditor|83610391221b05415e8e3fab1d3413ebe529485a|exit=0 
+helio|HEL-2151|PASS|false|auditor|1b955be30b01ccc82db5fd2569963042c4405b46|exit=0 
+helio|HEL-2161|NOT-DELIVERED|false|evaluator|91420a7422245414ae8b2eb18339376f50018dd3|
+helio|HEL-2163|PASS|false|auditor|eaa767a0bdaa0ebdead88d5c5d6d23c320972dd8|exit=0 
+helio|HEL-499|PASS|false|auditor|72f507dc6e5df15d98d082817c7c5ee91d3778ce|exit=0 
+helio|HEL-534|PASS|false|auditor|ac71b77e91340d6fcbf99f78cdcfb215366b6dd3|exit=0 
+helio|HEL-547|REFUSED|false|auditor|f9e5c2b535a1fede1a27f3a39093018ee63527ef|exit=1 FAIL evaluator gate not passed (latest role=evaluator verdict: PASS): no report recorded for this verdict
+helio|HEL-597|PASS|false|auditor|65eec65dd5416ff99a87a4cc62f7e214f6604c6a|exit=0 
+helio|HEL-837|NOT-DELIVERED|false|evaluator|fa000b62a6da1fd14708cb4d40b9a20d306250e2|

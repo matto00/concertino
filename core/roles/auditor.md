@@ -103,9 +103,16 @@ but a clean `mergeStateStatus`, including the branch-protection-requires-
 review case; GitHub's transient "still computing" state is polled, bounded,
 the same way CI pending is), **the PR's base is contained in the branch**
 (every commit now on the base branch is already in your branch; see exit 6
-below), **this run's own gates passed** (latest `role=evaluator`
-verdict `PASS`, latest `role=skeptic` verdict `CONFIRM`, read from the event
-log), and **no diff path matches a configured `agentMerge.protectedPaths`
+below), **this run's own gates passed** (CON-185: judged by
+`check-gate-verdicts.sh`, the one assertion the PR creation and every merge
+check share: from the run's last `run.start` on, the latest verdict of each
+gate is a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate
+skeptic `CONFIRM`, each with a report that exists, and the last two cover the
+code being merged; a human's recorded `proceed-to-execution` or
+`proceed-to-delivery` answer clears a refused design or final gate, never a
+gate that did not run and never the evaluator; every gate that is missing is
+named in one run, as a `FAIL` line such as `skeptic gate not confirmed (latest
+role=skeptic gate=design verdict: MISSING): ...`), and **no diff path matches a configured `agentMerge.protectedPaths`
 glob** (CON-193 — read from the main checkout's config, never from anything
 you supply). It prints `PASS` and exits 0 only when all of them hold; otherwise
 it prints one `FAIL <reason>` line per failed check to stderr.
@@ -156,6 +163,9 @@ it prints one `FAIL <reason>` line per failed check to stderr.
   underlying state.
 - Any other `FAIL` reason is a real, expected finding — verdict `ESCALATE`,
   naming the reason(s) verbatim (there may be more than one line).
+  A `FAIL` that names a gate (`gate=design`, `gate=final` or the evaluator) is
+  such a finding too: the run has no usable verdict of that gate. You never
+  write or emit a verdict to fill it, and you do not run the gate yourself.
 - **Exit 4 (CON-166): reviewed source has moved — not mergeable, and NOT the
   same thing as an `ESCALATE`.** The script prints one `STALE <role>
   reviewed=<sha> head=<sha> changed=<paths>` line per stale role. This means

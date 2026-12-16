@@ -67,7 +67,7 @@ new_repo() {
 head_sha_of() { git -C "$1" rev-parse HEAD; }
 
 eval_pass()       { printf '{"t":1,"kind":"verdict","role":"evaluator","verdict":"PASS","head_sha":"%s"}' "$1"; }
-skeptic_confirm() { printf '{"t":2,"kind":"verdict","role":"skeptic","verdict":"CONFIRM","head_sha":"%s"}' "$1"; }
+skeptic_confirm() { printf '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"CONFIRM","head_sha":"%s"}' "$1"; }
 
 # $1=mergeable $2=mergeStateStatus $3=reviewDecision("null" or a string)
 # $4=headRefOid $5=baseRefName
@@ -141,12 +141,28 @@ EOF
 chmod +x "$MOCKBIN/gh"
 export PATH="$MOCKBIN:$PATH"
 
+# CON-185: the run these tests model is a complete one. write_events writes the
+# run.start and a design-gate CONFIRM ahead of the given lines, and gives every
+# verdict line that names no report a real one in the run's record, so the
+# tests keep exercising what they were written for. A malformed line is
+# written as it is. The gate-verdict cases themselves are in
+# check-gate-verdicts.test.sh.
 write_events() {
-  # $1 = repo, $2 = ticket, $3.. = lines to write verbatim
+  # $1 = repo, $2 = ticket, $3.. = lines to write
   local repo="$1" ticket="$2"; shift 2
-  local dir="$repo/.concertino/runs/$ticket"
-  mkdir -p "$dir"
-  printf '%s\n' "$@" > "$dir/events.jsonl"
+  local dir="$repo/.concertino/runs/$ticket" n=0 line ref
+  mkdir -p "$dir/evidence/openspec/changes/x"
+  printf '%s\n' '{"t":0,"kind":"run.start"}' > "$dir/events.jsonl"
+  ref="$dir/evidence/openspec/changes/x/skeptic-design-1.md"
+  echo "design report" > "$ref"
+  printf '{"t":0,"kind":"verdict","role":"skeptic","gate":"design","verdict":"CONFIRM","ref":"%s"}\n' "$ref" >> "$dir/events.jsonl"
+  for line in "$@"; do
+    n=$((n + 1))
+    ref="$dir/evidence/openspec/changes/x/report-$n.md"
+    echo "report $n" > "$ref"
+    printf '%s\n' "$line" | jq -c --arg r "$ref" 'if .kind == "verdict" and (has("ref") | not) then .ref = $r else . end' 2>/dev/null \
+      >> "$dir/events.jsonl" || printf '%s\n' "$line" >> "$dir/events.jsonl"
+  done
 }
 
 ALL_PASS_ROLLUP='{"statusCheckRollup":[{"name":"build","conclusion":"SUCCESS"},{"name":"lint","conclusion":"SUCCESS"}]}'
@@ -244,9 +260,9 @@ EOF
 # untested edge -- reported explicitly, not glossed over.
 #
 # `deployed_script_dir()` builds that real shape: a throwaway directory
-# containing ONLY a copy of the script and its two sourced lib/*.sh
+# containing ONLY a copy of the script and its sourced lib/*.sh
 # dependencies (auditor-lease.sh, pr-reconcile.sh, ci-gate.sh and the
-# ci-rollup.cjs it runs — the full source list; none sources anything further), laid out exactly as
+# ci-rollup.cjs it runs, plus check-gate-verdicts.sh with its two lib files — the full list), laid out exactly as
 # `scripts/concertino/` is, with NO top-level `lib/config.js` anywhere in
 # its tree. `run_check_deployed` invokes THAT copy, not `$SCRIPT`, so
 # `REPO_ROOT` genuinely resolves to a directory with no `lib/config.js` --
@@ -256,7 +272,10 @@ deployed_script_dir() {
   mkdir -p "$dir/scripts/concertino/lib"
   cp "$SCRIPT" "$dir/scripts/concertino/check-merge-readiness.sh"
   cp "$SCRIPTS_DIR/lib/auditor-lease.sh" "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
-  chmod +x "$dir/scripts/concertino/check-merge-readiness.sh"
+  # CON-185: the gate verdict check and what it runs (the full list).
+  cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
+  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
+  chmod +x "$dir/scripts/concertino/check-merge-readiness.sh" "$dir/scripts/concertino/check-gate-verdicts.sh"
   printf '%s' "$dir"
 }
 
@@ -466,7 +485,7 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
-write_events "$REPO" TEST-10 "$(eval_pass "$HS")" '{"t":2,"kind":"verdict","role":"skeptic","verdict":"REFUTE"}'
+write_events "$REPO" TEST-10 "$(eval_pass "$HS")" '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
@@ -482,7 +501,7 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-20 "$(eval_pass "$HS")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","verdict":"REFUTE"}' \
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
   '{"t":3,"kind":"escalation.answered","answer":"proceed-to-delivery"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
@@ -501,7 +520,7 @@ REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-21 "$(eval_pass "$HS")" \
   '{"t":2,"kind":"escalation.answered","answer":"proceed-to-delivery"}' \
-  '{"t":3,"kind":"verdict","role":"skeptic","verdict":"REFUTE"}'
+  '{"t":3,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
@@ -514,7 +533,7 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-22 "$(eval_pass "$HS")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","verdict":"REFUTE"}' \
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
   '{"t":3,"kind":"escalation.answered","answer":"extend-final-gate"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
@@ -542,8 +561,7 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 # --- a malformed line in the log is skipped, not fatal ----------------------
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
-mkdir -p "$REPO/.concertino/runs/TEST-12"
-printf '%s\n%s\n%s\n' "$(eval_pass "$HS")" "not valid json at all" "$(skeptic_confirm "$HS")" > "$REPO/.concertino/runs/TEST-12/events.jsonl"
+write_events "$REPO" TEST-12 "$(eval_pass "$HS")" "not valid json at all" "$(skeptic_confirm "$HS")"
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
@@ -867,7 +885,7 @@ git -C "$REPO" -c user.email=t@t.test -c user.name=t add late.txt
 git -C "$REPO" -c user.email=t@t.test -c user.name=t commit -q -m "late fix after review"
 B_SHA="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-166-7 "$(eval_pass "$A_SHA")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","verdict":"REFUTE"}' \
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
   '{"t":3,"kind":"escalation.answered","answer":"proceed-to-delivery"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
@@ -1162,7 +1180,7 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-189-2 "$(eval_pass "$HS")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","verdict":"CONFIRM","head_sha":"deadbeef"}'
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"CONFIRM","head_sha":"deadbeef"}'
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"

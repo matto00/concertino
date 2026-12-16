@@ -1,0 +1,278 @@
+# Mutations of core/scripts, each applied to a COPY and run against test/scripts/check-gate-verdicts.test.sh
+# (CONCERTINO_TEST_SCRIPTS_DIR points at the copy; the files in the worktree are never edited).
+# Every mutation must turn at least one case red; the control run must be green.
+
+CONTROL (unmutated): exit=0  passed: 162  failed: 0
+
+M01 the design gate is not asserted
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 96  failed: 66
+    FAIL C0.1 assert-phase delivery passes
+    FAIL C0.2 check-pr-mergeable passes
+    FAIL C0.3 check-merge-readiness passes
+    FAIL C1 phase names the design gate
+    FAIL C1 mergeable names the design gate
+    FAIL C1 ready names the design gate
+    ... and 60 more
+
+M02 the first verdict of a gate counts, not the latest
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 148  failed: 14
+    FAIL G5 a CONFIRM followed by a REFUTE of the same gate: exit 1
+    FAIL G5.1 names the design gate and the verdict
+    FAIL G5.2 only that gate
+    FAIL G6 a latest BLOCKER verdict refuses: exit 1
+    FAIL G6.1 BLOCKER is named
+    FAIL G6 a latest ESCALATION verdict refuses: exit 1
+    ... and 8 more
+
+M03 verdicts from before the last run.start count
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 158  failed: 4
+    FAIL C4 refuses
+    FAIL C4.1 says they were recorded before this run started
+    FAIL G7 verdicts of an earlier run: exit 1
+    FAIL G7.1 all three say so
+
+M04 a verdict needs no report
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 142  failed: 20
+    FAIL C5 refuses
+    FAIL C5.1 names the design gate
+    FAIL C5.2 says the report is missing
+    FAIL R1 no ref: exit 1
+    FAIL R1.1 says no report was recorded
+    FAIL R2 the report is gone: exit 1
+    ... and 14 more
+
+M05 a report outside the run's record counts
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 154  failed: 8
+    FAIL R3 a report outside the run's record: exit 1
+    FAIL R3.1 says so
+    FAIL R4 a symlink out of the record: exit 1
+    FAIL R4.1 says so
+    FAIL R5 a path that climbs out with ..: exit 1
+    FAIL R5.1 says so
+    ... and 2 more
+
+M06 the evaluator gets an owner override
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 160  failed: 2
+    FAIL O6 the evaluator has no override: exit 1
+    FAIL O6.1 names the evaluator
+
+M07 an owner answer before the verdict clears the gate
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 160  failed: 2
+    FAIL O2 a design verdict after the answer ends the override: exit 1
+    FAIL O7 an answer from before the verdict clears nothing: exit 1
+
+M08 a verdict emitted as any role counts
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 114  failed: 48
+    FAIL C0.1 assert-phase delivery passes
+    FAIL C0.2 check-pr-mergeable passes
+    FAIL C0.3 check-merge-readiness passes
+    FAIL G1 a complete run passes, exit
+    FAIL G1.1 prints exactly PASS
+    FAIL G1.2 and nothing on stderr
+    ... and 42 more
+
+M09 a skeptic verdict of any gate counts for every gate
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 127  failed: 35
+    FAIL C2 refuses
+    FAIL C2.1 names the design gate
+    FAIL C3 refuses
+    FAIL C3.1 names the final gate
+    FAIL C5 refuses
+    FAIL C5.1 names the design gate
+    ... and 29 more
+
+M10 a log with no run.start is accepted
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 161  failed: 1
+    FAIL G4.1 says there is no run.start
+
+M11 the override needs no verdict of that gate
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 157  failed: 5
+    FAIL C6 refuses
+    FAIL C6.1 names the final gate
+    FAIL O3 proceed-to-delivery with no final verdict clears nothing: exit 1
+    FAIL O3.1 names the final gate
+    FAIL O4 proceed-to-execution with no design verdict clears nothing: exit 1
+
+M12 moved code is not compared (no stale check)
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 155  failed: 7
+    FAIL S1.1 names the evaluator and the file
+    FAIL S10 an unknown reviewed SHA: exit 4
+    FAIL S10.1 names it
+    FAIL S11 an evaluator verdict with no head_sha: exit 4
+    FAIL S11.1 names it
+    FAIL B6.1 names the evaluator
+    ... and 1 more
+
+M13 the final verdict is not compared with the code
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 160  failed: 2
+    FAIL S1.2 names the final-gate skeptic and the file
+    FAIL S1.4 a new evaluator verdict clears only the evaluator: still 4
+
+M14 a stale review is judged and exits 4 although a gate already fails
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 159  failed: 3
+    FAIL O8.2 says the content check was not made
+    FAIL S1.4 a failing gate and moved code: exit 1, not 4
+    FAIL S1.5 a gate that already fails gets no stale comparison
+
+M15 the planning prefix is not ignored by the comparison
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 159  failed: 3
+    FAIL S2 a report under the planning prefix after the review passes
+    FAIL X2 new verdicts, reports committed under the archive: the repeated call passes
+    FAIL X3 and the merge readiness check passes too
+
+M16 a missing reviewed SHA passes
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 160  failed: 2
+    FAIL S11 an evaluator verdict with no head_sha: exit 4
+    FAIL S11.1 names it
+
+M17 assert-phase delivery does not call the assertion
+  file: assert-phase.sh
+  test exit=1  passed: 155  failed: 7
+    FAIL C1 phase refuses
+    FAIL C1 phase names the design gate
+    FAIL C1 phase names the evaluator
+    FAIL C1 phase names the final gate
+    FAIL B8 assert-phase delivery refuses a stale review
+    FAIL B8.1 names the evaluator and the file
+    ... and 1 more
+
+M18 check-pr-mergeable finds no run, so checks nothing
+  file: check-pr-mergeable.sh
+  test exit=1  passed: 149  failed: 13
+    FAIL C1 mergeable refuses
+    FAIL C1 mergeable names the design gate
+    FAIL C1 mergeable names the evaluator
+    FAIL C1 mergeable names the final gate
+    FAIL B2 the worktree path written as a symlink: gates are checked
+    FAIL B2.1 names the design gate
+    ... and 7 more
+
+M19 check-pr-mergeable only checks the run of this worktree path
+  file: lib/find-run.sh
+  test exit=1  passed: 160  failed: 2
+    FAIL B3 the run names another worktree path: gates are still checked
+    FAIL B3.1 names the design gate
+
+M20 --update-base does not soften a stale review
+  file: check-pr-mergeable.sh
+  test exit=1  passed: 160  failed: 2
+    FAIL B7 with --update-base a stale review is only a note: exit 0
+    FAIL B7.1 prints a note
+
+M21 check-merge-readiness ignores the assertion
+  file: check-merge-readiness.sh
+  test exit=1  passed: 155  failed: 7
+    FAIL C1 ready refuses
+    FAIL C2 refuses
+    FAIL C3 refuses
+    FAIL C4 refuses
+    FAIL C5 refuses
+    FAIL C6 refuses
+    ... and 1 more
+
+M22 a stale review at readiness is a plain pass
+  file: check-merge-readiness.sh
+  test exit=1  passed: 161  failed: 1
+    FAIL B9 readiness: stale review exits 4
+
+M24 a verdict that reviewed the head still needs the base
+  file: check-gate-verdicts.sh
+  test exit=1  passed: 161  failed: 1
+    FAIL S8 base not fetched, reviewed is the head: passes (nothing can have moved)
+
+M25 assert-phase delivery passes a STALE line
+  file: assert-phase.sh
+  test exit=1  passed: 161  failed: 1
+    FAIL B8.1 names the evaluator and the file
+
+M26 check-pr-mergeable lets a refused review through
+  file: check-pr-mergeable.sh
+  test exit=1  passed: 157  failed: 5
+    FAIL C1 mergeable refuses
+    FAIL B2 the worktree path written as a symlink: gates are checked
+    FAIL B3 the run names another worktree path: gates are still checked
+    FAIL B5 this worktree's run is the incomplete one: exit 1 though a newer complete run exists
+    FAIL B6 stale review at check-pr-mergeable: exit 4
+
+M23 a new run.start does not end the run (the run is the whole log)
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 158  failed: 4
+    FAIL C4 refuses
+    FAIL C4.1 says they were recorded before this run started
+    FAIL G7 verdicts of an earlier run: exit 1
+    FAIL G7.1 all three say so
+
+mutations not caught or not applied: 0
+
+
+# Cycle 2: mutations of core/scripts, each applied to a COPY and run against test/scripts/check-gate-verdicts.test.sh
+# (CONCERTINO_TEST_SCRIPTS_DIR points at the copy; the files in the worktree are never edited).
+# Every mutation must turn at least one case red; the control run must be green.
+
+CONTROL (unmutated): exit=0  passed: 192  failed: 0
+
+M27 a multi-part answer is not read (sub_answers ignored)
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 187  failed: 5
+    FAIL O9 proceed-to-delivery among the sub answers clears the final gate: exit 0
+    FAIL O9.1 reported as an owner override
+    FAIL O10 proceed-to-execution among the sub answers clears the design gate: exit 0
+    FAIL O10.1 reported as an owner override
+    FAIL O14 sub answers stored as a real array count too: exit 0
+
+M28 a sub answer counts when it only contains the token
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 189  failed: 3
+    FAIL O11 a sub answer that only starts with, or contains, the token clears nothing: exit 1
+    FAIL O15 sub answers that are not a list of strings clear nothing: exit 1
+    FAIL O15.1 and the refusal names the final gate
+
+M29 sub_answers stored as a string are not parsed
+  file: lib/gate-verdicts.cjs
+  test exit=1  passed: 188  failed: 4
+    FAIL O9 proceed-to-delivery among the sub answers clears the final gate: exit 0
+    FAIL O9.1 reported as an owner override
+    FAIL O10 proceed-to-execution among the sub answers clears the design gate: exit 0
+    FAIL O10.1 reported as an owner override
+
+M30 a log line that is not an object hides the run (no object filter in find-run)
+  file: lib/find-run.sh
+  test exit=1  passed: 189  failed: 3
+    FAIL J1.1 names the design gate (42)
+    FAIL J1.1 names the design gate ("abc")
+    FAIL J1.1 names the design gate ([1])
+
+M31 a log jq cannot read that names the branch is skipped
+  file: lib/find-run.sh
+  test exit=1  passed: 189  failed: 3
+    FAIL J3 jq fails on the log that names the branch: exit 1, not a pass
+    FAIL J3.1 says the log could not be read
+    FAIL J3.2 names the folder
+
+M32 an unreadable log of another ticket blocks this branch
+  file: lib/find-run.sh
+  test exit=1  passed: 191  failed: 1
+    FAIL J4 jq fails on another ticket's log: this branch is still checked and passes
+
+M33 check-pr-mergeable goes on when find-run refuses
+  file: check-pr-mergeable.sh
+  test exit=1  passed: 191  failed: 1
+    FAIL J3 jq fails on the log that names the branch: exit 1, not a pass
+
+mutations not caught or not applied: 0

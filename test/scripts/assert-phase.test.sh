@@ -334,12 +334,27 @@ advance_remote_main() {
   rm -rf "$other"
 }
 
+# CON-185: `delivery` also asserts the run's three gate verdicts. The fixtures
+# below are plain clones, so the clone is its own main checkout: complete_run
+# records a finished run there (run.start, design CONFIRM, evaluator PASS,
+# final CONFIRM, each with a report, at the clone's current HEAD) and keeps the
+# run record and config out of the clone's status. The gate-verdict cases are
+# in check-gate-verdicts.test.sh.
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/gate-run.sh"
+complete_run() {
+  local wt="$1" ticket="$2"
+  printf '{"specProvider":{"kind":"openspec"}}\n' > "$wt/concertino.config.json"
+  printf '%s\n' '/.concertino/' '/concertino.config.json' >> "$wt/.git/info/exclude"
+  gv_full_run "$wt" "$ticket" "$ticket" "$wt"
+}
+
 echo "assert-phase.sh delivery (CON-31 stale-base warning)"
 
 # --- base is current: no warning, no telemetry, gate unaffected ------------
 BASE="$(mktemp -d)"
 WT="$(new_stale_base_pair "$BASE" "TICK-1")"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "TICK-1"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "TICK-1" ) >"$OUT" 2>"$ERR"
 RC=$?
 LOG="$WT/.concertino/runs/TICK-1/events.jsonl"
@@ -347,7 +362,7 @@ check "exit 0 when base current"       "$RC" "0"
 check "stdout is PASS delivery"        "$(cat "$OUT")" "PASS delivery"
 hasnt "no WARN line when base current" "WARN" "$ERR"
 check "only one event (gate.result) when base current" \
-  "$([ -f "$LOG" ] && wc -l < "$LOG" | tr -d ' ' || echo 0)" "1"
+  "$([ -f "$LOG" ] && grep -vc '"kind":"\(run.start\|verdict\)"' "$LOG" | tr -d ' ' || echo 0)" "1"
 hasnt "no gate.warning kind in log" "gate.warning" "$LOG"
 rm -rf "$BASE"
 
@@ -356,6 +371,7 @@ BASE="$(mktemp -d)"
 WT="$(new_stale_base_pair "$BASE" "TICK-2")"
 advance_remote_main "$BASE/remote.git" 3
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "TICK-2"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "TICK-2" ) >"$OUT" 2>"$ERR"
 RC=$?
 LOG="$WT/.concertino/runs/TICK-2/events.jsonl"
@@ -388,6 +404,7 @@ BASE="$(mktemp -d)"
 WT="$(new_stale_base_pair "$BASE" "TICK-3")"
 advance_remote_main "$BASE/remote.git" 12
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "TICK-3"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "TICK-3" ) >"$OUT" 2>"$ERR"
 RC=$?
 LOG="$WT/.concertino/runs/TICK-3/events.jsonl"
@@ -415,6 +432,7 @@ WT="$(new_stale_base_pair "$BASE" "TICK-4")"
 rm -rf "$BASE/remote.git"          # origin now points at a nonexistent path
 git -C "$WT" remote set-url origin "$BASE/remote.git"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "TICK-4"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "TICK-4" ) >"$OUT" 2>"$ERR"
 RC=$?
 LOG="$WT/.concertino/runs/TICK-4/events.jsonl"
@@ -423,7 +441,7 @@ check "stdout is still PASS delivery (fetch fails)" "$(cat "$OUT")" "PASS delive
 hasnt "no WARN line when fetch fails" "WARN" "$ERR"
 hasnt "no gate.warning kind when fetch fails" "gate.warning" "$LOG"
 check "only one event (gate.result) when fetch fails" \
-  "$([ -f "$LOG" ] && wc -l < "$LOG" | tr -d ' ' || echo 0)" "1"
+  "$([ -f "$LOG" ] && grep -vc '"kind":"\(run.start\|verdict\)"' "$LOG" | tr -d ' ' || echo 0)" "1"
 rm -rf "$BASE"
 
 # =============================================================================
@@ -518,6 +536,7 @@ git -C "$WT" add -A
 git -C "$WT" -c user.email=t@t.com -c user.name=t commit -q -m "wire second gate"
 git -C "$WT" push -q origin "HEAD:refs/heads/GC-1"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "GC-1"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "GC-1" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "exit 1: gate-chain diff, no evidence"  "$RC" "1"
@@ -535,6 +554,7 @@ git -C "$WT" -c user.email=t@t.com -c user.name=t commit -q -m "modify hook-invo
 git -C "$WT" push -q origin "HEAD:refs/heads/GC-2"
 write_full_checklist "$WT/.concertino/runs/GC-2/evidence/openspec/changes/some-change/design.md"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "GC-2"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "GC-2" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "exit 1: checklist present, isolation evidence missing" "$RC" "1"
@@ -553,6 +573,7 @@ git -C "$WT" push -q origin "HEAD:refs/heads/GC-3"
 write_full_checklist "$WT/.concertino/runs/GC-3/evidence/openspec/changes/some-change/design.md"
 write_passing_isolation_transcript "$WT/.concertino/runs/GC-3/evidence/.concertino/gate-chain-isolation-evidence/scripts__check-bar.mjs.md"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "GC-3"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "GC-3" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "exit 1: evidence for unrelated script does not satisfy the gate" "$RC" "1"
@@ -571,6 +592,7 @@ git -C "$WT" push -q origin "HEAD:refs/heads/GC-4"
 write_full_checklist "$WT/.concertino/runs/GC-4/evidence/openspec/changes/some-change/design.md"
 write_passing_isolation_transcript "$WT/.concertino/runs/GC-4/evidence/.concertino/gate-chain-isolation-evidence/scripts__check-foo.mjs.md"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "GC-4"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "GC-4" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "exit 0: full evidence present for every touched script" "$RC" "0"
@@ -585,6 +607,7 @@ git -C "$WT" add -A
 git -C "$WT" -c user.email=t@t.com -c user.name=t commit -q -m "docs only"
 git -C "$WT" push -q origin "HEAD:refs/heads/GC-5"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "GC-5"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "GC-5" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "exit 0: non-gate-chain diff needs no evidence" "$RC" "0"
@@ -951,6 +974,7 @@ Some ordinary design content.
   with no separate opt-in step.' > "$DESIGN_MD"
 write_passing_isolation_transcript "$WT/.concertino/runs/ML-GC-1/evidence/.concertino/gate-chain-isolation-evidence/scripts__check-foo.mjs.md"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+complete_run "$WT" "ML-GC-1"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "ML-GC-1" ) >"$OUT" 2>"$ERR"
 RC=$?
 check "PROOF 2.7a: multi-line checklist answers (incl. EOF-terminated) pass" "$RC" "0"
@@ -992,6 +1016,7 @@ Some ordinary design content.
 **What happens on its first run?** It runs live under Husky.
 EOF
 ERR="$BASE/err.txt"
+complete_run "$WT" "ML-GC-2"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "ML-GC-2" ) >/dev/null 2>"$ERR"
 RC=$?
 check "GUARD 2.7b: empty-across-extent prompt fails" "$RC" "1"
@@ -1003,6 +1028,7 @@ sed -i 's/^\*\*What environment does it inherit, and from where?\*\*$/**What env
   "$DESIGN_MD"
 write_passing_isolation_transcript "$WT/.concertino/runs/ML-GC-2/evidence/.concertino/gate-chain-isolation-evidence/scripts__check-foo.mjs.md"
 OUT="$BASE/out2.txt"; ERR2="$BASE/err2.txt"
+complete_run "$WT" "ML-GC-2"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "ML-GC-2" ) >"$OUT" 2>"$ERR2"
 RC=$?
 check "GUARD 2.7b: failable by mutation (filled-in prompt + evidence passes)" "$RC" "0"
@@ -1107,6 +1133,7 @@ Some ordinary design content.
 - **What happens on its first run?** Runs live under Husky.
 EOF
 ERR="$BASE/err.txt"
+complete_run "$WT" "ML-GC-3"
 ( cd "$WT" && "$SCRIPT" delivery "$WT" "ML-GC-3" ) >/dev/null 2>"$ERR"
 RC=$?
 check "PROOF-IN-REVERSE 2.10: bulleted empty checklist prompt is still caught" "$RC" "1"
