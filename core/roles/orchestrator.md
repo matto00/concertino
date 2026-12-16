@@ -534,6 +534,12 @@ never a second, parallel implementation of it.
    scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch from run.start>" "<speed from run.start>" "<harness from run.start>"
    ```
 
+   This call writes a new `run.start`, and every verdict recorded before it
+   stops counting (CON-185): whichever phase step 3 resumes, the design,
+   evaluator and final gates must each run again before a PR is opened (design
+   first, then evaluator, then final). That is not a lock-out; the gate that
+   has to run again is named by `check-gate-verdicts.sh`.
+
    Parse `WORKTREE_PATH`/`DEV_PORT`/`BACKEND_PORT` exactly as ordinary Setup
    step 4 does. **If the script prints `FAIL`** — e.g. the branch itself was
    also deleted (a stale branch-cleanup job, alongside a manually-removed
@@ -677,7 +683,14 @@ from memory:
      iteration is cheap). **If the _same_ change request survives a round you
      believed you fixed, do not burn further rounds** — present that item to
      the human as an `ESCALATION` immediately. If still REFUTE at the last
-     round, escalate.
+     round, escalate. **Every escalation of a design-gate `REFUTE`** — at the
+     last round, or sooner because the same item survived — is raised with
+     **`options=proceed-to-execution,extend-design-gate,halt`** (CON-185).
+     Those tokens are a contract, like the final gate's: the recorded
+     `escalation.answered` `proceed-to-execution`, after the latest design-gate
+     verdict, is what lets the run's PR be opened and merged without a design
+     `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves a run an
+     owner chose to proceed with unable to open a PR.
    - **Methodology-carryover (CON-161): record this verdict immediately, before
      re-running the gate or resuming the executor — never defer.** Increment
      `workflow-state.md`'s `SKEPTIC_VERDICTS_TOTAL` and append one
@@ -799,7 +812,10 @@ bound lives in `workflow-state.md`, not this template-baked number).
 ### Cycle 1 — fresh spawns
 
 Read `DEV_PORT`/`BACKEND_PORT` from `workflow-state.md` (they were derived by
-`setup-worktree.sh`; if the file was lost, re-run it — idempotent, same ports).
+`setup-worktree.sh`). If the file was lost, read them from the `dev_port` and
+`backend_port` fields of the run's last `run.start` event instead of running
+setup again: a second `setup-worktree.sh` writes a new `run.start`, and every
+verdict recorded before it stops counting (CON-185).
 
 **Each spawn below is a single blocking call — issue it and consume its
 return value directly; there is no separate report to wait for afterward,
@@ -851,6 +867,25 @@ lifetime.) If the harness can't wait inline on a resume, or you otherwise
 find yourself not holding a result, poll for the new commit or the
 evaluator's report instead of returning control, or escalate.
 
+### A verdict counts only with its record (CON-185)
+
+After **every** return of the evaluator or of a skeptic, at either gate, check
+the run's `events.jsonl` (main checkout, `.concertino/runs/<TICKET_ID>/`) before
+you act on it: after the last `run.start` there must be a `verdict` event of that
+role (and `gate=` for a skeptic) with the verdict you were given and a `ref`
+that names a file that exists and is not empty. The scripts that open and merge
+the PR (`check-gate-verdicts.sh`, run by `assert-phase.sh delivery`,
+`check-pr-mergeable.sh` and `check-merge-readiness.sh`) read exactly that, and
+nothing else.
+
+If it is not there, the verdict is **no verdict**, whatever the return text
+says: a skeptic that returned CONFIRM as text only, because the harness told it
+not to write report files, has not confirmed anything (HEL-1139). Resume the
+evaluator, or spawn a fresh skeptic, for the same round and tell it the report
+file and the `verdict` event are part of its job. This does not use up a budget
+round. Do this at most twice, then raise a `BLOCKER`. **Never emit the `verdict`
+event yourself** (CON-194, below): it is the reviewer's own record.
+
 ### Verdict handling
 
 The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
@@ -861,7 +896,9 @@ The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
 - **FAIL, cycle < max** → read the report so you can pass `EVALUATION_REPORT_PATH`
   to the resumed executor; increment cycle.
 - **FAIL, cycle = max** → read the report (includes Critical Path), surface to
-  human, ask how to proceed.
+  human, ask how to proceed. The evaluator gate has **no owner override**: the
+  owner can grant more rounds, but the scripts will not open or merge a PR while
+  the latest evaluator verdict is not `PASS` (CON-185).
 
 ### Final gate (Skeptic)
 
@@ -888,9 +925,14 @@ path there is no other way the verdict reaches you.
   Delivery directly.
 - **REFUTE** → read the report; **resume the executor** with its change requests
   (pass the skeptic report path as `EVALUATION_REPORT_PATH`). **Wait for the
-  executor's return within this same turn, then wait the same way for the
-  re-spawned skeptic's verdict** — no evaluator re-check needed (the final
-  gate re-runs the gates itself). Increment `SKEPTIC_CYCLE`. Budget: read
+  executor's return within this same turn, then resume the evaluator, which
+  must `PASS` the fixed code, and only then spawn the skeptic fresh and wait
+  the same way for its verdict** (CON-185). The order is executor, evaluator,
+  skeptic: a fix that touches code makes the evaluator's earlier `PASS` stale
+  (`check-gate-verdicts.sh` refuses it with `STALE evaluator`), and a skeptic
+  `CONFIRM` is not a substitute for it. That extra evaluator run does not use
+  up `EXECUTION_CYCLES` when it passes; an evaluator `FAIL` there uses one, as
+  any evaluator `FAIL` does. Increment `SKEPTIC_CYCLE`. Budget: read
   `SKEPTIC_FINAL_ROUNDS` from `workflow-state.md` (the `default` speed's value
   is **{{var:budgets.skepticFinalRounds}}**, shown only as an illustrative
   example) REFUTE rounds; if still REFUTE, escalate with
@@ -957,10 +999,14 @@ required exactly as before.
    count against `SKEPTIC_FINAL_ROUNDS` and does not loop back to the
    executor on its own — a human decides whether the second skeptic's
    concern is real (loop back to the executor themselves) or the first
-   skeptic's `CONFIRM` was right (approve and proceed).
+   skeptic's `CONFIRM` was right (approve and proceed). Raise it with
+   **`options=proceed-to-delivery,extend-final-gate,halt`**, the final gate's
+   three tokens (CON-152, CON-185): the latest final-gate verdict is then the
+   `REFUTE`, and the human's recorded `proceed-to-delivery` is what clears it.
 4. **Both `REFUTE`** — resume the executor with the union of both reports'
    change requests (pass both as `EVALUATION_REPORT_PATH` — the executor
-   addresses every numbered item from either), then re-run **both** skeptics
+   addresses every numbered item from either), then resume the evaluator, which
+   must `PASS` the fixed code (CON-185), and only then re-run **both** skeptics
    fresh (not just one) and return to step 2. Counts once against
    `SKEPTIC_FINAL_ROUNDS` per round, same as the single-skeptic path.
 
@@ -1201,6 +1247,48 @@ Run directly (no subagent).
    phase, which fires only after step 3 below has already archived the
    change dir (see design.md Decision 2a).
 
+0a. **Gate verdict assertion (CON-185).** Run it once on HEAD, before the
+   squash and the archive, so that a missing or stale gate is found while the
+   change directory is still in place. `REVIEW_BASE_REMOTE` and
+   `REVIEW_BASE_BRANCH` are the values in `workflow-state.md`. The base is
+   fetched just before; if the fetch fails, pass `-` and the script says what
+   it could not verify:
+
+   ```bash
+   BASE="$REVIEW_BASE_REMOTE/$REVIEW_BASE_BRANCH"; git -C "$WORKTREE_PATH" fetch -q "$REVIEW_BASE_REMOTE" "$REVIEW_BASE_BRANCH" || BASE=-
+   scripts/concertino/check-gate-verdicts.sh "$WORKTREE_PATH" "$TICKET_ID" "<change-dir-root>" "$(git -C "$WORKTREE_PATH" rev-parse HEAD)" "$BASE"
+   ```
+
+   Exit `0` (`PASS`) → proceed. The same assertion runs again inside
+   `assert-phase.sh delivery` (step 4), `check-pr-mergeable.sh` (step 7) and,
+   on an agent-merge run, `check-merge-readiness.sh`; none of them is skipped
+   because this one passed.
+   - **Exit 1, `FAIL ... gate=design`, `... gate=final` or `evaluator gate not
+     passed`** (every missing gate is named in one run) → that gate has no
+     usable verdict in this run. Run it: the design gate on the plan, the
+     evaluator by resuming it, the final gate with a fresh skeptic, each as in
+     its own section, and check that its `verdict` event with an existing
+     `ref` is in the log ("A verdict counts only with its record"). A reason
+     "recorded before this run started" means a second `setup-worktree.sh`
+     (an address-failure run, a restored worktree) wrote a new `run.start`:
+     run the three gates again, design first, then evaluator, then final.
+     A reason "the latest verdict is REFUTE" at the design or final gate is the
+     human's to clear (`proceed-to-execution` or `proceed-to-delivery`); an
+     evaluator `FAIL` has no override, only a `PASS`.
+   - **Exit 4, `STALE <role> ...`** → code changed after that role's review.
+     Run the named gate again on the current head (evaluator, then the final
+     skeptic; the final skeptic always after the evaluator), then repeat the
+     call. This is "do work, then retry", not an escalation.
+   - **Any other exit** → a `BLOCKER`, with the script's stderr.
+
+   **A gate that must run again after the archive** (a base update, or a
+   refusal at step 4, 5 or 7 after step 3 moved the change directory): give the
+   reviewer the **archived** change directory as its change directory, so
+   `next-report-number.sh` finds it and numbers the report after the earlier
+   ones. When it returns, commit its report file under the archive directory
+   and push, then repeat the refused call. The reviewed code is unchanged by
+   that commit (it is under the planning prefix, which the comparison ignores),
+   so the new verdict stays valid.
 1. **Re-persist `design.md` once more, unconditionally, before the squash**
    (CON-132 — cheap and idempotent, mirrors Phase 1 step 6's persist call):
 
@@ -1235,7 +1323,11 @@ Run directly (no subagent).
    {{block:specArchive}}
 4. **Push the branch:** `git push -u origin <branch>`, then gate:
    `scripts/concertino/assert-phase.sh delivery "$WORKTREE_PATH" "<branch>" "$TICKET_ID"`. Do not
-   create the PR until this passes. (CON-132: this call now also fails
+   create the PR until this passes. (CON-185: it also fails when the run lacks a
+   design-gate `CONFIRM`, an evaluator `PASS` or a final-gate `CONFIRM`, each with
+   a report, or when code changed after the evaluator's or final skeptic's
+   review. Each reason names the gate; act on it as in step 0a, then repeat
+   this call.) (CON-132: this call now also fails
    closed if the branch's diff touches the commit-gate chain and either the
    `design.md` checklist or a per-script isolation-test transcript is
    missing — see step 1 above and `core/roles/executor.md` for where that
@@ -1298,7 +1390,16 @@ Run directly (no subagent).
      short bounded interval and re-invoke the same call; do not escalate or
      present the PR while this keeps returning PENDING, and do not treat
      repeated PENDING as a BLOCKER by itself (only a real `FAIL` is).
-   - **`FAIL <reason>`** (exit 1) → the PR is NOT ready. Never present it to
+   - **`STALE <role> ...`** (exit 4, CON-185) → code changed after that
+     role's review. Not an escalation: run the named gate again on the
+     current head as in step 0a (a gate run again after the archive uses the
+     archived change directory; commit and push its report), then repeat this
+     call. Only the first, with-`--update-base` call prints this as a `NOTE`
+     instead, because the re-review follows the base update.
+   - **`FAIL <reason>`** (exit 1) → the PR is NOT ready. (CON-185: a reason
+     naming `gate=design`, `gate=final` or the evaluator means the run has no
+     usable verdict of that gate, found by the branch; run it as in step 0a and
+     repeat the call. It is checked on every run, a human merge included.) Never present it to
      the human (or spawn the auditor) as clean. Treat it exactly like the
      existing escalation table's `BLOCKER` case: surface the specific
      reason (never a re-derived guess like "expected clean") to the human,
@@ -2070,7 +2171,8 @@ model a role runs on move.
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
 | Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}})        | escalate (evaluator emits Critical Path) |
 | Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
-| Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives) |
+| Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
+| Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
 | Executor debug (per symptom) | `DEBUG_ATTEMPTS` ({{var:budgets.debugAttempts}})             | executor escalates the symptom         |
 | Server start                 | 1 attempt (health-wait timeout)        | `BLOCKER` → human                      |
 | Speed resolution (`resolve-speed.sh`, via `setup-worktree.sh`) | 1 attempt | `BLOCKER` → human (unrecognized speed, or a harness with no model-tier data) |
@@ -2085,7 +2187,11 @@ model a role runs on move.
 - Never implement code or modify source files directly.
 - Track cycle count in `workflow-state.md` — survive compaction.
 - Do not proceed to delivery without **both** an evaluator PASS **and** a skeptic
-  `CONFIRM` on the final gate.
+  `CONFIRM` on the final gate, and a design-gate `CONFIRM` before them: each as a
+  recorded `verdict` event with a report that exists (CON-185), or the design
+  or final gate cleared by the owner's recorded answer. The scripts refuse the
+  PR and the merge otherwise. A verdict you only read in a return
+  text is no verdict, and you never write one yourself.
 - Cycles 2+ resume (warm) the executor and evaluator — **but the skeptic (and the
   auditor, when agent-merge runs) is always spawned fresh (cold)**, every
   invocation.

@@ -26,6 +26,8 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 has()  { if printf '%s' "$2" | grep -qF "$3"; then ok "$1"; else bad "$1" "expected to find [$3] in: $2"; fi; }
 
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/gate-run.sh"
+
 echo "check-pr-mergeable.sh (CON-122)"
 
 export CONCERTINO_MERGE_RECHECK_TIMEOUT_SEC=0
@@ -423,9 +425,16 @@ check "F.4 a required check that was skipped exits 1" "$RC" "1"
 has "F.5 the skipped required check is named with its conclusion" "$OUT" "test (22) (SKIPPED)"
 ci_case "$(rollup_json '[{"name":"test (16)","conclusion":"SUCCESS"},{"name":"test (22)","conclusion":"SUCCESS"},{"name":"labeler","conclusion":"SKIPPED"}]')"
 write_ci_config "$REQ"
+# CON-185: the branch has a recorded run, so the gate verdicts are checked and
+# stderr carries no "no run recorded" note. Removed again below.
+gv_start "$CREPO" GV-1 some-branch "$CREPO"
+gv_verdict "$CREPO" GV-1 skeptic design CONFIRM "$(git -C "$CREPO" rev-parse HEAD)"
+gv_verdict "$CREPO" GV-1 evaluator "" PASS "$(git -C "$CREPO" rev-parse HEAD)"
+gv_verdict "$CREPO" GV-1 skeptic final CONFIRM "$(git -C "$CREPO" rev-parse HEAD)"
 run_ci
 check "F.6 every required check successful passes" "$RC" "0"
 check "F.7 prints exactly PASS" "$OUT" "PASS"
+rm -rf "$CREPO/.concertino"
 ci_case "$(rollup_json '[{"name":"test (16)","conclusion":"SUCCESS"},{"name":"test (16)","conclusion":"SKIPPED"},{"name":"test (22)","conclusion":"SUCCESS"}]')"
 write_ci_config "$REQ"
 run_ci
@@ -604,7 +613,10 @@ DEPLOY="$(mktemp -d)"; CLEANUP_DIRS+=("$DEPLOY")
 mkdir -p "$DEPLOY/scripts/concertino/lib"
 cp "$SCRIPT" "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
 cp "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$DEPLOY/scripts/concertino/lib/"
-chmod +x "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
+# CON-185: the gate verdict check and what it needs (the full list).
+cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$DEPLOY/scripts/concertino/"
+cp "$SCRIPTS_DIR/lib/find-run.sh" "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$DEPLOY/scripts/concertino/lib/"
+chmod +x "$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$DEPLOY/scripts/concertino/check-gate-verdicts.sh"
 ci_case "$(empty_rollup)"
 OUT="$("$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$CREPO" "some-branch" 2>&1)"; RC=$?
 check "L.1 consuming-repo layout: an empty list is refused" "$RC" "1"

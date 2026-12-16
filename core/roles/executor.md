@@ -209,6 +209,12 @@ Commit all changes from `WORKTREE_PATH`:
 
 - Subject: `{{var:_ticketPrefixExample}} Description of what was done`
 - Trailer: `{{var:commitTrailer}}`
+- If you skip the commit hooks (`git commit -n` or `--no-verify`), say so and
+  say why, in the commit message and in your return (CON-185). Git records
+  nothing about a skipped hook, so no script can find one later; the evaluator
+  and the final skeptic run the gates themselves on the shipped content, and
+  an undisclosed skip they learn of is a finding. A skipped hook does not
+  replace running the verification gates in step 6.
 
 ### 7a. Escalation raise (CON-127)
 

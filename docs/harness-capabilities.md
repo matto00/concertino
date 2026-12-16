@@ -82,7 +82,10 @@ playing each role in turn:
 3. Executor: implement → run gates → commit.
 4. Evaluator: re-run gates → three-phase review → PASS / change requests.
 5. Skeptic (final gate): re-establish ground truth, trace ACs, run the app, judge UI.
-6. Orchestrator: squash → archive → push → PR → comment.
+6. Orchestrator: squash → archive → push → PR → comment. The PR needs a recorded
+   design-gate CONFIRM, evaluator PASS and final-gate CONFIRM, each with a report
+   that exists (`check-gate-verdicts.sh`, called by `assert-phase.sh delivery`,
+   `check-pr-mergeable.sh` and `check-merge-readiness.sh`); text alone is no verdict.
 7. Auditor (agent-merge only): verify the merge conditions
    (`check-merge-readiness.sh` plus a cold AC trace) and merge with
    `merge-pr.sh`, or escalate with the reason — strictly after step 6, since it operates on the PR step 6 just

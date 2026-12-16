@@ -1,0 +1,48 @@
+- `adapters/codex/prompt.md` — step 6 says a verdict counts only with its recorded report
+- `core/roles/auditor.md` — condition 3 follows the shared assertion; a FAIL naming a gate is an ESCALATE finding
+- `core/roles/evaluator.md` — the report and verdict event are part of the job; skipped hooks disclosed in the checklist
+- `core/roles/executor.md` — a commit made with -n or --no-verify is disclosed with its reason
+- `core/roles/orchestrator.md` — verdicts counted only with their record; D4 override options; delivery step 0a; run.start ports
+- `core/roles/skeptic.md` — the report and verdict event are part of the job
+- `core/scripts/README.md` — contract and limits of check-gate-verdicts.sh; the -n limit; check-pr-mergeable exit 4
+- `core/scripts/assert-phase.sh` — delivery calls check-gate-verdicts.sh
+- `core/scripts/check-gate-verdicts.sh` — new: the one assertion over the recorded gate verdicts (stale comparison moved here)
+- `core/scripts/check-merge-readiness.sh` — condition 3 calls check-gate-verdicts.sh; old log-reading code removed
+- `core/scripts/check-pr-mergeable.sh` — step 0b: finds the run by branch and calls check-gate-verdicts.sh
+- `core/scripts/lib/find-run.sh` — new: finds the run of a branch (jq only); keeps non-object lines from hiding a run; refuses on an unreadable log that names the branch
+- `core/scripts/lib/gate-verdicts.cjs` — new: judges the event log, one line per gate; reads sub_answers of a multi-part answer
+- `core/workflow-state.template.md` — comment on LAST_SKEPTIC_VERDICT: the log, not this field, is the record
+- `docs/harness-capabilities.md` — step 6 passage matches the new rule
+- `openspec/changes/gate-verdict-assertion/.openspec.yaml` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/design.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/evidence/full-suite.txt` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/history-check.sh` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/history-raw.txt` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/history.md` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/mutate.py` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/mutations.txt` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/evidence/red.txt` — the change record: proof
+- `openspec/changes/gate-verdict-assertion/proposal.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/skeptic-design-1.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/skeptic-design-2.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/specs/agent-merge/spec.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/specs/gate-verdict-assertion/spec.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/tasks.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/ticket.md` — the change record: planning and review file
+- `openspec/changes/gate-verdict-assertion/workflow-state.md` — the change record: planning and review file
+- `package.json` — check-gate-verdicts.test.sh added to the test chain
+- `scripts/concertino/README.md` — tracked copy refreshed from core/scripts/README.md
+- `scripts/concertino/assert-phase.sh` — tracked copy refreshed from core
+- `scripts/concertino/check-gate-verdicts.sh` — new tracked copy of core/scripts/check-gate-verdicts.sh
+- `scripts/concertino/check-merge-readiness.sh` — tracked copy refreshed from core
+- `scripts/concertino/check-pr-mergeable.sh` — tracked copy refreshed from core
+- `scripts/concertino/lib/find-run.sh` — new tracked copy of core/scripts/lib/find-run.sh
+- `scripts/concertino/lib/gate-verdicts.cjs` — new tracked copy of core/scripts/lib/gate-verdicts.cjs
+- `test/scripts/assert-phase.test.sh` — complete_run fixture before each delivery call; event counts ignore run.start and verdict
+- `test/scripts/check-gate-verdicts.test.sh` — new: script, caller, structural and text cases
+- `test/scripts/check-merge-readiness.test.sh` — fixture log has run.start, a design verdict, gate fields and real report files
+- `test/scripts/check-pr-mergeable.test.sh` — a recorded complete run for the branch; deployed copy list extended
+- `test/scripts/lib/gate-run.sh` — new: shared fixture helpers for a run with verdicts and reports
+- `test/scripts/merge-pr.test.sh` — fixture log records the three verdicts with reports; copy lists extended
+- `openspec/changes/gate-verdict-assertion/files-modified.md` — this list
+- `openspec/changes/gate-verdict-assertion/evaluation-1.md` — the cycle 1 evaluation report

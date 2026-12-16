@@ -10,7 +10,8 @@ set -uo pipefail
 #
 # <ARCHIVE_PREFIX> (CON-166, design.md Decision 1a) is the repo-root-relative
 # path (e.g. `openspec`, or `spec` for a `kind: none` spec provider) whose
-# planning-artifact tree condition 3's SHA-drift check ignores. Never
+# planning-artifact tree condition 3's SHA-drift check ignores (passed on to
+# check-gate-verdicts.sh). Never
 # hardcoded — it is supplied by the caller (the auditor role, from its
 # resolved change-dir root) so a project archiving under a different prefix
 # is not refused on every delivery.
@@ -54,34 +55,18 @@ set -uo pipefail
 #      anything else not enumerated here fails CLOSED immediately as
 #      "mergeability not yet determined: <status>", never falling through to
 #      a silent pass.
-#   3. This run's own gates passed — the latest role=evaluator `verdict`
-#      event in this ticket's event log (read from the MAIN checkout, the
-#      same resolution emit-event.sh uses) is PASS, and the latest
-#      role=skeptic `verdict` event is CONFIRM. (Why "latest" is sufficient
-#      without a separate design/final `gate` field: see design.md
-#      Decision 2 of the agent-merge-role change — by construction, the
-#      final-gate CONFIRM is always the most recent by the time the auditor
-#      runs.) CON-152: the skeptic leg is ALSO satisfied when the human
-#      answered a budget-exhaustion escalation `proceed-to-delivery` AFTER
-#      that latest skeptic verdict — an owner override, reported as such
-#      rather than as a CONFIRM. Read from `escalation.answered`, which only
-#      emit-event.sh's resolution path writes from a human's answer file, so
-#      no agent can forge it; an orchestrator-written verdict never clears
-#      this gate.
-#
-#      CON-166: condition 3 ALSO refuses when reviewed source content has
-#      moved. Verdicts now carry the SHA the role actually reviewed
-#      (`head_sha`, see emit-event.sh). The head actually being merged is
-#      GitHub's `headRefOid` (Decision 5), not local HEAD — the two are
-#      asserted equal (one re-query on a transient mismatch) before any
-#      comparison runs; a surviving mismatch is EXIT 1, not a stale outcome,
-#      since no amount of re-review fixes a diverged push. For each of the
-#      evaluator's latest PASS and the skeptic's latest CONFIRM, the check
-#      unions the paths the branch touched (relative to a freshly-fetched
-#      base ref) at review time and now, and refuses if that reviewed-vs-head
-#      diff — excluding only <ARCHIVE_PREFIX> — is non-empty (design.md
-#      Decision 1). A CON-152 owner override waives the skeptic leg only
-#      (Decision 6); the evaluator leg is never waived. See "STALE" below.
+#   3. This run's own gates passed — check-gate-verdicts.sh (CON-185) judges
+#      the log, the one place for these rules (see its header). The run needs,
+#      from its last run.start on, a design-gate skeptic CONFIRM, an evaluator
+#      PASS and a final-gate skeptic CONFIRM, each with a report that exists,
+#      the last two for the code being merged (CON-166). Every gate that is
+#      missing or refused is named in one run. This script passes it the
+#      verified PR head (GitHub's `headRefOid`, asserted equal to local HEAD
+#      before any comparison; a surviving mismatch is exit 1, not stale) and the
+#      base it has just fetched. Exit 1 from the check is a FAIL here, exit 4 is
+#      the STALE outcome below. An owner's `proceed-to-execution` or
+#      `proceed-to-delivery` answer (CON-152) clears a refused design or final
+#      gate, never a gate that never ran and never the evaluator.
 #
 #   4. Protected paths  — (CON-193) no path in BRANCH's diff against the
 #      review base matches any glob configured in
@@ -379,7 +364,7 @@ if [ "$FAILED" -eq 0 ] && [ "$CI_PENDING" -eq 0 ]; then
   fi
 fi
 
-# --- 3: this run's own gates passed -----------------------------------------
+# --- 3: this run's own gates passed (CON-185) --------------------------------
 if [ "$CI_PENDING" -ne 0 ]; then
   echo "PENDING ${CI_PENDING_MESSAGE}" >&2
   exit 3
@@ -389,324 +374,189 @@ ROOT="$(main_checkout)"
 if [ -z "${ROOT:-}" ]; then
   fail "could not resolve main checkout (not inside a git repo?)"
 else
-  LOG="${ROOT}/.concertino/runs/${TICKET_ID}/events.jsonl"
-  if [ ! -f "$LOG" ]; then
-    fail "no event log found for ${TICKET_ID} — cannot verify evaluator/skeptic verdicts"
-  else
-    # Read the log as JSONL: split into lines, parse each independently
-    # (dropping any malformed line rather than aborting on it — one torn
-    # write must not blind this check to every OTHER line in the log), then
-    # take the LAST role=evaluator / role=skeptic verdict event by append
-    # order. See this script's own header comment for why "latest" is
-    # sufficient without a design/final `gate` field.
-    GATE_INFO="$(jq -R -r -s '
-      (split("\n") | map(select(length > 0)) | map(try fromjson catch empty)) as $evs
-      | ($evs | map(select(.kind == "verdict" and .role == "evaluator")) | last) as $eve
-      | ($evs | map(select(.kind == "verdict" and .role == "skeptic")) | last) as $ske
-      | (($eve.verdict) // "MISSING") as $ev
-      | (($ske.verdict) // "MISSING") as $sk
-      | (($eve.head_sha) // "") as $evsha
-      | (($ske.head_sha) // "") as $sksha
-      | ([$evs | to_entries[] | select(.value.kind == "verdict" and .value.role == "skeptic")] | last | (.key // -1)) as $ski
-      | ([$evs | to_entries[] | select(.value.kind == "escalation.answered" and (.value.answer == "proceed-to-delivery"))] | last | (.key // -1)) as $ovi
-      | "EVAL=\($ev)\nSKEPTIC=\($sk)\nEVALSHA=\($evsha)\nSKEPTICSHA=\($sksha)\nOVERRIDE=\(if $ovi > $ski then "yes" else "no" end)"
-    ' "$LOG" 2>/dev/null)"
-    EVAL_VERDICT="$(printf '%s\n' "$GATE_INFO" | sed -n 's/^EVAL=//p')"
-    SKEPTIC_VERDICT="$(printf '%s\n' "$GATE_INFO" | sed -n 's/^SKEPTIC=//p')"
-    EVAL_SHA="$(printf '%s\n' "$GATE_INFO" | sed -n 's/^EVALSHA=//p')"
-    SKEPTIC_SHA="$(printf '%s\n' "$GATE_INFO" | sed -n 's/^SKEPTICSHA=//p')"
-    SKEPTIC_OVERRIDE="$(printf '%s\n' "$GATE_INFO" | sed -n 's/^OVERRIDE=//p')"
-    [ -z "$EVAL_VERDICT" ] && EVAL_VERDICT="MISSING"
-    [ -z "$SKEPTIC_VERDICT" ] && SKEPTIC_VERDICT="MISSING"
-    [ -z "$SKEPTIC_OVERRIDE" ] && SKEPTIC_OVERRIDE="no"
+  # The verdicts are judged by check-gate-verdicts.sh, which holds every rule
+  # (which gates, which report, the owner overrides, the reviewed-source
+  # comparison) and never fetches. The base is fetched here, once, after the
+  # head is verified; a failed fetch is passed on as `-`, never skipped.
+  C3_HEAD="${VERIFIED_HEAD:-$(git -C "$WORKTREE_PATH" rev-parse HEAD 2>/dev/null)}"
+  C3_BASE_REMOTE="origin/${PR_BASE_NAME}"
+  C3_FETCH_RC=1
+  GV_BASE="-"
+  if [ "$FAILED" -eq 0 ] && [ -n "$VERIFIED_HEAD" ]; then
+    # Always fetched, even though condition 0 did: a stale local base is the
+    # failure direction that bites.
+    (cd "$WORKTREE_PATH" && git fetch origin "$PR_BASE_NAME" >/dev/null 2>&1)
+    C3_FETCH_RC=$?
+    [ "$C3_FETCH_RC" -eq 0 ] && GV_BASE="$C3_BASE_REMOTE"
+  fi
+  "${SCRIPT_DIR}/check-gate-verdicts.sh" "$WORKTREE_PATH" "$TICKET_ID" "$ARCHIVE_PREFIX" "$C3_HEAD" "$GV_BASE" >/dev/null
+  GV_RC=$?
+  case "$GV_RC" in
+    0) ;;
+    1) FAILED=1 ;;
+    4) STALE=1 ;;
+    *) fail "check-gate-verdicts.sh exited ${GV_RC}" ;;
+  esac
 
-    [ "$EVAL_VERDICT" = "PASS" ] \
-      || fail "evaluator gate not passed (latest role=evaluator verdict: ${EVAL_VERDICT})"
-    # CON-152: an owner override of a budget-exhausted final gate is a
-    # legitimate resolution the gate previously had no way to represent, so
-    # ANY run resolved that way was permanently unmergeable by agent-merge.
-    # Same shape as CON-149/HEL-959, one layer up: a real non-failure state
-    # with no representation. Cleared by the HUMAN's recorded answer, never by
-    # an agent-written verdict -- `escalation.answered` is written only by
-    # emit-event.sh's own resolution path, from an answer file a human wrote,
-    # so no agent can forge one. An orchestrator-emitted CONFIRM standing in
-    # for an override would be a relayed authorization, which is not
-    # authority. The override must also POST-DATE the latest skeptic verdict
-    # (index comparison above), so a stale override from an earlier
-    # escalation can never clear a REFUTE raised after it. Reported
-    # distinguishably from a real CONFIRM so the log still says who cleared
-    # the gate.
-    if [ "$SKEPTIC_VERDICT" = "CONFIRM" ]; then
-      :
-    elif [ "$SKEPTIC_OVERRIDE" = "yes" ]; then
-      echo "NOTE skeptic gate cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: ${SKEPTIC_VERDICT}) — not a skeptic CONFIRM" >&2
-    else
-      fail "skeptic gate not confirmed (latest role=skeptic verdict: ${SKEPTIC_VERDICT})"
-    fi
-
-    # --- 3b: reviewed source has not moved (CON-166, design.md Decision 1) --
-    # Only meaningful once the gate VALUES above are known good — a role
-    # whose latest verdict isn't PASS/CONFIRM already fails above, and exit 1
-    # dominates exit 4 regardless (Decision 6a), so this is skipped whenever
-    # $FAILED is already set.
-    if [ "$FAILED" -eq 0 ] && [ -n "$VERIFIED_HEAD" ]; then
-      # Decision 1b: the base is the name condition 0 read from the PR
-      # (PR_BASE_NAME), never a second query and never a guess, then fetch
-      # unconditionally before any merge-base is computed — this is IN
-      # ADDITION to condition 0's own containment fetch, not a replacement
-      # for it. A stale (behind) local origin/<base> is the failure direction
-      # that bites: it would re-admit paths the branch already merged in as
-      # though they were still under review.
-      C3_BASE_REF="$PR_BASE_NAME"
-      C3_FETCH_OUT="$(cd "$WORKTREE_PATH" && git fetch origin "$C3_BASE_REF" 2>&1)"
-      C3_FETCH_RC=$?
-      C3_BASE_REMOTE="origin/${C3_BASE_REF}"
-
-      # stale_check <role> <reviewed_sha>
-      #
-      # Sets STALE=1 and prints one "STALE ..." line to stderr on any
-      # uncertainty or detected drift (design.md Decision 3: every
-      # uncertainty refuses, fail-closed). Prints nothing and leaves STALE
-      # untouched when the leg passes.
-      stale_check() {
-        local role="$1" reviewed="$2"
-        if [ -z "$reviewed" ]; then
-          STALE=1
-          echo "STALE ${role} verdict has no recorded head_sha — cannot verify reviewed source" >&2
-          return
-        fi
-        if ! git -C "$WORKTREE_PATH" cat-file -e "${reviewed}^{commit}" 2>/dev/null; then
-          STALE=1
-          echo "STALE ${role} reviewed SHA is unresolvable: ${reviewed}" >&2
-          return
-        fi
-        if [ $C3_FETCH_RC -ne 0 ]; then
-          STALE=1
-          echo "STALE ${role} could not fetch ${C3_BASE_REMOTE} to scope the comparison" >&2
-          return
-        fi
-        local mb_r mb_h
-        mb_r="$(git -C "$WORKTREE_PATH" merge-base "$C3_BASE_REMOTE" "$reviewed" 2>/dev/null)"
-        mb_h="$(git -C "$WORKTREE_PATH" merge-base "$C3_BASE_REMOTE" "$VERIFIED_HEAD" 2>/dev/null)"
-        if [ -z "$mb_r" ] || [ -z "$mb_h" ]; then
-          STALE=1
-          echo "STALE ${role} could not resolve a common ancestor with ${C3_BASE_REMOTE} for reviewed=${reviewed} head=${VERIFIED_HEAD}" >&2
-          return
-        fi
-        local paths_r paths_h rc
-        paths_r="$(git -C "$WORKTREE_PATH" diff --name-only "$mb_r" "$reviewed" 2>&1)"; rc=$?
-        if [ $rc -ne 0 ]; then
-          STALE=1
-          echo "STALE ${role} could not diff reviewed source (git error)" >&2
-          return
-        fi
-        paths_h="$(git -C "$WORKTREE_PATH" diff --name-only "$mb_h" "$VERIFIED_HEAD" 2>&1)"; rc=$?
-        if [ $rc -ne 0 ]; then
-          STALE=1
-          echo "STALE ${role} could not diff head source (git error)" >&2
-          return
-        fi
-        # Union of branch-touched paths at review time and now — NO exclusion
-        # applied here (design.md Decision 1, step 2).
-        local paths
-        paths="$(printf '%s\n%s\n' "$paths_r" "$paths_h" | sed '/^$/d' | sort -u)"
-        if [ -z "$paths" ]; then
-          # Decision 1c: empty PATHS passes explicitly. A pathspec list
-          # reduced to only the exclusion term means "everything except the
-          # prefix" to git, not "nothing" — invoking the diff below with an
-          # empty $paths would silently become the whole-commit comparison
-          # this check exists to reject.
-          return
-        fi
-        local -a patharr=()
-        while IFS= read -r p; do
-          [ -n "$p" ] && patharr+=("$p")
-        done <<< "$paths"
-        local diff_out
-        diff_out="$(git -C "$WORKTREE_PATH" diff --name-only "$reviewed" "$VERIFIED_HEAD" -- "${patharr[@]}" ":(exclude)${ARCHIVE_PREFIX}/*" 2>&1)"; rc=$?
-        if [ $rc -ne 0 ]; then
-          STALE=1
-          echo "STALE ${role} could not diff reviewed against head over the branch's own paths (git error)" >&2
-          return
-        fi
-        if [ -n "$diff_out" ]; then
-          STALE=1
-          local changed
-          changed="$(printf '%s' "$diff_out" | tr '\n' ',' | sed 's/,$//')"
-          echo "STALE ${role} reviewed=${reviewed} head=${VERIFIED_HEAD} changed=${changed}" >&2
-        fi
-      }
-
-      # The evaluator leg applies unconditionally, including on a CON-152
-      # override run (design.md Decision 6) — the override is the owner's
-      # judgment about the SKEPTIC's outstanding objections, never a
-      # statement that some later evaluator-reviewed commit was seen.
-      stale_check evaluator "$EVAL_SHA"
-      if [ "$SKEPTIC_OVERRIDE" = "yes" ]; then
-        echo "NOTE skeptic content check not performed — skeptic gate cleared by owner override (Decision 6)" >&2
-      else
-        stale_check skeptic "$SKEPTIC_SHA"
-      fi
-
-      # --- 4: no diff path matches a configured protectedPaths glob --------
-      # (design.md Decision 2/3/4/5.) Only reached when FAILED is still 0
-      # up to this point — a hard failure earlier already dominates (exit 1
-      # wins over exit 5 regardless, so there is nothing to gain by
-      # detecting a match under an already-failed run). Reuses
-      # C3_BASE_REMOTE/C3_FETCH_RC, the same freshly-fetched base condition
-      # 3's stale-check already resolved, rather than resolving a second
-      # base (Decision 5). The glob list is read from the MAIN checkout's
-      # concertino.config.json (Decision 2) — never from an argument or a
-      # worktree-local file — via an embedded `node -e`, matching
-      # check-gate-chain-change.sh's existing precedent for structured
-      # config reads in this script suite.
-      #
-      # CON-193 (skeptic-final-3.md, standing constraint C4): this SAME
-      # `node -e` call ALSO validates every entry with `isPlainRelativeGlob`
-      # — required from THIS worktree's own `lib/config.js`
-      # (`${REPO_ROOT}/lib/config.js`, resolved above), never re-derived in
-      # bash. Rounds 1-3 each independently reimplemented the accept/reject
-      # predicate in bash, and each reimplementation diverged from the JS
-      # original in a way nobody predicted in advance: round 1's denylist
-      # missed a leading space; round 3's bash `[[ =~ ]]` character class
-      # turned out to be LOCALE-COLLATION-AWARE under the ambient
-      # `LANG=en_US.UTF-8` and silently widened `[A-Za-z0-9._-]` to accept
-      # accented Latin letters (`"récord/**"` — ACCEPTED by bash,
-      # correctly REJECTED by the ASCII-only JS regex), so an entry that
-      # looks like it protects `record/**` was accepted by this backstop
-      # and then matched nothing under the real ASCII `record/` directory.
-      # Two independent reimplementations of one predicate can always
-      # disagree; the fix is not a fourth reimplementation but ONE
-      # predicate, called once, with bash only consuming its verdict.
-      PP_JSON="$(node -e '
-        try {
-          const fs = require("fs");
-          const path = require("path");
-          const cfgPath = path.join(process.argv[1], "concertino.config.json");
-          if (!fs.existsSync(cfgPath)) { process.stdout.write(JSON.stringify({ ok: true, patterns: [] })); process.exit(0); }
-          const raw = fs.readFileSync(cfgPath, "utf8");
-          const cfg = JSON.parse(raw);
-          const pp = (cfg.agentMerge && Array.isArray(cfg.agentMerge.protectedPaths)) ? cfg.agentMerge.protectedPaths : [];
-          // CON-193 (round 4, self-caught regression — the require below
-          // used to run UNCONDITIONALLY, before this length check): only
-          // resolve/require lib/config.js (and thus isPlainRelativeGlob)
-          // when there is something to validate. In a project that HAS a
-          // concertino.config.json (the ordinary case) but has not set
-          // protectedPaths, `pp` is `[]` here and there is nothing to
-          // validate — this is the SAME no-op guarantee the missing-
-          // config-file branch above already gives, just one JSON key
-          // deeper. A consuming repo never receives concertino`s own
-          // `lib/` (only `scripts/concertino/*.sh` and role/law templates
-          // are rendered into it) — REPO_ROOT there has no `lib/config.js`
-          // at all, so an unconditional `require` threw for EVERY project
-          // with agentMerge enabled and ANY concertino.config.json,
-          // regardless of protectedPaths, which is a much bigger break
-          // than the round-3 defect this predicate exists to close.
-          if (pp.length === 0) {
-            process.stdout.write(JSON.stringify({ ok: true, patterns: [] }));
-            process.exit(0);
-          }
-          const { isPlainRelativeGlob } = require(path.join(process.argv[2], "lib", "config.js"));
-          const bad = [];
-          pp.forEach((entry, i) => {
-            if (typeof entry !== "string" || !isPlainRelativeGlob(entry)) bad.push({ i, entry: String(entry) });
-          });
-          if (bad.length) {
-            process.stdout.write(JSON.stringify({ ok: false, bad }));
-          } else {
-            process.stdout.write(JSON.stringify({ ok: true, patterns: pp }));
-          }
-        } catch (e) {
-          process.stderr.write(String((e && e.message) || e));
-          process.exit(2);
+  if [ "$FAILED" -eq 0 ] && [ -n "$VERIFIED_HEAD" ]; then
+    # --- 4: no diff path matches a configured protectedPaths glob --------
+    # (design.md Decision 2/3/4/5.) Only reached when FAILED is still 0
+    # up to this point — a hard failure earlier already dominates (exit 1
+    # wins over exit 5 regardless, so there is nothing to gain by
+    # detecting a match under an already-failed run). Reuses
+    # C3_BASE_REMOTE/C3_FETCH_RC, the same freshly-fetched base condition
+    # 3's stale-check already resolved, rather than resolving a second
+    # base (Decision 5). The glob list is read from the MAIN checkout's
+    # concertino.config.json (Decision 2) — never from an argument or a
+    # worktree-local file — via an embedded `node -e`, matching
+    # check-gate-chain-change.sh's existing precedent for structured
+    # config reads in this script suite.
+    #
+    # CON-193 (skeptic-final-3.md, standing constraint C4): this SAME
+    # `node -e` call ALSO validates every entry with `isPlainRelativeGlob`
+    # — required from THIS worktree's own `lib/config.js`
+    # (`${REPO_ROOT}/lib/config.js`, resolved above), never re-derived in
+    # bash. Rounds 1-3 each independently reimplemented the accept/reject
+    # predicate in bash, and each reimplementation diverged from the JS
+    # original in a way nobody predicted in advance: round 1's denylist
+    # missed a leading space; round 3's bash `[[ =~ ]]` character class
+    # turned out to be LOCALE-COLLATION-AWARE under the ambient
+    # `LANG=en_US.UTF-8` and silently widened `[A-Za-z0-9._-]` to accept
+    # accented Latin letters (`"récord/**"` — ACCEPTED by bash,
+    # correctly REJECTED by the ASCII-only JS regex), so an entry that
+    # looks like it protects `record/**` was accepted by this backstop
+    # and then matched nothing under the real ASCII `record/` directory.
+    # Two independent reimplementations of one predicate can always
+    # disagree; the fix is not a fourth reimplementation but ONE
+    # predicate, called once, with bash only consuming its verdict.
+    PP_JSON="$(node -e '
+      try {
+        const fs = require("fs");
+        const path = require("path");
+        const cfgPath = path.join(process.argv[1], "concertino.config.json");
+        if (!fs.existsSync(cfgPath)) { process.stdout.write(JSON.stringify({ ok: true, patterns: [] })); process.exit(0); }
+        const raw = fs.readFileSync(cfgPath, "utf8");
+        const cfg = JSON.parse(raw);
+        const pp = (cfg.agentMerge && Array.isArray(cfg.agentMerge.protectedPaths)) ? cfg.agentMerge.protectedPaths : [];
+        // CON-193 (round 4, self-caught regression — the require below
+        // used to run UNCONDITIONALLY, before this length check): only
+        // resolve/require lib/config.js (and thus isPlainRelativeGlob)
+        // when there is something to validate. In a project that HAS a
+        // concertino.config.json (the ordinary case) but has not set
+        // protectedPaths, `pp` is `[]` here and there is nothing to
+        // validate — this is the SAME no-op guarantee the missing-
+        // config-file branch above already gives, just one JSON key
+        // deeper. A consuming repo never receives concertino`s own
+        // `lib/` (only `scripts/concertino/*.sh` and role/law templates
+        // are rendered into it) — REPO_ROOT there has no `lib/config.js`
+        // at all, so an unconditional `require` threw for EVERY project
+        // with agentMerge enabled and ANY concertino.config.json,
+        // regardless of protectedPaths, which is a much bigger break
+        // than the round-3 defect this predicate exists to close.
+        if (pp.length === 0) {
+          process.stdout.write(JSON.stringify({ ok: true, patterns: [] }));
+          process.exit(0);
         }
-      ' "$ROOT" "$REPO_ROOT" 2>&1)"
-      PP_RC=$?
-      if [ $PP_RC -ne 0 ]; then
-        # Decision 3, run-time fail-closed arm: an unreadable or unparseable
-        # config, or an unresolvable/unrequirable lib/config.js, refuses
-        # rather than proceeding as though nothing were protected.
-        fail "could not read/validate agentMerge.protectedPaths from main checkout config (${ROOT}/concertino.config.json) using ${REPO_ROOT}/lib/config.js: $(printf '%s' "$PP_JSON" | tr '\n' ' ' | cut -c1-200)"
-      else
-        PP_OK="$(printf '%s' "$PP_JSON" | jq -r '.ok' 2>/dev/null)"
-        if [ "$PP_OK" != "true" ]; then
-          # One or more entries failed lib/config.js's own
-          # isPlainRelativeGlob (the SAME predicate collectConfigIssues
-          # uses) — name every offending entry, exactly as
-          # collectConfigIssues would, and fail closed rather than
-          # proceeding with only the valid subset.
-          while IFS= read -r pp_bad_entry; do
-            fail "protectedPaths pattern is malformed (not a plain relative glob, per lib/config.js's isPlainRelativeGlob): ${pp_bad_entry}"
-          done < <(printf '%s' "$PP_JSON" | jq -r '.bad[]?.entry' 2>/dev/null)
+        const { isPlainRelativeGlob } = require(path.join(process.argv[2], "lib", "config.js"));
+        const bad = [];
+        pp.forEach((entry, i) => {
+          if (typeof entry !== "string" || !isPlainRelativeGlob(entry)) bad.push({ i, entry: String(entry) });
+        });
+        if (bad.length) {
+          process.stdout.write(JSON.stringify({ ok: false, bad }));
+        } else {
+          process.stdout.write(JSON.stringify({ ok: true, patterns: pp }));
+        }
+      } catch (e) {
+        process.stderr.write(String((e && e.message) || e));
+        process.exit(2);
+      }
+    ' "$ROOT" "$REPO_ROOT" 2>&1)"
+    PP_RC=$?
+    if [ $PP_RC -ne 0 ]; then
+      # Decision 3, run-time fail-closed arm: an unreadable or unparseable
+      # config, or an unresolvable/unrequirable lib/config.js, refuses
+      # rather than proceeding as though nothing were protected.
+      fail "could not read/validate agentMerge.protectedPaths from main checkout config (${ROOT}/concertino.config.json) using ${REPO_ROOT}/lib/config.js: $(printf '%s' "$PP_JSON" | tr '\n' ' ' | cut -c1-200)"
+    else
+      PP_OK="$(printf '%s' "$PP_JSON" | jq -r '.ok' 2>/dev/null)"
+      if [ "$PP_OK" != "true" ]; then
+        # One or more entries failed lib/config.js's own
+        # isPlainRelativeGlob (the SAME predicate collectConfigIssues
+        # uses) — name every offending entry, exactly as
+        # collectConfigIssues would, and fail closed rather than
+        # proceeding with only the valid subset.
+        while IFS= read -r pp_bad_entry; do
+          fail "protectedPaths pattern is malformed (not a plain relative glob, per lib/config.js's isPlainRelativeGlob): ${pp_bad_entry}"
+        done < <(printf '%s' "$PP_JSON" | jq -r '.bad[]?.entry' 2>/dev/null)
+      fi
+      # jq -e so an empty array is distinguishable from "one empty-string
+      # entry" (moot here — an empty string already fails
+      # isPlainRelativeGlob and would have set PP_OK=false above, but the
+      # no-op guarantee below still needs this array regardless).
+      mapfile -t PROTECTED_PATTERNS < <(printf '%s' "$PP_JSON" | jq -r '.patterns[]?' 2>/dev/null)
+      if [ "$PP_OK" = "true" ] && [ "${#PROTECTED_PATTERNS[@]}" -gt 0 ]; then
+        # Decision 5: reuse condition 3's already-fetched base when it
+        # resolved cleanly; otherwise resolve our own the same way
+        # condition 3 does, so condition 4 still works on a run where the
+        # stale-check's own base fetch failed but this run's gates
+        # otherwise passed (C3_FETCH_RC nonzero only fails the STALE leg,
+        # not FAILED).
+        if [ -n "${C3_BASE_REMOTE:-}" ] && [ "${C3_FETCH_RC:-1}" -eq 0 ]; then
+          PP_BASE_REMOTE="$C3_BASE_REMOTE"
+        else
+          PP_BASE_REF="$PR_BASE_NAME"
+          (cd "$WORKTREE_PATH" && git fetch origin "$PP_BASE_REF" >/dev/null 2>&1)
+          PP_BASE_REMOTE="origin/${PP_BASE_REF}"
         fi
-        # jq -e so an empty array is distinguishable from "one empty-string
-        # entry" (moot here — an empty string already fails
-        # isPlainRelativeGlob and would have set PP_OK=false above, but the
-        # no-op guarantee below still needs this array regardless).
-        mapfile -t PROTECTED_PATTERNS < <(printf '%s' "$PP_JSON" | jq -r '.patterns[]?' 2>/dev/null)
-        if [ "$PP_OK" = "true" ] && [ "${#PROTECTED_PATTERNS[@]}" -gt 0 ]; then
-          # Decision 5: reuse condition 3's already-fetched base when it
-          # resolved cleanly; otherwise resolve our own the same way
-          # condition 3 does, so condition 4 still works on a run where the
-          # stale-check's own base fetch failed but this run's gates
-          # otherwise passed (C3_FETCH_RC nonzero only fails the STALE leg,
-          # not FAILED).
-          if [ -n "${C3_BASE_REMOTE:-}" ] && [ "${C3_FETCH_RC:-1}" -eq 0 ]; then
-            PP_BASE_REMOTE="$C3_BASE_REMOTE"
-          else
-            PP_BASE_REF="$PR_BASE_NAME"
-            (cd "$WORKTREE_PATH" && git fetch origin "$PP_BASE_REF" >/dev/null 2>&1)
-            PP_BASE_REMOTE="origin/${PP_BASE_REF}"
-          fi
-          PP_MB="$(git -C "$WORKTREE_PATH" merge-base "$PP_BASE_REMOTE" "$VERIFIED_HEAD" 2>/dev/null)"
-          if [ -z "$PP_MB" ]; then
-            fail "protectedPaths check could not resolve a common ancestor with ${PP_BASE_REMOTE} for head=${VERIFIED_HEAD}"
-          else
-            for pat in "${PROTECTED_PATTERNS[@]}"; do
-              # CON-193 (skeptic-final-3.md, standing constraint C4): the
-              # plain-glob accept/reject decision for `$pat` was ALREADY
-              # made above, once, by `lib/config.js`'s isPlainRelativeGlob
-              # (via the `node -e` call) — this loop does not re-derive it.
-              # A pattern reaching this point has already passed that
-              # single predicate.
-              #
-              # The ONE bash-side check that remains is deliberately NOT
-              # delegated: an unclosed `[` character class. This is not a
-              # "what characters does a plain glob use" question (which
-              # is exactly the question rounds 1-3 kept getting wrong in
-              # bash) — it is "does GIT's OWN pathspec engine treat this
-              # syntactically-valid-by-our-rules string as matching
-              # nothing," which is a property of git's parser, not of our
-              # allow-list. `isPlainRelativeGlob` does not check bracket
-              # balance either (design.md Decision 3 / spec "malformed
-              # glob fails closed": git's `:(glob)` magic accepts an
-              # unclosed character class and silently matches nothing —
-              # measured behavior, unrelated to which characters are
-              # "safe"). `LC_ALL=C` is pinned around this one remaining
-              # `[[ =~ ]]` use so it cannot repeat round 3's mistake: the
-              # test itself is a negated single-character class
-              # (`[^]]*$`, "anything but a closing bracket"), which is not
-              # a collating range and should not be locale-sensitive, but
-              # pinning the locale here removes any doubt rather than
-              # relying on that reasoning holding forever.
-              if (LC_ALL=C; [[ "$pat" =~ \[[^]]*$ ]]); then
-                fail "protectedPaths pattern is malformed (unclosed '['): ${pat}"
-                continue
-              fi
-              PP_MATCH_OUT="$(git -C "$WORKTREE_PATH" diff --name-only "$PP_MB" "$VERIFIED_HEAD" -- ":(glob)${pat}" 2>&1)"
-              PP_MATCH_RC=$?
-              if [ $PP_MATCH_RC -ne 0 ]; then
-                fail "protectedPaths pattern is unusable (git rejected it): ${pat}: $(printf '%s' "$PP_MATCH_OUT" | tr '\n' ' ' | cut -c1-200)"
-                continue
-              fi
-              if [ -n "$PP_MATCH_OUT" ]; then
-                PROTECTED_MATCH=1
-                while IFS= read -r pp_path; do
-                  [ -n "$pp_path" ] && echo "PROTECTED ${pp_path}" >&2
-                done <<< "$PP_MATCH_OUT"
-              fi
-            done
-          fi
+        PP_MB="$(git -C "$WORKTREE_PATH" merge-base "$PP_BASE_REMOTE" "$VERIFIED_HEAD" 2>/dev/null)"
+        if [ -z "$PP_MB" ]; then
+          fail "protectedPaths check could not resolve a common ancestor with ${PP_BASE_REMOTE} for head=${VERIFIED_HEAD}"
+        else
+          for pat in "${PROTECTED_PATTERNS[@]}"; do
+            # CON-193 (skeptic-final-3.md, standing constraint C4): the
+            # plain-glob accept/reject decision for `$pat` was ALREADY
+            # made above, once, by `lib/config.js`'s isPlainRelativeGlob
+            # (via the `node -e` call) — this loop does not re-derive it.
+            # A pattern reaching this point has already passed that
+            # single predicate.
+            #
+            # The ONE bash-side check that remains is deliberately NOT
+            # delegated: an unclosed `[` character class. This is not a
+            # "what characters does a plain glob use" question (which
+            # is exactly the question rounds 1-3 kept getting wrong in
+            # bash) — it is "does GIT's OWN pathspec engine treat this
+            # syntactically-valid-by-our-rules string as matching
+            # nothing," which is a property of git's parser, not of our
+            # allow-list. `isPlainRelativeGlob` does not check bracket
+            # balance either (design.md Decision 3 / spec "malformed
+            # glob fails closed": git's `:(glob)` magic accepts an
+            # unclosed character class and silently matches nothing —
+            # measured behavior, unrelated to which characters are
+            # "safe"). `LC_ALL=C` is pinned around this one remaining
+            # `[[ =~ ]]` use so it cannot repeat round 3's mistake: the
+            # test itself is a negated single-character class
+            # (`[^]]*$`, "anything but a closing bracket"), which is not
+            # a collating range and should not be locale-sensitive, but
+            # pinning the locale here removes any doubt rather than
+            # relying on that reasoning holding forever.
+            if (LC_ALL=C; [[ "$pat" =~ \[[^]]*$ ]]); then
+              fail "protectedPaths pattern is malformed (unclosed '['): ${pat}"
+              continue
+            fi
+            PP_MATCH_OUT="$(git -C "$WORKTREE_PATH" diff --name-only "$PP_MB" "$VERIFIED_HEAD" -- ":(glob)${pat}" 2>&1)"
+            PP_MATCH_RC=$?
+            if [ $PP_MATCH_RC -ne 0 ]; then
+              fail "protectedPaths pattern is unusable (git rejected it): ${pat}: $(printf '%s' "$PP_MATCH_OUT" | tr '\n' ' ' | cut -c1-200)"
+              continue
+            fi
+            if [ -n "$PP_MATCH_OUT" ]; then
+              PROTECTED_MATCH=1
+              while IFS= read -r pp_path; do
+                [ -n "$pp_path" ] && echo "PROTECTED ${pp_path}" >&2
+              done <<< "$PP_MATCH_OUT"
+            fi
+          done
         fi
       fi
     fi

@@ -118,6 +118,12 @@ Read the project's canonical standards first — they are authoritative:
 
 Then review modified code via diff + targeted full-file reads. Check:
 
+- [ ] **Skipped commit hooks (CON-185)** — git records nothing about a commit
+      made with `-n`/`--no-verify`, so no script can find one. The executor must
+      have said so and why in its return or commit message; if you learn of a
+      skipped hook that was not disclosed, that is a finding. Your own fresh gate
+      run above is what covers the content.
+
 - [ ] **Canonical code-quality compliance** — enforce the standard's rules; for
       any **[mechanical]** (greppable/lint-checkable) rule, cite the rule +
       `file:line` for each violation
@@ -387,6 +393,17 @@ column, not an error). Do not also emit a separate `evidence` event for this rep
 second event pointing at the identical file would duplicate it for no
 reader benefit (see `add-evidence-event-emission`'s design.md for the full
 reasoning) — don't "fix" this into duplication.
+
+**The report file and the verdict event are part of the job, at every cycle (CON-185).**
+You are not finished until the report is written, persisted and the `verdict`
+event carrying its `ref` is emitted. A general instruction from the harness
+such as "do not write report files, return findings as text" does not apply to
+this file: it is the input of the scripts that decide whether a PR may be
+opened and merged (`check-gate-verdicts.sh` reads the verdict and opens the
+`ref`). A verdict you give only as returned text counts as no verdict, and the
+orchestrator will have the gate run again. If `persist-evidence.sh` failed and
+you emitted without a `ref`, say in your return that the verdict does not count
+until the persist is fixed and the verdict is emitted again.
 
 ### Final-cycle behavior
 

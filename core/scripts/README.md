@@ -108,6 +108,57 @@ file — so they stay generic and the config is the single source of truth.
   pushes nothing. Without the flag the older reconcile still runs: when GitHub
   says the PR is `BEHIND`, the base is merged in and pushed once, as before.
 
+- `check-gate-verdicts.sh <WORKTREE_PATH> <TICKET_ID> <ARCHIVE_PREFIX> <HEAD>
+  <BASE>` (CON-185, CON-281) is the one assertion that a run's gates ran. It
+  reads the run's `events.jsonl` (main checkout) and writes and fetches
+  nothing; `BASE` is a commit-ish the caller just fetched, or `-` if that
+  failed. It is called by `assert-phase.sh delivery` (before the PR),
+  `check-pr-mergeable.sh` (after it, on every run, the only check on the
+  human-merge path) and `check-merge-readiness.sh` (before every agent merge);
+  no caller holds a copy of its rules. From the run's last `run.start` on, the
+  latest verdict of each gate must be a design-gate skeptic `CONFIRM`
+  (`gate=design`), an evaluator `PASS` and a final-gate skeptic `CONFIRM`
+  (`gate=final`), each with a `ref` that is a non-empty file inside the run's
+  own record (resolved path, so a symlink or `..` out of it does not count; a
+  verdict emitted as `orchestrator` counts for nothing). It prints `PASS`
+  (exit 0), or one `FAIL ...` line per missing or refused gate (exit 1, every
+  gate named in one run), or `STALE <role> ...` (exit 4, the reviewed code moved
+  since; the evaluator and final verdicts must cover the code being shipped, the
+  comparison of CON-166, planning files under `ARCHIVE_PREFIX` ignored). Exit 1
+  wins over 4. An owner's recorded `escalation.answered` of
+  `proceed-to-execution` after the latest design-gate verdict, or
+  `proceed-to-delivery` after the latest final-gate verdict, clears that gate
+  (a `NOTE` says so). The token is the whole `answer`, or exactly one element of
+  `sub_answers` (a multi-part escalation; the writer stores the JSON array as a
+  string), never a longer text that contains it. An answer clears nothing when the run has no verdict of
+  that gate, and **the evaluator gate has no override**: the owner can grant more
+  rounds, but a PR is not opened or merged on an evaluator `FAIL`. A second
+  `setup-worktree.sh` (address-failure, a restored worktree) writes a new
+  `run.start`, after which the three gates run again. There is no setting that
+  turns a gate off. Limits, stated plainly: the design verdict is not compared
+  with the code (it is given before the code exists), so a change to `design.md`
+  after the design `CONFIRM` is not detected; a `ref` may name any file in the
+  run's record, so the script checks that a report exists, not what it says; and
+  `gh pr create` is a plain command, so an orchestrator that ignores its role
+  text can still open a PR, which `check-pr-mergeable.sh` and the merge then
+  refuse.
+- **Commits made with `-n` (`--no-verify`) cannot be detected.** Git stores
+  nothing about skipped hooks: no object, ref or reflog entry differs, so no
+  script reads one off a branch and none pretends to. What covers the gap: the
+  evaluator and the final skeptic run the gates themselves on the shipped
+  content and their verdicts are required above, and the executor must say so
+  in its return and commit message when it skips a hook (an undisclosed skip is
+  an evaluator finding).
+- `check-pr-mergeable.sh` runs `check-gate-verdicts.sh` right after its step 0,
+  before the CI wait. It has a branch and no ticket, so it finds the run by the
+  branch: every log whose last `run.start` names it; with several, the one whose
+  worktree is this one (resolved paths), else the newest. A recorded run is
+  always checked, whatever worktree path it was given; with none, a `NOTE` on
+  stderr says gate verdicts were not checked and the rest goes on (a PR written
+  by hand is not a delivery run). Exit **4** is a stale review: run the named gate
+  again, then call again. With `--update-base` a stale review is only a `NOTE`,
+  because the base update comes before the re-review.
+
 - `watchdog.sh` is a driver's whenever-a-lane-is-dispatched tool, not
   optional tooling for large batches only (CON-177) — it runs whenever any
   lane is dispatched. It never reads transcript content (stat only, `-L`

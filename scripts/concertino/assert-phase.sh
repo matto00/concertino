@@ -19,6 +19,12 @@ set -euo pipefail
 # shape). When omitted, the ticket id is inferred from the worktree path's
 # basename as a documented fallback — see GATE_TICKET below.
 #
+# `delivery` (CON-185) also asserts the run's gate verdicts, by calling
+# check-gate-verdicts.sh (a design-gate CONFIRM, an evaluator PASS and a
+# final-gate CONFIRM, each with a report, the last two for this HEAD). Each FAIL
+# or STALE line it prints becomes a reason here: act on it (run the named gate
+# again), then repeat the call.
+#
 # Prints "PASS <phase>" on success, "FAIL <reason>" (one per line) + non-zero
 # exit on failure.
 # ===========================================================================
@@ -344,6 +350,42 @@ case "$PHASE" in
               ;;
           esac
         done <<< "$GC_OUT"
+      fi
+    fi
+
+    # -----------------------------------------------------------------------
+    # CON-185: the run's three gate verdicts (design CONFIRM, evaluator PASS,
+    # final CONFIRM) must be recorded, with reports, for the code being
+    # shipped. check-gate-verdicts.sh holds every rule; this only calls it,
+    # with the base fetched here, and turns each FAIL/STALE line into a reason.
+    # -----------------------------------------------------------------------
+    GV_ROOT="$(main_checkout "$WORKTREE_PATH")" || GV_ROOT=""
+    if [ -z "$GV_ROOT" ]; then
+      fail "could not resolve main checkout to check the gate verdicts"
+    elif ! GV_PREFIX="$(node "${SCRIPT_DIR}/lib/merge-settings.cjs" archive-prefix "${GV_ROOT}/concertino.config.json" 2>&1)" || [ -z "$GV_PREFIX" ]; then
+      fail "could not derive the planning-artifact prefix to check the gate verdicts: $(printf '%s' "$GV_PREFIX" | tr '\n' ' ' | cut -c1-150)"
+    else
+      GV_REMOTE="${CONCERTINO_BASE_REMOTE:-origin}"
+      GV_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
+      GV_BASE="-"
+      if git_child -C "$WORKTREE_PATH" fetch --quiet "$GV_REMOTE" "$GV_BRANCH" >/dev/null 2>&1; then
+        GV_BASE="${GV_REMOTE}/${GV_BRANCH}"
+      fi
+      GV_HEAD="$(git_child -C "$WORKTREE_PATH" rev-parse HEAD 2>/dev/null)" || GV_HEAD=""
+      if GV_OUT="$("${SCRIPT_DIR}/check-gate-verdicts.sh" "$WORKTREE_PATH" "$GATE_TICKET" "$GV_PREFIX" "$GV_HEAD" "$GV_BASE" 2>&1 >/dev/null)"; then
+        GV_RC=0
+      else
+        GV_RC=$?
+      fi
+      while IFS= read -r gv_line; do
+        case "$gv_line" in
+          FAIL\ *)  fail "${gv_line#FAIL }" ;;
+          STALE\ *) fail "$gv_line" ;;
+          NOTE\ *)  echo "$gv_line" >&2 ;;
+        esac
+      done <<< "$GV_OUT"
+      if [ "$GV_RC" -ne 0 ] && [ "$FAILED" -eq 0 ]; then
+        fail "check-gate-verdicts.sh exited ${GV_RC}"
       fi
     fi
 

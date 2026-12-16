@@ -26,6 +26,13 @@ set -uo pipefail
 #      never rebase or force-push. A real conflict aborts the merge and falls
 #      through to the ordinary BEHIND failure. With --update-base this step
 #      is judged by git ancestry (see above).
+#   0b. The run's gate verdicts (CON-185), by check-gate-verdicts.sh: a
+#      design-gate CONFIRM, an evaluator PASS and a final-gate CONFIRM with
+#      reports, the last two for this HEAD. The run is found by BRANCH (the
+#      last run.start of a log in the main checkout names it); a branch with
+#      no recorded run gets a NOTE and goes on. FAIL lines exit 1; a stale
+#      review exits 4 (run the named gate again, then call this script again),
+#      or is only a NOTE with --update-base.
 #   1. CI, by lib/ci-gate.sh (judged by lib/ci-rollup.cjs). A pass needs at
 #      least one successful check on the commit being merged, every check in
 #      `ci.requiredChecks` successful, and nothing failed, cancelled or
@@ -42,7 +49,9 @@ set -uo pipefail
 # Prints "PASS" and exits 0 only when the PR is mergeable and CI is green.
 # NOTE lines (for example "no CI was checked") go to stderr, so stdout stays
 # exactly PASS. Prints "PENDING <text>" and exits 3 when there is no verdict
-# yet (re-invoke; not a failure). Otherwise prints one "FAIL <reason>" line to
+# yet (re-invoke; not a failure). Prints "STALE <role> ..." and exits 4 when
+# the reviewed code moved after that role's verdict (CON-185): run the named gate
+# again, then call again. Otherwise prints one "FAIL <reason>" line to
 # stderr and exits 1. A `gh` call failing outright is worded "could not query
 # ... via gh" so the caller can treat it as an environmental BLOCKER.
 #
@@ -60,6 +69,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/ci-gate.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/find-run.sh"
 
 USAGE="usage: check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH> [--update-base]"
 UPDATE_BASE=0
@@ -99,6 +110,47 @@ else
 fi
 if [ $? -ne 0 ]; then
   fail "$RECONCILE_MSG"
+fi
+
+# --- 0b: the run's gate verdicts (CON-185) ----------------------------------
+# check-gate-verdicts.sh holds the rules. The run is found by the branch alone
+# (this script has no ticket); a branch with no recorded run is not a delivery
+# run, and that is said on stderr. With --update-base a stale review is only a
+# note: the base update comes before the re-review, and the merge check
+# follows. Exit 4 from here means the same as from check-merge-readiness.sh:
+# run the named gate again on the current head, then call this script again.
+GV_COMMON="$(git -C "$WORKTREE_PATH" rev-parse --git-common-dir 2>/dev/null)"
+case "$GV_COMMON" in
+  "") GV_ROOT="" ;;
+  /*) GV_ROOT="$(cd "$(dirname "$GV_COMMON")" 2>/dev/null && pwd)" ;;
+  *)  GV_ROOT="$(cd "$WORKTREE_PATH" && cd "$GV_COMMON" 2>/dev/null && cd .. && pwd)" ;;
+esac
+[ -n "$GV_ROOT" ] || fail "could not resolve main checkout to check the gate verdicts"
+GV_TICKET="$(find_run_by_branch "${GV_ROOT}/.concertino/runs" "$BRANCH" "$WORKTREE_PATH")" || exit 1
+if [ -z "$GV_TICKET" ]; then
+  echo "NOTE no run is recorded for branch ${BRANCH}, so gate verdicts were not checked" >&2
+else
+  GV_PREFIX="$(node "${SCRIPT_DIR}/lib/merge-settings.cjs" archive-prefix "${GV_ROOT}/concertino.config.json" 2>&1)" \
+    || fail "could not derive the planning-artifact prefix to check the gate verdicts: $(printf '%s' "$GV_PREFIX" | tr '\n' ' ' | cut -c1-150)"
+  if ! pr_base_name "$WORKTREE_PATH" "$BRANCH"; then
+    fail "$PR_BASE_MESSAGE"
+  fi
+  GV_BASE="-"
+  if (cd "$WORKTREE_PATH" && git fetch origin "$PR_BASE_NAME" >/dev/null 2>&1); then
+    GV_BASE="origin/${PR_BASE_NAME}"
+  fi
+  GV_ERR="$("${SCRIPT_DIR}/check-gate-verdicts.sh" "$WORKTREE_PATH" "$GV_TICKET" "$GV_PREFIX" "$(git -C "$WORKTREE_PATH" rev-parse HEAD)" "$GV_BASE" 2>&1 >/dev/null)"
+  GV_RC=$?
+  if [ "$GV_RC" -eq 4 ] && [ "$UPDATE_BASE" -eq 1 ]; then
+    printf '%s\n' "$GV_ERR" | sed 's/^STALE /NOTE stale review, checked again at the merge: /' >&2
+  elif [ "$GV_RC" -ne 0 ]; then
+    [ -n "$GV_ERR" ] && printf '%s\n' "$GV_ERR" >&2
+    [ "$GV_RC" -eq 1 ] || [ "$GV_RC" -eq 4 ] || echo "FAIL check-gate-verdicts.sh exited ${GV_RC}" >&2
+    [ "$GV_RC" -eq 4 ] && exit 4
+    exit 1
+  else
+    [ -n "$GV_ERR" ] && printf '%s\n' "$GV_ERR" >&2
+  fi
 fi
 
 # --- 1: CI green, polled to a terminal state --------------------------------

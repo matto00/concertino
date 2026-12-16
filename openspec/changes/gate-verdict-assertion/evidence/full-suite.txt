@@ -1,0 +1,78 @@
+# Full suite for CON-185 (package.json 'test' chain, run in pieces, one process at a time, nice -n 19)
+# TMPDIR is the scratch folder, which lies inside the concertino main checkout. That makes every test that
+# wants a directory outside any git repo, and every eject test (the main checkout's core differs from this
+# worktree's), fail for a reason unrelated to this change. Each failure below was run on the base commit
+# c9736a6 too; the eject cases pass with TMPDIR in a separate git repo.
+
+## 1. node --test test/*.test.js test/widgets/*.test.js
+worktree (TMPDIR in scratch, cycle 2): # tests 4029 # pass 4014 # fail 15
+base c9736a6 (same TMPDIR):  # tests 4029 # pass 4019 # fail 10 
+failing in worktree but not on base (5, all eject, environmental):
+  eject --harness=claude-code,opencode renders two headered sections in list order
+  eject --role=bogus --harness=claude-code,opencode prints exactly one "unknown role" error, no stdout, exits non-zero
+  eject --role=bogus --harness=codex produces the same single "unknown role" shape as the multi-harness case
+  eject --role=executor with no --harness and with --harness=claude-code produce identical stdout
+  eject --role=skeptic --harness=codex (single, unsupported) exits non-zero with no stdout
+node --test test/eject.test.js with TMPDIR in a separate git repo: 9 tests, 9 pass, 0 fail
+
+## 2. the bash suites, in chain order (exit code, then the last line), cycle 2 rerun after the fixes
+exit=0  bash test/scripts/emit-event.test.sh  ::   244 passed, 0 failed
+exit=1  bash test/scripts/persist-evidence.test.sh  ::   180 passed, 3 failed
+exit=0  bash test/scripts/next-report-number.test.sh  ::   20 passed, 0 failed
+exit=0  bash test/scripts/next-ticket-id.test.sh  ::   36 passed, 0 failed
+exit=0  bash test/scripts/gather-escalation-context.test.sh  ::   48 passed, 0 failed
+exit=0  bash test/scripts/premise-validation-demonstration.test.sh  ::   9 passed, 0 failed
+exit=1  bash test/scripts/triage-followup.test.sh  ::   41 passed, 3 failed
+exit=0  bash test/scripts/now-ms.test.sh  :: 26 passed, 0 failed
+exit=0  bash test/scripts/assert-phase.test.sh  ::   136 passed, 0 failed
+exit=0  bash test/scripts/start-servers.test.sh  ::   38 passed, 0 failed
+exit=0  bash test/scripts/stop-servers.test.sh  :: stop-servers.sh: 17 passed, 0 failed
+exit=0  bash test/scripts/watch-smoke.test.sh  ::   60 passed, 0 failed
+exit=0  bash test/scripts/doctor-artifacts.test.sh  ::   13 passed, 0 failed
+exit=0  bash test/scripts/ticket-pattern.test.sh  ::   17 passed, 0 failed
+exit=0  bash test/scripts/ticket-state-vocabulary.test.sh  ::   6 passed, 0 failed
+exit=0  bash test/scripts/escalation-loop.test.sh  ::   75 passed, 0 failed
+exit=0  bash test/scripts/escalation-raise-wait.test.sh  ::   29 passed, 0 failed
+exit=0  bash test/scripts/sync-core-resolution.test.sh  ::   35 passed, 0 failed
+exit=0  bash test/scripts/harness-identity.test.sh  ::   50 passed, 0 failed
+exit=0  bash test/scripts/resolve-speed.test.sh  ::   35 passed, 0 failed
+exit=0  bash test/scripts/cleanup.test.sh  ::   162 passed, 0 failed
+exit=0  bash test/scripts/doctor-base-branch.test.sh  ::   12 passed, 0 failed
+exit=0  bash test/scripts/doctor-ollama-models.test.sh  ::   24 passed, 0 failed
+exit=0  bash test/scripts/auditor-render.test.sh  ::   145 passed, 0 failed
+exit=0  bash test/scripts/check-gate-verdicts.test.sh  :: passed: 192  failed: 0
+exit=0  bash test/scripts/check-merge-readiness.test.sh  ::   230 passed, 0 failed
+exit=1  bash test/scripts/phase4-teardown-guard.test.sh  :: 57 passed, 1 failed
+exit=0  bash test/scripts/opencode-render.test.sh  ::   25 passed, 0 failed
+exit=0  bash test/scripts/codex-ollama-render.test.sh  ::   27 passed, 0 failed
+exit=0  bash test/scripts/codex-role-render.test.sh  ::   19 passed, 0 failed
+exit=1  bash test/scripts/check-agent-merge-permission.test.sh  ::   79 passed, 1 failed
+exit=0  bash test/scripts/agent-merge-permission-render.test.sh  ::   34 passed, 0 failed
+exit=0  bash test/scripts/set-ticket-state.test.sh  ::   52 passed, 0 failed
+exit=0  bash test/scripts/local-provider-render.test.sh  ::   11 passed, 0 failed
+exit=0  bash test/scripts/standalone-triage-render.test.sh  ::   23 passed, 0 failed
+exit=0  bash test/scripts/report-cost.test.sh  ::   32 passed, 0 failed
+exit=0  bash test/scripts/squash-branch.test.sh  :: squash-branch.test.sh: 114 passed, 0 failed
+exit=0  bash test/scripts/check-gate-chain-change.test.sh  :: check-gate-chain-change.sh: 8 passed, 0 failed
+exit=0  bash test/scripts/test-gate-in-isolation.test.sh  :: test-gate-in-isolation.sh: 9 passed, 0 failed
+exit=0  bash test/scripts/tui-attached.test.sh  ::   10 passed, 0 failed
+exit=0  bash test/scripts/openspec-validate-cmd.test.sh  ::   10 passed, 0 failed
+exit=0  bash test/scripts/rendered-scripts-drift.test.sh  ::   19 passed, 0 failed
+exit=0  bash test/scripts/rendered-copy.test.sh  :: 37 passed, 0 failed
+exit=0  bash test/scripts/check-constraints-carryover.test.sh  :: check-constraints-carryover.sh: 16 passed, 0 failed
+exit=0  bash test/scripts/assert-cwd.test.sh  :: Results: 11 passed, 0 failed
+exit=0  bash test/scripts/cwd-guard-render.test.sh  :: Results: 14 passed, 0 failed
+exit=1  bash test/scripts/watchdog.test.sh  :: watchdog.sh: 76 passed, 1 failed
+exit=0  bash test/scripts/resolve-review-base.test.sh  :: resolve-review-base.sh: 32 passed, 0 failed
+exit=0  bash test/scripts/check-pr-mergeable.test.sh  :: check-pr-mergeable.sh: 163 passed, 0 failed
+exit=0  bash test/scripts/merge-pr.test.sh  ::   320 passed, 0 failed
+exit=0  bash test/scripts/await-sentinel.test.sh  :: await-sentinel.test.sh: 16 passed, 0 failed
+exit=0  bash test/scripts/tmp-leak-guard.test.sh  ::   4 passed, 0 failed
+exit=0  bash test/scripts/instrumentation-digest.test.sh  ::   16 passed, 0 failed
+exit=0  bash test/scripts/plugin-mod.test.sh  :: plugin-mod.test.sh: ok
+exit=0  bash test/scripts/agent-guard-render.test.sh  ::   27 passed, 0 failed
+chain done
+
+## 3. the five failing bash suites on the base commit c9736a6, same TMPDIR
+persist-evidence 180 passed 3 failed; triage-followup 41 passed 3 failed; phase4-teardown-guard 57 passed 1 failed;
+check-agent-merge-permission 79 passed 1 failed; watchdog 76 passed 1 failed  (identical to the worktree)

@@ -36,6 +36,12 @@ LAST_EVAL_VERDICT: PASS | FAIL | BLOCKER | —
 LAST_EVAL_REPORT: <path or —>
 SKEPTIC_CYCLE: <n>
 LAST_SKEPTIC_VERDICT: CONFIRM | REFUTE | BLOCKER | —
+# CON-185: LAST_EVAL_VERDICT and LAST_SKEPTIC_VERDICT are this file's own
+# accounting, never the record the scripts judge. A gate counts only through
+# the run's events.jsonl: the reviewer's own `verdict` event after the last
+# `run.start`, with a `ref` that names a report that exists. A second
+# `setup-worktree.sh` writes a new `run.start`, after which all three gates
+# must run again; read lost ports from the last `run.start` instead.
 # Resolved once at Setup (per-run override wins over agentMerge.enabled config
 # default) and never recomputed — survives compaction/resume like every other
 # run-level decision here.
