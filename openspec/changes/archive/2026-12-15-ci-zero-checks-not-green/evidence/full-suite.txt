@@ -1,0 +1,67 @@
+# npm test (full chain, TMPDIR outside any git repo), final run before commit
+# tests 3971
+# pass 3971
+# fail 0
+# cancelled 0
+# skipped 0
+  94 passed, 0 failed
+  244 passed, 0 failed
+  183 passed, 0 failed
+  20 passed, 0 failed
+  36 passed, 0 failed
+  48 passed, 0 failed
+  9 passed, 0 failed
+  44 passed, 0 failed
+  136 passed, 0 failed
+  38 passed, 0 failed
+stop-servers.sh: 17 passed, 0 failed
+  60 passed, 0 failed
+  13 passed, 0 failed
+  17 passed, 0 failed
+  6 passed, 0 failed
+  75 passed, 0 failed
+  29 passed, 0 failed
+  35 passed, 0 failed
+  50 passed, 0 failed
+  35 passed, 0 failed
+  162 passed, 0 failed
+  12 passed, 0 failed
+  24 passed, 0 failed
+  14 passed, 0 failed
+  178 passed, 0 failed
+58 passed, 0 failed
+  25 passed, 0 failed
+  27 passed, 0 failed
+  19 passed, 0 failed
+  16 passed, 0 failed
+  34 passed, 0 failed
+  52 passed, 0 failed
+  11 passed, 0 failed
+  23 passed, 0 failed
+  32 passed, 0 failed
+squash-branch.test.sh: 114 passed, 0 failed
+check-gate-chain-change.sh: 8 passed, 0 failed
+test-gate-in-isolation.sh: 9 passed, 0 failed
+  10 passed, 0 failed
+  10 passed, 0 failed
+  19 passed, 0 failed
+37 passed, 0 failed
+check-constraints-carryover.sh: 16 passed, 0 failed
+Results: 11 passed, 0 failed
+Results: 14 passed, 0 failed
+watchdog.sh: 77 passed, 0 failed
+resolve-review-base.sh: 32 passed, 0 failed
+check-pr-mergeable.sh: 116 passed, 0 failed
+await-sentinel.test.sh: 16 passed, 0 failed
+  4 passed, 0 failed
+  16 passed, 0 failed
+  27 passed, 0 failed
+npm test exit=0
+
+# Cycle 2 run (after the evaluation-1 fixes)
+# tests 3973
+# pass 3973
+# fail 0
+# cancelled 0
+# skipped 0
+npm test exit=0

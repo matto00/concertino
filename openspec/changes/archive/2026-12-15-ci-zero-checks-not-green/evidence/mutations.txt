@@ -1,0 +1,235 @@
+# CON-207 mutation runs. One change at a time to a temporary copy of the gate
+# (core/scripts/lib/ci-rollup.cjs or ci-gate.sh); the copy is judged by
+# test/scripts/check-pr-mergeable.test.sh and test/ci-rollup.test.js.
+# "killed" means at least one test failed. The first FAIL lines of each run are kept.
+# Notes:
+#  - M03 first targeted a redundant hasOwnProperty clause (equivalent mutant, it
+#    survived). The clause was removed from the module and M03 now makes a
+#    missing key read as an empty list.
+#  - M22 first survived. Case J.10-J.12 (overall limit reached while nothing
+#    is running) was added; the M22 block below is the rerun against it. The other
+#    blocks ran against the suite before J.10-J.12 existed and none depends on them.
+#  - test/ci-rollup.test.js was afterwards changed only to create temp dirs through
+#    test/support/tmp (a repo guard requires it); no assertion changed.
+#  - The same module backs check-merge-readiness.sh; its suite (C1-C17) was not
+#    mutated separately.
+
+=== M01 empty list passes  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 99 passed, 14 failed
+      FAIL A.1 empty rollup exits 1
+      FAIL A.2 empty rollup says no checks are registered
+      FAIL A.3 empty rollup says it is not a check failure
+      FAIL A.4 empty rollup names the config setting
+      FAIL A.6 empty rollup does not print PASS
+      FAIL A.7 null rollup exits 1
+  unit tests exit=1
+    not ok 9 - judge: an empty or null list is UNSETTLED with the no-checks message
+    not ok 32 - cli: UNSETTLED carries the fail message with the elapsed seconds; PASS carries notes
+  RESULT: killed (a test fails)
+=== M02 unparseable response passes  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 111 passed, 2 failed
+      FAIL B.1 unparseable response exits 1
+      FAIL B.2 unparseable response is the gh-query failure
+  unit tests exit=1
+    not ok 30 - cli: not JSON on stdin is a gh-query FAIL
+  RESULT: killed (a test fails)
+=== M03 missing list key is read as an empty list  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 112 passed, 1 failed
+      FAIL B.4 response without the key is the gh-query failure
+  unit tests exit=1
+    not ok 8 - judge: a response that is not an object or has no list is a gh-query FAIL
+  RESULT: killed (a test fails)
+=== M04 skipped/neutral count as success  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 109 passed, 4 failed
+      FAIL C.1 only skipped/neutral checks exits 1
+      FAIL C.2 names the skipped check
+      FAIL C.3 names the neutral check
+      FAIL G.9 declared no CI: the note is printed
+  unit tests exit=1
+    not ok 14 - judge: only SKIPPED/NEUTRAL is UNSETTLED and names them
+    not ok 27 - judge: hasChecks false passes an empty list and a skipped-only list with a note
+  RESULT: killed (a test fails)
+=== M05 absent required check is ignored  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 108 passed, 5 failed
+      FAIL F.1 a required check that never appears exits 1
+      FAIL F.2 the absent check is named
+      FAIL F.3 the message names the config key
+      FAIL L.4 consuming-repo layout: requiredChecks is enforced
+      FAIL L.5 consuming-repo layout: names the absent check
+  unit tests exit=1
+    not ok 23 - judge: an absent required check is UNSETTLED and named
+  RESULT: killed (a test fails)
+=== M06 required check that is not SUCCESS is ignored  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 109 passed, 4 failed
+      FAIL F.4 a required check that was skipped exits 1
+      FAIL F.5 the skipped required check is named with its conclusion
+      FAIL F.8 a required name reported twice needs every entry successful
+      FAIL F.9 the non-successful entry is named
+  unit tests exit=1
+    not ok 24 - judge: a required check that is skipped fails and names its conclusion
+    not ok 25 - judge: a required name reported twice needs every entry successful
+    not ok 26 - judge: a skipped required check beats an absent one
+  RESULT: killed (a test fails)
+=== M07 cancelled alone passes  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 110 passed, 3 failed
+      FAIL D.2 cancelled alone names the leg
+      FAIL D.3 cancelled alone says it is not a test failure
+      FAIL G.7 declared no CI: a cancelled check still fails
+  unit tests exit=1
+    not ok 17 - judge: cancelled alone is incomplete, not a test failure
+    not ok 28 - judge: hasChecks false never hides a failed, cancelled or running check
+  RESULT: killed (a test fails)
+=== M08 cancelled is reported as a plain failure  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 108 passed, 5 failed
+      FAIL D.2 cancelled alone names the leg
+      FAIL D.3 cancelled alone says it is not a test failure
+      FAIL D.4 cancelled alone is not listed as failed
+      FAIL D.7 the cancelled leg is listed separately
+      FAIL D.8 the cancelled leg is not in the failed list
+  unit tests exit=1
+    not ok 16 - judge: failed plus cancelled lists them separately
+    not ok 17 - judge: cancelled alone is incomplete, not a test failure
+    not ok 19 - judge: running beats cancelled-only
+  RESULT: killed (a test fails)
+=== M09 list for another commit is judged  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 108 passed, 5 failed
+      FAIL K.2 the old commit's list was not accepted (a second read was needed)
+      FAIL K.3 a list for another commit never passes
+      FAIL K.4 the refusal names the mismatch
+      FAIL K.5 the refusal names the other commit
+      FAIL K.6 an empty head in the response never passes
+  unit tests exit=1
+    not ok 10 - judge: a missing, empty or different head is UNSETTLED, and two empty values never match
+    not ok 11 - judge: another commit is not judged even when its list is red
+    not ok 29 - judge: hasChecks false still refuses a list for another commit
+  RESULT: killed (a test fails)
+=== M10 two empty heads compare equal  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=0, check-pr-mergeable.sh: 113 passed, 0 failed
+  unit tests exit=1
+    not ok 10 - judge: a missing, empty or different head is UNSETTLED, and two empty values never match
+  RESULT: killed (a test fails)
+=== M11 broken config reads as the default  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 111 passed, 2 failed
+      FAIL H.1 malformed config exits 1
+      FAIL H.2 malformed config names the file
+  unit tests exit=1
+    not ok 6 - loadCiConfig: unresolvable root, malformed JSON, non-object and invalid block are errors
+    not ok 31 - cli: an unresolvable root and a bad config are FAILs
+  RESULT: killed (a test fails)
+=== M12 invalid ci block reads as the default  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 109 passed, 4 failed
+      FAIL H.3 hasChecks false with required checks exits 1
+      FAIL H.4 the conflict is named
+      FAIL H.5 an unknown ci key exits 1
+      FAIL H.7 a non-boolean hasChecks exits 1
+  unit tests exit=1
+    not ok 6 - loadCiConfig: unresolvable root, malformed JSON, non-object and invalid block are errors
+  RESULT: killed (a test fails)
+=== M13 hasChecks false hides a red check  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 107 passed, 6 failed
+      FAIL G.3 declared no CI: stderr says no CI was checked
+      FAIL G.4 declared no CI: a failed check still fails
+      FAIL G.5 declared no CI: the failed check is named
+      FAIL G.6 declared no CI: a running check is still pending
+      FAIL G.7 declared no CI: a cancelled check still fails
+      FAIL G.9 declared no CI: the note is printed
+  unit tests exit=1
+    not ok 27 - judge: hasChecks false passes an empty list and a skipped-only list with a note
+    not ok 28 - judge: hasChecks false never hides a failed, cancelled or running check
+  RESULT: killed (a test fails)
+=== M14 running state is not named  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 104 passed, 9 failed
+      FAIL C.2 names the skipped check
+      FAIL C.3 names the neutral check
+      FAIL D.6 the failed leg is listed with its conclusion
+      FAIL E.2 the running leg is named with its state
+      FAIL E.4 a pending commit status is named with its state
+      FAIL E.7 an unknown conclusion is named as failed
+  unit tests exit=1
+    not ok 14 - judge: only SKIPPED/NEUTRAL is UNSETTLED and names them
+    not ok 15 - judge: a failed check names its conclusion; unknown conclusions fail closed
+    not ok 16 - judge: failed plus cancelled lists them separately
+    not ok 18 - judge: a running check is PENDING with its state; a failure beats it
+    not ok 24 - judge: a required check that is skipped fails and names its conclusion
+    not ok 25 - judge: a required name reported twice needs every entry successful
+  RESULT: killed (a test fails)
+=== M15 unknown conclusion passes  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=1, check-pr-mergeable.sh: 105 passed, 8 failed
+      FAIL failed required CI job exits 1
+      FAIL failed CI names the job
+      FAIL D.6 the failed leg is listed with its conclusion
+      FAIL D.7 the cancelled leg is listed separately
+      FAIL E.6 an unknown conclusion fails closed
+      FAIL E.7 an unknown conclusion is named as failed
+  unit tests exit=1
+    not ok 15 - judge: a failed check names its conclusion; unknown conclusions fail closed
+    not ok 16 - judge: failed plus cancelled lists them separately
+    not ok 18 - judge: a running check is PENDING with its state; a failure beats it
+    not ok 20 - judge: a commit status is judged by its state
+    not ok 28 - judge: hasChecks false never hides a failed, cancelled or running check
+  RESULT: killed (a test fails)
+=== M16 register limit never ends the wait  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 88 passed, 25 failed
+      FAIL stale headRefOid (never matches local HEAD) exits 1, never a false PASS
+      FAIL stale headRefOid names the mismatch
+      FAIL A.1 empty rollup exits 1
+      FAIL A.2 empty rollup says no checks are registered
+      FAIL A.3 empty rollup says it is not a check failure
+      FAIL A.4 empty rollup names the config setting
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M17 unexpected verdict passes  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 111 passed, 2 failed
+      FAIL M.1 an unexpected verdict from the judge exits 1
+      FAIL M.2 the unexpected verdict is named
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M18 judge crash passes  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 110 passed, 3 failed
+      FAIL M.3 a judge that crashes exits 1
+      FAIL M.4 the crash is named
+      FAIL M.5 a judge with empty output exits 1
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M19 config read from the worktree, not the main checkout  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 110 passed, 3 failed
+      FAIL G.10 a worktree's own config cannot declare no CI
+      FAIL G.11 the repo is treated as having CI
+      FAIL G.12 the main checkout's config applies from a worktree
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M20 notes go to stdout  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 109 passed, 4 failed
+      FAIL F.11 stdout is exactly PASS
+      FAIL F.12 stderr notes that only reported checks were seen
+      FAIL G.2 declared no CI: stdout is exactly PASS
+      FAIL G.3 declared no CI: stderr says no CI was checked
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M21 bad wait setting is used as given  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 111 passed, 2 failed
+      FAIL J.8 the fallback is noted
+      FAIL J.9 a zero poll interval is noted
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M22 overall limit ignored while unsettled  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 113 passed, 3 failed
+      FAIL J.10 overall limit reached while unsettled exits 3
+      FAIL J.11 the unsettled reason is printed after PENDING
+      FAIL J.12 it says nothing is running
+  unit tests exit=0
+  RESULT: killed (a test fails)
+
+# Cycle 2: mutations for the unsettled-time reset (M23) and the status rule (M24).
+# (A first attempt copied the unit test without test/support and failed for that reason; this is the valid rerun.)
+=== M23 unsettled time is not reset when a check runs  [core/scripts/lib/ci-gate.sh]
+  shell suite exit=1, check-pr-mergeable.sh: 117 passed, 2 failed
+      FAIL J.13 unsettled time restarts after a running check
+      FAIL J.14 all five reads were needed
+  unit tests exit=0
+  RESULT: killed (a test fails)
+=== M24 a non-COMPLETED status no longer overrides the conclusion  [core/scripts/lib/ci-rollup.cjs]
+  shell suite exit=0, check-pr-mergeable.sh: 119 passed, 0 failed
+  unit tests exit=1
+    not ok 21 - judge: a check run whose status is not COMPLETED is running, whatever its conclusion says
+  RESULT: killed (a test fails)

@@ -57,7 +57,8 @@ starting list).
    empty rollup — condition 1 passes." An empty rollup yields an empty name
    list; control — a rollup with one `IN_PROGRESS` check yields `test (16)`,
    proving the check discriminates when fed a non-empty case. Shape: success
-   inferred from absence of failure.
+   inferred from absence of failure. Status: fixed in CON-207 (an empty list
+   now waits and then fails; `lib/ci-rollup.cjs` needs a successful check).
 4. **CON-183's own self-test was unbounded. VERIFIED as fixed.** The suite
    now spawns a deliberately leaky parent and proves a naive post-reap
    `pgrep -P` is vacuous while the capture-before-kill shape still catches

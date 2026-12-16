@@ -29,6 +29,7 @@ After any edit, run `concertino sync` to re-render.
 | `ui` | object | `{enabled:false}` | Browser-review config (Playwright). |
 | `budgets` | object | see below | Circuit-breaker bounds. |
 | `providers` | object | `{}` | Provider-aware model configuration (currently just `ollama`) — see below. |
+| `ci` | object | `{requiredChecks:[],hasChecks:true}` | Which CI checks the merge gates require — see [`ci`](#ci). |
 | `commitTrailer` | string | `""` | Trailer appended to commits. |
 
 `harnesses` also drives the `CONCERTINO_HARNESS` value `sync` writes into
@@ -487,12 +488,56 @@ to the `C` locale so it cannot repeat the same class of defect.
 **This path is unexercised in this repository today.** `agentMerge.enabled`
 is `true` in this project's own config, but the owner has kept
 `AGENT_MERGE=false` for every run so far, so no auditor has actually run
-here and every merge has been manual — `check-pr-mergeable.sh` also still
-passes on an empty `statusCheckRollup` today (CON-207, open), a predicate
-this feature deliberately does not build on but that underscores how little
-of the surrounding merge path has real field evidence behind it. This
-feature ships with test and mutation-proof evidence only, not field use —
-do not describe it as battle-tested.
+here and every merge has been manual. The CI condition now refuses an empty
+check list (CON-207, see [`ci`](#ci)), but the surrounding merge path still
+has little field evidence behind it. This feature ships with test and
+mutation-proof evidence only, not field use — do not describe it as
+battle-tested.
+
+## `ci`
+
+```json
+"ci": {
+  "requiredChecks": ["test (16)", "test (22)"],
+  "hasChecks": true
+}
+```
+
+How `check-pr-mergeable.sh` (every run) and `check-merge-readiness.sh`
+(agent-merge) judge the PR's checks. Both read this block from the **main
+checkout's** `concertino.config.json`; a worktree's own copy is ignored, so a
+run cannot change its own gate. Concertino's own config file is gitignored, so
+this block is added by hand in the main checkout.
+
+A pass needs positive evidence: at least one check on the commit being merged
+finished `SUCCESS`, and none is failed, cancelled or running. An empty check
+list is not green. Right after `gh pr create` it is normal for no check to be
+registered yet, so the gate waits (up to `CONCERTINO_CI_REGISTER_TIMEOUT_SEC`,
+default 180) and then fails with "no CI checks are registered ... this is not a
+check failure". A list that only holds `SKIPPED` or `NEUTRAL` checks counts
+as empty. A cancelled check (for example a fail-fast sibling) is reported as
+"cancelled before a result", not as a test failure. A running check is shown
+with its state (`test (16) (IN_PROGRESS)`) and ends in exit 3 when the overall
+wait (`CONCERTINO_CI_WAIT_TIMEOUT_SEC`, default 540) runs out.
+
+The check list and the PR head are read in one response and the list is only
+judged when that head equals the worktree's HEAD, so a green list that belongs
+to the commit before the gate's own base-merge push never counts.
+
+| Field | Type | Default | Purpose |
+| ----- | ---- | ------- | ------- |
+| `requiredChecks` | `string[]` | `[]` | Check names exactly as the PR shows them. Each must be present and `SUCCESS` (every entry of that name, if it appears more than once). A name that never appears fails the gate after the register wait. Unset: only the checks that are reported are judged, and a pass says so in a `NOTE`. If your checks chain with `needs:`, list the last job: a job that registers late is otherwise not noticed. |
+| `hasChecks` | boolean | `true` | `false` declares that this repo has no CI. An empty list, or one with only `SKIPPED`/`NEUTRAL` checks, then passes with a `NOTE` that no CI was checked. A failed, cancelled or running check is still judged. Invalid together with `requiredChecks`. |
+
+`hasChecks: false` is the owner's decision. An agent must not add it to get a
+PR past the gate. The `NOTE` lines go to stderr (stdout stays exactly `PASS`).
+An unreadable or malformed `concertino.config.json`, or an invalid `ci` block,
+makes the gate fail naming the file; an absent file or block means the
+defaults. `concertino validate` checks the block with the same code the gate
+uses.
+
+The three wait settings take whole seconds. Anything else (including a poll
+interval of 0) falls back to the default with a `NOTE`, so the wait always ends.
 
 ## `costTracking`
 
