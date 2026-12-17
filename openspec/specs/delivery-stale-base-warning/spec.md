@@ -4,7 +4,9 @@
 Warn, at the delivery gate, when a run's branch has fallen behind the fetched remote base since
 setup — naming the commits it's behind by, on a best-effort basis, without ever blocking delivery
 or raising a blocking escalation.
+
 ## Requirements
+
 ### Requirement: assert-phase.sh delivery warns when the fetched remote base has moved
 `core/scripts/assert-phase.sh delivery` SHALL, after its existing pass/fail checks (branch pushed,
 no uncommitted changes), perform a best-effort comparison between the run's branch and the
@@ -61,8 +63,9 @@ When `assert-phase.sh delivery` prints the stale-base warning described above, i
 best-effort `gate.warning` event via `emit-event.sh` carrying the ticket, `gate=phase:delivery`, the
 behind-count, the base branch and remote names, and the (up to 5) short commit SHAs. This event
 SHALL NOT be emitted when the base is current or when the check is skipped for an environmental
-reason, and a failure to emit it SHALL NOT affect the gate's exit code (`emit-event.sh` already
-exits 0 in normal mode).
+reason, and a failure to emit it SHALL NOT affect the gate's exit code or its stdout: the call
+ignores the emitter's exit status (`emit-event.sh` exits non-zero when an event is not written) and
+discards the emitter's stdout.
 
 #### Scenario: Telemetry emitted alongside a stale-base warning
 - **WHEN** `assert-phase.sh delivery` detects the branch's base is 3 commits behind the fetched
@@ -73,4 +76,3 @@ exits 0 in normal mode).
 #### Scenario: No telemetry when the base is current
 - **WHEN** `assert-phase.sh delivery` runs and the base is current
 - **THEN** no `gate.warning` event is emitted
-

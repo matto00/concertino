@@ -286,5 +286,23 @@ else
 fi
 rm -rf "$SCRIPTS" "$REPO"
 
+# --- 6. CON-215: the emitter's RECORDED confirmation never reaches setup's
+#     own machine-read stdout. Both emit sites (run.start, schema.change) run
+#     in this drifted-baseline scenario, so each call site's redirect is
+#     exercised, and both events must still be in the log.
+SCRIPTS="$(new_scripts)"
+write_manifest_from_dir "$SCRIPTS"
+printf '\n# a locally patched line, never through concertino sync\n' >> "$SCRIPTS/emit-event.sh"
+REPO="$(new_repo)"
+SETUP_OUT="$( cd "$REPO" && env -u CLAUDECODE -u CODEX_SANDBOX -u CODEX_SANDBOX_NETWORK_DISABLED -u OPENCODE \
+  CLAUDECODE=1 "$SCRIPTS/setup-worktree.sh" TEST-411 feat/411 2>/dev/null )"
+check "6.1 setup stdout has no RECORDED line" "$(printf '%s\n' "$SETUP_OUT" | grep -c '^RECORDED')" "0"
+check "6.2 setup stdout still carries its READY lines" "$(printf '%s\n' "$SETUP_OUT" | grep -c '^READY worktree=')" "1"
+check "6.2b every setup stdout line is READY or git's own worktree output (no stray line)" \
+  "$(printf '%s\n' "$SETUP_OUT" | grep -vcE '^(READY |HEAD is now at |Preparing worktree)')" "0"
+check "6.3 run.start was written" "$([ -n "$(events_of "$REPO" TEST-411 run.start)" ] && echo yes || echo no)" "yes"
+check "6.4 schema.change was written" "$([ -n "$(events_of "$REPO" TEST-411 schema.change)" ] && echo yes || echo no)" "yes"
+rm -rf "$SCRIPTS" "$REPO"
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

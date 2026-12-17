@@ -1,0 +1,26 @@
+# 3.3 What records a changed emit-event.sh in a consuming repo (design Decision 6)
+
+Read from the code at HEAD, and exercised by existing cases in test/scripts/instrumentation-digest.test.sh
+(3.1 "baseline matches live -> no schema.change", 4.1 "a locally patched rendered script emits schema.change",
+6.x added by this change), all green in evidence/full-suite.txt.
+
+Mechanism, with file and line:
+- lib/cli/emit.js:386-398 `computeInstrumentationManifest` hashes every `*.sh` file under scripts/concertino/ (recursively)
+  into { digest, files }; lib/cli/emit.js:464-466 (`copyAssets`) writes it to scripts/concertino/.instrumentation-manifest.json
+  at every `concertino sync`, right after copying core/scripts/ into place. It is the BASELINE.
+- core/scripts/setup-worktree.sh:243-286 recomputes the same digest from the scripts it is running from (the LIVE digest)
+  at every lane setup, and core/scripts/setup-worktree.sh:562 records it on that run's `run.start` as `instrumentation_digest`.
+- core/scripts/setup-worktree.sh:571-598 compares LIVE to the BASELINE file and, only when a file's hash differs, emits
+  `schema.change reason=rendered-script-drift affected_scripts=<names>` (line 592).
+
+What that means for this change (a plan claim that is only half right):
+- emit-event.sh, assert-phase.sh, start-servers.sh, setup-worktree.sh and cleanup.sh are `.sh` files, so their change moves the
+  digest. After a consuming repo runs `concertino sync`, BASELINE and LIVE are both the new scripts, so NO schema.change is
+  emitted by the sync itself. What the next lane records is a different `run.start.instrumentation_digest` than the runs
+  before the sync: that is where the change is visible.
+- `schema.change` fires only when scripts/concertino/*.sh differ from the manifest written at sync time (a local patch, or a
+  scripts/ folder updated without re-syncing). design.md Decision 6 and proposal.md ("Their next lane setup records the
+  drift as a `schema.change` event") say it fires after a sync; that is not what the code does.
+- The two new/changed `.cjs` files (lib/verdict-repeats.cjs, lib/gate-verdicts.cjs) are not hashed at all (`.sh` only), so
+  their change is invisible to the digest. No new emission code was added; none is needed for the contract change itself,
+  because the `.sh` digest moves.

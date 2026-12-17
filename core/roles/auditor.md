@@ -419,6 +419,25 @@ cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   category=<mechanical|spec-divergence|design-judgment|intent-mismatch>
 ```
 
+Read what the emit answers (CON-215). Run it as its own command, with nothing
+chained after it: a failure in a chained command looks exactly like a failed
+emit, and re-running the emit then writes the event twice.
+
+- `RECORDED kind=<kind> ticket=<T> t=<ms>` on stdout, exit 0: the verdict is in
+  the log. Never run that emit again.
+- A non-zero exit: it is NOT in the log, and stderr says why (a bad ticket id,
+  an unwritable log, a refused field). Fix that reason, then emit once more.
+- `written WITHOUT its fields` on stderr, exit non-zero: the line was over 4000
+  bytes, so only a marker is in the log. Shorten the fields and emit again.
+
+The log is `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`: in the
+main checkout, never in the worktree. To look at it, use that absolute path,
+not a path relative to the worktree.
+
+The lease release (above) happens whether or not the verdict was written, so a
+failed emit never strands the run behind the lease; it still has to be fixed
+and emitted again.
+
 If `persist-evidence.sh` prints `FAIL` instead, emit `verdict` with no `ref`
 field at all — never fall back to the raw `WORKTREE_PATH`-relative report
 path, which is exactly the dangling reference this durable-copy step exists

@@ -225,6 +225,24 @@ like "Phase 2: Execution" is not a phase value — emit `phase=Execution`, never
 `phase=Phase 2`; an unrecognised value is rejected by the dashboard rather than
 silently applied.
 
+Read what the emit answers (CON-215). Run it as its own command, with nothing
+chained after it: a failure in a chained command looks exactly like a failed
+emit, and re-running the emit then writes the event twice.
+
+- `RECORDED kind=<kind> ticket=<T> t=<ms>` on stdout, exit 0: the event is in
+  the log. Never run that emit again.
+- A non-zero exit: it is NOT in the log, and stderr says why (a bad ticket id,
+  an unwritable log, a refused field). Fix that reason, then emit once more.
+- `written WITHOUT its fields` on stderr, exit non-zero: the line was over 4000
+  bytes, so only a marker is in the log. Shorten the fields and emit again.
+
+The log is `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`: in the
+main checkout, never in the worktree. To look at it, use that absolute path,
+not a path relative to the worktree.
+
+The procedure scripts discard the emitter's stdout and ignore its status, so a
+lost event never fails a delivery and their `PASS`/`READY` output is unchanged.
+
 Also emit:
 
 - `agent.spawn role=orchestrator agent=<executor|evaluator|skeptic|auditor>` when you spawn one,

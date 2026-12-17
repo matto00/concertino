@@ -559,7 +559,7 @@ RUN_START_ARGS=(
 # or setup itself (design.md's graceful-degradation requirement).
 [ -n "$INSTRUMENTATION_DIGEST" ] && RUN_START_ARGS+=("instrumentation_digest=${INSTRUMENTATION_DIGEST}")
 
-CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" run.start "${RUN_START_ARGS[@]}" || true
+CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" run.start "${RUN_START_ARGS[@]}" >/dev/null || true
 
 # CON-191 task 3.3–3.6: compare the live digest just computed against the
 # render-time baseline `concertino sync` wrote alongside these scripts
@@ -592,7 +592,7 @@ if [ -n "$INSTRUMENTATION_MANIFEST" ] && [ -f "$INSTRUMENTATION_BASELINE_FILE" ]
     CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" schema.change \
       "ticket=${TICKET_ID}" \
       "reason=rendered-script-drift" \
-      "affected_scripts=${AFFECTED_SCRIPTS}" || true
+      "affected_scripts=${AFFECTED_SCRIPTS}" >/dev/null || true
   fi
 fi
 

@@ -209,10 +209,10 @@ check "zero is a number"     "$(node -e 'const l=require("fs").readFileSync(proc
 check "negative is a number" "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).n)' "$LOG")" "-12"
 rm -rf "$REPO"
 
-# --- missing ticket is a no-op, never a failure -----------------------------
+# --- missing ticket writes nothing and says so (CON-215) --------------------
 REPO="$(new_repo)"
 ( cd "$REPO" && "$SCRIPT" note msg=orphan ) >/dev/null 2>&1
-check "exit 0 without ticket" "$?" "0"
+check "exit 1 without ticket (not written)" "$?" "1"
 rm -rf "$REPO"
 
 # --- --await returns the answer written by the dashboard --------------------
@@ -522,7 +522,7 @@ BEFORE="$(find "$REPO" -type f | sort)"
 ( cd "$REPO" && "$SCRIPT" note ticket=../../../../escape msg=hi ) >/dev/null 2>&1
 RC=$?
 AFTER="$(find "$REPO" -type f | sort)"
-check "exit 0 on traversal-shaped ticket" "$RC" "0"
+check "exit 1 on traversal-shaped ticket (not written)" "$RC" "1"
 check "no runs directory created" "$([ -d "$REPO/.concertino/runs" ] && echo yes || echo no)" "no"
 check "no new file created anywhere" "$AFTER" "$BEFORE"
 # A well-formed sibling ticket id still succeeds in the same run.
@@ -594,7 +594,7 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 ( cd "$REPO" && "$SCRIPT" run.end ticket=not-shaped status=delivered ) >"$REPO/out.txt" 2>"$REPO/err.txt"
 RC=$?
-check "exit 0 even for malformed run.end" "$RC" "0"
+check "exit 1 for malformed run.end (not written)" "$RC" "1"
 check "no run dir created for a malformed ticket" \
   "$([ -d "$REPO/.concertino/runs" ] && echo present || echo absent)" "absent"
 check "loud WARNING still fires for a malformed run.end ticket" \
@@ -1459,6 +1459,130 @@ check "session: escalation.raised carries it" \
   "$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse);const e=ls.find(x=>x.kind==="escalation.raised");console.log(e?e.session:"<none>")' "$REPO/.concertino/runs/HEL-301/events.jsonl")" \
   "sess-esc"
 rm -rf "$REPO"
+
+# ===========================================================================
+# CON-215: the exit status and stdout say whether the event is in the log.
+# A plain write that is not in the log exits non-zero with empty stdout and a
+# reason on stderr; one that is prints exactly one RECORDED line.
+# ===========================================================================
+echo "  (CON-215 cases run as uid $(id -u); the read-only and /dev/full cases are skipped as root)"
+
+log_lines() { find "$1/.concertino" -name events.jsonl -type f 2>/dev/null | xargs -r cat | wc -l | tr -d ' '; }
+
+# nw <description> <repo> <expected-added-lines> -- <command...>
+# Runs the command from inside the repo; asserts non-zero, empty stdout, a
+# stderr reason, and that the log gained exactly the expected line count.
+nw() {
+  local desc="$1" repo="$2" added="$3"; shift 4
+  local before after rc
+  before="$(log_lines "$repo")"
+  ( cd "$repo" && "$@" ) >"$repo/nw.out" 2>"$repo/nw.err"
+  rc=$?
+  after="$(log_lines "$repo")"
+  check "$desc: exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo no)" "yes"
+  check "$desc: stdout empty" "$(wc -c < "$repo/nw.out" | tr -d ' ')" "0"
+  check "$desc: stderr gives a reason" "$([ -s "$repo/nw.err" ] && echo yes || echo no)" "yes"
+  check "$desc: lines added" "$((after - before))" "$added"
+}
+
+REPO="$(new_repo)"
+nw "no kind" "$REPO" 0 -- "$SCRIPT"
+nw "ticket CON-X (no trailing digit)" "$REPO" 0 -- "$SCRIPT" note ticket=CON-X msg=x
+nw "empty ticket" "$REPO" 0 -- "$SCRIPT" note ticket= msg=x
+nw "no ticket" "$REPO" 0 -- "$SCRIPT" note msg=x
+check "bad tickets create no runs directory" "$([ -d "$REPO/.concertino/runs" ] && echo yes || echo no)" "no"
+rm -rf "$REPO"
+
+# outside any git repository: no main checkout to resolve
+NOGIT="$(mktemp -d)"
+( cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$(dirname "$NOGIT")" "$SCRIPT" note ticket=HEL-215 msg=x ) >"$NOGIT/nw.out" 2>"$NOGIT/nw.err"
+RC=$?
+check "outside a git repo: exits non-zero" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"
+check "outside a git repo: stdout empty" "$(wc -c < "$NOGIT/nw.out" | tr -d ' ')" "0"
+check "outside a git repo: stderr gives a reason" "$([ -s "$NOGIT/nw.err" ] && echo yes || echo no)" "yes"
+rm -rf "$NOGIT"
+
+# run folder that cannot be created: `.concertino` is a regular file
+REPO="$(new_repo)"
+printf 'not a directory' > "$REPO/.concertino"
+nw "run folder cannot be created" "$REPO" 0 -- "$SCRIPT" note ticket=HEL-215 msg=x
+rm -rf "$REPO"
+
+if [ "$(id -u)" -ne 0 ]; then
+  # unwritable log (read-only file)
+  REPO="$(new_repo)"
+  mkdir -p "$REPO/.concertino/runs/HEL-215"
+  : > "$REPO/.concertino/runs/HEL-215/events.jsonl"
+  chmod 444 "$REPO/.concertino/runs/HEL-215/events.jsonl"
+  nw "read-only log" "$REPO" 0 -- "$SCRIPT" note ticket=HEL-215 msg=x
+  rm -rf "$REPO"
+fi
+if [ "$(id -u)" -ne 0 ] && [ -w /dev/full ]; then
+  # full disk: the log is a symlink to /dev/full, every write fails ENOSPC
+  REPO="$(new_repo)"
+  mkdir -p "$REPO/.concertino/runs/HEL-215"
+  ln -s /dev/full "$REPO/.concertino/runs/HEL-215/events.jsonl"
+  nw "full disk (/dev/full)" "$REPO" 0 -- "$SCRIPT" note ticket=HEL-215 msg=x
+  rm -rf "$REPO"
+fi
+
+# a verdict that cannot be written is not reported as written
+if [ "$(id -u)" -ne 0 ]; then
+  REPO="$(new_repo)"
+  mkdir -p "$REPO/.concertino/runs/HEL-215"
+  : > "$REPO/.concertino/runs/HEL-215/events.jsonl"
+  chmod 444 "$REPO/.concertino/runs/HEL-215/events.jsonl"
+  nw "read-only log, verdict" "$REPO" 0 -- "$SCRIPT" verdict ticket=HEL-215 role=evaluator verdict=PASS category=mechanical
+  rm -rf "$REPO"
+fi
+
+# refusals stay non-zero and print no RECORDED line
+REPO="$(new_repo)"
+nw "invalid role (refusal)" "$REPO" 0 -- "$SCRIPT" note ticket=HEL-215 role=wizard msg=x
+nw "verdict without category (refusal)" "$REPO" 0 -- "$SCRIPT" verdict ticket=HEL-215 role=evaluator verdict=PASS
+rm -rf "$REPO"
+
+# a written event confirms itself: exactly one RECORDED line, t equal to the line's t
+REPO="$(new_repo)"
+LOG="$REPO/.concertino/runs/HEL-215/events.jsonl"
+OUT="$( cd "$REPO" && "$SCRIPT" verdict ticket=HEL-215 role=evaluator verdict=PASS category=mechanical 2>"$REPO/err.txt" )"
+RC=$?
+LINE_T="$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");console.log(JSON.parse(ls[ls.length-1]).t)' "$LOG")"
+check "written verdict: exit 0" "$RC" "0"
+check "written verdict: stdout is exactly one RECORDED line" "$OUT" "RECORDED kind=verdict ticket=HEL-215 t=${LINE_T}"
+check "written verdict: one line appended" "$(wc -l < "$LOG" | tr -d ' ')" "1"
+check "written verdict: stderr empty" "$(wc -c < "$REPO/err.txt" | tr -d ' ')" "0"
+# a lowercase ticket is reported canonicalised, the way it is written
+OUT="$( cd "$REPO" && "$SCRIPT" note ticket=hel-215 msg=x 2>/dev/null )"
+check "written note: RECORDED carries the canonical ticket" "$(printf '%s' "$OUT" | sed -E 's/ t=[0-9]+$//')" "RECORDED kind=note ticket=HEL-215"
+rm -rf "$REPO"
+
+# over the cap: the marker is still written, but the call is not a success
+REPO="$(new_repo)"
+LOG="$REPO/.concertino/runs/HEL-215/events.jsonl"
+( cd "$REPO" && "$SCRIPT" note ticket=HEL-215 msg="$(head -c 9000 /dev/zero | tr '\0' 'x')" ) >"$REPO/out.txt" 2>"$REPO/err.txt"
+RC=$?
+check "over-cap: exits non-zero" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"
+check "over-cap: stdout empty (no RECORDED line)" "$(wc -c < "$REPO/out.txt" | tr -d ' ')" "0"
+check "over-cap: stderr says the fields were dropped" "$(grep -c 'WITHOUT its fields' "$REPO/err.txt")" "1"
+check "over-cap: the truncated marker is still written" "$(grep -c '"truncated":true' "$LOG")" "1"
+rm -rf "$REPO"
+
+# the escalation modes fail their early checks non-zero, with nothing on stdout
+REPO="$(new_repo)"
+nw "--await with ticket=CON-X" "$REPO" 0 -- "$SCRIPT" escalation --await ticket=CON-X question=q options=a,b
+nw "--wait-only with ticket=CON-X" "$REPO" 0 -- "$SCRIPT" escalation --wait-only max_wait_sec=1 ticket=CON-X
+nw "--raise-only with ticket=CON-X" "$REPO" 0 -- "$SCRIPT" escalation --raise-only ticket=CON-X question=q options=a,b
+rm -rf "$REPO"
+
+# --raise-only still prints nothing on a valid raise
+REPO="$(new_repo)"
+OUT="$( cd "$REPO" && "$SCRIPT" escalation --raise-only ticket=HEL-215 question=q options=a,b 2>/dev/null )"
+RC=$?
+check "--raise-only valid: exit 0" "$RC" "0"
+check "--raise-only valid: stdout empty" "$OUT" ""
+rm -rf "$REPO"
+
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

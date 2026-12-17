@@ -572,7 +572,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
     NO_TUI_NOTE="skipped fast-forward escalation: no TUI attached (${FF_STATUS}: ${REASON})"
     echo "note: ${NO_TUI_NOTE}" >&2
     CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
-      ticket="$T" gate=phase:cleanup resolved=false "reason=${NO_TUI_NOTE}" || true
+      ticket="$T" gate=phase:cleanup resolved=false "reason=${NO_TUI_NOTE}" >/dev/null || true
     ANSWER=""
   fi
 
@@ -594,7 +594,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
       # warning already established (CON-80), so the dashboard's event
       # log/timeline can surface it without a human watching a terminal.
       CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
-        ticket="$T" gate=phase:cleanup resolved=false "reason=${UNKNOWN_NOTE}" || true
+        ticket="$T" gate=phase:cleanup resolved=false "reason=${UNKNOWN_NOTE}" >/dev/null || true
     elif [ "$FF_STATUS" != "updated" ] && [ "$FF_STATUS" != "current" ]; then
       NOTE="local ${BASE_BRANCH} remains behind ${BASE_REMOTE}/${BASE_BRANCH} after retry"
       [ -n "${FF_REASON:-}" ] && NOTE="${NOTE} (${FF_REASON})"
@@ -602,7 +602,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
       # CON-99: same as above — a retry that completed its comparison and
       # still didn't resolve must be dashboard-visible, not stderr-only.
       CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
-        ticket="$T" gate=phase:cleanup resolved=false "reason=${NOTE}" || true
+        ticket="$T" gate=phase:cleanup resolved=false "reason=${NOTE}" >/dev/null || true
     fi
   fi
 fi
@@ -778,7 +778,7 @@ fi
 # is indistinguishable from success (CON-64). emit-event.sh owns ticket
 # validation and warns loudly on stderr when it cannot tag a terminal event.
 CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" run.end \
-  "ticket=${T}" "status=delivered" || true
+  "ticket=${T}" "status=delivered" >/dev/null || true
 
 print_result
 echo "READY cleaned worktree=${WORKTREE_PATH}"

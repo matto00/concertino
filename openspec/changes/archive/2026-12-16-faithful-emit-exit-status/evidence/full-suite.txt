@@ -1,0 +1,69 @@
+# 3.4 full `npm test` chain, run item by item (same commands, same order as package.json `test`), one at a time, nice -n 19, TMPDIR outside any checkout.
+# Final run, tree at HEAD plus the uncommitted evidence files. `npm run test:selftest` is NOT cited.
+# TOTAL: 60 chain items, 0 failing (exit 0 each). Node item: 4303 tests, 0 failed; the 59 bash items report their own pass counts below (a few print other summaries).
+
+# First run (before the fixes noted below) had 5 failing items:
+#  - emit-event.test.sh (2 INT cases) and escalation-kill-window.test.sh (24 INT cases): the runner was launched as a background job, which leaves SIGINT ignored for every descendant; bash cannot trap a signal ignored at entry. Both passed when run in the foreground (emit-event 313/0, kill-window 161/0) and in the final run, which resets SIGINT/SIGQUIT to default before exec.
+#  - check-merge-readiness.test.sh (4), merge-pr.test.sh and check-pr-mergeable fixture: their consuming-repo fixtures copy an explicit list of lib files; gate-verdicts.cjs now requires verdict-repeats.cjs, so it was added to each list (a plan gap).
+#  - tmp-leak-guard.test.sh: the new verdict-repeats.test.js called fs.mkdtempSync directly; routed through mkTmpDir.
+
+[01] exit=0  4303 tests, 0 failed          node --test test/*.test.js test/widgets/*.test.js
+[02] exit=0  313 passed, 0 failed         bash test/scripts/emit-event.test.sh
+[03] exit=0  183 passed, 0 failed         bash test/scripts/persist-evidence.test.sh
+[04] exit=0  20 passed, 0 failed          bash test/scripts/next-report-number.test.sh
+[05] exit=0  36 passed, 0 failed          bash test/scripts/next-ticket-id.test.sh
+[06] exit=0  48 passed, 0 failed          bash test/scripts/gather-escalation-context.test.sh
+[07] exit=0  9 passed, 0 failed           bash test/scripts/premise-validation-demonstration.test.sh
+[08] exit=0  59 passed, 0 failed          bash test/scripts/triage-followup.test.sh
+[09] exit=0  26 passed, 0 failed          bash test/scripts/now-ms.test.sh
+[10] exit=0  138 passed, 0 failed         bash test/scripts/assert-phase.test.sh
+[11] exit=0  38 passed, 0 failed          bash test/scripts/start-servers.test.sh
+[12] exit=0  17 passed, 0 failed          bash test/scripts/stop-servers.test.sh
+[13] exit=0  60 passed, 0 failed          bash test/scripts/watch-smoke.test.sh
+[14] exit=0  13 passed, 0 failed          bash test/scripts/doctor-artifacts.test.sh
+[15] exit=0  17 passed, 0 failed          bash test/scripts/ticket-pattern.test.sh
+[16] exit=0  6 passed, 0 failed           bash test/scripts/ticket-state-vocabulary.test.sh
+[17] exit=0  75 passed, 0 failed          bash test/scripts/escalation-loop.test.sh
+[18] exit=0  29 passed, 0 failed          bash test/scripts/escalation-raise-wait.test.sh
+[19] exit=0  30 passed, 0 failed          bash test/scripts/escalation-waiter-target.test.sh
+[20] exit=0  161 passed, 0 failed         bash test/scripts/escalation-kill-window.test.sh
+[21] exit=0  35 passed, 0 failed          bash test/scripts/sync-core-resolution.test.sh
+[22] exit=0  50 passed, 0 failed          bash test/scripts/harness-identity.test.sh
+[23] exit=0  35 passed, 0 failed          bash test/scripts/resolve-speed.test.sh
+[24] exit=0  177 passed, 0 failed         bash test/scripts/cleanup.test.sh
+[25] exit=0  12 passed, 0 failed          bash test/scripts/doctor-base-branch.test.sh
+[26] exit=0  24 passed, 0 failed          bash test/scripts/doctor-ollama-models.test.sh
+[27] exit=0  145 passed, 0 failed         bash test/scripts/auditor-render.test.sh
+[28] exit=0  201 passed, 0 failed         bash test/scripts/check-gate-verdicts.test.sh
+[29] exit=0  230 passed, 0 failed         bash test/scripts/check-merge-readiness.test.sh
+[30] exit=0  58 passed, 0 failed          bash test/scripts/phase4-teardown-guard.test.sh
+[31] exit=0  25 passed, 0 failed          bash test/scripts/opencode-render.test.sh
+[32] exit=0  27 passed, 0 failed          bash test/scripts/codex-ollama-render.test.sh
+[33] exit=0  19 passed, 0 failed          bash test/scripts/codex-role-render.test.sh
+[34] exit=0  80 passed, 0 failed          bash test/scripts/check-agent-merge-permission.test.sh
+[35] exit=0  34 passed, 0 failed          bash test/scripts/agent-merge-permission-render.test.sh
+[36] exit=0  52 passed, 0 failed          bash test/scripts/set-ticket-state.test.sh
+[37] exit=0  11 passed, 0 failed          bash test/scripts/local-provider-render.test.sh
+[38] exit=0  23 passed, 0 failed          bash test/scripts/standalone-triage-render.test.sh
+[39] exit=0  32 passed, 0 failed          bash test/scripts/report-cost.test.sh
+[40] exit=0  114 passed, 0 failed         bash test/scripts/squash-branch.test.sh
+[41] exit=0  8 passed, 0 failed           bash test/scripts/check-gate-chain-change.test.sh
+[42] exit=0  9 passed, 0 failed           bash test/scripts/test-gate-in-isolation.test.sh
+[43] exit=0  10 passed, 0 failed          bash test/scripts/tui-attached.test.sh
+[44] exit=0  10 passed, 0 failed          bash test/scripts/openspec-validate-cmd.test.sh
+[45] exit=0  19 passed, 0 failed          bash test/scripts/rendered-scripts-drift.test.sh
+[46] exit=0  37 passed, 0 failed          bash test/scripts/rendered-copy.test.sh
+[47] exit=0  16 passed, 0 failed          bash test/scripts/check-constraints-carryover.test.sh
+[48] exit=0  11 passed, 0 failed          bash test/scripts/assert-cwd.test.sh
+[49] exit=0  14 passed, 0 failed          bash test/scripts/cwd-guard-render.test.sh
+[50] exit=0  77 passed, 0 failed          bash test/scripts/watchdog.test.sh
+[51] exit=0  32 passed, 0 failed          bash test/scripts/resolve-review-base.test.sh
+[52] exit=0  163 passed, 0 failed         bash test/scripts/check-pr-mergeable.test.sh
+[53] exit=0  320 passed, 0 failed         bash test/scripts/merge-pr.test.sh
+[54] exit=0  16 passed, 0 failed          bash test/scripts/await-sentinel.test.sh
+[55] exit=0  4 passed, 0 failed           bash test/scripts/tmp-leak-guard.test.sh
+[56] exit=0  20 passed, 0 failed          bash test/scripts/instrumentation-digest.test.sh
+[57] exit=0  268 tests, 0 failed (5 files)  bash test/scripts/plugin-mod.test.sh
+[58] exit=0  27 passed, 0 failed          bash test/scripts/agent-guard-render.test.sh
+[59] exit=0  47 passed, 0 failed          bash test/scripts/follow-up-policy.test.sh
+[60] exit=0  197 passed, 0 failed         bash test/scripts/follow-up-policy-render.test.sh

@@ -8,7 +8,8 @@
 //   GATE|<design|evaluator|final>|<ok|override|fail>|<verdict>|<head_sha>|<text>
 //
 // The latest verdict of a gate counts, and only an event after the last
-// run.start. A verdict counts only with a report: a non-empty regular file,
+// run.start. An immediate identical repeat of a verdict is ignored
+// (verdict-repeats.cjs). A verdict counts only with a report: a non-empty regular file,
 // by its resolved path inside the run's folder under <runs-dir>. An owner's
 // recorded answer after the latest verdict of the design or final gate clears
 // that gate (a multi-part answer counts by its exact elements), provided that,
@@ -17,6 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { withoutRepeats } = require('./verdict-repeats.cjs');
 
 const GATES = [
   { id: 'design', role: 'skeptic', gate: 'design', ok: 'CONFIRM', answer: 'proceed-to-execution' },
@@ -76,7 +78,9 @@ function raisedBefore(after, i) {
   return after.slice(0, i).some((e) => e.kind === 'escalation.raised' && e.escalation_id === id);
 }
 
-function judge(events, dirs, g) {
+function judge(allEvents, dirs, g) {
+  // CON-215: an immediate identical repeat of a verdict (a retried emit) is not a review.
+  const events = withoutRepeats(allEvents);
   const out = (status, verdict, sha, text) => `GATE|${g.id}|${status}|${oneLine(verdict, 40)}|${oneLine(sha, 64)}|${text}`;
   const start = events.map((e) => e.kind).lastIndexOf('run.start');
   if (start === -1) return out('fail', 'MISSING', '', 'no run.start in the event log, so no verdict counts');

@@ -97,6 +97,16 @@ check "first_error is the FIRST failure message" \
   "worktree dir missing: $WT"
 rm -rf "$REPO"
 
+# --- CON-215: a failing phase's gate.result is written without a RECORDED line
+#     on stdout (FAIL lines are stderr; stdout stays empty on failure) --------
+REPO="$(new_repo)"
+WT="$REPO/worktrees/HEL-22"     # deliberately never created
+OUT="$(cd "$REPO" && "$SCRIPT" setup "$WT" 2>/dev/null)"
+LOG="$REPO/.concertino/runs/HEL-22/events.jsonl"
+check "stdout empty on fail (no RECORDED line)" "$OUT" ""
+check "the failing gate.result is still written" "$(grep -c '"status":"fail"' "$LOG")" "1"
+rm -rf "$REPO"
+
 # --- an oversized failure message is trimmed at the source ------------------
 REPO="$(new_repo)"
 mkdir -p "$REPO/HEL-3" && git -C "$REPO/HEL-3" init -q

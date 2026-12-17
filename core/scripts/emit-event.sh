@@ -49,8 +49,30 @@ set -uo pipefail
 # CONCERTINO_ESCALATION_TIMEOUT_MIN, which sets --await's own deadline; with no
 # `.concertino.env` at either location the hardcoded default below applies.
 #
-# ALWAYS exits 0 in normal mode, including on internal error. Telemetry must
-# never fail a delivery run. (--await is the one exception; see below.)
+# EXIT STATUS AND STDOUT (CON-215): the plain event write (no escalation mode)
+# says whether the event it was given is in the log.
+#   - Written: exit 0, and exactly one line on stdout,
+#       RECORDED kind=<kind> ticket=<TICKET> t=<ms>
+#     where <t> is the event's own timestamp. A caller that sees it must NOT
+#     emit the same event again.
+#   - Not written: exit non-zero, nothing on stdout, one reason on stderr
+#       emit-event.sh: <kind> NOT written: <reason>
+#     (no kind, no main checkout, a missing or malformed ticket, a run folder
+#     that cannot be created, a failed append). The documented refusals (an
+#     invalid role, field or head_sha) were already non-zero and stay so.
+#   - A line over the 4000-byte cap: the `truncated:true` marker is still
+#     appended, but the call exits non-zero with `written WITHOUT its fields`
+#     on stderr and prints no RECORDED line, because the verdict, gate, ref and
+#     head_sha it was meant to carry are lost. Shorten the fields and emit again.
+# A caller that must not be stopped by a lost event ignores the status itself
+# (`|| true`) and discards stdout (`>/dev/null`); every procedure script does.
+# Telemetry still never fails a delivery run by itself: no script here aborts
+# on this status. The escalation modes keep their own stdout and exit contracts
+# once a question is raised (--await/--wait-only print the answer; --raise-only
+# prints nothing); their early checks (ticket, main checkout, run folder) exit
+# non-zero like the plain write. The writes inside an --await/--wait-only poll
+# (escalation.answered, .timeout, .malformed, .answer_discarded) report their
+# loss only through the question's own outcome, by design.
 #
 # CON-171: NOT purely side-effect-free telemetry. A `verdict` invocation with
 # `role=auditor` also RELEASES the auditor's script-owned Phase-4 teardown
@@ -93,7 +115,15 @@ random_hex() {
 }
 
 KIND="${1:-}"
-[ -z "$KIND" ] && exit 0
+
+# CON-215: every path that does not put the given event in the log ends here:
+# one reason on stderr, nothing on stdout, exit 1 (the code the refusals use).
+not_written() {
+  echo "emit-event.sh: ${KIND:-event} NOT written: $1" >&2
+  exit 1
+}
+
+[ -z "$KIND" ] && not_written "no event kind given"
 shift || true
 
 AWAIT=0
@@ -196,7 +226,7 @@ utf8_safe_prefix() {
   ' "$budget"
 }
 
-ROOT="$(main_checkout)" || exit 0
+ROOT="$(main_checkout)" || not_written "no git checkout found from $(pwd) to resolve the run log"
 
 # Config, resolved the same way every sibling procedure script resolves it —
 # except this one needs a second location. Branch 1 matches the siblings
@@ -443,16 +473,17 @@ fi
 # A terminal event that cannot be ticket-tagged is the one telemetry loss the
 # dashboard can never recover from: "terminal" is defined as "has emitted
 # run.end" (lib/ui/retention.js), so silently dropping this write leaves the
-# run apparently live forever (CON-64). Warn loudly — but still exit 0, since
-# telemetry must never fail a delivery run — instead of no-op'ing without a
-# trace. Non-terminal kinds keep the silent drop: losing one of those costs a
-# log line, not the run's terminal state.
+# run apparently live forever (CON-64). Warn loudly instead of no-op'ing
+# without a trace. CON-215: every kind now reports the loss and exits non-zero
+# (callers ignore the status with `|| true`); run.end keeps its extra two-line
+# warning about the stuck run.
 if [ -z "$TICKET" ] || ! looks_like_ticket "$TICKET"; then
   if [ "$KIND" = "run.end" ]; then
     echo "emit-event.sh: WARNING: ${KIND} with missing/malformed ticket '${TICKET}' — event NOT written;" >&2
     echo "the run will appear stuck (non-terminal) on the dashboard. Pass the canonical ticket ID explicitly." >&2
+    exit 1
   fi
-  exit 0
+  not_written "missing or malformed ticket '${TICKET}' (expected a ticket id such as CON-14, ending in a digit)"
 fi
 
 # Canonicalise case UNCONDITIONALLY, not only when a differently-cased run
@@ -615,7 +646,7 @@ if [ "$KIND" = "verdict" ]; then
 fi
 
 RUN_DIR="${ROOT}/.concertino/runs/${TICKET}"
-mkdir -p "$RUN_DIR" 2>/dev/null || exit 0
+mkdir -p "$RUN_DIR" 2>/dev/null || not_written "cannot create the run folder ${RUN_DIR}"
 LOG="${RUN_DIR}/events.jsonl"
 # Defined here (not just before the poll loop, as before CON-76) so
 # --wait-only — which never runs write_escalation_raised() or the discard
@@ -671,21 +702,39 @@ append_raise() {
 # Returns non-zero if the append failed. Callers decide what that means:
 # ordinary telemetry ignores it (a lost event must never fail a delivery run),
 # but --await must not wait on an escalation it could not record.
+#
+# CON-215: WRITE_CAPPED says the caller's fields were swapped for the marker, and
+# WRITE_T the timestamp of the line just built. Only the plain write below reads
+# them; the return value stays as it was, because `write_escalation_raised`
+# counts a cut raise line as a raise (CON-216).
+WRITE_CAPPED=0
+WRITE_T=""
 write_line() {
   local kind="$1" line
+  WRITE_CAPPED=0
   line="$(build_line "$kind")"
   if [ "$(LC_ALL=C; echo ${#line})" -gt "$MAX_LINE" ]; then
     # Drop the caller's fields rather than emit a torn or invalid line.
     FIELDS=",\"truncated\":true"
+    WRITE_CAPPED=1
     line="$(build_line "$kind")"
   fi
+  WRITE_T="${line#*\"t\":}"
+  WRITE_T="${WRITE_T%%,*}"
   if [ "$kind" = escalation.raised ]; then append_raise "$line"; return $?; fi
-  printf '%s\n' "$line" >> "$LOG" 2>/dev/null || return 1
+  # stderr is silenced BEFORE the append is opened, so a failed open prints
+  # nothing of its own and the caller's reason is the only line.
+  printf '%s\n' "$line" 2>/dev/null >> "$LOG" || return 1
   return 0
 }
 
 if [ "$AWAIT" -eq 0 ] && [ "$RAISE_ONLY" -eq 0 ] && [ "$WAIT_ONLY" -eq 0 ]; then
-  write_line "$KIND" || true      # a lost event never fails the run
+  write_line "$KIND" || not_written "could not append to ${LOG} (unwritable, or the disk is full)"
+  if [ "$WRITE_CAPPED" -eq 1 ]; then
+    echo "emit-event.sh: ${KIND} written WITHOUT its fields (over ${MAX_LINE} bytes): only a truncated marker is in the log; shorten the fields and emit again" >&2
+    exit 1
+  fi
+  printf 'RECORDED kind=%s ticket=%s t=%s\n' "$KIND" "$TICKET" "$WRITE_T"
   exit 0
 fi
 

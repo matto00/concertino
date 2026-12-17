@@ -1,0 +1,141 @@
+# INTERMEDIATE red: 2.1 (emitter prints RECORDED) applied, 2.6 (call-site redirects) NOT yet. Not a C1 breach: these cases are red only once the emitter prints, by design (tasks 1.5).
+## assert-phase.test.sh
+assert-phase.sh
+  FAIL stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=HEL-1 t=1797485048487
+PASS setup]
+grep: /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.QqOOnu/tmp.hmdPhxXIB5/.concertino/runs/HEL-2B/events.jsonl: No such file or directory
+  FAIL the failing gate.result is still written
+       expected [1] got []
+assert-phase.sh (CON-80: explicit ticket id)
+  FAIL stdout is PASS setup (explicit ticket id)
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=TICK-9 t=1797485049268
+PASS setup]
+assert-phase.sh delivery (CON-31 stale-base warning)
+  FAIL stdout is PASS delivery
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=TICK-1 t=1797485049676
+PASS delivery]
+  FAIL stdout is still PASS delivery
+       expected [PASS delivery] got [RECORDED kind=gate.warning ticket=TICK-2 t=1797485049924
+RECORDED kind=gate.result ticket=TICK-2 t=1797485049951
+PASS delivery]
+  FAIL stdout is still PASS delivery (far behind)
+       expected [PASS delivery] got [RECORDED kind=gate.warning ticket=TICK-3 t=1797485050306
+RECORDED kind=gate.result ticket=TICK-3 t=1797485050333
+PASS delivery]
+  FAIL stdout is still PASS delivery (fetch fails)
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=TICK-4 t=1797485050544
+PASS delivery]
+assert-phase.sh delivery (CON-132 gate-chain evidence)
+  FAIL stdout is PASS delivery
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=GC-4 t=1797485051526
+PASS delivery]
+  FAIL stdout is PASS delivery (non-gate-chain)
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=GC-5 t=1797485051734
+PASS delivery]
+assert-phase.sh setup (CON-136: premise-validation evidence)
+  FAIL stdout is PASS setup (no-drift)
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-4 t=1797485052031
+PASS setup]
+  FAIL stdout is PASS setup (minor-staleness)
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-5 t=1797485052096
+PASS setup]
+  FAIL stdout is PASS setup (material-drift + escalation)
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-8 t=1797485052394
+PASS setup]
+  FAIL mutation baseline: complete artifact passes
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-9 t=1797485052457
+PASS setup]
+  FAIL mutation baseline 2: complete artifact passes
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-10 t=1797485052597
+PASS setup]
+  FAIL mutation baseline 3: complete artifact passes
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=PV-11 t=1797485052737
+PASS setup]
+assert-phase.sh setup (CON-169: multi-line field answers)
+  FAIL PROOF 2.1: stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-1 t=1797485052858
+PASS setup]
+  FAIL GUARD 2.2: mutation stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-2 t=1797485052995
+PASS setup]
+  FAIL PROOF 2.3: stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-3 t=1797485053057
+PASS setup]
+  FAIL PROOF 2.4: stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-4 t=1797485053117
+PASS setup]
+  FAIL PROOF 2.5: stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-5 t=1797485053175
+PASS setup]
+  FAIL GUARD 2.6: stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-6 t=1797485053232
+PASS setup]
+assert-phase.sh delivery (CON-169: multi-line Gate-Chain checklist answers)
+  FAIL PROOF 2.7a: stdout is PASS delivery
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=ML-GC-1 t=1797485053526
+PASS delivery]
+  FAIL GUARD 2.7b: mutation stdout is PASS delivery
+       expected [PASS delivery] got [RECORDED kind=gate.result ticket=ML-GC-2 t=1797485053955
+PASS delivery]
+  FAIL GUARD 2.8: mutation stdout is PASS setup
+       expected [PASS setup] got [RECORDED kind=gate.result ticket=ML-7 t=1797485054090
+PASS setup]
+assert-phase.sh (CON-169: shared-lib parity, task 1.6)
+  114 passed, 24 failed
+exit=1
+## start-servers.test.sh
+start-servers.sh
+  FAIL stdout is READY backend
+       expected [READY backend=http://127.0.0.1:28756/] got [RECORDED kind=gate.result ticket=HEL-1 t=1797485054665
+READY backend=http://127.0.0.1:28756/]
+start-servers.sh (CON-80: explicit ticket id)
+start-servers.sh (CON-165: reuse-path process identity)
+  37 passed, 1 failed
+exit=1
+## cleanup.test.sh
+cleanup.sh (fast-forward local main)
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.YETVhyO3Hs/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.1ovQcnhBzH/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.pIC8u2PU9m/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.gPUK0N2iCv/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.EybSrt5PCG/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.WV56zd2l3a/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.gXOw4hIo8L/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.lzryjTLeFz/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.zrfNtvi3Yh/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.LPGeHg9eM5/out.txt
+  .... no-TUI dirty-tree path elapsed: 496ms
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.acKACRrU03/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.Mqow0kXVFS/out.txt
+cleanup.sh (CON-131: failure visibility + branch deletion)
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.tdnV2iYE9w/out.txt
+  FAIL no RECORDED line on stdout (CON-215)
+       unexpectedly found [RECORDED] in /tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215/concertino-test-scratch.s22rpC/tmp.HbZLGaIxDm/out.txt
+  163 passed, 14 failed
+exit=1
+## instrumentation-digest.test.sh
+instrumentation digest / schema.change drift (CON-191)
+  FAIL 6.1 setup stdout has no RECORDED line
+       expected [0] got [2]
+  FAIL 6.2 every setup stdout line is a READY line
+       expected [0] got [3]
+  18 passed, 2 failed
+exit=1
+
+## Notes added by the executor
+- The assert-phase FAIL "the failing gate.result is still written" in the run above is a bug in the new test as first written (a lowercase `HEL-2b` worktree name does not resolve to a ticket), not part of the intended red. It was fixed to `HEL-22` in the fix commit. The intended red for that case (stdout `PASS`-less fail path holding a RECORDED line) is demonstrated by mutation M21 in evidence/mutations.txt.
+- The instrumentation-digest 6.2 case first asserted "every stdout line is READY"; setup's stdout also carries `git worktree add` output ("HEAD is now at ..."), so it was changed to assert the READY worktree line is still present. 6.1 (no RECORDED) is the red case.
