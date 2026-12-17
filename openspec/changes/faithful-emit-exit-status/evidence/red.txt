@@ -1,0 +1,169 @@
+# Red run against unchanged scripts (base 19ffbe1). uid=1000. C1 evidence.
+## emit-event.test.sh (1.1, 1.2)
+emit-event.sh
+  FAIL exit 1 without ticket (not written)
+       expected [1] got [0]
+  FAIL exit 1 on traversal-shaped ticket (not written)
+       expected [1] got [0]
+  FAIL exit 1 for malformed run.end (not written)
+       expected [1] got [0]
+  91 passed, 3 failed
+  (CON-215 cases run as uid 1000; the read-only and /dev/full cases are skipped as root)
+  FAIL no kind: exits non-zero
+       expected [yes] got [no]
+  FAIL no kind: stderr gives a reason
+       expected [yes] got [no]
+  FAIL ticket CON-X (no trailing digit): exits non-zero
+       expected [yes] got [no]
+  FAIL ticket CON-X (no trailing digit): stderr gives a reason
+       expected [yes] got [no]
+  FAIL empty ticket: exits non-zero
+       expected [yes] got [no]
+  FAIL empty ticket: stderr gives a reason
+       expected [yes] got [no]
+  FAIL no ticket: exits non-zero
+       expected [yes] got [no]
+  FAIL no ticket: stderr gives a reason
+       expected [yes] got [no]
+  FAIL outside a git repo: exits non-zero
+       expected [yes] got [no]
+  FAIL outside a git repo: stderr gives a reason
+       expected [yes] got [no]
+  FAIL run folder cannot be created: exits non-zero
+       expected [yes] got [no]
+  FAIL run folder cannot be created: stderr gives a reason
+       expected [yes] got [no]
+  FAIL read-only log: exits non-zero
+       expected [yes] got [no]
+  FAIL full disk (/dev/full): exits non-zero
+       expected [yes] got [no]
+  FAIL full disk (/dev/full): stderr gives a reason
+       expected [yes] got [no]
+  FAIL read-only log, verdict: exits non-zero
+       expected [yes] got [no]
+  FAIL written verdict: stdout is exactly one RECORDED line
+       expected [RECORDED kind=verdict ticket=HEL-215 t=1797484847964] got []
+  FAIL written note: RECORDED carries the canonical ticket
+       expected [RECORDED kind=note ticket=HEL-215] got []
+  FAIL over-cap: exits non-zero
+       expected [yes] got [no]
+  FAIL over-cap: stderr says the fields were dropped
+       expected [1] got [0]
+  FAIL --await with ticket=CON-X: exits non-zero
+       expected [yes] got [no]
+  FAIL --await with ticket=CON-X: stderr gives a reason
+       expected [yes] got [no]
+  FAIL --wait-only with ticket=CON-X: exits non-zero
+       expected [yes] got [no]
+  FAIL --wait-only with ticket=CON-X: stderr gives a reason
+       expected [yes] got [no]
+  FAIL --raise-only with ticket=CON-X: exits non-zero
+       expected [yes] got [no]
+  FAIL --raise-only with ticket=CON-X: stderr gives a reason
+       expected [yes] got [no]
+  284 passed, 29 failed
+exit=1
+
+(passing '  ok' lines omitted above; 284 passed, 29 failed is the suite's own count)
+
+## verdict-repeats.test.js (1.3)
+# Error: Cannot find module '../core/scripts/lib/verdict-repeats.cjs'
+# Require stack:
+# - /home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/verdict-repeats.test.js
+#     at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+#     at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+#     at Function._load (node:internal/modules/cjs/loader:1216:25)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+#     at Module.require (node:internal/modules/cjs/loader:1527:12)
+#     at require (node:internal/modules/helpers:147:16)
+#     at Object.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/verdict-repeats.test.js:12:11)
+#     at Module._compile (node:internal/modules/cjs/loader:1781:14)
+#     at Object..js (node:internal/modules/cjs/loader:1913:10) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/verdict-repeats.test.js'
+#   ]
+# }
+# Node.js v22.23.2
+# Subtest: test/verdict-repeats.test.js
+not ok 1 - test/verdict-repeats.test.js
+  ---
+  duration_ms: 23.617357
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/verdict-repeats.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 28.24041
+exit=1
+
+## answer.test.js, new cases only (1.4)
+TAP version 13
+# Subtest: a lost escalation.answered write is reported: answer stored, nothing says recorded, exit 3
+not ok 1 - a lost escalation.answered write is reported: answer stored, nothing says recorded, exit 3
+  ---
+  duration_ms: 77.305449
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/answer.test.js:574:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-9 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/answer.test.js:583:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: a lost escalation.answered write on a completing sub-answer is reported the same way
+not ok 2 - a lost escalation.answered write on a completing sub-answer is reported the same way
+  ---
+  duration_ms: 74.826668
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/answer.test.js:594:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-10 (sub 1/1) — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215/test/answer.test.js:603:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 189.726626
+exit=1

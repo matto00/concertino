@@ -1,0 +1,75 @@
+# 3.2 corpus replay (read-only over every events.jsonl under the concertino and helio .concertino/runs; run at 34318af)
+# A = base 19ffbe1 gate-verdicts.cjs over the log with the repeats removed by the probe's independent grouping (probes/judge.cjs: same fields but t/session, any earlier verdict, <60 s; it does not look at ref or run.start).
+# B = this change's gate-verdicts.cjs over the full log. C = base reader over the full log.
+# Required: A == B for every log whose repeat set the two groupings agree on; every log file's sha256 unchanged by the run.
+# script: scratchpad replay.cjs (copied below)
+
+{
+ "logs": 466,
+ "logsWithProbeRepeat": 15,
+ "logsWithHelperRepeat": 15,
+ "repeatSetsIdentical": 466,
+ "repeatSetsDiffer": 0,
+ "answersDifferWhereSetsIdentical": 0,
+ "oldReaderAnswerChangedByRepeat": 0,
+ "newReaderAnswerDiffersFromOldOnFullLog": 0,
+ "injectedRepeats": 3226,
+ "injectedNewReaderAnswerChanged": 0,
+ "injectedOldReaderAnswerChanged": 0,
+ "logFilesHashChanged": 0
+}
+
+----- replay.cjs -----
+'use strict';
+// CON-215 task 3.2 corpus replay. Read-only over every recorded events.jsonl.
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const W = '/home/matt/Development/concertino/.concertino/worktrees/bug/emit-event-faithful-exit-status/CON-215';
+const S = '/tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-215';
+const oldJ = require(S + '/old-gate-verdicts.cjs');                    // base 19ffbe1: no repeat handling
+const newJ = require(W + '/core/scripts/lib/gate-verdicts.cjs');       // this change
+const R = require(W + '/core/scripts/lib/verdict-repeats.cjs');
+const { GATES } = newJ;
+// The probe's own grouping (probes/judge.cjs), NOT the helper under test: same fields but t/session,
+// any earlier verdict, under 60 s, and it does not look at ref or run.start.
+const key = (e) => { const { t, session, ...r } = e; return JSON.stringify(r); };
+const probeRepeat = (ev, i) => ev[i].kind === 'verdict' && ev.slice(0, i).some((p) => p.kind === 'verdict' && ev[i].t - p.t < 60000 && key(p) === key(ev[i]));
+const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const real = (d) => { try { return [fs.realpathSync(d)]; } catch (e) { return []; } };
+const files = [];
+for (const root of ['concertino', 'helio']) {
+  const rd = `/home/matt/Development/${root}/.concertino/runs`;
+  for (const t of fs.readdirSync(rd)) { const f = path.join(rd, t, 'events.jsonl'); if (fs.existsSync(f)) files.push({ root, t, rd, f }); }
+}
+const before = new Map(files.map((x) => [x.f, sha(x.f)]));
+let injected = 0, injectedDiffer = 0, injectedOldDiffer = 0, runs = 0, withProbeRepeat = 0, withHelperRepeat = 0, sameSets = 0, diffSets = 0, answerDiffSameSets = 0, oldVsClean = 0, newVsOld = 0;
+const notes = [];
+for (const x of files) {
+  runs++;
+  const ev = fs.readFileSync(x.f, 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter((e) => e && typeof e === 'object');
+  const J = (m, e) => GATES.map((g) => m.judge(e, real(path.join(x.rd, x.t)), g)).join('\n');
+  const probeSet = new Set(); ev.forEach((e, i) => { if (probeRepeat(ev, i)) probeSet.add(i); });
+  const helperSet = R.repeatIndexes(ev);
+  if (probeSet.size) withProbeRepeat++;
+  if (helperSet.size) withHelperRepeat++;
+  const same = probeSet.size === helperSet.size && [...probeSet].every((i) => helperSet.has(i));
+  if (same) sameSets++; else { diffSets++; notes.push(`${x.root}/${x.t}: probe removes ${probeSet.size}, helper removes ${helperSet.size}`); }
+  const cleanProbe = ev.filter((e, i) => !probeSet.has(i));
+  const A = J(oldJ, cleanProbe);   // old reader over the log with the probe's repeats removed
+  const B = J(newJ, ev);           // new reader over the full log (repeats present)
+  const C = J(oldJ, ev);           // old reader over the full log
+  if (same && A !== B) { answerDiffSameSets++; notes.push(`ANSWER DIFFERS ${x.root}/${x.t}`); }
+  if (A !== C) oldVsClean++;       // runs where the old reader's answer was changed by a repeat
+  if (B !== C) newVsOld++;
+  // Inject an immediate repeat (+3 s) of every verdict that has a ref: the new reader must not change its answer; the old one may.
+  ev.forEach((e, i) => {
+    if (e.kind !== 'verdict' || !e.ref) return;
+    injected++;
+    const x2 = [...ev.slice(0, i + 1), { ...e, t: e.t + 3000 }, ...ev.slice(i + 1)];
+    if (J(newJ, x2) !== B) injectedDiffer++;
+    if (J(oldJ, x2) !== C) injectedOldDiffer++;
+  });
+}
+const after = new Map(files.map((x) => [x.f, sha(x.f)]));
+const changed = files.filter((x) => before.get(x.f) !== after.get(x.f)).length;
+console.log(JSON.stringify({ logs: runs, logsWithProbeRepeat: withProbeRepeat, logsWithHelperRepeat: withHelperRepeat, repeatSetsIdentical: sameSets, repeatSetsDiffer: diffSets, answersDifferWhereSetsIdentical: answerDiffSameSets, oldReaderAnswerChangedByRepeat: oldVsClean, newReaderAnswerDiffersFromOldOnFullLog: newVsOld, injectedRepeats: injected, injectedNewReaderAnswerChanged: injectedDiffer, injectedOldReaderAnswerChanged: injectedOldDiffer, logFilesHashChanged: changed }, null, 1));
+notes.forEach((n) => console.log(n));

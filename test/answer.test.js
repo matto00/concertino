@@ -566,3 +566,44 @@ test('with no escalation.raised event at all, a resolved answer still writes wit
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// CON-215 (CON-311): a lost escalation.answered write must not be reported as
+// recorded. Needs a non-root user to make a file read-only.
+const { spawnSync } = require('node:child_process');
+
+test('a lost escalation.answered write is reported: answer stored, nothing says recorded, exit 3', { skip: process.getuid && process.getuid() === 0 ? 'root can write a read-only file' : false }, () => {
+  const root = newRoot();
+  try {
+    const runDir = path.join(root, '.concertino', 'runs', 'CON-9');
+    fs.mkdirSync(runDir, { recursive: true });
+    const log = path.join(runDir, 'events.jsonl');
+    fs.writeFileSync(log, '');
+    fs.chmodSync(log, 0o444);
+    const r = spawnSync('node', [BIN, 'answer', 'CON-9', 'approve', '--out=' + root], { encoding: 'utf8' });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.deepEqual(readAnswerJson(root, 'CON-9'), { answer: 'approve' });
+    assert.doesNotMatch(r.stdout, /recorded|answered/i, 'stdout must not claim the event was recorded');
+    assert.match(r.stderr, /escalation\.answered was NOT logged/);
+    assert.match(r.stderr, /already answered/i, 'the recovery text says re-running will not help');
+    assert.equal(fs.readFileSync(log, 'utf8'), '', 'no line was written');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a lost escalation.answered write on a completing sub-answer is reported the same way', { skip: process.getuid && process.getuid() === 0 ? 'root can write a read-only file' : false }, () => {
+  const root = newRoot();
+  try {
+    const runDir = path.join(root, '.concertino', 'runs', 'CON-10');
+    fs.mkdirSync(runDir, { recursive: true });
+    const log = path.join(runDir, 'events.jsonl');
+    fs.writeFileSync(log, '');
+    fs.chmodSync(log, 0o444);
+    const r = spawnSync('node', [BIN, 'answer', 'CON-10', 'yes', '--sub', '1', '--total', '1', '--out=' + root], { encoding: 'utf8' });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout, /recorded|answered/i);
+    assert.match(r.stderr, /escalation\.answered was NOT logged/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

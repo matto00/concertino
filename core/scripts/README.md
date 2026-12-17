@@ -29,12 +29,31 @@ file — so they stay generic and the config is the single source of truth.
   literal marker `TICKET-DRIFT-ESCALATION`) in that run's `events.jsonl`.
   This check runs unconditionally on every `setup` invocation.
 - `emit-event.sh` appends one JSON line to
-  `<main checkout>/.concertino/runs/<TICKET>/events.jsonl`. In normal mode it
-  always exits 0, including on internal error, so telemetry can never fail a
-  run. Other scripts call it with `|| true` for the same reason. `--await` is
-  the exception and exits non-zero in two cases: the escalation timed out, or
-  the initial `escalation.raised` write failed — either way there is no answer
-  coming, so the caller must fall back to escalating in chat. Like the other
+  `<main checkout>/.concertino/runs/<TICKET>/events.jsonl`, and its exit status
+  and stdout say whether the event it was given is in the log (CON-215). Written:
+  exit 0 and exactly one line, `RECORDED kind=<kind> ticket=<TICKET> t=<ms>`;
+  never emit that event again. Not written (no kind, no main checkout, a
+  missing or malformed ticket, a run folder that cannot be created, a failed
+  append): non-zero, nothing on stdout, one reason on stderr. An over-long line
+  (over 4000 bytes) still appends its `truncated:true` marker, but exits
+  non-zero with `written WITHOUT its fields` and no `RECORDED` line: shorten the
+  fields and emit again. The documented refusals (invalid role, category, gate
+  or `head_sha`) stay non-zero. Run an emit as its own command, so a failure
+  elsewhere in a chained command is not mistaken for a failed emit. Every
+  script here that emits telemetry ignores the status (`|| true`) and discards
+  stdout (`>/dev/null`), so a lost event never fails a delivery and the
+  `PASS`/`READY` output stays as it was. A script of your own that runs this
+  under `set -e` must do the same. `--raise-only` prints nothing and
+  `--await`/`--wait-only` print the answer; once a question is raised their exit
+  codes are the question's outcome, and the event writes inside their poll do
+  not change them; their early checks (ticket, main checkout, run folder) exit
+  non-zero. `--await` also exits non-zero when the escalation timed out or the
+  initial `escalation.raised` write failed — either way there is no answer
+  coming, so the caller must fall back to escalating in chat. Readers that count
+  or order verdicts (`gate-verdicts.cjs`, the fleet verdict rates) ignore an
+  identical repeat of a verdict (same fields, same non-empty `ref`, no
+  `run.start` between, at most 60 s later) through `lib/verdict-repeats.cjs`;
+  the log itself is never edited. Like the other
   scripts it sources `.concertino.env`, for `CONCERTINO_ESCALATION_TIMEOUT_MIN`
   (`--await`'s deadline) — but it checks **two** locations: next to itself
   first, then `scripts/concertino/` under the main checkout. Escalations are

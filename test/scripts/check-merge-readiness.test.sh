@@ -262,7 +262,7 @@ EOF
 # `deployed_script_dir()` builds that real shape: a throwaway directory
 # containing ONLY a copy of the script and its sourced lib/*.sh
 # dependencies (auditor-lease.sh, pr-reconcile.sh, ci-gate.sh and the
-# ci-rollup.cjs it runs, plus check-gate-verdicts.sh with its two lib files — the full list), laid out exactly as
+# ci-rollup.cjs it runs, plus check-gate-verdicts.sh with its three lib files — the full list), laid out exactly as
 # `scripts/concertino/` is, with NO top-level `lib/config.js` anywhere in
 # its tree. `run_check_deployed` invokes THAT copy, not `$SCRIPT`, so
 # `REPO_ROOT` genuinely resolves to a directory with no `lib/config.js` --
@@ -274,7 +274,7 @@ deployed_script_dir() {
   cp "$SCRIPTS_DIR/lib/auditor-lease.sh" "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
   # CON-185: the gate verdict check and what it runs (the full list).
   cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
-  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh" "$dir/scripts/concertino/check-gate-verdicts.sh"
   printf '%s' "$dir"
 }

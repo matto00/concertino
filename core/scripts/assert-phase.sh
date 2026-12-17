@@ -422,7 +422,7 @@ case "$PHASE" in
               STALE_SHAS="$(printf '%s\n' "$STALE_LOG" | awk '{print $1}' | paste -sd, -)" || STALE_SHAS=""
               looks_like_ticket "$GATE_TICKET" && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
                 "ticket=${GATE_TICKET}" "gate=phase:delivery" "behind=${STALE_BEHIND}" \
-                "base=${STALE_BRANCH}" "remote=${STALE_REMOTE}" "commits=${STALE_SHAS}" || true
+                "base=${STALE_BRANCH}" "remote=${STALE_REMOTE}" "commits=${STALE_SHAS}" >/dev/null || true
             fi
           fi
         fi
@@ -456,10 +456,10 @@ DURATION_MS=$(( $(now_ms) - START_TS ))
 
 if [ "$FAILED" -ne 0 ]; then
   looks_like_ticket "$GATE_TICKET" && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.result \
-    "ticket=${GATE_TICKET}" "gate=phase:${PHASE}" "status=fail" "duration_ms=${DURATION_MS}" "first_error=${FIRST_ERROR}" || true
+    "ticket=${GATE_TICKET}" "gate=phase:${PHASE}" "status=fail" "duration_ms=${DURATION_MS}" "first_error=${FIRST_ERROR}" >/dev/null || true
   exit 1
 fi
 
 looks_like_ticket "$GATE_TICKET" && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.result \
-  "ticket=${GATE_TICKET}" "gate=phase:${PHASE}" "status=pass" "duration_ms=${DURATION_MS}" || true
+  "ticket=${GATE_TICKET}" "gate=phase:${PHASE}" "status=pass" "duration_ms=${DURATION_MS}" >/dev/null || true
 echo "PASS $PHASE"

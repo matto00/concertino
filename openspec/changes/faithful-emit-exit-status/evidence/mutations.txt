@@ -1,0 +1,251 @@
+# C2 mutations: each reverts one behaviour in core/ (the committed tree at 34318af), runs the named test, then restores the file with git checkout. One test process at a time, nice -n 19.
+
+## M01: ticket check back to a silent exit 0
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  FAIL exit 1 without ticket (not written)
+  FAIL exit 1 on traversal-shaped ticket (not written)
+  92 passed, 2 failed
+  FAIL ticket CON-X (no trailing digit): exits non-zero
+  FAIL ticket CON-X (no trailing digit): stderr gives a reason
+  FAIL empty ticket: exits non-zero
+  FAIL empty ticket: stderr gives a reason
+  FAIL no ticket: exits non-zero
+RESULT: RED (test exit 1)
+
+## M02: plain append failure swallowed again (|| true; exit 0)
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL read-only log: exits non-zero
+  FAIL read-only log: stdout empty
+  FAIL read-only log: stderr gives a reason
+  FAIL full disk (/dev/full): exits non-zero
+  FAIL full disk (/dev/full): stdout empty
+  FAIL full disk (/dev/full): stderr gives a reason
+  FAIL read-only log, verdict: exits non-zero
+RESULT: RED (test exit 1)
+
+## M03: RECORDED print dropped
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL written verdict: stdout is exactly one RECORDED line
+  FAIL written note: RECORDED carries the canonical ticket
+  311 passed, 2 failed
+RESULT: RED (test exit 1)
+
+## M04: over-cap plain write exits 0 again
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL over-cap: exits non-zero
+  312 passed, 1 failed
+RESULT: RED (test exit 1)
+
+## M05: --await/--wait-only exit 0 again on a bad ticket
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL --await with ticket=CON-X: exits non-zero
+  FAIL --wait-only with ticket=CON-X: exits non-zero
+  311 passed, 2 failed
+RESULT: RED (test exit 1)
+
+## M06: no main checkout back to exit 0
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL outside a git repo: exits non-zero
+  FAIL outside a git repo: stderr gives a reason
+  311 passed, 2 failed
+RESULT: RED (test exit 1)
+
+## M07: run folder that cannot be created back to exit 0
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL run folder cannot be created: exits non-zero
+  FAIL run folder cannot be created: stderr gives a reason
+  311 passed, 2 failed
+RESULT: RED (test exit 1)
+
+## M08: no kind back to exit 0
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  94 passed, 0 failed
+  FAIL no kind: exits non-zero
+  FAIL no kind: stderr gives a reason
+  311 passed, 2 failed
+RESULT: RED (test exit 1)
+
+## M09: malformed run.end exits 0 again
+file: core/scripts/emit-event.sh
+test: bash test/scripts/emit-event.test.sh
+  FAIL exit 1 for malformed run.end (not written)
+  93 passed, 1 failed
+  312 passed, 1 failed
+RESULT: RED (test exit 1)
+
+## M10: reader ignores the ref condition
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 3 - a different ref, a different field, or no ref keeps both
+not ok 12 - metrics: a verdict without a ref is still counted every time
+# pass 10
+# fail 2
+RESULT: RED (test exit 1)
+
+## M11: reader ignores run.start
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 4 - a run.start between the two keeps both
+# pass 11
+# fail 1
+RESULT: RED (test exit 1)
+
+## M12: reader drops the 60 s window
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 5 - the window is 60 000 ms: inclusive at 60 000, kept beyond it
+# pass 11
+# fail 1
+RESULT: RED (test exit 1)
+
+## M13: reader leaves verdict out of the identical-fields comparison
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 3 - a different ref, a different field, or no ref keeps both
+# pass 11
+# fail 1
+RESULT: RED (test exit 1)
+
+## M14: reader leaves gate out of the identical-fields comparison
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 3 - a different ref, a different field, or no ref keeps both
+# pass 11
+# fail 1
+RESULT: RED (test exit 1)
+
+## M15: reader only compares with the nearest earlier verdict
+file: core/scripts/lib/verdict-repeats.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 6 - a re-emit of an older review is a repeat: REFUTE r1, CONFIRM r2, REFUTE r1 again
+not ok 10 - judge: a late re-emit of the older REFUTE does not supersede the newer CONFIRM
+# pass 10
+# fail 2
+RESULT: RED (test exit 1)
+
+## M16: gate-verdicts.cjs stops using the helper
+file: core/scripts/lib/gate-verdicts.cjs
+test: node --test test/verdict-repeats.test.js
+not ok 8 - judge: REFUTE, the owner override, then a late retry of that REFUTE keeps the override
+not ok 10 - judge: a late re-emit of the older REFUTE does not supersede the newer CONFIRM
+# pass 10
+# fail 2
+RESULT: RED (test exit 1)
+
+## M17: fleet verdict rate stops using the helper
+file: lib/ui/screens/fleet/metrics.js
+test: node --test test/verdict-repeats.test.js
+not ok 11 - metrics: a repeat is not counted in the verdict rate
+# pass 11
+# fail 1
+RESULT: RED (test exit 1)
+
+## M18: answer.js ignores the emitter status (both sites)
+file: lib/cli/answer.js
+test: node --test --test-name-pattern="lost escalation.answered" test/answer.test.js
+not ok 1 - a lost escalation.answered write is reported: answer stored, nothing says recorded, exit 3
+not ok 2 - a lost escalation.answered write on a completing sub-answer is reported the same way
+# pass 0
+# fail 2
+RESULT: RED (test exit 1)
+
+## M19: answer.js exits 0 on a lost write
+file: lib/cli/answer.js
+test: node --test --test-name-pattern="lost escalation.answered" test/answer.test.js
+not ok 1 - a lost escalation.answered write is reported: answer stored, nothing says recorded, exit 3
+not ok 2 - a lost escalation.answered write on a completing sub-answer is reported the same way
+# pass 0
+# fail 2
+RESULT: RED (test exit 1)
+
+## M20: assert-phase.sh: redirect removed from the pass call (463)
+file: core/scripts/assert-phase.sh
+test: bash test/scripts/assert-phase.test.sh
+  FAIL stdout is PASS setup
+  ok   stderr reports first failure only as FAIL line 1
+  FAIL stdout is PASS setup (explicit ticket id)
+  FAIL stdout is PASS delivery
+  FAIL stdout is still PASS delivery
+  FAIL stdout is still PASS delivery (far behind)
+  FAIL stdout is still PASS delivery (fetch fails)
+  FAIL stdout is PASS delivery
+RESULT: RED (test exit 1)
+
+## M21: assert-phase.sh: redirect removed from the fail call (458)
+file: core/scripts/assert-phase.sh
+test: bash test/scripts/assert-phase.test.sh
+  ok   stderr reports first failure only as FAIL line 1
+  FAIL stdout empty on fail (no RECORDED line)
+  ok   mutation: blanked Sibling collisions flips PASS to FAIL
+  ok   mutation: bogus Verdict flips PASS to FAIL
+  ok   deleted evidence file: flips PASS to FAIL
+  137 passed, 1 failed
+RESULT: RED (test exit 1)
+
+## M22: start-servers.sh: redirect removed from the pass call (201)
+file: core/scripts/start-servers.sh
+test: bash test/scripts/start-servers.test.sh
+  FAIL stdout is READY backend
+  ok   stderr FAIL line unchanged
+  ok   stderr reports a FAIL distinct from the health-timeout message
+  ok   stderr FAIL message differs from the timeout FAIL message
+  37 passed, 1 failed
+RESULT: RED (test exit 1)
+
+## M23: cleanup.sh: redirect removed from the run.end call (780)
+file: core/scripts/cleanup.sh
+test: bash test/scripts/cleanup.test.sh
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+  FAIL no RECORDED line on stdout (CON-215)
+RESULT: RED (test exit 1)
+
+## M24: setup-worktree.sh: redirect removed from the run.start call (562)
+file: core/scripts/setup-worktree.sh
+test: bash test/scripts/instrumentation-digest.test.sh
+  FAIL 6.1 setup stdout has no RECORDED line
+  19 passed, 1 failed
+RESULT: RED (test exit 1)
+
+## M25: setup-worktree.sh: redirect removed from the schema.change call (592)
+file: core/scripts/setup-worktree.sh
+test: bash test/scripts/instrumentation-digest.test.sh
+  FAIL 6.1 setup stdout has no RECORDED line
+  19 passed, 1 failed
+RESULT: RED (test exit 1)
+
+# done 2026-12-17T05:32:29Z
+
+## M26: setup-worktree.sh: run.start redirect removed (cycle 2, tests 6.2b)
+file: core/scripts/setup-worktree.sh
+test: bash test/scripts/instrumentation-digest.test.sh
+  FAIL 6.1 setup stdout has no RECORDED line
+  FAIL 6.2b every setup stdout line is READY or git's own worktree output (no stray line)
+  19 passed, 2 failed
+RESULT: RED (6.2b among the failures)
+
+## M27: setup-worktree.sh: a stray echo before the READY lines (cycle 2, test 6.2b alone)
+file: core/scripts/setup-worktree.sh
+test: bash test/scripts/instrumentation-digest.test.sh
+  FAIL 6.2b every setup stdout line is READY or git's own worktree output (no stray line)
+  20 passed, 1 failed
+RESULT: RED

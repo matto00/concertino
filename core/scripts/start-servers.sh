@@ -174,7 +174,7 @@ start_one() {
       local fail_duration_ms=$(( $(now_ms) - start_ts ))
       [[ "$T" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.result \
         "ticket=${T}" "gate=server:${label}" "status=fail" "duration_ms=${fail_duration_ms}" \
-        "first_error=${label} healthy process at ${url} does not belong to this worktree" || true
+        "first_error=${label} healthy process at ${url} does not belong to this worktree" >/dev/null || true
       exit 1
     fi
     echo "note: ${label} already healthy at ${url}, reusing" >&2
@@ -193,13 +193,13 @@ start_one() {
       local fail_duration_ms=$(( $(now_ms) - start_ts ))
       [[ "$T" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.result \
         "ticket=${T}" "gate=server:${label}" "status=fail" "duration_ms=${fail_duration_ms}" \
-        "first_error=${label} did not become healthy at ${url} within ${timeout}s" || true
+        "first_error=${label} did not become healthy at ${url} within ${timeout}s" >/dev/null || true
       exit 1
     fi
   fi
   local duration_ms=$(( $(now_ms) - start_ts ))
   [[ "$T" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] && CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.result \
-    "ticket=${T}" "gate=server:${label}" "status=pass" "duration_ms=${duration_ms}" || true
+    "ticket=${T}" "gate=server:${label}" "status=pass" "duration_ms=${duration_ms}" >/dev/null || true
   echo "READY ${label}=${url}"
 }
 
