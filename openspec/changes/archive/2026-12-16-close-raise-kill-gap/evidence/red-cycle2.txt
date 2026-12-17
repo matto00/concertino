@@ -1,0 +1,531 @@
+CON-309 cycle 2, red output. Suite: test/scripts/escalation-kill-window.test.sh with the new cases (an earlier closed oversized question of the ticket; a later id-less raise;
+ordered sweep), run 3 times against the script of the cycle-1 head 381ca3b (sha256 8282a9b64045f3202fdf630733d6dd825690f0e0fbe51eb9a8473808bba67db8),
+passed in EMIT_SCRIPT. The new held-gap cases and the two points in the window before OWN_RAISE_N is set fail in every run. Raw output follows.
+
+=================== RUN 1 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  ok   held gap single: one raise, one timeout, no answer (per question)
+  ok   held gap single: the last event is the timeout of this question
+  ok   held gap single: exit status 1
+  ok   held gap single: every log line is complete JSON
+  ok   held gap single: the timeout carries the id of the raise
+  ok   held gap int: one raise, one timeout, no answer (per question)
+  ok   held gap int: the last event is the timeout of this question
+  ok   held gap int: exit status 1
+  ok   held gap int: every log line is complete JSON
+  ok   held gap int: the timeout carries the id of the raise
+  ok   held gap big: one raise, one timeout, no answer (per question)
+  ok   held gap big: the last event is the timeout of this question
+  ok   held gap big: exit status 1
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  ok   held gap sub: one raise, one timeout, no answer (per question)
+  ok   held gap sub: the last event is the timeout of this question
+  ok   held gap sub: exit status 1
+  ok   held gap sub: every log line is complete JSON
+  ok   held gap sub: the timeout carries the id of the raise
+  ok   held gap prior-script: the earlier question is closed
+  ok   held gap prior-script: one raise, one timeout, no answer (per question)
+  ok   held gap prior-script: the last event is the timeout of this question
+  ok   held gap prior-script: exit status 1
+  ok   held gap prior-script: every log line is complete JSON
+  ok   held gap prior-script: the timeout carries no id (the raise had none)
+  ok   held gap prior-left: the earlier question is closed
+  FAIL held gap prior-left: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-left: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-left: exit status 1
+  ok   held gap prior-left: every log line is complete JSON
+  ok   held gap prior-left: the timeout carries no id (the raise had none)
+  ok   held gap prior-group: the earlier question is closed
+  FAIL held gap prior-group: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-group: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-group: exit status 1
+  ok   held gap prior-group: every log line is complete JSON
+  ok   held gap prior-group: the timeout carries no id (the raise had none)
+  ok   held gap prior-gint: the earlier question is closed
+  FAIL held gap prior-gint: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-gint: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-gint: exit status 1
+  ok   held gap prior-gint: every log line is complete JSON
+  ok   held gap prior-gint: the timeout carries no id (the raise had none)
+  ok   sweep single-term: the recording holds the start line
+  ok   sweep single-term: 39 points, every one as expected (1/1/0)
+  (sweep of the single question took 4s)
+  ok   sweep single-term: it had points with the handler installed and before the append, and points from the append on
+  ok   sweep stored-term: the recording holds the start line
+  ok   sweep stored-term: 37 points, every one as expected (1/0/1)
+  (sweep of the stored answer took 8s)
+  ok   int at line 1368: tally
+  ok   int at line 1368: no event at all
+  ok   int at line 1368: every log line is complete JSON
+  ok   int at line 1381: tally
+  ok   int at line 1381: exit status 1
+  ok   int at line 1381: no event at all
+  ok   int at line 1381: every log line is complete JSON
+  ok   int at line 1388: tally
+  ok   int at line 1388: every log line is complete JSON
+  ok   int at line 1389: tally
+  ok   int at line 1389: every log line is complete JSON
+  ok   int at line 1398: tally
+  ok   int at line 1398: every log line is complete JSON
+  ok   int at line 1432: tally
+  ok   int at line 1432: every log line is complete JSON
+  ok   big at line 1368: tally
+  ok   big at line 1368: no event at all
+  ok   big at line 1368: every log line is complete JSON
+  ok   big at line 1381: tally
+  ok   big at line 1381: exit status 1
+  ok   big at line 1381: no event at all
+  ok   big at line 1381: every log line is complete JSON
+  ok   big at line 1388: tally
+  ok   big at line 1388: every log line is complete JSON
+  ok   big at line 1389: tally
+  ok   big at line 1389: every log line is complete JSON
+  ok   big at line 1398: tally
+  ok   big at line 1398: every log line is complete JSON
+  ok   big at line 1432: tally
+  ok   big at line 1432: every log line is complete JSON
+  ok   sub at line 1368: tally
+  ok   sub at line 1368: no event at all
+  ok   sub at line 1368: every log line is complete JSON
+  ok   sub at line 1381: tally
+  ok   sub at line 1381: exit status 1
+  ok   sub at line 1381: no event at all
+  ok   sub at line 1381: every log line is complete JSON
+  ok   sub at line 1388: tally
+  ok   sub at line 1388: every log line is complete JSON
+  ok   sub at line 1389: tally
+  ok   sub at line 1389: every log line is complete JSON
+  ok   sub at line 1398: tally
+  ok   sub at line 1398: every log line is complete JSON
+  ok   sub at line 1432: tally
+  ok   sub at line 1432: every log line is complete JSON
+  ok   leftover answer, kill at line 1388: the signal was sent
+  ok   leftover answer, kill at line 1388: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1388: its content was not printed
+  ok   leftover answer, kill at line 1389: the signal was sent
+  ok   leftover answer, kill at line 1389: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1389: its content was not printed
+  ok   leftover answer, kill at line 1398: the signal was sent
+  ok   leftover answer, kill at line 1398: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1398: its content was not printed
+  ok   leftover answer, kill at line 1432: the signal was sent
+  ok   leftover answer, kill at line 1432: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1432: its content was not printed
+  ok   sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+  ok   sub-questions, complete answer stored: exit 0
+  ok   sub-questions, complete answer stored: both answers printed, one per line
+  ok   INT with an answer stored, at the first poll: answered once, no timeout
+  ok   INT with an answer stored: exit 0 and the answer printed
+  ok   answer recorded before the kill: the signal was sent
+  ok   answer recorded before the kill: no timeout
+  ok   answer recorded before the kill: raised once, answered at least once
+  ok   an earlier closed oversized question, kill at line 1388: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1388: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1388: exit 1
+  ok   an earlier closed oversized question, kill at line 1389: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1389: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1389: exit 1
+  ok   an earlier closed oversized question, kill at line 1398: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1398: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1398: exit 1
+  ok   an earlier closed oversized question, kill at line 1432: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1432: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1432: exit 1
+  ok   a later oversized raise exists: the signal was sent
+  ok   a later oversized raise exists: this question still gets its timeout
+  ok   a later oversized raise exists: the last event is a timeout and the log is complete
+  ok   held handler cli-pid: tally
+  ok   held handler cli-pid: no event is a torn line
+  ok   held handler cli-group: tally
+  ok   held handler cli-group: no event is a torn line
+  ok   held handler cli-group: the held check survived the signal to its group
+  ok   held handler cli-awk2: tally
+  ok   held handler cli-awk2: no event is a torn line
+  ok   held handler cli-awk2: the held check survived the signal to its group
+  ok   held handler store-group: tally
+  ok   held handler store-group: no event is a torn line
+  ok   held handler store-group: the signal really killed the held node
+  ok   held handler store-group: exit 0 and the answer printed
+  ok   held handler store-group2: tally
+  ok   held handler store-group2: no event is a torn line
+  ok   held handler store-group2: the signal really killed the held node
+  ok   held handler store-group2: exit 0 and the answer printed
+  ok   held handler store-pid: tally
+  ok   held handler store-pid: no event is a torn line
+  ok   held handler store-pid: exit 0 and the answer printed
+  ok   held handler sub-print: tally
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the signal really killed the held node
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  ok   two signals while the first is handled: one timeout
+  ok   deadline reached with the answer already in the log: no timeout
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  153 passed, 8 failed
+EXIT CODE: 1
+
+=================== RUN 2 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  ok   held gap single: one raise, one timeout, no answer (per question)
+  ok   held gap single: the last event is the timeout of this question
+  ok   held gap single: exit status 1
+  ok   held gap single: every log line is complete JSON
+  ok   held gap single: the timeout carries the id of the raise
+  ok   held gap int: one raise, one timeout, no answer (per question)
+  ok   held gap int: the last event is the timeout of this question
+  ok   held gap int: exit status 1
+  ok   held gap int: every log line is complete JSON
+  ok   held gap int: the timeout carries the id of the raise
+  ok   held gap big: one raise, one timeout, no answer (per question)
+  ok   held gap big: the last event is the timeout of this question
+  ok   held gap big: exit status 1
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  ok   held gap sub: one raise, one timeout, no answer (per question)
+  ok   held gap sub: the last event is the timeout of this question
+  ok   held gap sub: exit status 1
+  ok   held gap sub: every log line is complete JSON
+  ok   held gap sub: the timeout carries the id of the raise
+  ok   held gap prior-script: the earlier question is closed
+  ok   held gap prior-script: one raise, one timeout, no answer (per question)
+  ok   held gap prior-script: the last event is the timeout of this question
+  ok   held gap prior-script: exit status 1
+  ok   held gap prior-script: every log line is complete JSON
+  ok   held gap prior-script: the timeout carries no id (the raise had none)
+  ok   held gap prior-left: the earlier question is closed
+  FAIL held gap prior-left: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-left: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-left: exit status 1
+  ok   held gap prior-left: every log line is complete JSON
+  ok   held gap prior-left: the timeout carries no id (the raise had none)
+  ok   held gap prior-group: the earlier question is closed
+  FAIL held gap prior-group: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-group: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-group: exit status 1
+  ok   held gap prior-group: every log line is complete JSON
+  ok   held gap prior-group: the timeout carries no id (the raise had none)
+  ok   held gap prior-gint: the earlier question is closed
+  FAIL held gap prior-gint: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-gint: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-gint: exit status 1
+  ok   held gap prior-gint: every log line is complete JSON
+  ok   held gap prior-gint: the timeout carries no id (the raise had none)
+  ok   sweep single-term: the recording holds the start line
+  ok   sweep single-term: 39 points, every one as expected (1/1/0)
+  (sweep of the single question took 4s)
+  ok   sweep single-term: it had points with the handler installed and before the append, and points from the append on
+  ok   sweep stored-term: the recording holds the start line
+  ok   sweep stored-term: 37 points, every one as expected (1/0/1)
+  (sweep of the stored answer took 8s)
+  ok   int at line 1368: tally
+  ok   int at line 1368: no event at all
+  ok   int at line 1368: every log line is complete JSON
+  ok   int at line 1381: tally
+  ok   int at line 1381: exit status 1
+  ok   int at line 1381: no event at all
+  ok   int at line 1381: every log line is complete JSON
+  ok   int at line 1388: tally
+  ok   int at line 1388: every log line is complete JSON
+  ok   int at line 1389: tally
+  ok   int at line 1389: every log line is complete JSON
+  ok   int at line 1398: tally
+  ok   int at line 1398: every log line is complete JSON
+  ok   int at line 1432: tally
+  ok   int at line 1432: every log line is complete JSON
+  ok   big at line 1368: tally
+  ok   big at line 1368: no event at all
+  ok   big at line 1368: every log line is complete JSON
+  ok   big at line 1381: tally
+  ok   big at line 1381: exit status 1
+  ok   big at line 1381: no event at all
+  ok   big at line 1381: every log line is complete JSON
+  ok   big at line 1388: tally
+  ok   big at line 1388: every log line is complete JSON
+  ok   big at line 1389: tally
+  ok   big at line 1389: every log line is complete JSON
+  ok   big at line 1398: tally
+  ok   big at line 1398: every log line is complete JSON
+  ok   big at line 1432: tally
+  ok   big at line 1432: every log line is complete JSON
+  ok   sub at line 1368: tally
+  ok   sub at line 1368: no event at all
+  ok   sub at line 1368: every log line is complete JSON
+  ok   sub at line 1381: tally
+  ok   sub at line 1381: exit status 1
+  ok   sub at line 1381: no event at all
+  ok   sub at line 1381: every log line is complete JSON
+  ok   sub at line 1388: tally
+  ok   sub at line 1388: every log line is complete JSON
+  ok   sub at line 1389: tally
+  ok   sub at line 1389: every log line is complete JSON
+  ok   sub at line 1398: tally
+  ok   sub at line 1398: every log line is complete JSON
+  ok   sub at line 1432: tally
+  ok   sub at line 1432: every log line is complete JSON
+  ok   leftover answer, kill at line 1388: the signal was sent
+  ok   leftover answer, kill at line 1388: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1388: its content was not printed
+  ok   leftover answer, kill at line 1389: the signal was sent
+  ok   leftover answer, kill at line 1389: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1389: its content was not printed
+  ok   leftover answer, kill at line 1398: the signal was sent
+  ok   leftover answer, kill at line 1398: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1398: its content was not printed
+  ok   leftover answer, kill at line 1432: the signal was sent
+  ok   leftover answer, kill at line 1432: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1432: its content was not printed
+  ok   sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+  ok   sub-questions, complete answer stored: exit 0
+  ok   sub-questions, complete answer stored: both answers printed, one per line
+  ok   INT with an answer stored, at the first poll: answered once, no timeout
+  ok   INT with an answer stored: exit 0 and the answer printed
+  ok   answer recorded before the kill: the signal was sent
+  ok   answer recorded before the kill: no timeout
+  ok   answer recorded before the kill: raised once, answered at least once
+  ok   an earlier closed oversized question, kill at line 1388: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1388: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1388: exit 1
+  ok   an earlier closed oversized question, kill at line 1389: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1389: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1389: exit 1
+  ok   an earlier closed oversized question, kill at line 1398: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1398: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1398: exit 1
+  ok   an earlier closed oversized question, kill at line 1432: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1432: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1432: exit 1
+  ok   a later oversized raise exists: the signal was sent
+  ok   a later oversized raise exists: this question still gets its timeout
+  ok   a later oversized raise exists: the last event is a timeout and the log is complete
+  ok   held handler cli-pid: tally
+  ok   held handler cli-pid: no event is a torn line
+  ok   held handler cli-group: tally
+  ok   held handler cli-group: no event is a torn line
+  ok   held handler cli-group: the held check survived the signal to its group
+  ok   held handler cli-awk2: tally
+  ok   held handler cli-awk2: no event is a torn line
+  ok   held handler cli-awk2: the held check survived the signal to its group
+  ok   held handler store-group: tally
+  ok   held handler store-group: no event is a torn line
+  ok   held handler store-group: the signal really killed the held node
+  ok   held handler store-group: exit 0 and the answer printed
+  ok   held handler store-group2: tally
+  ok   held handler store-group2: no event is a torn line
+  ok   held handler store-group2: the signal really killed the held node
+  ok   held handler store-group2: exit 0 and the answer printed
+  ok   held handler store-pid: tally
+  ok   held handler store-pid: no event is a torn line
+  ok   held handler store-pid: exit 0 and the answer printed
+  ok   held handler sub-print: tally
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the signal really killed the held node
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  ok   two signals while the first is handled: one timeout
+  ok   deadline reached with the answer already in the log: no timeout
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  153 passed, 8 failed
+EXIT CODE: 1
+
+=================== RUN 3 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  ok   held gap single: one raise, one timeout, no answer (per question)
+  ok   held gap single: the last event is the timeout of this question
+  ok   held gap single: exit status 1
+  ok   held gap single: every log line is complete JSON
+  ok   held gap single: the timeout carries the id of the raise
+  ok   held gap int: one raise, one timeout, no answer (per question)
+  ok   held gap int: the last event is the timeout of this question
+  ok   held gap int: exit status 1
+  ok   held gap int: every log line is complete JSON
+  ok   held gap int: the timeout carries the id of the raise
+  ok   held gap big: one raise, one timeout, no answer (per question)
+  ok   held gap big: the last event is the timeout of this question
+  ok   held gap big: exit status 1
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  ok   held gap sub: one raise, one timeout, no answer (per question)
+  ok   held gap sub: the last event is the timeout of this question
+  ok   held gap sub: exit status 1
+  ok   held gap sub: every log line is complete JSON
+  ok   held gap sub: the timeout carries the id of the raise
+  ok   held gap prior-script: the earlier question is closed
+  ok   held gap prior-script: one raise, one timeout, no answer (per question)
+  ok   held gap prior-script: the last event is the timeout of this question
+  ok   held gap prior-script: exit status 1
+  ok   held gap prior-script: every log line is complete JSON
+  ok   held gap prior-script: the timeout carries no id (the raise had none)
+  ok   held gap prior-left: the earlier question is closed
+  FAIL held gap prior-left: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-left: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-left: exit status 1
+  ok   held gap prior-left: every log line is complete JSON
+  ok   held gap prior-left: the timeout carries no id (the raise had none)
+  ok   held gap prior-group: the earlier question is closed
+  FAIL held gap prior-group: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-group: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-group: exit status 1
+  ok   held gap prior-group: every log line is complete JSON
+  ok   held gap prior-group: the timeout carries no id (the raise had none)
+  ok   held gap prior-gint: the earlier question is closed
+  FAIL held gap prior-gint: one raise, one timeout, no answer (per question)
+       expected [2/2/0] got [2/1/0]
+  FAIL held gap prior-gint: the last event is the timeout of this question
+       expected [1] got [0]
+  ok   held gap prior-gint: exit status 1
+  ok   held gap prior-gint: every log line is complete JSON
+  ok   held gap prior-gint: the timeout carries no id (the raise had none)
+  ok   sweep single-term: the recording holds the start line
+  ok   sweep single-term: 39 points, every one as expected (1/1/0)
+  (sweep of the single question took 4s)
+  ok   sweep single-term: it had points with the handler installed and before the append, and points from the append on
+  ok   sweep stored-term: the recording holds the start line
+  ok   sweep stored-term: 37 points, every one as expected (1/0/1)
+  (sweep of the stored answer took 8s)
+  ok   int at line 1368: tally
+  ok   int at line 1368: no event at all
+  ok   int at line 1368: every log line is complete JSON
+  ok   int at line 1381: tally
+  ok   int at line 1381: exit status 1
+  ok   int at line 1381: no event at all
+  ok   int at line 1381: every log line is complete JSON
+  ok   int at line 1388: tally
+  ok   int at line 1388: every log line is complete JSON
+  ok   int at line 1389: tally
+  ok   int at line 1389: every log line is complete JSON
+  ok   int at line 1398: tally
+  ok   int at line 1398: every log line is complete JSON
+  ok   int at line 1432: tally
+  ok   int at line 1432: every log line is complete JSON
+  ok   big at line 1368: tally
+  ok   big at line 1368: no event at all
+  ok   big at line 1368: every log line is complete JSON
+  ok   big at line 1381: tally
+  ok   big at line 1381: exit status 1
+  ok   big at line 1381: no event at all
+  ok   big at line 1381: every log line is complete JSON
+  ok   big at line 1388: tally
+  ok   big at line 1388: every log line is complete JSON
+  ok   big at line 1389: tally
+  ok   big at line 1389: every log line is complete JSON
+  ok   big at line 1398: tally
+  ok   big at line 1398: every log line is complete JSON
+  ok   big at line 1432: tally
+  ok   big at line 1432: every log line is complete JSON
+  ok   sub at line 1368: tally
+  ok   sub at line 1368: no event at all
+  ok   sub at line 1368: every log line is complete JSON
+  ok   sub at line 1381: tally
+  ok   sub at line 1381: exit status 1
+  ok   sub at line 1381: no event at all
+  ok   sub at line 1381: every log line is complete JSON
+  ok   sub at line 1388: tally
+  ok   sub at line 1388: every log line is complete JSON
+  ok   sub at line 1389: tally
+  ok   sub at line 1389: every log line is complete JSON
+  ok   sub at line 1398: tally
+  ok   sub at line 1398: every log line is complete JSON
+  ok   sub at line 1432: tally
+  ok   sub at line 1432: every log line is complete JSON
+  ok   leftover answer, kill at line 1388: the signal was sent
+  ok   leftover answer, kill at line 1388: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1388: its content was not printed
+  ok   leftover answer, kill at line 1389: the signal was sent
+  ok   leftover answer, kill at line 1389: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1389: its content was not printed
+  ok   leftover answer, kill at line 1398: the signal was sent
+  ok   leftover answer, kill at line 1398: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1398: its content was not printed
+  ok   leftover answer, kill at line 1432: the signal was sent
+  ok   leftover answer, kill at line 1432: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1432: its content was not printed
+  ok   sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+  ok   sub-questions, complete answer stored: exit 0
+  ok   sub-questions, complete answer stored: both answers printed, one per line
+  ok   INT with an answer stored, at the first poll: answered once, no timeout
+  ok   INT with an answer stored: exit 0 and the answer printed
+  ok   answer recorded before the kill: the signal was sent
+  ok   answer recorded before the kill: no timeout
+  ok   answer recorded before the kill: raised once, answered at least once
+  ok   an earlier closed oversized question, kill at line 1388: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1388: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1388: exit 1
+  ok   an earlier closed oversized question, kill at line 1389: the signal was sent
+  FAIL an earlier closed oversized question, kill at line 1389: both questions end in a timeout
+       expected [2/2/0] got [2/1/0]
+  ok   an earlier closed oversized question, kill at line 1389: exit 1
+  ok   an earlier closed oversized question, kill at line 1398: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1398: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1398: exit 1
+  ok   an earlier closed oversized question, kill at line 1432: the signal was sent
+  ok   an earlier closed oversized question, kill at line 1432: both questions end in a timeout
+  ok   an earlier closed oversized question, kill at line 1432: exit 1
+  ok   a later oversized raise exists: the signal was sent
+  ok   a later oversized raise exists: this question still gets its timeout
+  ok   a later oversized raise exists: the last event is a timeout and the log is complete
+  ok   held handler cli-pid: tally
+  ok   held handler cli-pid: no event is a torn line
+  ok   held handler cli-group: tally
+  ok   held handler cli-group: no event is a torn line
+  ok   held handler cli-group: the held check survived the signal to its group
+  ok   held handler cli-awk2: tally
+  ok   held handler cli-awk2: no event is a torn line
+  ok   held handler cli-awk2: the held check survived the signal to its group
+  ok   held handler store-group: tally
+  ok   held handler store-group: no event is a torn line
+  ok   held handler store-group: the signal really killed the held node
+  ok   held handler store-group: exit 0 and the answer printed
+  ok   held handler store-group2: tally
+  ok   held handler store-group2: no event is a torn line
+  ok   held handler store-group2: the signal really killed the held node
+  ok   held handler store-group2: exit 0 and the answer printed
+  ok   held handler store-pid: tally
+  ok   held handler store-pid: no event is a torn line
+  ok   held handler store-pid: exit 0 and the answer printed
+  ok   held handler sub-print: tally
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the signal really killed the held node
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  ok   two signals while the first is handled: one timeout
+  ok   deadline reached with the answer already in the log: no timeout
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  153 passed, 8 failed
+EXIT CODE: 1

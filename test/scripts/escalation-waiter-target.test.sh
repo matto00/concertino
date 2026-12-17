@@ -51,9 +51,23 @@ WAIT_RAISED() { # <log> <n>
   done
   return 1
 }
+# CON-309: an answer written the moment the raise line is visible can reach disk
+# before the waiter's one-time discard of a leftover answer.json, and is then thrown
+# away (the test would wait for nothing). So a leftover is put in place first and
+# the answer is written only once the waiter has logged that it discarded it.
+LEFTOVER() { # <repo> <ticket>
+  mkdir -p "$1/.concertino/runs/$2"; printf '{"answer":"leftover"}' > "$1/.concertino/runs/$2/answer.json"
+}
+WAIT_DISCARDED() { # <log>
+  for _ in $(seq 1 300); do
+    grep -q '"escalation.answer_discarded"' "$1" 2>/dev/null && return 0
+    sleep 0.1
+  done
+  return 1
+}
 ANSWER() { node "$BIN" answer "$@" >/dev/null 2>&1; }
 ALIVE() { kill -0 "$1" 2>/dev/null && echo yes || echo no; }
-WAIT_GONE() { for _ in $(seq 1 80); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
+WAIT_GONE() { for _ in $(seq 1 300); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
 COUNT_KIND() { grep -c "\"kind\":\"$2\"" "$1" 2>/dev/null || true; }
 
 echo "emit-event.sh --await takes only its own answer (CON-216)"
@@ -115,8 +129,10 @@ rm -rf "$REPO"
 
 # --- W5: without a newer raise, answer.json still resolves it (unchanged) --
 REPO="$(new_repo)"; T=WT-4; LOG="$REPO/.concertino/runs/$T/events.jsonl"
+LEFTOVER "$REPO" $T
 START_WAITER "$REPO" $T "$REPO/out.txt" question=only options=a,b
 WAIT_RAISED "$LOG" 1
+WAIT_DISCARDED "$LOG" || bad "W5 the waiter discarded the leftover answer" "not logged in time"
 node -e '
   const store = require(process.argv[1]);
   store.writeAnswer(process.argv[2], process.argv[3], "a");' "$ROOT/lib/ui/store.js" "$REPO" $T
@@ -143,8 +159,10 @@ rm -rf "$REPO"
 # --- W7: a raise line cut at the size limit carries no id -------------------
 BIG="$(node -e 'process.stdout.write("q".repeat(5000))')"
 REPO="$(new_repo)"; T=WT-6; LOG="$REPO/.concertino/runs/$T/events.jsonl"
+LEFTOVER "$REPO" $T
 START_WAITER "$REPO" $T "$REPO/out.txt" question="$BIG" options=a,b
 WAIT_RAISED "$LOG" 1
+WAIT_DISCARDED "$LOG" || bad "W7 the waiter discarded the leftover answer" "not logged in time"
 check "W7 the cut raise line has no id" "$(RAISED_IDS "$LOG")" "-"
 node -e '
   const store = require(process.argv[1]);
