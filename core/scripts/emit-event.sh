@@ -633,6 +633,34 @@ build_line() {
     "$FIELDS"
 }
 
+# CON-309: every append of an escalation.raised line goes through here. For
+# --await, which installs its kill handler before the raise (see on_kill), the
+# phase says what a signal may do: `before` the line is in the log nothing
+# is written; `writing`, around the append itself, the signal is only
+# remembered (the handler decides nothing, so no moment between the append
+# and the next assignment can be misread); from `raised` on the question is
+# closed with its escalation.timeout. Without a phase (--raise-only, a plain
+# event) this is a bare append.
+AWAIT_PHASE=""
+KILL_PENDING=0
+append_raise() {
+  local line="$1"
+  if [ -z "$AWAIT_PHASE" ]; then
+    printf '%s\n' "$line" >> "$LOG" 2>/dev/null || return 1
+    return 0
+  fi
+  AWAIT_PHASE=writing
+  if ! printf '%s\n' "$line" >> "$LOG" 2>/dev/null; then
+    AWAIT_PHASE=before
+    return 1
+  fi
+  # A raise line cut at the size limit carries no id; the call then has none.
+  case "$line" in *"\"escalation_id\":\"${ESCALATION_ID:-}\""*) ;; *) ESCALATION_ID="" ;; esac
+  AWAIT_PHASE=raised
+  [ "$KILL_PENDING" -eq 1 ] && on_kill
+  return 0
+}
+
 # Build the line for KIND, enforce the byte cap, append it. Every event written
 # by this script goes through here — the cap keeps each line under PIPE_BUF so
 # concurrent O_APPEND writes from the orchestrator and a sub-agent can never
@@ -651,6 +679,7 @@ write_line() {
     FIELDS=",\"truncated\":true"
     line="$(build_line "$kind")"
   fi
+  if [ "$kind" = escalation.raised ]; then append_raise "$line"; return $?; fi
   printf '%s\n' "$line" >> "$LOG" 2>/dev/null || return 1
   return 0
 }
@@ -701,8 +730,8 @@ write_escalation_raised() {
   local line
   line="$(build_line escalation.raised)"
   if [ "$(LC_ALL=C; echo ${#line})" -le "$MAX_LINE" ]; then
-    printf '%s\n' "$line" >> "$LOG" 2>/dev/null || return 1
-    return 0
+    append_raise "$line"
+    return $?
   fi
 
   # design.md Decision 4: an oversized `sub_questions` payload must fail the
@@ -804,8 +833,8 @@ write_escalation_raised() {
 
   if [ -n "$best_line" ]; then
     FIELDS="$best_fields"
-    printf '%s\n' "$best_line" >> "$LOG" 2>/dev/null || return 1
-    return 0
+    append_raise "$best_line"
+    return $?
   fi
 
   # Even an empty context (plus its own bookkeeping keys) doesn't fit — some
@@ -887,6 +916,15 @@ raise_info() {
       } else process.stdout.write(raises.length + " " + (at >= 0 ? 1 : 0));
     } catch (e) { process.stdout.write("0 0"); }
   ' "$LOG" "$TICKET" "${ESCALATION_ID:-}" "${OWN_RAISE_N:-0}" "${1:-}" 2>/dev/null
+}
+
+# CON-309: from here on the call is recording an answer and will exit 0 by
+# itself. --await ignores TERM/INT for that stretch (a reset to the default
+# would let a kill land between the answer and its event); --wait-only has no
+# handler and keeps its plain reset, so a kill there still leaves the question
+# open for the next poll.
+disarm_kill() {
+  if [ "${AWAIT_OWN:-0}" -eq 1 ]; then trap '' TERM INT; else trap - TERM INT; fi
 }
 
 # Shared by --await's and --wait-only's poll loops (CON-76): checks
@@ -1078,7 +1116,7 @@ try_resolve_from() {
     esac
     # Disarm before the final write — same reasoning as the single-question
     # path just below.
-    trap - TERM INT
+    disarm_kill
     # CON-188 task 3.2: this path resolves by observing answer.json, the
     # dashboard's write path — same reasoning as the single-question path
     # below (task 3.1).
@@ -1101,7 +1139,7 @@ try_resolve_from() {
         try { arr = JSON.parse(s); } catch { arr = []; }
         for (const a of arr) process.stdout.write(String(a == null ? "" : a) + "\n");
       });
-    '
+    ' || { [ "${AWAIT_OWN:-0}" -eq 1 ] && exit 1; }   # a real exit: a return would let a repeat record the answer twice
     return 0
   fi
 
@@ -1117,7 +1155,7 @@ try_resolve_from() {
   # Disarm before the final write: from here on we are exiting 0 with a real
   # answer, so a signal landing in this last stretch must not overwrite that
   # outcome with a spurious escalation.timeout.
-  trap - TERM INT
+  disarm_kill
   # CON-188 task 3.1: this path resolves by observing answer.json, the
   # dashboard's write path — hence resolution_channel=dashboard/
   # answer_source=human (design.md Decisions 4/6).
@@ -1227,6 +1265,95 @@ if [ "$WAIT_ONLY" -eq 1 ]; then
   exit 2
 fi
 
+# CON-309: --await's kill handler. A harness-imposed call timeout (Claude
+# Code's Bash tool defaults to 120000ms — well inside this script's own default
+# wait) kills the process with SIGTERM (Ctrl-C sends SIGINT), not by letting the
+# deadline elapse. The handler is installed BEFORE the question is written, so
+# no kill can leave an escalation.raised in the log with nothing to say the wait
+# ended; AWAIT_PHASE (see append_raise) says what is true at that moment.
+#
+# Exit directly rather than clearing the trap and re-raising the signal: a
+# script that reaches this point is, by construction, running as the
+# backgrounded half of `--await` (the caller invoked it as a blocking foreground
+# call, but under job-control-off — the normal case for a non-interactive
+# script — bash auto-ignores INT/QUIT for async jobs at spawn). `trap - INT`
+# would revert to exactly that inherited SIG_IGN, so a self-sent `kill -s INT
+# "$$"` silently no-ops and the process sails on to its 60-minute default
+# deadline instead of dying — the trap would then have recorded
+# escalation.timeout while the process itself kept running, which is worse
+# than doing nothing. A plain `exit` has no such failure mode.
+on_kill() {
+  case "${AWAIT_PHASE:-}" in
+    before)  exit 1 ;;                       # nothing is in the log: write nothing
+    writing) KILL_PENDING=1; return 0 ;;     # append_raise acts on it once the line is in
+  esac
+  close_unanswered
+}
+
+# CON-309: prints "closed" when the log already holds an escalation.answered or
+# escalation.timeout for this call's question, else "open". Done with awk, not
+# node: an inherited ignore of TERM/INT (the `trap ''` in close_unanswered)
+# survives awk but not node, and a check that dies must never read as "open".
+# This script writes every event, so kind and id are flat fields and a quote
+# inside a text is escaped: matching the raw line is safe. A raise without an id
+# is its own raise number (OWN_RAISE_N), or the latest one without an id while
+# that is not set yet; an event without an id that follows it closes it.
+log_state() {
+  CK_ID="${ESCALATION_ID:-}" CK_TICKET="$(json_string "$TICKET")" CK_N="${OWN_RAISE_N:-0}" awk '
+    BEGIN { id = ENVIRON["CK_ID"]; tk = "\"ticket\":" ENVIRON["CK_TICKET"]; n = ENVIRON["CK_N"] + 0
+            idpat = "\"escalation_id\":\"" id "\""; none = "\"escalation_id\":"; closed = 0; track = 0; seen = 0 }
+    index($0, tk) == 0 { next }
+    /"kind":"escalation\.raised"/ {
+      seen++
+      if (id == "") track = (n > 0) ? (seen == n) : (index($0, none) == 0)
+      if (id == "" && track) closed = 0          # a closing event of an earlier question does not count
+      next
+    }
+    /"kind":"escalation\.(answered|timeout)"/ {
+      if (id != "") { if (index($0, idpat) > 0) closed = 1 }
+      else if (track && index($0, none) == 0) closed = 1
+    }
+    END { print closed ? "closed" : "open" }
+  ' "$LOG" 2>/dev/null
+}
+
+# CON-309: closes a question that got no answer, for the kill handler and for
+# the deadline. Exactly one terminal event per question:
+#  1. ignore further signals, so two signals give one timeout (awk, grep, cp and
+#     sleep keep that ignore; node does not, so no step may read a dead node as
+#     "no answer");
+#  2. an answer or timeout already in the log: write nothing;
+#  3. once polling has begun, a complete stored answer is recorded as the answer
+#     (try_resolve returns 1 both for "none" and for a dead node, so it is
+#     repeated while an answer file exists);
+#  4. otherwise one escalation.timeout.
+close_unanswered() {
+  trap '' TERM INT
+  local state="" n=0
+  while [ "$n" -lt 3 ]; do
+    state="$(log_state)"
+    case "$state" in closed|open) break ;; esac
+    n=$((n + 1))
+  done
+  if [ "$state" = closed ]; then rm -f "${RUN_DIR}/.answer-snap.$$" 2>/dev/null; exit 1; fi
+  if [ "${AWAIT_PHASE:-}" = waiting ]; then
+    n=0
+    while :; do
+      if try_resolve; then exit 0; fi
+      n=$((n + 1))
+      [ "$n" -lt 3 ] || break
+      [ -f "$ANSWER_FILE" ] || [ -f "${RUN_DIR}/answers/${ESCALATION_ID:-_}.json" ] || break
+    done
+  fi
+  rm -f "${RUN_DIR}/.answer-snap.$$" 2>/dev/null
+  # CON-188 task 3.3: ESCALATION_ID is already set (this is the same process
+  # that raised the escalation), empty when its raise line was cut.
+  FIELDS=""
+  [ -n "${ESCALATION_ID:-}" ] && FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")"
+  write_line escalation.timeout || true
+  exit 1
+}
+
 # An escalation always lands in the log as `escalation.raised`, whatever kind
 # the caller passed, so the reducer has one thing to look for. Relabelling
 # before the write is deliberate: the longer kind string has to be inside the
@@ -1248,6 +1375,10 @@ OTHER_FIELDS="${OTHER_FIELDS},\"escalation_id\":$(json_string "$ESCALATION_ID")"
 # full timeout on a question nobody was asked. Bail immediately instead and let
 # the caller fall back to presenting the escalation in chat, exactly as it does
 # on timeout.
+if [ "$AWAIT" -eq 1 ]; then
+  AWAIT_PHASE=before
+  trap on_kill TERM INT
+fi
 if ! write_escalation_raised; then
   exit 1
 fi
@@ -1289,39 +1420,14 @@ if [ -n "$SUB_QUESTIONS" ]; then
   [ -z "$TOTAL" ] && TOTAL=0
 fi
 
-# A harness-imposed call timeout (Claude Code's Bash tool defaults to 120000ms
-# — well inside this script's own default wait) kills the process with SIGTERM
-# (Ctrl-C sends SIGINT), not by letting this script's own deadline elapse. With
-# no trap, that kill reaches no code below: the log is left holding
-# `escalation.raised` forever, with nothing to tell the dashboard the wait
-# ended. Record the truth — this wait ended without an answer — before dying.
-#
-# Exit directly rather than clearing the trap and re-raising the signal: a
-# script that reaches this point is, by construction, running as the
-# backgrounded half of `--await` (the caller invoked it as a blocking foreground
-# call, but under job-control-off — the normal case for a non-interactive
-# script — bash auto-ignores INT/QUIT for async jobs at spawn). `trap - INT`
-# would revert to exactly that inherited SIG_IGN, so a self-sent `kill -s INT
-# "$$"` silently no-ops and the process sails on to its 60-minute default
-# deadline instead of dying — the trap would then have recorded
-# escalation.timeout while the process itself kept running, which is worse
-# than doing nothing. A plain `exit` has no such failure mode.
-on_kill() {
-  # CON-188 task 3.3: ESCALATION_ID is already set — this trap only fires
-  # downstream of the raise in this same process.
-  FIELDS=""
-  [ -n "${ESCALATION_ID:-}" ] && FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")"
-  write_line escalation.timeout || true
-  exit 1
-}
-trap on_kill TERM INT
-
 # --- blocking escalation ---------------------------------------------------
 # Poll for the answer file the dashboard writes. This is the whole control
 # plane: no keystroke injection, no detecting when a harness is at a prompt,
 # and identical on Codex or a local-model harness.
 TIMEOUT_MIN="${CONCERTINO_ESCALATION_TIMEOUT_MIN:-60}"
 DEADLINE=$(( $(date +%s) + TIMEOUT_MIN * 60 ))
+# From here a kill takes a stored answer first (see close_unanswered).
+AWAIT_PHASE=waiting
 
 while [ "$(date +%s)" -lt "$DEADLINE" ]; do
   if try_resolve; then
@@ -1333,12 +1439,7 @@ done
 # Timed out: tell the log, and exit non-zero so the caller falls back to its
 # own escalation path (printing the question to chat). The dashboard is an
 # accelerator for escalations — never a new way for a run to hang.
-# Disarm first: this is already writing escalation.timeout, so a signal
-# arriving in this last stretch must not race on_kill into writing it twice.
-trap - TERM INT
-# CON-188 task 3.3: ESCALATION_ID is already set (this is the same process
-# that raised the escalation).
-FIELDS=""
-[ -n "${ESCALATION_ID:-}" ] && FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")"
-write_line escalation.timeout || true
-exit 1
+# close_unanswered ignores further signals first, so this last stretch cannot
+# race a kill into writing escalation.timeout twice, and writes nothing when the
+# log already holds an answer to this question.
+close_unanswered

@@ -1,0 +1,24 @@
+CON-309 task 3.4: load runs. 3 busy processes (nice -n 19 bash -c 'while :; do :; done'), started by the runner, stopped by exact PID, checked gone afterwards.
+Runner: evidence/load-runner.sh (built from the suites' own lines: the W7.4/W7.5 case of escalation-waiter-target.test.sh and held_gap single of escalation-kill-window.test.sh), 60 runs each.
+
+=== fixed script (cycle 2, final tree) ===
+busy pids: 2660533 2660534 2660535
+--- W7.4/W7.5 case, 60 runs (2 checks each) ---
+  120 passed, 0 failed
+FAIL lines: 0
+--- held gap single TERM, 60 runs (5 checks each, plus 2 anchors) ---
+  302 passed, 0 failed
+FAIL lines: 0
+
+(The base section below is from cycle 1; the base script has not changed.)
+=== base script ===
+busy pids: 1269379 1269380 1269381
+--- W7.4/W7.5 case, 60 runs (2 checks each) ---
+  120 passed, 0 failed
+FAIL lines: 0
+--- held gap single TERM, 60 runs (4 checks each in cycle 1, plus 2 anchors) ---
+  62 passed, 180 failed
+FAIL lines: 180
+
+fixed = this branch's core/scripts/emit-event.sh; base = main baddb9a (sha256 5e22134c...).
+Honest note: on the base script W7.5 did not fail in 60 runs on this machine (the ticket's lane measured 7 in 50 with a kill at once); the held gap fails 60 of 60 on the base.

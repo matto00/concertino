@@ -1,0 +1,1066 @@
+CON-309 red evidence. Suite: test/scripts/escalation-kill-window.test.sh, run 5 times in a row against the UNCHANGED
+core/scripts/emit-event.sh of main baddb9a (sha256 5e22134c79bff91e5b88331f7107f849a5ced029493bbfd7ea4a4c2844723dc4,
+extracted with git show HEAD:core/scripts/emit-event.sh and passed in EMIT_SCRIPT). Command per run:
+  EMIT_SCRIPT=<that copy> nice -n 19 bash test/scripts/escalation-kill-window.test.sh
+The 4 held-gap cases (single TERM, single INT, oversized, sub_questions) fail in every run: the raise is in the log and no timeout.
+Raw output follows, unedited.
+
+=================== RUN 1 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  FAIL held gap single: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap single: exit status 1
+       expected [1] got [143]
+  ok   held gap single: every log line is complete JSON
+  FAIL held gap single: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap int: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap int: exit status 1
+       expected [1] got [130]
+  ok   held gap int: every log line is complete JSON
+  FAIL held gap int: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap big: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap big: exit status 1
+       expected [1] got [143]
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  FAIL held gap sub: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap sub: exit status 1
+       expected [1] got [143]
+  ok   held gap sub: every log line is complete JSON
+  FAIL held gap sub: the timeout carries the id of the raise
+       expected [1] got [0]
+  ok   sweep single-term: the recording holds the start line
+  FAIL sweep single-term: 27 points
+       
+         line 705:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 838:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 841:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 842:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 843:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 851:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 852:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1258:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1259:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1260:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1263:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1268:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1279:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1280:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1281:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1317:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+  (sweep of the single question took 3s)
+  ok   sweep single-term: it had points before the raise and points after it
+  ok   sweep stored-term: the recording holds the start line
+  FAIL sweep stored-term: 34 points
+       
+         line 646:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 647:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 648:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 649:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 654:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 655:  rc 143 (want 0); answer not printed;
+         line 899:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 900:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 901:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1108:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1109:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1115:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1116:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1120:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1124:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1125:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1128:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1129:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1130:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1131:  rc 143 (want 0); answer not printed;
+         line 1132:  rc 143 (want 0);
+         line 1143:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1144:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1145:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1146:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1147:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1148:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1149:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1150:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1151:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1152:  rc 143 (want 0);
+         line 1153:  rc 143 (want 0);
+         line 1327:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1328:  rc 143 (want 0);
+  (sweep of the stored answer took 7s)
+  ok   int at line 1242: tally
+  ok   int at line 1242: no event at all
+  ok   int at line 1242: every log line is complete JSON
+  FAIL int at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1258: every log line is complete JSON
+  FAIL int at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1259: every log line is complete JSON
+  FAIL int at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1268: every log line is complete JSON
+  ok   int at line 1327: tally
+  ok   int at line 1327: every log line is complete JSON
+  ok   big at line 1242: tally
+  ok   big at line 1242: no event at all
+  ok   big at line 1242: every log line is complete JSON
+  FAIL big at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1258: every log line is complete JSON
+  FAIL big at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1259: every log line is complete JSON
+  FAIL big at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1268: every log line is complete JSON
+  ok   big at line 1327: tally
+  ok   big at line 1327: every log line is complete JSON
+  ok   sub at line 1242: tally
+  ok   sub at line 1242: no event at all
+  ok   sub at line 1242: every log line is complete JSON
+  FAIL sub at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1258: every log line is complete JSON
+  FAIL sub at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1259: every log line is complete JSON
+  FAIL sub at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1268: every log line is complete JSON
+  ok   sub at line 1327: tally
+  ok   sub at line 1327: every log line is complete JSON
+  FAIL leftover answer, kill at line 1258: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1258: its content was not printed
+  FAIL leftover answer, kill at line 1259: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1259: its content was not printed
+  FAIL leftover answer, kill at line 1268: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1268: its content was not printed
+  ok   leftover answer, kill at line 1327: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1327: its content was not printed
+  FAIL sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL sub-questions, complete answer stored: exit 0
+       expected [0] got [1]
+  FAIL sub-questions, complete answer stored: both answers printed, one per line
+       expected [y n ] got []
+  FAIL INT with an answer stored, at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL INT with an answer stored: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL answer recorded before the kill: no timeout
+       expected [0] got [1]
+  ok   answer recorded before the kill: raised once, answered at least once
+  FAIL held handler cli-pid: a child of the handler was held
+       timed out
+  FAIL held handler cli-pid: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-pid: no event is a torn line
+  FAIL held handler cli-group: a child of the handler was held
+       timed out
+  FAIL held handler cli-group: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-group: no event is a torn line
+  FAIL held handler cli-awk2: a child of the handler was held
+       timed out
+  FAIL held handler cli-awk2: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-awk2: no event is a torn line
+  FAIL held handler store-group: a child of the handler was held
+       timed out
+  FAIL held handler store-group: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group: no event is a torn line
+  FAIL held handler store-group: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-group2: a child of the handler was held
+       timed out
+  FAIL held handler store-group2: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group2: no event is a torn line
+  FAIL held handler store-group2: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-pid: a child of the handler was held
+       timed out
+  FAIL held handler store-pid: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-pid: no event is a torn line
+  FAIL held handler store-pid: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler sub-print: a child of the handler was held
+       timed out
+  FAIL held handler sub-print: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  FAIL two signals: the handler's check was held
+       timed out
+  FAIL two signals while the first is handled: one timeout
+       expected [1/1/0] got [1/0/0]
+  FAIL deadline reached with the answer already in the log: no timeout
+       expected [0] got [1]
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  53 passed, 51 failed
+EXIT CODE: 1
+
+=================== RUN 2 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  FAIL held gap single: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap single: exit status 1
+       expected [1] got [143]
+  ok   held gap single: every log line is complete JSON
+  FAIL held gap single: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap int: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap int: exit status 1
+       expected [1] got [130]
+  ok   held gap int: every log line is complete JSON
+  FAIL held gap int: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap big: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap big: exit status 1
+       expected [1] got [143]
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  FAIL held gap sub: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap sub: exit status 1
+       expected [1] got [143]
+  ok   held gap sub: every log line is complete JSON
+  FAIL held gap sub: the timeout carries the id of the raise
+       expected [1] got [0]
+  ok   sweep single-term: the recording holds the start line
+  FAIL sweep single-term: 27 points
+       
+         line 705:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 838:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 841:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 842:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 843:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 851:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 852:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1258:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1259:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1260:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1263:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1268:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1279:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1280:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1281:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1317:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+  (sweep of the single question took 3s)
+  ok   sweep single-term: it had points before the raise and points after it
+  ok   sweep stored-term: the recording holds the start line
+  FAIL sweep stored-term: 34 points
+       
+         line 646:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 647:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 648:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 649:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 654:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 655:  rc 143 (want 0); answer not printed;
+         line 899:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 900:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 901:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1108:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1109:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1115:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1116:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1120:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1124:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1125:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1128:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1129:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1130:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1131:  rc 143 (want 0); answer not printed;
+         line 1132:  rc 143 (want 0);
+         line 1143:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1144:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1145:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1146:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1147:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1148:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1149:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1150:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1151:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1152:  rc 143 (want 0);
+         line 1153:  rc 143 (want 0);
+         line 1327:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1328:  rc 143 (want 0);
+  (sweep of the stored answer took 6s)
+  ok   int at line 1242: tally
+  ok   int at line 1242: no event at all
+  ok   int at line 1242: every log line is complete JSON
+  FAIL int at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1258: every log line is complete JSON
+  FAIL int at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1259: every log line is complete JSON
+  FAIL int at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1268: every log line is complete JSON
+  ok   int at line 1327: tally
+  ok   int at line 1327: every log line is complete JSON
+  ok   big at line 1242: tally
+  ok   big at line 1242: no event at all
+  ok   big at line 1242: every log line is complete JSON
+  FAIL big at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1258: every log line is complete JSON
+  FAIL big at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1259: every log line is complete JSON
+  FAIL big at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1268: every log line is complete JSON
+  ok   big at line 1327: tally
+  ok   big at line 1327: every log line is complete JSON
+  ok   sub at line 1242: tally
+  ok   sub at line 1242: no event at all
+  ok   sub at line 1242: every log line is complete JSON
+  FAIL sub at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1258: every log line is complete JSON
+  FAIL sub at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1259: every log line is complete JSON
+  FAIL sub at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1268: every log line is complete JSON
+  ok   sub at line 1327: tally
+  ok   sub at line 1327: every log line is complete JSON
+  FAIL leftover answer, kill at line 1258: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1258: its content was not printed
+  FAIL leftover answer, kill at line 1259: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1259: its content was not printed
+  FAIL leftover answer, kill at line 1268: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1268: its content was not printed
+  ok   leftover answer, kill at line 1327: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1327: its content was not printed
+  FAIL sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL sub-questions, complete answer stored: exit 0
+       expected [0] got [1]
+  FAIL sub-questions, complete answer stored: both answers printed, one per line
+       expected [y n ] got []
+  FAIL INT with an answer stored, at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL INT with an answer stored: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL answer recorded before the kill: no timeout
+       expected [0] got [1]
+  ok   answer recorded before the kill: raised once, answered at least once
+  FAIL held handler cli-pid: a child of the handler was held
+       timed out
+  FAIL held handler cli-pid: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-pid: no event is a torn line
+  FAIL held handler cli-group: a child of the handler was held
+       timed out
+  FAIL held handler cli-group: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-group: no event is a torn line
+  FAIL held handler cli-awk2: a child of the handler was held
+       timed out
+  FAIL held handler cli-awk2: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-awk2: no event is a torn line
+  FAIL held handler store-group: a child of the handler was held
+       timed out
+  FAIL held handler store-group: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group: no event is a torn line
+  FAIL held handler store-group: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-group2: a child of the handler was held
+       timed out
+  FAIL held handler store-group2: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group2: no event is a torn line
+  FAIL held handler store-group2: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-pid: a child of the handler was held
+       timed out
+  FAIL held handler store-pid: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-pid: no event is a torn line
+  FAIL held handler store-pid: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler sub-print: a child of the handler was held
+       timed out
+  FAIL held handler sub-print: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  FAIL two signals: the handler's check was held
+       timed out
+  FAIL two signals while the first is handled: one timeout
+       expected [1/1/0] got [1/0/0]
+  FAIL deadline reached with the answer already in the log: no timeout
+       expected [0] got [1]
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  53 passed, 51 failed
+EXIT CODE: 1
+
+=================== RUN 3 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  FAIL held gap single: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap single: exit status 1
+       expected [1] got [143]
+  ok   held gap single: every log line is complete JSON
+  FAIL held gap single: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap int: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap int: exit status 1
+       expected [1] got [130]
+  ok   held gap int: every log line is complete JSON
+  FAIL held gap int: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap big: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap big: exit status 1
+       expected [1] got [143]
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  FAIL held gap sub: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap sub: exit status 1
+       expected [1] got [143]
+  ok   held gap sub: every log line is complete JSON
+  FAIL held gap sub: the timeout carries the id of the raise
+       expected [1] got [0]
+  ok   sweep single-term: the recording holds the start line
+  FAIL sweep single-term: 27 points
+       
+         line 705:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 838:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 841:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 842:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 843:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 851:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 852:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1258:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1259:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1260:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1263:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1268:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1279:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1280:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1281:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1317:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+  (sweep of the single question took 2s)
+  ok   sweep single-term: it had points before the raise and points after it
+  ok   sweep stored-term: the recording holds the start line
+  FAIL sweep stored-term: 34 points
+       
+         line 646:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 647:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 648:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 649:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 654:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 655:  rc 143 (want 0); answer not printed;
+         line 899:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 900:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 901:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1108:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1109:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1115:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1116:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1120:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1124:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1125:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1128:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1129:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1130:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1131:  rc 143 (want 0); answer not printed;
+         line 1132:  rc 143 (want 0);
+         line 1143:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1144:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1145:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1146:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1147:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1148:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1149:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1150:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1151:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1152:  rc 143 (want 0);
+         line 1153:  rc 143 (want 0);
+         line 1327:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1328:  rc 143 (want 0);
+  (sweep of the stored answer took 6s)
+  ok   int at line 1242: tally
+  ok   int at line 1242: no event at all
+  ok   int at line 1242: every log line is complete JSON
+  FAIL int at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1258: every log line is complete JSON
+  FAIL int at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1259: every log line is complete JSON
+  FAIL int at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1268: every log line is complete JSON
+  ok   int at line 1327: tally
+  ok   int at line 1327: every log line is complete JSON
+  ok   big at line 1242: tally
+  ok   big at line 1242: no event at all
+  ok   big at line 1242: every log line is complete JSON
+  FAIL big at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1258: every log line is complete JSON
+  FAIL big at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1259: every log line is complete JSON
+  FAIL big at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1268: every log line is complete JSON
+  ok   big at line 1327: tally
+  ok   big at line 1327: every log line is complete JSON
+  ok   sub at line 1242: tally
+  ok   sub at line 1242: no event at all
+  ok   sub at line 1242: every log line is complete JSON
+  FAIL sub at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1258: every log line is complete JSON
+  FAIL sub at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1259: every log line is complete JSON
+  FAIL sub at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1268: every log line is complete JSON
+  ok   sub at line 1327: tally
+  ok   sub at line 1327: every log line is complete JSON
+  FAIL leftover answer, kill at line 1258: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1258: its content was not printed
+  FAIL leftover answer, kill at line 1259: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1259: its content was not printed
+  FAIL leftover answer, kill at line 1268: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1268: its content was not printed
+  ok   leftover answer, kill at line 1327: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1327: its content was not printed
+  FAIL sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL sub-questions, complete answer stored: exit 0
+       expected [0] got [1]
+  FAIL sub-questions, complete answer stored: both answers printed, one per line
+       expected [y n ] got []
+  FAIL INT with an answer stored, at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL INT with an answer stored: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL answer recorded before the kill: no timeout
+       expected [0] got [1]
+  ok   answer recorded before the kill: raised once, answered at least once
+  FAIL held handler cli-pid: a child of the handler was held
+       timed out
+  FAIL held handler cli-pid: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-pid: no event is a torn line
+  FAIL held handler cli-group: a child of the handler was held
+       timed out
+  FAIL held handler cli-group: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-group: no event is a torn line
+  FAIL held handler cli-awk2: a child of the handler was held
+       timed out
+  FAIL held handler cli-awk2: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-awk2: no event is a torn line
+  FAIL held handler store-group: a child of the handler was held
+       timed out
+  FAIL held handler store-group: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group: no event is a torn line
+  FAIL held handler store-group: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-group2: a child of the handler was held
+       timed out
+  FAIL held handler store-group2: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group2: no event is a torn line
+  FAIL held handler store-group2: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-pid: a child of the handler was held
+       timed out
+  FAIL held handler store-pid: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-pid: no event is a torn line
+  FAIL held handler store-pid: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler sub-print: a child of the handler was held
+       timed out
+  FAIL held handler sub-print: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  FAIL two signals: the handler's check was held
+       timed out
+  FAIL two signals while the first is handled: one timeout
+       expected [1/1/0] got [1/0/0]
+  FAIL deadline reached with the answer already in the log: no timeout
+       expected [0] got [1]
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  53 passed, 51 failed
+EXIT CODE: 1
+
+=================== RUN 4 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  FAIL held gap single: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap single: exit status 1
+       expected [1] got [143]
+  ok   held gap single: every log line is complete JSON
+  FAIL held gap single: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap int: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap int: exit status 1
+       expected [1] got [130]
+  ok   held gap int: every log line is complete JSON
+  FAIL held gap int: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap big: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap big: exit status 1
+       expected [1] got [143]
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  FAIL held gap sub: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap sub: exit status 1
+       expected [1] got [143]
+  ok   held gap sub: every log line is complete JSON
+  FAIL held gap sub: the timeout carries the id of the raise
+       expected [1] got [0]
+  ok   sweep single-term: the recording holds the start line
+  FAIL sweep single-term: 27 points
+       
+         line 705:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 838:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 841:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 842:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 843:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 851:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 852:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1258:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1259:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1260:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1263:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1268:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1279:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1280:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1281:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1317:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+  (sweep of the single question took 3s)
+  ok   sweep single-term: it had points before the raise and points after it
+  ok   sweep stored-term: the recording holds the start line
+  FAIL sweep stored-term: 34 points
+       
+         line 646:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 647:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 648:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 649:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 654:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 655:  rc 143 (want 0); answer not printed;
+         line 899:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 900:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 901:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1108:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1109:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1115:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1116:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1120:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1124:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1125:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1128:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1129:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1130:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1131:  rc 143 (want 0); answer not printed;
+         line 1132:  rc 143 (want 0);
+         line 1143:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1144:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1145:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1146:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1147:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1148:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1149:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1150:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1151:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1152:  rc 143 (want 0);
+         line 1153:  rc 143 (want 0);
+         line 1327:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1328:  rc 143 (want 0);
+  (sweep of the stored answer took 6s)
+  ok   int at line 1242: tally
+  ok   int at line 1242: no event at all
+  ok   int at line 1242: every log line is complete JSON
+  FAIL int at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1258: every log line is complete JSON
+  FAIL int at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1259: every log line is complete JSON
+  FAIL int at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1268: every log line is complete JSON
+  ok   int at line 1327: tally
+  ok   int at line 1327: every log line is complete JSON
+  ok   big at line 1242: tally
+  ok   big at line 1242: no event at all
+  ok   big at line 1242: every log line is complete JSON
+  FAIL big at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1258: every log line is complete JSON
+  FAIL big at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1259: every log line is complete JSON
+  FAIL big at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1268: every log line is complete JSON
+  ok   big at line 1327: tally
+  ok   big at line 1327: every log line is complete JSON
+  ok   sub at line 1242: tally
+  ok   sub at line 1242: no event at all
+  ok   sub at line 1242: every log line is complete JSON
+  FAIL sub at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1258: every log line is complete JSON
+  FAIL sub at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1259: every log line is complete JSON
+  FAIL sub at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1268: every log line is complete JSON
+  ok   sub at line 1327: tally
+  ok   sub at line 1327: every log line is complete JSON
+  FAIL leftover answer, kill at line 1258: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1258: its content was not printed
+  FAIL leftover answer, kill at line 1259: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1259: its content was not printed
+  FAIL leftover answer, kill at line 1268: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1268: its content was not printed
+  ok   leftover answer, kill at line 1327: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1327: its content was not printed
+  FAIL sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL sub-questions, complete answer stored: exit 0
+       expected [0] got [1]
+  FAIL sub-questions, complete answer stored: both answers printed, one per line
+       expected [y n ] got []
+  FAIL INT with an answer stored, at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL INT with an answer stored: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL answer recorded before the kill: no timeout
+       expected [0] got [1]
+  ok   answer recorded before the kill: raised once, answered at least once
+  FAIL held handler cli-pid: a child of the handler was held
+       timed out
+  FAIL held handler cli-pid: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-pid: no event is a torn line
+  FAIL held handler cli-group: a child of the handler was held
+       timed out
+  FAIL held handler cli-group: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-group: no event is a torn line
+  FAIL held handler cli-awk2: a child of the handler was held
+       timed out
+  FAIL held handler cli-awk2: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-awk2: no event is a torn line
+  FAIL held handler store-group: a child of the handler was held
+       timed out
+  FAIL held handler store-group: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group: no event is a torn line
+  FAIL held handler store-group: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-group2: a child of the handler was held
+       timed out
+  FAIL held handler store-group2: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group2: no event is a torn line
+  FAIL held handler store-group2: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-pid: a child of the handler was held
+       timed out
+  FAIL held handler store-pid: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-pid: no event is a torn line
+  FAIL held handler store-pid: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler sub-print: a child of the handler was held
+       timed out
+  FAIL held handler sub-print: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  FAIL two signals: the handler's check was held
+       timed out
+  FAIL two signals while the first is handled: one timeout
+       expected [1/1/0] got [1/0/0]
+  FAIL deadline reached with the answer already in the log: no timeout
+       expected [0] got [1]
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  53 passed, 51 failed
+EXIT CODE: 1
+
+=================== RUN 5 ===================
+emit-event.sh --await: a kill closes exactly the question it raised (CON-309)
+  ok   anchor: the poll loop ends with its sleep
+  ok   anchor: the poll step is the try_resolve call
+  FAIL held gap single: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap single: exit status 1
+       expected [1] got [143]
+  ok   held gap single: every log line is complete JSON
+  FAIL held gap single: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap int: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap int: exit status 1
+       expected [1] got [130]
+  ok   held gap int: every log line is complete JSON
+  FAIL held gap int: the timeout carries the id of the raise
+       expected [1] got [0]
+  FAIL held gap big: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap big: exit status 1
+       expected [1] got [143]
+  ok   held gap big: every log line is complete JSON
+  ok   held gap big: the timeout carries no id (the raise had none)
+  FAIL held gap sub: one raise, one timeout, no answer
+       expected [1/1/0] got [1/0/0]
+  FAIL held gap sub: exit status 1
+       expected [1] got [143]
+  ok   held gap sub: every log line is complete JSON
+  FAIL held gap sub: the timeout carries the id of the raise
+       expected [1] got [0]
+  ok   sweep single-term: the recording holds the start line
+  FAIL sweep single-term: 27 points
+       
+         line 705:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 838:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 841:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 842:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 843:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 851:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 852:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1258:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1259:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1260:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1263:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1268:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1279:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1280:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1281:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+         line 1317:  tally 1/0/0 (want 1/1/0); rc 143 (want 1);
+  (sweep of the single question took 2s)
+  ok   sweep single-term: it had points before the raise and points after it
+  ok   sweep stored-term: the recording holds the start line
+  FAIL sweep stored-term: 34 points
+       
+         line 646:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 647:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 648:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 649:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 654:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 655:  rc 143 (want 0); answer not printed;
+         line 899:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 900:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 901:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1108:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1109:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1115:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1116:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1120:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1124:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1125:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1128:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1129:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1130:  tally 1/0/0 (want 1/0/1); rc 143 (want 0); answer not printed;
+         line 1131:  rc 143 (want 0); answer not printed;
+         line 1132:  rc 143 (want 0);
+         line 1143:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1144:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1145:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1146:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1147:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1148:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1149:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1150:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1151:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1152:  rc 143 (want 0);
+         line 1153:  rc 143 (want 0);
+         line 1327:  tally 1/1/0 (want 1/0/1); rc 1 (want 0); answer not printed;
+         line 1328:  rc 143 (want 0);
+  (sweep of the stored answer took 7s)
+  ok   int at line 1242: tally
+  ok   int at line 1242: no event at all
+  ok   int at line 1242: every log line is complete JSON
+  FAIL int at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1258: every log line is complete JSON
+  FAIL int at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1259: every log line is complete JSON
+  FAIL int at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   int at line 1268: every log line is complete JSON
+  ok   int at line 1327: tally
+  ok   int at line 1327: every log line is complete JSON
+  ok   big at line 1242: tally
+  ok   big at line 1242: no event at all
+  ok   big at line 1242: every log line is complete JSON
+  FAIL big at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1258: every log line is complete JSON
+  FAIL big at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1259: every log line is complete JSON
+  FAIL big at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   big at line 1268: every log line is complete JSON
+  ok   big at line 1327: tally
+  ok   big at line 1327: every log line is complete JSON
+  ok   sub at line 1242: tally
+  ok   sub at line 1242: no event at all
+  ok   sub at line 1242: every log line is complete JSON
+  FAIL sub at line 1258: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1258: every log line is complete JSON
+  FAIL sub at line 1259: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1259: every log line is complete JSON
+  FAIL sub at line 1268: tally
+       expected [1/1/0] got [1/0/0]
+  ok   sub at line 1268: every log line is complete JSON
+  ok   sub at line 1327: tally
+  ok   sub at line 1327: every log line is complete JSON
+  FAIL leftover answer, kill at line 1258: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1258: its content was not printed
+  FAIL leftover answer, kill at line 1259: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1259: its content was not printed
+  FAIL leftover answer, kill at line 1268: raised once, timed out once, never answered
+       expected [1/1/0] got [1/0/0]
+  ok   leftover answer, kill at line 1268: its content was not printed
+  ok   leftover answer, kill at line 1327: raised once, timed out once, never answered
+  ok   leftover answer, kill at line 1327: its content was not printed
+  FAIL sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL sub-questions, complete answer stored: exit 0
+       expected [0] got [1]
+  FAIL sub-questions, complete answer stored: both answers printed, one per line
+       expected [y n ] got []
+  FAIL INT with an answer stored, at the first poll: answered once, no timeout
+       expected [1/0/1] got [1/1/0]
+  FAIL INT with an answer stored: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL answer recorded before the kill: no timeout
+       expected [0] got [1]
+  ok   answer recorded before the kill: raised once, answered at least once
+  FAIL held handler cli-pid: a child of the handler was held
+       timed out
+  FAIL held handler cli-pid: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-pid: no event is a torn line
+  FAIL held handler cli-group: a child of the handler was held
+       timed out
+  FAIL held handler cli-group: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-group: no event is a torn line
+  FAIL held handler cli-awk2: a child of the handler was held
+       timed out
+  FAIL held handler cli-awk2: tally
+       expected [1/0/1] got [1/1/1]
+  ok   held handler cli-awk2: no event is a torn line
+  FAIL held handler store-group: a child of the handler was held
+       timed out
+  FAIL held handler store-group: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group: no event is a torn line
+  FAIL held handler store-group: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-group2: a child of the handler was held
+       timed out
+  FAIL held handler store-group2: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-group2: no event is a torn line
+  FAIL held handler store-group2: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler store-pid: a child of the handler was held
+       timed out
+  FAIL held handler store-pid: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler store-pid: no event is a torn line
+  FAIL held handler store-pid: exit 0 and the answer printed
+       expected [0:stored-answer] got [1:]
+  FAIL held handler sub-print: a child of the handler was held
+       timed out
+  FAIL held handler sub-print: tally
+       expected [1/0/1] got [1/1/0]
+  ok   held handler sub-print: no event is a torn line
+  ok   held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+  FAIL two signals: the handler's check was held
+       timed out
+  FAIL two signals while the first is handled: one timeout
+       expected [1/1/0] got [1/0/0]
+  FAIL deadline reached with the answer already in the log: no timeout
+       expected [0] got [1]
+  ok   deadline reached with the answer already in the log: exit 1
+  ok   deadline without an answer: one timeout
+  ok   --raise-only writes the raise and no timeout
+  ok   --wait-only that runs out of its own budget exits 2
+  ok   --wait-only writes nothing
+  53 passed, 51 failed
+EXIT CODE: 1

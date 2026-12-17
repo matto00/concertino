@@ -1,0 +1,93 @@
+CON-309 task 3.3 (cycle 2): mutations. Each mutant is a COPY of core/scripts/emit-event.sh in a scratch directory (never a committed state),
+run through test/scripts/escalation-kill-window.test.sh via EMIT_SCRIPT, by evidence/mutate.py (the mutation definitions are in that file).
+Raw output of the runner (first 6 failing checks of each mutant are listed):
+
+MUTATION trap-after-the-raise: exit 1, 49 failing checks
+    held gap single: one raise, one timeout, no answer (per question)
+    held gap single: the last event is the timeout of this question
+    held gap single: exit status 1
+    held gap single: the timeout carries the id of the raise
+    held gap int: one raise, one timeout, no answer (per question)
+    held gap int: the last event is the timeout of this question
+    ... 43 more
+MUTATION flag-not-writing-phase: exit 1, 1 failing checks
+    sweep single-term: 38 points
+MUTATION no-trap-ignore-in-handler: exit 1, 2 failing checks
+    held handler cli-group: the held check survived the signal to its group
+    held handler cli-awk2: the held check survived the signal to its group
+MUTATION no-log-check: exit 1, 5 failing checks
+    held handler cli-pid: tally
+    held handler cli-group: tally
+    held handler cli-awk2: tally
+    two signals: the handler's check was held
+    deadline reached with the answer already in the log: exit 1
+MUTATION node-log-check-no-retry: exit 1, 4 failing checks
+    held handler cli-group: tally
+    held handler cli-awk2: tally
+    held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+    two signals: the handler's check was held
+MUTATION single-try_resolve: exit 1, 4 failing checks
+    held handler store-group: tally
+    held handler store-group: exit 0 and the answer printed
+    held handler store-group2: tally
+    held handler store-group2: exit 0 and the answer printed
+MUTATION no-try_resolve-on-kill: exit 1, 17 failing checks
+    sweep stored-term: 37 points
+    sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
+    sub-questions, complete answer stored: exit 0
+    sub-questions, complete answer stored: both answers printed, one per line
+    INT with an answer stored, at the first poll: answered once, no timeout
+    INT with an answer stored: exit 0 and the answer printed
+    ... 11 more
+MUTATION trap-reset-before-answered: exit 1, 2 failing checks
+    sweep stored-term: 37 points
+    held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+MUTATION no-id-clear-on-cut-raise: exit 1, 5 failing checks
+    held gap big: the timeout carries no id (the raise had none)
+    held gap prior-script: the timeout carries no id (the raise had none)
+    held gap prior-left: the timeout carries no id (the raise had none)
+    held gap prior-group: the timeout carries no id (the raise had none)
+    held gap prior-gint: the timeout carries no id (the raise had none)
+MUTATION deadline-writes-timeout-as-before: exit 1, 1 failing checks
+    deadline reached with the answer already in the log: no timeout
+MUTATION leftover-answer-taken-before-polling: exit 1, 36 failing checks
+    held gap single: one raise, one timeout, no answer (per question)
+    held gap single: the last event is the timeout of this question
+    held gap single: the timeout carries the id of the raise
+    held gap int: one raise, one timeout, no answer (per question)
+    held gap int: the last event is the timeout of this question
+    held gap int: the timeout carries the id of the raise
+    ... 30 more
+MUTATION print-failure-returns-instead-of-exit: exit 1, 1 failing checks
+    held handler sub-print: the failed print is not reported as success (exit 1, nothing printed)
+MUTATION remembered-signal-never-acted-on: exit 1, 4 failing checks
+    single-term-653: the process ends after the signal
+    single-term-658: the process ends after the signal
+    single-term-659: the process ends after the signal
+    sweep single-term: 38 points
+MUTATION kill-before-the-raise-is-remembered: exit 1, 7 failing checks
+    sweep single-term: 39 points
+    int at line 1382: tally
+    int at line 1382: no event at all
+    big at line 1382: tally
+    big at line 1382: no event at all
+    sub at line 1382: tally
+    ... 1 more
+MUTATION earlier-idless-close-counts: exit 1, 8 failing checks
+    held gap prior-left: one raise, one timeout, no answer (per question)
+    held gap prior-left: the last event is the timeout of this question
+    held gap prior-group: one raise, one timeout, no answer (per question)
+    held gap prior-group: the last event is the timeout of this question
+    held gap prior-gint: one raise, one timeout, no answer (per question)
+    held gap prior-gint: the last event is the timeout of this question
+    ... 2 more
+
+Result: 15 mutants, 15 caught (each exits 1 with at least one named failing check). None survived in the final suite.
+Cycle 2 additions: 'kill-before-the-raise-is-remembered' (the evaluator's mutant: on_kill in phase before remembers the signal instead of exiting;
+caught by the ordered sweep and by the point at the write) and 'earlier-idless-close-counts' (removes the log_state fix of cycle 2; caught by the prior-question cases).
+
+Cycle 1 history, stated plainly: in a first run, 'no-trap-ignore-in-handler', 'print-failure-returns-instead-of-exit' and 'remembered-signal-never-acted-on' were not caught;
+the suite was changed (held check survives the group signal; held sub-answer print; sweep points must end within 15 s of the signal and the waiters have a 60-minute deadline).
+
+Known limit, not a mutant: with OWN_RAISE_N still unset and a LATER raise without an id already in the log, log_state follows the latest raise without an id, so a kill in that window
+can read the later question's closing event as its own. Fixing it needs this call's raise number before node has run; not done here.

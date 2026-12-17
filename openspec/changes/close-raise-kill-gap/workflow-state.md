@@ -1,0 +1,30 @@
+# Workflow State — CON-309
+TICKET_ID: CON-309
+CHANGE_NAME: close-raise-kill-gap
+WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/raise-kill-timeout-gap/CON-309
+BRANCH: bug/raise-kill-timeout-gap/CON-309
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+CYCLE: 2
+LAST_EVAL_VERDICT: PASS
+DEV_PORT: 5556
+BACKEND_PORT: 8463
+SKEPTIC_CYCLE: 1
+LAST_SKEPTIC_VERDICT: CONFIRM
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"opus","executor":"sonnet","evaluator":"opus","skeptic":"opus","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: [{"id":"C1","text":"Red first: the raw failing output on baddb9a is committed before the fix.","agreed_at":"planning","retired":false},{"id":"C2","text":"No test result may depend on a sleep being long enough.","agreed_at":"planning","retired":false},{"id":"C3","text":"Every edit of core/scripts/emit-event.sh is copied byte for byte to scripts/concertino/emit-event.sh.","agreed_at":"planning","retired":false},{"id":"C4","text":"--wait-only, --raise-only and the always-exits-0 contract of ordinary events keep their behaviour.","agreed_at":"planning","retired":false},{"id":"C5","text":"Empty output of a child process is never read as a negative answer in the closing path.","agreed_at":"design-gate","retired":false}]
+CONSTRAINT_REVIEWS: [{"gate":"planning","round":1,"verdict":"n/a","promoted":["C1","C2","C3","C4"]},{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":["C5"]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 3
