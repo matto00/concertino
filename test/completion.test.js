@@ -36,6 +36,7 @@ test('fish completion: migrate offers --dry-run', () => {
 
 test('fish completion: answer offers --sub and --total', () => {
   const out = runCompletion('fish');
+  assert.match(out, /__fish_seen_subcommand_from answer" -l escalation-id/);
   assert.match(out, /__fish_seen_subcommand_from answer" -l sub/);
   assert.match(out, /__fish_seen_subcommand_from answer" -l total/);
 });
@@ -77,7 +78,7 @@ test('zsh completion: migrate offers --dry-run', () => {
 
 test('zsh completion: answer offers --sub and --total', () => {
   const out = runCompletion('zsh');
-  assert.match(out, /answer\) _arguments "--sub=\[sub-answer index\]:index:" "--total=\[sub-answer total\]:total:" ;;/);
+  assert.match(out, /answer\) _arguments "--sub=\[sub-answer index\]:index:" "--total=\[sub-answer total\]:total:" "--escalation-id=\[escalation id\]:id:" ;;/);
 });
 
 test('zsh completion: watch gets a dedicated args_map entry (zsh has no global mechanism)', () => {
@@ -99,7 +100,7 @@ test('zsh completion: pre-existing sync/diff/init/gates/completion entries uncha
 
 test('bash completion: --role and --sub/--total are in the flag-name catch-all', () => {
   const out = runCompletion('bash');
-  assert.match(out, /compgen -W "--out --config --dry-run --harness --run --yes --example --role --sub --total"/);
+  assert.match(out, /compgen -W "--out --config --dry-run --harness --run --yes --example --role --sub --total --escalation-id"/);
 });
 
 test('bash completion: --role completes the five role names', () => {
@@ -109,7 +110,7 @@ test('bash completion: --role completes the five role names', () => {
 
 test('bash completion: --sub/--total take no suggested value', () => {
   const out = runCompletion('bash');
-  assert.match(out, /--sub\|--total\) COMPREPLY=\(\) ;;/);
+  assert.match(out, /--sub\|--total\|--escalation-id\) COMPREPLY=\(\) ;;/);
 });
 
 test('bash completion: --dry-run already generic for prune/migrate (no change needed)', () => {

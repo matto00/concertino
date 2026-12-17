@@ -11,8 +11,9 @@
 // run.start. A verdict counts only with a report: a non-empty regular file,
 // by its resolved path inside the run's folder under <runs-dir>. An owner's
 // recorded answer after the latest verdict of the design or final gate clears
-// that gate (a multi-part answer counts by its exact elements); the evaluator
-// has no override.
+// that gate (a multi-part answer counts by its exact elements), provided that,
+// when the answer names an escalation, that escalation was raised after the
+// verdict as well; the evaluator has no override.
 
 const fs = require('fs');
 const path = require('path');
@@ -66,6 +67,15 @@ function answersWith(e, token) {
   return Array.isArray(subs) && subs.includes(token);
 }
 
+// An answer that names an escalation counts only when that escalation was
+// raised after the verdict too (CON-216): an old escalation answered late must
+// not clear a gate it was never about. An answer without an id counts as before.
+function raisedBefore(after, i) {
+  const id = after[i].escalation_id;
+  if (id === undefined || id === null || id === '') return true;
+  return after.slice(0, i).some((e) => e.kind === 'escalation.raised' && e.escalation_id === id);
+}
+
 function judge(events, dirs, g) {
   const out = (status, verdict, sha, text) => `GATE|${g.id}|${status}|${oneLine(verdict, 40)}|${oneLine(sha, 64)}|${text}`;
   const start = events.map((e) => e.kind).lastIndexOf('run.start');
@@ -85,7 +95,8 @@ function judge(events, dirs, g) {
   const ev = events[at];
   const problem = ev.verdict === g.ok ? reportProblem(ev.ref, dirs) : `the latest verdict is ${oneLine(ev.verdict, 40)}, not ${g.ok}`;
   if (!problem) return out('ok', ev.verdict, ev.head_sha, '');
-  if (g.answer && events.slice(at + 1).some((e) => answersWith(e, g.answer))) {
+  const after = events.slice(at + 1);
+  if (g.answer && after.some((e, i) => answersWith(e, g.answer) && raisedBefore(after, i))) {
     return out('override', ev.verdict, ev.head_sha, g.answer);
   }
   return out('fail', ev.verdict, '', problem);

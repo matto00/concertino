@@ -55,7 +55,7 @@ The script SHALL apply the reviewed-source comparison of `verdict-sha-binding` t
 
 ### Requirement: An owner can clear a refused gate, not a skipped one
 
-A human's recorded answer `proceed-to-execution` after the latest design-gate verdict SHALL clear the design gate, and `proceed-to-delivery` after the latest final-gate verdict SHALL clear the final gate. Each use SHALL be reported as an owner override. An answer SHALL clear nothing when the run has no verdict of that gate. The evaluator gate SHALL have no override.
+A human's recorded answer `proceed-to-execution` after the latest design-gate verdict SHALL clear the design gate, and `proceed-to-delivery` after the latest final-gate verdict SHALL clear the final gate. When the answer carries an `escalation_id`, the escalation with that id SHALL also have been raised after that verdict; otherwise the answer clears nothing. Each use SHALL be reported as an owner override. An answer SHALL clear nothing when the run has no verdict of that gate. The evaluator gate SHALL have no override.
 
 #### Scenario: Design budget spent, owner proceeds
 - **WHEN** the latest design verdict is REFUTE and the human then answered `proceed-to-execution`
@@ -76,6 +76,10 @@ A human's recorded answer `proceed-to-execution` after the latest design-gate ve
 #### Scenario: Override of a gate that never ran
 - **WHEN** the human answered `proceed-to-delivery` and the run has no final-gate verdict
 - **THEN** the script exits 1 and names the final gate
+
+#### Scenario: A late answer to an escalation about an earlier verdict
+- **WHEN** an escalation was raised after a first REFUTE, a second verdict of the same gate is REFUTE, and the owner then answers the first escalation by its id with `proceed-to-delivery`
+- **THEN** the final gate stays refused
 
 ### Requirement: The same assertion runs at every delivery point
 

@@ -836,15 +836,10 @@ write_escalation_raised() {
 # state from an earlier escalation. So this runs exactly once per escalation,
 # as part of the write, never as part of --wait-only.
 discard_stale_answer() {
-  if [ -e "$ANSWER_FILE" ]; then
-    # CON-188 task 3.4: ESCALATION_ID is already set (this always runs
-    # immediately after write_escalation_raised(), which sets it) so the
-    # discarded-answer record is attributable to the escalation that
-    # triggered the discard.
-    FIELDS=""
-    [ -n "${ESCALATION_ID:-}" ] && FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")"
-    write_line escalation.answer_discarded || true
-  fi
+  # The file goes first: anything slower in front of the rm widens the window
+  # in which an answer written right after the raise line is thrown away.
+  local had=0
+  [ -e "$ANSWER_FILE" ] && had=1
   rm -f "$ANSWER_FILE" 2>/dev/null || true
   # CON-156 (cycle 2, finding 4): the malformed-content dedupe marker
   # (try_resolve's MALFORMED case, below) is scoped to this run directory's
@@ -854,6 +849,44 @@ discard_stale_answer() {
   # match), exactly the "operator gets no diagnostic" failure mode this whole
   # fix exists to close.
   rm -f "$ANSWER_FILE.malformed-warned" 2>/dev/null || true
+  if [ "$had" -eq 1 ]; then
+    # CON-188 task 3.4: the discarded-answer record is attributable to the
+    # escalation that triggered the discard. CON-216: unless that raise line
+    # was cut and carries no id.
+    local logged own_id="${ESCALATION_ID:-}"
+    read -r _ logged <<< "$(raise_info)"
+    [ "${logged:-0}" = "1" ] || own_id=""
+    FIELDS=""
+    [ -n "$own_id" ] && FIELDS=",\"escalation_id\":$(json_string "$own_id")"
+    write_line escalation.answer_discarded || true
+  fi
+}
+
+# CON-216 design.md Decision 7. The id an event of this call carries: a waiter
+# that raised its own escalation uses its own id (empty when its raise line was
+# cut at the size limit and so carries none); --wait-only has none of its own and
+# keeps using the latest raise.
+event_escalation_id() {
+  if [ "${AWAIT_OWN:-0}" -eq 1 ]; then printf '%s' "${ESCALATION_ID:-}"; else read_raised_field escalation_id; fi
+}
+
+# With no argument: prints "<number of raises of this ticket in the log> <1 if
+# the raise with this call's id is among them, else 0>". With "status": prints
+# "newer" when a raise line later than this call's own exists, else "latest".
+raise_info() {
+  node -e '
+    try {
+      const fs = require("fs");
+      const evs = fs.readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return null; } });
+      const raises = evs.filter((e) => e && e.kind === "escalation.raised" && e.ticket === process.argv[2]);
+      const id = process.argv[3];
+      const at = id ? raises.findIndex((e) => e.escalation_id === id) : -1;
+      if (process.argv[5] === "status") {
+        const n = Number(process.argv[4]);
+        process.stdout.write(id && at >= 0 ? (at === raises.length - 1 ? "latest" : "newer") : (!id && raises.length > n ? "newer" : "latest"));
+      } else process.stdout.write(raises.length + " " + (at >= 0 ? 1 : 0));
+    } catch (e) { process.stdout.write("0 0"); }
+  ' "$LOG" "$TICKET" "${ESCALATION_ID:-}" "${OWN_RAISE_N:-0}" "${1:-}" 2>/dev/null
 }
 
 # Shared by --await's and --wait-only's poll loops (CON-76): checks
@@ -863,14 +896,15 @@ discard_stale_answer() {
 # escalation.answered, prints the answer(s) to stdout exactly as before this
 # refactor, and returns 0. Returns 1 (no output, no write) when not yet
 # resolved — the caller keeps polling.
-try_resolve() {
+try_resolve_from() {
+  local read_file="$1" answer_path="$2" write_answered="$3"
   if [ "$MULTI_PART" -eq 1 ]; then
     # design.md Decision 2/spec.md: resolved ONLY when the file parses AND
     # `complete === true` — never on file-presence alone, and never by
     # independently re-deriving completeness from `subAnswers.length`. A
     # parseable file with `complete: false` (or missing/malformed) is treated
     # identically to the file not existing yet: keep polling.
-    [ -f "$ANSWER_FILE" ] || return 1
+    [ -f "$read_file" ] || return 1
     # CON-156: `complete === true` is necessary but not sufficient — it must
     # ALSO carry a `subAnswers` array whose length matches this escalation's
     # own `$TOTAL` (learned from the escalation.raised event, never from the
@@ -971,7 +1005,7 @@ try_resolve() {
           }
         }
       } catch { /* not resolved yet — keep polling */ }
-    ' "$ANSWER_FILE" "$TOTAL" "$SUB_QUESTIONS" 2>/dev/null)"
+    ' "$read_file" "$TOTAL" "$SUB_QUESTIONS" 2>/dev/null)"
     case "$result" in
       OK:*)
         sub_answers_json="${result#OK:}"
@@ -1004,7 +1038,7 @@ try_resolve() {
         # lib/ui/reducer.js's `escalation.malformed` case) — the escalation
         # stays open and NEEDS YOU, exactly as it should while its own
         # answer.json remains malformed.
-        local warn_marker="$ANSWER_FILE.malformed-warned"
+        local warn_marker="$answer_path.malformed-warned"
         # CON-180 (cycle 2 fix): `content_hash` is now the sha1 of the exact
         # bytes node's verdict above was computed from (threaded through
         # `result`, split out above) — never a second, independent read of
@@ -1022,13 +1056,13 @@ try_resolve() {
         stored_hash="$(cat "$warn_marker" 2>/dev/null || printf '%s' "<absent>")"
         MALFORMED_POLL_N=$(( ${MALFORMED_POLL_N:-0} + 1 ))
         if [ ! -f "$warn_marker" ] || [ "$stored_hash" != "$content_hash" ]; then
-          echo "concertino: $ANSWER_FILE is malformed and was NOT recorded as an answer — $reason" >&2
+          echo "concertino: $answer_path is malformed and was NOT recorded as an answer — $reason" >&2
           # CON-188 task 3.4: read back rather than relying on any in-process
           # ESCALATION_ID — try_resolve() runs in both --await's own process
           # (which raised the escalation) and --wait-only's separate poll
           # process (which never raised it in this process at all).
           local resolve_id
-          resolve_id="$(read_raised_field escalation_id)"
+          resolve_id="$(event_escalation_id)"
           FIELDS=",\"reason\":$(json_value "$reason")"
           FIELDS="${FIELDS},\"pid\":$$,\"poll_n\":$MALFORMED_POLL_N"
           FIELDS="${FIELDS},\"content_hash\":$(json_value "$content_hash"),\"stored_hash\":$(json_value "$stored_hash")"
@@ -1049,13 +1083,13 @@ try_resolve() {
     # dashboard's write path — same reasoning as the single-question path
     # below (task 3.1).
     local resolve_id
-    resolve_id="$(read_raised_field escalation_id)"
+    resolve_id="$(event_escalation_id)"
     # `sub_answers` mirrors the existing singular `answer` field — a
     # JSON-string-encoded value through the same generic mechanism
     # `sub_questions` itself uses (design.md Decision 5).
     FIELDS=",\"sub_answers\":$(json_value "$sub_answers_json"),\"resolution_channel\":\"dashboard\",\"answer_source\":\"human\""
     [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-    write_line escalation.answered
+    [ "$write_answered" -eq 1 ] && write_line escalation.answered
     # One sub-answer per line, in sub-question order — the stdout contract
     # stays "read stdout, get the answer(s)" without inventing a second
     # output channel (design.md Decision 5).
@@ -1071,14 +1105,14 @@ try_resolve() {
     return 0
   fi
 
-  [ -f "$ANSWER_FILE" ] || return 1
+  [ -f "$read_file" ] || return 1
   local answer
   answer="$(node -e '
     try {
       const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
       process.stdout.write(String(a.answer == null ? "" : a.answer));
     } catch { process.stdout.write(""); }
-  ' "$ANSWER_FILE" 2>/dev/null)"
+  ' "$read_file" 2>/dev/null)"
   [ -n "$answer" ] || return 1
   # Disarm before the final write: from here on we are exiting 0 with a real
   # answer, so a signal landing in this last stretch must not overwrite that
@@ -1088,14 +1122,40 @@ try_resolve() {
   # dashboard's write path — hence resolution_channel=dashboard/
   # answer_source=human (design.md Decisions 4/6).
   local resolve_id
-  resolve_id="$(read_raised_field escalation_id)"
+  resolve_id="$(event_escalation_id)"
   # $answer is free text a human typed at the escalation screen — unbounded by
   # construction, so this write needs the cap as much as any other.
   FIELDS=",\"answer\":$(json_value "$answer"),\"resolution_channel\":\"dashboard\",\"answer_source\":\"human\""
   [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-  write_line escalation.answered
+  [ "$write_answered" -eq 1 ] && write_line escalation.answered
   printf '%s\n' "$answer"
   return 0
+}
+
+
+# --await's poll step. It resolves from answer.json only while its own raise is
+# still the latest of the ticket: the file is copied FIRST and the check made
+# second, because a newer raise's answer can only exist after that raise's line.
+# Once a newer raise exists it reads its own answers/<id>.json instead; only
+# `concertino answer` writes that file and it records escalation.answered itself,
+# so nothing is written here. A waiter with no id of its own cannot be named a
+# file, so it keeps waiting. --wait-only keeps reading answer.json (the latest).
+try_resolve() {
+  [ "${AWAIT_OWN:-0}" -eq 1 ] || { try_resolve_from "$ANSWER_FILE" "$ANSWER_FILE" 1; return $?; }
+  local snap status rc own
+  snap="${RUN_DIR}/.answer-snap.$$"
+  cp "$ANSWER_FILE" "$snap" 2>/dev/null || snap=""
+  status="$(raise_info status)"
+  if [ "$status" = "latest" ]; then
+    [ -n "$snap" ] || return 1
+    try_resolve_from "$snap" "$ANSWER_FILE" 1; rc=$?
+    rm -f "$snap"
+    return $rc
+  fi
+  [ -z "$snap" ] || rm -f "$snap"
+  [ -n "${ESCALATION_ID:-}" ] || return 1
+  own="${RUN_DIR}/answers/${ESCALATION_ID}.json"
+  try_resolve_from "$own" "$own" 0
 }
 
 # --- --wait-only: poll an already-raised escalation, bounded by this call's
@@ -1191,7 +1251,13 @@ OTHER_FIELDS="${OTHER_FIELDS},\"escalation_id\":$(json_string "$ESCALATION_ID")"
 if ! write_escalation_raised; then
   exit 1
 fi
+# CON-216: a raise line cut at the size limit carries no id. Then this call has
+# no id of its own: its events carry none (the reducer treats an event without
+# an id as being about the escalation on screen). OWN_RAISE_N marks which raise
+# line is its own.
 discard_stale_answer
+read -r OWN_RAISE_N OWN_ID_LOGGED <<< "$(raise_info)"
+[ "${OWN_ID_LOGGED:-0}" = "1" ] || ESCALATION_ID=""
 
 # --- --raise-only: write escalation.raised (above) and return immediately -
 if [ "$RAISE_ONLY" -eq 1 ]; then
@@ -1199,6 +1265,7 @@ if [ "$RAISE_ONLY" -eq 1 ]; then
 fi
 
 # --- --await from here down: unchanged behavior ----------------------------
+AWAIT_OWN=1
 
 # design.md Decision 1/2: when raised with `sub_questions`, --await is in
 # multi-part mode. Learn `total` (the sub-question count) up front, before

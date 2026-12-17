@@ -574,6 +574,16 @@ poll. Two dashboards can safely race to answer the same escalation: the write
 uses `O_EXCL`, so the first one wins and the second is told "already answered"
 rather than silently overwriting it.
 
+The dashboard shows and answers only the **latest** escalation of a ticket
+(CON-216). A reply box keeps the escalation it was opened for: if a newer
+escalation is raised while you type, pressing Enter records nothing, keeps your
+text and says that nothing was recorded. An older escalation that is still open
+is answered from the command line, `concertino answer <ticket> <value>
+--escalation-id <id>`; with several open and no id the command records nothing
+and lists each one with a command that names its id. An older escalation is
+never shown here, because an abandoned one would keep the row on `NEEDS YOU`
+for ever.
+
 If `--await` times out (`escalationTimeoutMinutes`, see below) before anyone
 answers, it logs `escalation.timeout` and exits non-zero — which clears the row
 the same way an answer would, since the dashboard is no longer what the agent

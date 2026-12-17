@@ -130,7 +130,9 @@ file — so they stay generic and the config is the single source of truth.
   `proceed-to-delivery` after the latest final-gate verdict, clears that gate
   (a `NOTE` says so). The token is the whole `answer`, or exactly one element of
   `sub_answers` (a multi-part escalation; the writer stores the JSON array as a
-  string), never a longer text that contains it. An answer clears nothing when the run has no verdict of
+  string), never a longer text that contains it. An answer that names an escalation
+  (`escalation_id`) counts only when that escalation was raised after the verdict
+  as well, so a late answer to an older question clears nothing. An answer clears nothing when the run has no verdict of
   that gate, and **the evaluator gate has no override**: the owner can grant more
   rounds, but a PR is not opened or merged on an evaluator `FAIL`. A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new

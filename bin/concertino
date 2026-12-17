@@ -8,7 +8,7 @@
  *   concertino init [--example=helio|generic|opencode-ollama] [--out=DIR]
  *   concertino sync [--config=PATH] [--out=DIR] [--harness=claude-code,codex,opencode] [--dry-run]
  *   concertino update <key=value> [...] [--config=PATH] [--out=DIR] [--dry-run]
- *   concertino answer <ticket> <value> [--sub <index> --total <n>] [--out=DIR]
+ *   concertino answer <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
  *   concertino fleet [--json] [--all] [--out=DIR]
  *   concertino help
  *

@@ -1811,6 +1811,10 @@ itself, or a non-root run silently loses its only path to the human (CON-76).
     concertino answer $TICKET_ID "<their decision>" --sub <index> --total <n> --channel=chat
     ```
 
+    With several escalations open for one ticket, `concertino answer` records
+    nothing and lists them: re-run it with `--escalation-id <id>` (see step 3
+    of the root's resolution procedure below).
+
     This branch specifically uses `concertino answer` (CON-188: as does the
     root's `TUI_ATTACHED=1` `--await`-timeout fallback below, since that raw
     `emit-event.sh escalation.answered` call was replaced too) because the
@@ -1921,6 +1925,10 @@ below, fit comfortably inside the harness default too.)
   ```bash
   concertino answer $TICKET_ID "<their decision, one line>" --channel=chat
   ```
+
+  With several escalations open, the command refuses, says that nothing was
+  recorded and lists each one with a command that names its id; run the one
+  the reply answers.
 
   This remains the *documented manual fallback* for a chat-collected answer
   after a dashboard timeout — only its mechanism changed from a hand-assembled
@@ -2037,10 +2045,22 @@ child):
    — no confirming `--wait-only` call is needed, since `concertino answer`
    itself records `escalation.answered` when its own write is the one that
    resolves the escalation:
-   - **Refused** (already answered) — the dashboard won the race. Report that
+   - **Refused, exit 2** (already answered) — the dashboard won the race. Report that
      to the human — do not silently proceed as if your own write had won —
      and continue your normal `--wait-only` loop from step 2: it is what
-     observes and logs the dashboard's competing answer.
+     observes and logs the dashboard's competing answer. If the refusal also
+     lists an older escalation that is still open, the value you gave belonged
+     to the question already answered: do not run a printed command until you
+     have checked that the human's words answer that older question.
+   - **Refused, exit 1, "nothing was recorded"** (several escalations are open
+     and you named none, or the id is unknown) — this is not a lost race and
+     nothing was written. The refusal lists each open escalation with a command
+     that names its id (`--escalation-id <id>`). Record the reply again with
+     that id, for the escalation it answers; never pick one to make the error
+     go away. An answer to an older escalation is stored apart from
+     `answer.json`, so it never reaches a `--wait-only` loop on the latest
+     one: whoever records it passes it on to whoever waits for that
+     escalation.
    - **Successful and resolving** (a single-question answer, or the multi-part
      sub-answer that completed the last remaining slot) — proceed straight to
      the resume procedure below; `escalation.answered` is already recorded.
