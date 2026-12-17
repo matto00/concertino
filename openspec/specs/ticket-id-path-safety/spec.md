@@ -5,18 +5,20 @@ Guard every procedure script that builds a filesystem path from a ticket id agai
 traversal, by validating the id against the shared `looks_like_ticket` pattern before the path is
 used, and degrading the way each script's existing failure contract already does — silently for
 telemetry, `FAIL`/non-zero for evidence persistence — never by writing somewhere unintended.
+
 ## Requirements
+
 ### Requirement: emit-event.sh validates TICKET before building a path from it
 `core/scripts/emit-event.sh` SHALL check `TICKET` against `^[A-Za-z#][A-Za-z0-9_-]*[0-9]$` (the
 same pattern already carried by `assert-phase.sh`, `start-servers.sh`, and `cleanup.sh`) before
-computing `RUN_DIR` or performing any filesystem operation. If `TICKET` does not match, the script
-SHALL create no directory, write no line, and exit 0 — the same silent-drop degradation already
-used when `TICKET` is empty. This check applies identically on the `--await` (escalation) path.
+computing `RUN_DIR` or performing any filesystem operation. If `TICKET` is empty or does not match,
+the script SHALL create no directory, write no line, print a reason naming the ticket on stderr, and
+exit non-zero. This check applies identically on the escalation paths.
 
 #### Scenario: A traversal-shaped ticket id writes nothing
 - **WHEN** `emit-event.sh` is invoked with `ticket=../../../../escape` and any event kind
 - **THEN** no file or directory is created outside `.concertino/runs/`, no line is appended
-  anywhere, and the script exits 0
+  anywhere, and the script exits non-zero
 
 #### Scenario: A well-formed ticket id is unaffected
 - **WHEN** `emit-event.sh` is invoked with a ticket id matching
@@ -26,9 +28,8 @@ used when `TICKET` is empty. This check applies identically on the `--await` (es
 
 #### Scenario: An invalid ticket id degrades the same way an empty ticket already does
 - **WHEN** `emit-event.sh` is invoked with a `ticket` value that fails the shape check (e.g.
-  `../escape`, or one containing a shell metacharacter)
-- **THEN** the script's behavior is indistinguishable from the existing empty-`ticket` early
-  return: exit 0, nothing written
+  `../escape`, `CON-X`, or one containing a shell metacharacter), or with no ticket
+- **THEN** nothing is written, stderr names the ticket, and the script exits non-zero
 
 ### Requirement: persist-evidence.sh validates TICKET_ID before building a path from it
 `core/scripts/persist-evidence.sh` SHALL check `TICKET_ID` against
@@ -99,7 +100,7 @@ run directory than its uppercase form would.
 
 - **WHEN** `emit-event.sh` is invoked with a `ticket` value that fails the existing shape check
   (e.g. `../escape`)
-- **THEN** the existing degradation (silent drop, or a loud warning for `run.end`) applies exactly
-  as it did before this change — canonicalisation happens only to values that already passed the
+- **THEN** the invalid-ticket handling of "emit-event.sh validates TICKET before building a path
+  from it" applies (nothing written, a reason on stderr, a non-zero exit; for `run.end` the
+  existing loud warning as well) — canonicalisation happens only to values that already passed the
   shape check, and never widens what is accepted
-
