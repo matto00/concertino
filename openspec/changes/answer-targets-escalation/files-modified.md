@@ -1,0 +1,45 @@
+- `lib/ui/escalations.js` — new: which raises exist and are open, target choice, the printed list, event line size
+- `lib/cli/answer.js` — one log (root, ticket spelling), targeting, strict options, size limit, "nothing was recorded" on every refusal
+- `lib/ui/store.js` — optional target: per-escalation file under answers/, `superseded`, `unknown`
+- `lib/ui/reducer.js` — an event about another raise of the run does not touch the escalation on screen
+- `lib/ui/controllers/escalation.js` — reply boxes keep their target; `resyncShown` restarts the wizard step
+- `lib/ui/app-state.js` — `escalationShown` state
+- `lib/ui/watch.js` — calls `resyncShown` on each poll
+- `lib/cli/help.js` — help text of `answer`
+- `lib/cli/completion.js` — `--escalation-id` in the fish, zsh and bash scripts
+- `bin/concertino` — header comment
+- `core/scripts/emit-event.sh` — `--await` takes only its own answer; a cut raise line carries no id
+- `core/scripts/lib/gate-verdicts.cjs` — an answer with an id counts only for a raise made after the verdict
+- `core/scripts/README.md` — gate override rule
+- `core/roles/orchestrator.md` — refusal with several open, `--escalation-id`, pass-on rule
+- `scripts/concertino/emit-event.sh` — byte copy of the core file
+- `scripts/concertino/lib/gate-verdicts.cjs` — byte copy of the core file
+- `scripts/concertino/README.md` — byte copy of the core file
+- `adapters/claude-code/command.md` — chat reply step
+- `docs/dashboard.md` — the dashboard shows the latest raise; older ones by CLI
+- `README.md` — command line of `answer`
+- `skills/concertino-fleet-driver/SKILL.md` — `concertino answer` with `--escalation-id`
+- `package.json` — the new bash suite in the `test` chain
+- `test/support/answer-fixture.js` — shared fixture
+- `test/escalations.test.js` — list logic
+- `test/answer-targets.test.js` — the command
+- `test/answer-targets-old-render.test.js` — the command with the frozen older script
+- `test/store-targets.test.js` — store targets
+- `test/reducer-targets.test.js` — reducer matching
+- `test/escalation-targets.test.js` — reply boxes and wizard step
+- `test/scripts/escalation-waiter-target.test.sh` — the waiter
+- `test/scripts/check-gate-verdicts.test.sh` — gate rule cases G1 to G6
+- `test/scripts/fixtures/old-emit-event/emit-event.sh` — frozen script of commit a82d670
+- `test/scripts/fixtures/old-emit-event/lib/auditor-lease.sh` — frozen file it sources
+- `test/scripts/fixtures/old-emit-event/README.md` — names the commit
+- `test/answer.test.js` — setup only: two tests answer the first escalation before the second is raised; four tickets renamed to a form emit-event.sh accepts
+- `test/completion.test.js` — pins now include `--escalation-id`
+- `test/scripts/now-ms.test.sh` — the `%3N` scan skips the frozen fixture directory
+- `openspec/changes/answer-targets-escalation/tasks.md` — ticked
+- `openspec/changes/answer-targets-escalation/evidence/red.txt` — red run on the unfixed code
+- `openspec/changes/answer-targets-escalation/evidence/mutate.py` — mutation script
+- `openspec/changes/answer-targets-escalation/evidence/mutations.txt` — mutation output
+- `openspec/changes/answer-targets-escalation/evidence/full-suite.txt` — full chain output
+- `test/watch.test.js` — cycle 2: the poll-loop test of `resyncShown` (the history harness also hands out `root`)
+- `openspec/changes/answer-targets-escalation/evaluation-1.md` — the evaluator's report of cycle 1
+- `openspec/changes/answer-targets-escalation/evidence/red-cycle2.txt` — cycle 2 tests on the cycle 1 code

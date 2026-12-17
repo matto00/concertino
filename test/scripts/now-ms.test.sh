@@ -222,10 +222,11 @@ check "start-servers: start .095, end .120 -> duration_ms 25" \
 rm -rf "$REPO"
 
 # --- guard: no `date ... %3N` clock call is left -------------------------------
+# (old-emit-event is the frozen script of commit a82d670, kept byte for byte, CON-216.)
 echo "- no %3N clock call remains"
 HITS="$(cd "$ROOT" && grep -rInE 'date[^#]*%3N' core scripts/concertino skills hooks lib bin test \
   --exclude-dir=node_modules --exclude-dir=.git --exclude='.concertino.env' --exclude='.env' \
-  --exclude='now-ms.test.sh' 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+  --exclude='now-ms.test.sh' --exclude-dir=old-emit-event 2>/dev/null | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
 check "no non-comment line combines date and %3N" "$HITS" ""
 
 echo

@@ -179,10 +179,10 @@ test('accepts the --sub=<n> --total=<n> equals form too', () => {
 test('--sub 1 (first sub-question, 1-based) writes to subAnswers[0] and confirms "sub 1/N"', () => {
   const root = newRoot();
   try {
-    const { out, status } = runAnswer(root, ['CON-151-a', 'first-answer', '--sub', '1', '--total', '3']);
+    const { out, status } = runAnswer(root, ['CON-1511', 'first-answer', '--sub', '1', '--total', '3']);
     assert.equal(status, 0, out);
     assert.match(out, /sub 1\/3/, 'confirmation must name the sub-question actually written, 1-based');
-    const state = readAnswerJson(root, 'CON-151-a');
+    const state = readAnswerJson(root, 'CON-1511');
     assert.deepEqual(state.subAnswers, ['first-answer', null, null],
       '--sub 1 must land in the first slot, not the second');
   } finally {
@@ -193,12 +193,12 @@ test('--sub 1 (first sub-question, 1-based) writes to subAnswers[0] and confirms
 test('--sub <total> (last sub-question, 1-based) writes to the last slot and completes the escalation', () => {
   const root = newRoot();
   try {
-    runAnswer(root, ['CON-151-b', 'a', '--sub', '1', '--total', '3']);
-    runAnswer(root, ['CON-151-b', 'b', '--sub', '2', '--total', '3']);
-    const { out, status } = runAnswer(root, ['CON-151-b', 'c', '--sub', '3', '--total', '3']);
+    runAnswer(root, ['CON-1512', 'a', '--sub', '1', '--total', '3']);
+    runAnswer(root, ['CON-1512', 'b', '--sub', '2', '--total', '3']);
+    const { out, status } = runAnswer(root, ['CON-1512', 'c', '--sub', '3', '--total', '3']);
     assert.equal(status, 0, out);
     assert.match(out, /sub 3\/3/);
-    const state = readAnswerJson(root, 'CON-151-b');
+    const state = readAnswerJson(root, 'CON-1512');
     assert.deepEqual(state.subAnswers, ['a', 'b', 'c']);
     assert.equal(state.complete, true);
   } finally {
@@ -209,11 +209,11 @@ test('--sub <total> (last sub-question, 1-based) writes to the last slot and com
 test('--sub 0 is out of range (1-based) and is rejected before writing anything', () => {
   const root = newRoot();
   try {
-    const { out, status } = runAnswer(root, ['CON-151-c', 'x', '--sub', '0', '--total', '3']);
+    const { out, status } = runAnswer(root, ['CON-1513', 'x', '--sub', '0', '--total', '3']);
     assert.notEqual(status, 0);
     assert.match(out, /out of range/i);
     assert.match(out, /\(valid range: 1-3\)/, 'error should name the valid 1-based range, in 1-based terms (not leak the 0-based slot, e.g. "-1")');
-    assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', 'CON-151-c', 'answer.json')), false,
+    assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', 'CON-1513', 'answer.json')), false,
       'an out-of-range --sub must not write anything');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -223,10 +223,10 @@ test('--sub 0 is out of range (1-based) and is rejected before writing anything'
 test('--sub <total+1> is out of range (1-based) and is rejected before writing anything', () => {
   const root = newRoot();
   try {
-    const { out, status } = runAnswer(root, ['CON-151-d', 'x', '--sub', '4', '--total', '3']);
+    const { out, status } = runAnswer(root, ['CON-1514', 'x', '--sub', '4', '--total', '3']);
     assert.notEqual(status, 0);
     assert.match(out, /out of range/i);
-    assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', 'CON-151-d', 'answer.json')), false);
+    assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', 'CON-1514', 'answer.json')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -416,8 +416,11 @@ test('reads the LATEST escalation.raised: multi-part then single-question — --
       { question: 'b?', options: ['y', 'n'] },
     ]),
   ]);
-  // A second, later, single-question escalation on the SAME ticket — e.g.
-  // the first resolved and a fresh one was raised afterward.
+  // A second, later, single-question escalation on the SAME ticket: the
+  // first was answered and a fresh one was raised afterward (CON-216: with
+  // both open, the command would refuse to guess).
+  assert.equal(runAnswer(root, [ticket, 'y', '--sub', '1', '--total', '2']).status, 0);
+  assert.equal(runAnswer(root, [ticket, 'y', '--sub', '2', '--total', '2']).status, 0);
   raiseEscalation(root, ticket, ['question=q2', 'options=approve,deny']);
   try {
     const { out, status } = runAnswer(root, [ticket, 'approve', '--sub', '1', '--total', '2']);
@@ -433,7 +436,9 @@ test('reads the LATEST escalation.raised: single-question then multi-part — no
   const root = newRoot();
   const ticket = 'CON1568';
   raiseEscalation(root, ticket, ['question=q1', 'options=approve,deny']);
-  // A second, later, multi-part escalation on the SAME ticket.
+  // The first was answered (CON-216: with both open, the command would refuse
+  // to guess), then a second, multi-part escalation was raised.
+  assert.equal(runAnswer(root, [ticket, 'approve']).status, 0);
   raiseEscalation(root, ticket, [
     'sub_questions=' + JSON.stringify([
       { question: 'a?', options: ['y', 'n'] },

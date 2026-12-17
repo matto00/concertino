@@ -697,6 +697,86 @@ READERS="$(cd "$SCRIPTS_DIR" && grep -rlE "kind *===? *[\"']verdict[\"']" . | so
 check "T2 only lib/gate-verdicts.cjs reads verdict events to judge a gate" "$READERS" "./lib/gate-verdicts.cjs "
 if grep -q 'stale_check' "$SCRIPTS_DIR/check-merge-readiness.sh"; then bad "T3 readiness holds no copy of the stale comparison" "stale_check found"; else ok "T3 readiness holds no copy of the stale comparison"; fi
 
+# CON-216: an answer to an escalation raised BEFORE a verdict cannot clear it.
+gv_raise() { # <id>
+  GV_SEQ=$((GV_SEQ + 1))
+  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --argjson n "$GV_SEQ" \
+    '{t:(10+$n),kind:"escalation.raised",ticket:$t,role:"orchestrator",escalation_id:$i,question:"q",options:"a,b"}')"
+}
+gv_answer_id() { # <id> <answer>
+  GV_SEQ=$((GV_SEQ + 1))
+  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --arg a "$2" --argjson n "$GV_SEQ" \
+    '{t:(10+$n),kind:"escalation.answered",ticket:$t,role:"orchestrator",escalation_id:$i,answer:$a}')"
+}
+gv_answer_sub_id() { # <id> <json array>
+  GV_SEQ=$((GV_SEQ + 1))
+  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --arg a "$2" --argjson n "$GV_SEQ" \
+    '{t:(10+$n),kind:"escalation.answered",ticket:$t,role:"orchestrator",escalation_id:$i,sub_answers:$a}')"
+}
+two_good_gates() {
+  gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+  gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+}
+
+echo "script: an answer by id counts only for a raise made after the verdict (CON-216)"
+fresh_run start
+two_good_gates
+gv_raise OLD1
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_answer_id OLD1 proceed-to-delivery
+run_gv
+check "G1 an answer to an escalation raised before the verdict clears nothing: exit 1" "$RC" "1"
+has "G1.1 names the final gate" "$ERR" "gate=final verdict: REFUTE"
+
+fresh_run start
+two_good_gates
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_raise NEW1
+gv_answer_id NEW1 proceed-to-delivery
+run_gv
+check "G2 an answer to an escalation raised after the verdict clears the gate: exit 0" "$RC" "0"
+has "G2.1 reported as an owner override" "$ERR" "cleared by owner override"
+
+fresh_run start
+two_good_gates
+gv_raise OLD2
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_answer_sub_id OLD2 '["proceed-to-delivery","x"]'
+run_gv
+check "G3 a multi-part answer to an older escalation clears nothing: exit 1" "$RC" "1"
+
+fresh_run start
+two_good_gates
+gv_raise NEW2
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_raise NEW3
+gv_answer_sub_id NEW3 '["proceed-to-delivery","x"]'
+run_gv
+check "G4 a multi-part answer to a newer escalation clears the gate: exit 0" "$RC" "0"
+
+fresh_run start
+two_good_gates
+gv_raise OLD3
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_answer "$REPO" "$TICKET" proceed-to-delivery
+run_gv
+check "G5 an answer without an id counts as before: exit 0" "$RC" "0"
+
+fresh_run start
+two_good_gates
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_answer_id LATE1 proceed-to-delivery
+gv_raise LATE1
+run_gv
+check "G7 a raise that comes after its own answer does not count: exit 1" "$RC" "1"
+
+fresh_run start
+two_good_gates
+gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+gv_answer_id GHOST proceed-to-delivery
+run_gv
+check "G6 an answer whose id no raise carries clears nothing: exit 1" "$RC" "1"
+
 echo "text: the limits and the reviewers' duty are written down"
 README="$ROOT/core/scripts/README.md"
 has "D1 the README says a commit made with -n cannot be detected" "$(cat "$README")" "Commits made with \`-n\` (\`--no-verify\`) cannot be detected"

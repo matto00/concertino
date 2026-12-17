@@ -98,8 +98,11 @@ toolbox for this session.
        condition to mistake for one either.
   3. The moment the human replies in chat, write it through `concertino answer
      <ticket> <value> [--sub <index> --total <n>]` rather than acting on it
-     directly, and branch on its result exactly as `core/roles/orchestrator.md`
-     describes: refused (report which channel won, keep polling), resolving
+     directly (with several open and no `--escalation-id <id>`, it records
+     nothing and lists them), and branch on its result exactly
+     as `core/roles/orchestrator.md` describes: refused (exit 2: report which
+     channel won, keep polling; exit 1: nothing was recorded, run again with
+     the id), resolving
      (proceed to step 4), or a non-resolving partial multi-part sub-answer
      (keep polling for the rest, do not proceed to step 4 yet).
   4. Once resolved (by either channel), **SendMessage** the same waiting

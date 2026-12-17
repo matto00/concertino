@@ -1,0 +1,459 @@
+# CON-216 mutation run on the finished code (cycle 2), 2026-12-16T23:41:13Z
+# one source edit per refusal and check, narrowest test, file restored with git checkout after each
+== M01 CLI row: several open, no id -> answers anyway
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - several open and no id: refused, nothing written, each printed command works as printed
+   not ok 7 - two open, no id, from a lower-case ticket: refused, nothing recorded anywhere, gate still refused
+   not ok 9 - two open, no id, from a call from inside a linked worktree: refused, nothing recorded anywhere, gate still refused
+   not ok 11 - two open, no id, from --out at a linked worktree: refused, nothing recorded anywhere, gate still refused
+   not ok 36 - the list has one command per sub-question of a multi-part escalation, none for --total
+   not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+   not ok 38 - a --sub that does not fit the escalation lists its sub-questions as without --sub
+   not ok 40 - control characters are removed and a long question is clipped; a raise without an id cannot be named
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   # fail 9
+== M02 CLI row: latest already answered, no id -> picks the older open one
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 16 - the latest raise already answered, an older one open: exit 2, files identical, older one listed, gate still refused
+   # fail 1
+== M03 CLI row: unknown id -> falls back to the latest raise
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 17 - an unknown id is refused with exit 1 and the open escalations listed
+   not ok 20 - with one escalation open, an empty id and an option without its value are still refused
+   not ok 21 - an empty id, given either way, is refused and the open escalations are listed
+   not ok 22 - an id for a ticket with no raise at all is refused
+   # fail 4
+== M04 CLI row: id already answered -> answers it again
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 19 - an id that the log shows as answered is refused even when no answer file exists
+   # fail 1
+== M05 CLI row: empty id treated as no id
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 20 - with one escalation open, an empty id and an option without its value are still refused
+   # fail 1
+== M06 unknown option dropped silently
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 24 - an unknown option names itself in the message
+   # fail 1
+== M07 option without value dropped silently
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 20 - with one escalation open, an empty id and an option without its value are still refused
+   # fail 1
+== M08 option given twice accepted
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 25 - an option without its value, and an option given twice, are refused
+   # fail 1
+== M09 third positional accepted
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 26 - a third positional argument is refused and says to quote the value
+   # fail 1
+== M10 size limit not enforced
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 29 - an answer too long for one event line is refused before any write
+   not ok 30 - multi-part: the parts already stored count toward the size limit
+   # fail 2
+== M11 ticket form not checked
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 14 - a ticket id emit-event.sh would drop: refused, nothing recorded
+   # fail 1
+== M12 no repository: falls back to the directory
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 13 - no git repository: refused, nothing recorded
+   # fail 1
+== M13 no emit-event.sh: continues
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 15 - no emit-event.sh anywhere: refused, nothing recorded
+   # fail 1
+== M14 one log: uses --out/cwd instead of the main checkout
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 10 - one open, from a call from inside a linked worktree: recorded with its id in the main checkout
+   not ok 12 - one open, from --out at a linked worktree: recorded with its id in the main checkout
+   not ok 13 - no git repository: refused, nothing recorded
+   # fail 3
+== M15 one log: ticket not upper-cased
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 7 - two open, no id, from a lower-case ticket: refused, nothing recorded anywhere, gate still refused
+   not ok 8 - one open, from a lower-case ticket: recorded with its id in the main checkout
+   # fail 2
+== M16 shape checked against the latest raise, not the chosen one
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 1 - two open escalations are each answered by id (xy), each answered event carries its own id
+   not ok 2 - two open escalations are each answered by id (yx), each answered event carries its own id
+   not ok 5 - several open and no id: refused, nothing written, each printed command works as printed
+   not ok 31 - --channel=dashboard by id on an older raise is recorded with that channel
+   not ok 32 - --channel=cli by id on an older raise is recorded with that channel
+   not ok 33 - --channel=chat by id on an older raise is recorded with that channel
+   not ok 34 - --channel=self-approved by id on an older raise is recorded with that channel
+   not ok 35 - multi-part by id on an older raise: the shape checks use that escalation, not the latest
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   not ok 42 - once the older one is answered, the latest is the only open one and a call without id answers it
+== M17 target not passed to the store
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 1 - two open escalations are each answered by id (xy), each answered event carries its own id
+   not ok 2 - two open escalations are each answered by id (yx), each answered event carries its own id
+   not ok 3 - an answer to the older escalation does not create or change answer.json
+   not ok 5 - several open and no id: refused, nothing written, each printed command works as printed
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   not ok 42 - once the older one is answered, the latest is the only open one and a call without id answers it
+   # fail 6
+== M18 refusal does not say nothing was recorded
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 13 - no git repository: refused, nothing recorded
+   not ok 14 - a ticket id emit-event.sh would drop: refused, nothing recorded
+   not ok 15 - no emit-event.sh anywhere: refused, nothing recorded
+   not ok 20 - with one escalation open, an empty id and an option without its value are still refused
+   not ok 23 - a misspelled escalation option is refused, whichever way it is misspelled
+   not ok 25 - an option without its value, and an option given twice, are refused
+   not ok 26 - a third positional argument is refused and says to quote the value
+   not ok 29 - an answer too long for one event line is refused before any write
+   not ok 30 - multi-part: the parts already stored count toward the size limit
+   not ok 35 - multi-part by id on an older raise: the shape checks use that escalation, not the latest
+== M19 list: printed command names a wrong id
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - several open and no id: refused, nothing written, each printed command works as printed
+   not ok 16 - the latest raise already answered, an older one open: exit 2, files identical, older one listed, gate still refused
+   not ok 36 - the list has one command per sub-question of a multi-part escalation, none for --total
+   not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+   not ok 38 - a --sub that does not fit the escalation lists its sub-questions as without --sub
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   # fail 6
+== M20 list: control characters kept
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 40 - control characters are removed and a long question is clipped; a raise without an id cannot be named
+   # fail 1
+== M21 list: question not clipped
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 40 - control characters are removed and a long question is clipped; a raise without an id cannot be named
+   # fail 1
+== M22 list: one command for a multi-part escalation
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 36 - the list has one command per sub-question of a multi-part escalation, none for --total
+   not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+   not ok 38 - a --sub that does not fit the escalation lists its sub-questions as without --sub
+   # fail 3
+== M23 list: no quoting
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   # fail 1
+== M24 list: --out not kept
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 41 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+   # fail 1
+== M25 list: --channel not kept
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - several open and no id: refused, nothing written, each printed command works as printed
+   # fail 1
+== M26 exit 2: no warning that the value belonged to the answered question
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 16 - the latest raise already answered, an older one open: exit 2, files identical, older one listed, gate still refused
+   # fail 1
+== M27 still-open line does not name the missing parts
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 35 - multi-part by id on an older raise: the shape checks use that escalation, not the latest
+   # fail 1
+== M28 open rule: an id-less answer closes a raise that has an id
+   file: lib/ui/escalations.js
+   test: node --test test/escalations.test.js
+   exit: 1 -> RED (caught)
+   not ok 2 - a raise with an id is closed only by an answer with that id, wherever it comes
+   not ok 3 - a raise without an id is closed by the next answer without an id, the most recent open one
+   not ok 6 - pickTarget: the rows of the table of Decision 2
+   # fail 3
+== M29 open rule: a timeout closes a raise
+   file: lib/ui/escalations.js
+   test: node --test test/escalations.test.js
+   exit: 1 -> RED (caught)
+   not ok 4 - a timeout, a discarded answer and a malformed answer do not close a raise
+   # fail 1
+== M30 store: superseded not refused
+   file: lib/ui/store.js
+   test: node --test test/store-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 3 - without allowOlder an older raise is refused as superseded, and nothing is written
+   not ok 5 - an id from the log that is shaped like a path is never used as one
+   not ok 6 - a raise without an id is compared by its time: refused once another raise follows
+   not ok 9 - a sub-answer for a superseded raise is refused without allowOlder
+   # fail 4
+== M31 store: older raise written to answer.json
+   file: lib/ui/store.js
+   test: node --test test/store-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 2 - an older raise is stored in answers/<id>.json and answer.json is untouched
+   not ok 8 - sub-answers of an older raise go to answers/<id>.json and are read back from there
+   # fail 2
+== M32 store: raise without id found by position, not time
+   file: lib/ui/store.js
+   test: node --test test/store-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 6 - a raise without an id is compared by its time: refused once another raise follows
+   # fail 1
+== M33 store: unknown id falls back to the latest raise
+   file: lib/ui/store.js
+   test: node --test test/store-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 4 - an id the log does not hold is refused, and a path-shaped id never becomes a path
+   # fail 1
+== M34 store: id taken as a path
+   file: lib/ui/store.js
+   test: node --test test/store-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - an id from the log that is shaped like a path is never used as one
+   # fail 1
+== M35 reducer: another raise's event acts on the shown escalation
+   file: lib/ui/reducer.js
+   test: node --test test/reducer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 1 - the answer to an older raise leaves the shown (newer) escalation open
+   not ok 2 - a timeout of an older raise leaves the shown escalation open
+   not ok 3 - a malformed report of an older raise is not attached to the shown escalation
+   not ok 6 - an event for a raise of this run clears nothing when the shown raise has no id
+   # fail 4
+== M36 reducer: an unknown id counts as another raise
+   file: lib/ui/reducer.js
+   test: node --test test/reducer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - an answer with an id no raise carries, and an answer with no id, act on the shown escalation
+   # fail 1
+== M37 reducer: the shown raise's own event is ignored
+   file: lib/ui/reducer.js
+   test: node --test test/reducer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 4 - the answer to the shown raise clears it
+   # fail 1
+== M38 reply box: submit uses the escalation on screen, not the one it opened for
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 2 - a raise that lands while the human types: Enter records nothing, the text stays, the message says so
+   # fail 1
+== M39 banner reply box: submit uses the escalation on screen
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - the banner reply box keeps its target too
+   # fail 1
+== M40 reply box does not store its target when it opens
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 1 - open-reply stores the target of the escalation on screen
+   not ok 2 - a raise that lands while the human types: Enter records nothing, the text stays, the message says so
+   not ok 7 - a wizard reply box keeps its target too: a raise that lands while the human types is not answered
+   # fail 3
+== M41 banner reply box does not store its target
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 5 - the banner reply box keeps its target too
+   # fail 1
+== M42 wizard step not restarted when the shown escalation changes
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 6 - a wizard step after a new raise starts again from the new escalation's own recorded answers
+   # fail 1
+== M43 wizard sub-answer write loses its target
+   file: lib/ui/controllers/escalation.js
+   test: node --test test/escalation-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 7 - a wizard reply box keeps its target too: a raise that lands while the human types is not answered
+   # fail 1
+== M44 await: always reads answer.json (newer raise not noticed)
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W1 the waiter for X ignores the answer to the newer Y
+   FAIL W1.1 it printed nothing
+   FAIL W2 the waiter for X resolves with its own answer
+   FAIL W3.1 both sub-answers printed in order
+   FAIL W3.2 exit 0
+   FAIL W4 a malformed own file is reported with the waiter's own id
+   FAIL W4.3 the malformed marker sits next to the waiter's own file
+   FAIL W7.6 a waiter without an id keeps waiting once a later raise exists
+   FAIL W7.7 it did not take the other question's answer
+   21 passed, 9 failed
+== M45 await: own file is answer.json
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W1 the waiter for X ignores the answer to the newer Y
+   FAIL W1.1 it printed nothing
+   FAIL W2 the waiter for X resolves with its own answer
+   FAIL W3.1 both sub-answers printed in order
+   FAIL W3.2 exit 0
+   FAIL W4 a malformed own file is reported with the waiter's own id
+   FAIL W4.3 the malformed marker sits next to the waiter's own file
+   23 passed, 7 failed
+== M46 await: writes a second escalation.answered for its own file
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W2.2 exactly one answered event for X
+   FAIL W2.3 exactly two answered events in all
+   FAIL W3.3 exactly one answered event
+   27 passed, 3 failed
+== M47 await: events carry the newest raise's id, not its own
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W4 a malformed own file is reported with the waiter's own id
+   FAIL W4.1 and never against Y
+   28 passed, 2 failed
+== M48 await: a cut raise line keeps an id that is not in the log
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W7.3 the answered event carries no id (the raise had none)
+   FAIL W7.4 its timeout is written without an id, so the dashboard can clear it
+   FAIL W7.6 a waiter without an id keeps waiting once a later raise exists
+   FAIL W7.7 it did not take the other question's answer
+   26 passed, 4 failed
+== M49 await: a waiter without an id takes a newer raise's answer
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W7.6 a waiter without an id keeps waiting once a later raise exists
+   FAIL W7.7 it did not take the other question's answer
+   28 passed, 2 failed
+== M50 gate: an answer to an escalation raised before the verdict counts
+   file: core/scripts/lib/gate-verdicts.cjs
+   test: bash test/scripts/check-gate-verdicts.test.sh
+   exit: 1 -> RED (caught)
+   FAIL G1 an answer to an escalation raised before the verdict clears nothing: exit 1
+   FAIL G1.1 names the final gate
+   FAIL G3 a multi-part answer to an older escalation clears nothing: exit 1
+   FAIL G7 a raise that comes after its own answer does not count: exit 1
+   FAIL G6 an answer whose id no raise carries clears nothing: exit 1
+   passed: 196  failed: 5
+== M51 gate: an answer without an id no longer counts
+   file: core/scripts/lib/gate-verdicts.cjs
+   test: bash test/scripts/check-gate-verdicts.test.sh
+   exit: 1 -> RED (caught)
+   FAIL O1 design REFUTE then proceed-to-execution: exit 0
+   FAIL O1.1 stdout is PASS
+   FAIL O1.2 reported as an owner override
+   FAIL O1.3 names the gate
+   FAIL O8 a final CONFIRM with no report can be overridden: exit 0
+   FAIL O8.1 reported as an owner override
+   FAIL O8.2 says the content check was not made
+   FAIL O9 proceed-to-delivery among the sub answers clears the final gate: exit 0
+   FAIL O9.1 reported as an owner override
+   FAIL O10 proceed-to-execution among the sub answers clears the design gate: exit 0
+== M52 old render: the command needs a newer script (waits for answers/ only)
+   file: lib/cli/answer.js
+   test: node --test test/answer-targets-old-render.test.js
+   exit: 1 -> RED (caught)
+   not ok 2 - old script: one escalation answered
+   not ok 3 - old script: one escalation after another
+   not ok 4 - old script: two open, answered by id; no id is refused
+   # fail 3
+== M53 cycle 2: the poll loop does not call resyncShown
+   file: lib/ui/watch.js
+   test: node --test --test-name-pattern=CON-216 test/watch.test.js
+   exit: 1 -> RED (caught)
+   not ok 1 - CON-216: a newer multi-part raise lands, one poll later the wizard shows its first step
+   # fail 1
+== M54 cycle 2: --sub list shows no sub-question text
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+   # fail 1
+== M55 cycle 2: a --sub that does not fit is still used
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 38 - a --sub that does not fit the escalation lists its sub-questions as without --sub
+   # fail 1
+== M56 cycle 2: single question gets --sub in its command
+   file: lib/ui/escalations.js
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 36 - the list has one command per sub-question of a multi-part escalation, none for --total
+   not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+   # fail 2
+== M57 cycle 2: .answer-snap file is not removed
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W5.3 no .answer-snap file is left behind
+   29 passed, 1 failed
+== M59 cycle 2: malformed marker next to answer.json
+   file: core/scripts/emit-event.sh
+   test: bash test/scripts/escalation-waiter-target.test.sh
+   exit: 1 -> RED (caught)
+   FAIL W4.3 the malformed marker sits next to the waiter's own file
+   FAIL W4.4 and not next to answer.json
+   28 passed, 2 failed
+== M60 cycle 2: a raise after its own answer counts
+   file: core/scripts/lib/gate-verdicts.cjs
+   test: bash test/scripts/check-gate-verdicts.test.sh
+   exit: 1 -> RED (caught)
+   FAIL G7 a raise that comes after its own answer does not count: exit 1
+   passed: 200  failed: 1
+== M61 cycle 2: size margin back to 150
+   file: lib/ui/escalations.js
+   test: node --test test/escalations.test.js
+   exit: 1 -> RED (caught)
+   not ok 10 - answeredLineBytes leaves room for a project name 100 characters longer than the folder name, and a session id
+   # fail 1
+== M62 cycle 2: command.md says the wrong thing again
+   file: adapters/claude-code/command.md
+   test: node --test test/answer-targets.test.js
+   exit: 1 -> RED (caught)
+   not ok 39 - the Claude Code command text says the command refuses when the id is MISSING
+   # fail 1

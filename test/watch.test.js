@@ -2648,7 +2648,7 @@ function withEscalationHistoryHarness({ rows, cols, runs }, body) {
 
   const watchModule = require('../lib/ui/watch');
   donePromise = watchModule.watch({ root, config: {} });
-  return body({ fakeStdin, screen: () => screenOf(written) }).finally(cleanup);
+  return body({ fakeStdin, screen: () => screenOf(written), root }).finally(cleanup);
 }
 
 // tasks.md 3.7's regression tests: the full "open resolved, back out, open
@@ -2721,6 +2721,38 @@ test('CON-107: open a resolved historical entry, Escape, then open a still-live 
     assert.match(frame, /still-live add zod\?/);
     assert.doesNotMatch(frame, /drop the legacy column\?/);
     assert.doesNotMatch(frame, /decision: approve/);
+  });
+});
+
+// CON-216: through the real poll loop, a newer multi-part raise replaces the
+// one on screen and the wizard starts again at ITS first step, not at the
+// step the old escalation had reached.
+test('CON-216: a newer multi-part raise lands, one poll later the wizard shows its first step', async () => {
+  const subs = (p) => JSON.stringify([1, 2, 3].map((n) => ({ question: p + n + '?', options: ['yes'] })));
+  await withEscalationHistoryHarness({
+    rows: 30, cols: 100,
+    runs: [{
+      ticket: 'HEL-600', alive: true,
+      events: [
+        { t: 500, kind: 'run.start' },
+        { t: 1500, kind: 'escalation.raised', role: 'orchestrator', escalation_id: 'X', sub_questions: subs('xq') },
+      ],
+    }],
+  }, async ({ fakeStdin, screen, root }) => {
+    fakeStdin.emit('data', '\r'); // open the escalation of the NEEDS YOU row
+    assert.match(screen(), /xq1\?/);
+    fakeStdin.emit('data', 'y'); // answer step 1
+    assert.match(screen(), /xq2\?/);
+
+    const dir = path.join(root, '.concertino', 'runs', 'HEL-600');
+    fs.rmSync(path.join(dir, 'answer.json'), { force: true }); // what emit-event.sh does on a new raise
+    fs.appendFileSync(path.join(dir, 'events.jsonl'), JSON.stringify({
+      ticket: 'HEL-600', t: 2500, kind: 'escalation.raised', role: 'orchestrator', escalation_id: 'Y', sub_questions: subs('yq'),
+    }) + '\n');
+    process.stdout.emit('resize'); // one poll
+    const frame = screen();
+    assert.match(frame, /yq1\?/, 'the new escalation starts at its own first step');
+    assert.doesNotMatch(frame, /yq2\?/);
   });
 });
 

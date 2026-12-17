@@ -417,8 +417,13 @@ reasoning survived nowhere a later reader would look.
 When the owner rules on an escalation:
 
 ```bash
-concertino answer <TICKET> <answer-value>
+concertino answer <TICKET> <answer-value> [--escalation-id <id>]
 ```
+
+With several escalations open for the ticket the command records nothing, exits
+1 and lists each open one with a command that names its id; run the one the
+ruling is for. An answer to an older escalation must be passed on by whoever
+records it: the run's own `--wait-only` loop only follows the latest one.
 
 ...**and** record the reasoning where the artifact lives — a ticket comment, the
 PR body — not only in the relay. Say *why*, not just *what*: the value of the

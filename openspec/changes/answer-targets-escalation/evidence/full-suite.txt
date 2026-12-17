@@ -1,0 +1,218 @@
+# CON-216 cycle 2: the full npm test chain (2026-12-16T23:57:19Z), cut to each suite's name and summary lines
+# command: package.json scripts.test with --test-concurrency=3 added to the node --test step, under nice -n 19; raw output was 29847 lines
+# tests 4289
+# suites 0
+# pass 4289
+# fail 0
+# cancelled 0
+# skipped 0
+  94 passed, 0 failed
+  246 passed, 0 failed
+  183 passed, 0 failed
+  20 passed, 0 failed
+  36 passed, 0 failed
+  48 passed, 0 failed
+  9 passed, 0 failed
+  59 passed, 0 failed
+26 passed, 0 failed
+  136 passed, 0 failed
+  38 passed, 0 failed
+stop-servers.sh: 17 passed, 0 failed
+  60 passed, 0 failed
+  13 passed, 0 failed
+  17 passed, 0 failed
+  6 passed, 0 failed
+  75 passed, 0 failed
+  29 passed, 0 failed
+  30 passed, 0 failed
+  35 passed, 0 failed
+  50 passed, 0 failed
+  35 passed, 0 failed
+  162 passed, 0 failed
+  12 passed, 0 failed
+  24 passed, 0 failed
+  145 passed, 0 failed
+passed: 201  failed: 0
+  230 passed, 0 failed
+58 passed, 0 failed
+  25 passed, 0 failed
+  27 passed, 0 failed
+  19 passed, 0 failed
+  80 passed, 0 failed
+  34 passed, 0 failed
+  52 passed, 0 failed
+  11 passed, 0 failed
+  23 passed, 0 failed
+  32 passed, 0 failed
+squash-branch.test.sh: 114 passed, 0 failed
+check-gate-chain-change.sh: 8 passed, 0 failed
+test-gate-in-isolation.sh: 9 passed, 0 failed
+  10 passed, 0 failed
+  10 passed, 0 failed
+  19 passed, 0 failed
+37 passed, 0 failed
+check-constraints-carryover.sh: 16 passed, 0 failed
+Results: 11 passed, 0 failed
+Results: 14 passed, 0 failed
+watchdog.sh: 77 passed, 0 failed
+resolve-review-base.sh: 32 passed, 0 failed
+check-pr-mergeable.sh: 163 passed, 0 failed
+  320 passed, 0 failed
+await-sentinel.test.sh: 16 passed, 0 failed
+  4 passed, 0 failed
+  16 passed, 0 failed
+  27 passed, 0 failed
+  47 passed, 0 failed
+  197 passed, 0 failed
+chain exit=0
+## suite names
+emit-event.sh
+persist-evidence.sh
+next-report-number.sh
+next-ticket-id.sh
+gather-escalation-context.sh
+premise-validation-demonstration (CON-136, design.md Decision 7 / AC5)
+triage-followup.sh
+now-ms
+assert-phase.sh
+assert-phase.sh (CON-80: explicit ticket id)
+assert-phase.sh delivery (CON-31 stale-base warning)
+assert-phase.sh delivery (CON-132 gate-chain evidence)
+assert-phase.sh setup (CON-136: premise-validation evidence)
+assert-phase.sh setup (CON-169: multi-line field answers)
+assert-phase.sh delivery (CON-169: multi-line Gate-Chain checklist answers)
+assert-phase.sh (CON-169: shared-lib parity, task 1.6)
+start-servers.sh
+start-servers.sh (CON-80: explicit ticket id)
+start-servers.sh (CON-165: reuse-path process identity)
+stop-servers.sh
+stop-servers.sh: 17 passed, 0 failed
+concertino watch (smoke)
+concertino doctor (rendered artifacts)
+ticket-id pattern (assert-phase.sh / start-servers.sh / emit-event.sh / persist-evidence.sh / set-ticket-state.sh)
+ticket-state vocabulary (lib/ui/tickets/local.js STATES / core/scripts/set-ticket-state.sh STATES)
+escalation loop (emit-event.sh --await + the dashboard's answer writer)
+emit-event.sh --raise-only / --wait-only (CON-76)
+emit-event.sh --await takes only its own answer (CON-216)
+bin/concertino (core resolution)
+harness identity (CON-2)
+resolve-speed.sh (CON-22)
+cleanup.sh (fast-forward local main)
+cleanup.sh (CON-131: failure visibility + branch deletion)
+concertino doctor (local base branch behind remote)
+concertino doctor (Ollama per-role model validation)
+auditor rendering (CON-24 agent-merge-role)
+gate verdict assertion (CON-185, CON-281)
+callers: a run with every verdict passes (control)
+callers: HEL-1099, a log with only run.start
+readiness: HEL-1139, no design verdict
+readiness: a design CONFIRM is not a final CONFIRM
+readiness: verdicts from before the last run.start
+readiness: a verdict whose report is missing
+readiness: proceed-to-delivery with no final verdict
+script: what counts as a verdict
+script: a verdict needs a report
+script: owner overrides
+script: the code being shipped
+script: arguments
+script: owner overrides in a multi-part answer
+callers: check-pr-mergeable.sh finds the run by its branch
+callers: a stale review, with and without --update-base
+callers: a gate run again after the archive
+structure: one rule, three callers
+script: an answer by id counts only for a raise made after the verdict (CON-216)
+text: the limits and the reviewers' duty are written down
+check-merge-readiness.sh (CON-24 agent-merge-role + CI-wait/BEHIND-reconcile hotfix + CON-166 verdict-SHA binding)
+Auto-merging shared.txt
+phase4-teardown-guard.test.sh (CON-171)
+opencode adapter rendering (CON-63)
+codex Ollama provider rendering (CON-63)
+codex per-role render (CON-74)
+check-agent-merge-permission.sh (CON-88 agent-merge-permission-preflight, CON-236 merge script rule and deny check)
+agent-merge permission grant rendering (CON-88 agent-merge-permission-preflight)
+set-ticket-state.sh
+set-ticket-state: committed CON-12 -> started locally, but push to origin/main did not land (offline, no access, or the branch has diverged) — commit remains local-only
+set-ticket-state: committed CON-12 -> started locally, but push to origin/main did not land (offline, no access, or the branch has diverged) — commit remains local-only
+set-ticket-state: committed CON-12 -> started locally, but push to origin/main did not land (offline, no access, or the branch has diverged) — commit remains local-only
+local ticket provider rendering (CON-44)
+standalone triage rendering (CON-91 / CON-190)
+report-cost.sh
+Scenario 1: base advanced mid-run must not be absorbed as a revert
+Scenario 1b: guard must fire when the real script is degraded to the naive reset
+Scenario 2: files-modified.md guard trips on an undeclared stray file (non-default change-dir)
+Scenario 2b: deleting the guard block from the real script makes this fail (exit 0, commits)
+Scenario 2d: mutation proof -- reintroducing the early reset makes the HEAD-unchanged guard go red
+Scenario 3: staged count + list always printed on an ordinary clean squash
+Scenario 4: unparseable files-modified.md fails loudly, --allow-empty-declaration opts in
+Scenario 5: grouped-bullet declarations (CON-151)
+Scenario 6: CON-162 -- guard validates the staged declaration blob, not the worktree copy
+Scenario 7: DRY_RUN=1 consults the guard without committing
+Scenario 8: commit failure after a passing guard restores the branch
+Scenario 9: empty staged set after guard passes restores the branch
+Scenario 10: successful squash is unaffected by the new restore machinery
+Scenario 11: DRY_RUN=1 still mutates nothing on a fixture that would fail wet
+Scenario 12: EXIT trap restores HEAD when the step is killed mid-commit
+Scenario 13 / Task 3.9: restore-itself-fails is reported honestly, not as a false restoration
+Scenario 14: CON-158 -- path:line / path:line,line annotations are accepted
+Scenario 15: CON-149 -- comma-joined bullet wrapped across continuation lines
+Scenario 16: cold-review false-accept and diagnostic-accuracy regressions
+Scenario 17: cold-review cycle 3 -- same-directory false-accept via directory inheritance
+Scenario 18: cold-review cycle 3, finding 2 -- exact diagnostic message per scenario
+Scenario 19: cold-review cycle 4 -- real commit d847fd31's '/'-separated full-path pair
+squash-branch.test.sh: 114 passed, 0 failed
+check-gate-chain-change.sh (CON-132)
+check-gate-chain-change.sh: 8 passed, 0 failed
+test-gate-in-isolation.sh (CON-132)
+test-gate-in-isolation.sh: 9 passed, 0 failed
+tui-attached.sh (CON-126 gate-escalation-on-tui-liveness)
+openspec validate command surface (CON-130)
+rendered-scripts-drift.test.sh (CON-172 rendered-script-drift-gate)
+rendered-copy.test.sh (CON-253: untracked rendered output reaches worktrees)
+check-constraints-carryover.sh (CON-161)
+check-constraints-carryover.sh: 16 passed, 0 failed
+assert-cwd.sh (CON-174)
+Results: 11 passed, 0 failed
+cwdGuard block rendering (CON-174)
+Results: 14 passed, 0 failed
+watchdog.sh (CON-177 fleet watchdog)
+watchdog.sh: 77 passed, 0 failed
+resolve-review-base.sh (CON-152)
+resolve-review-base.sh: 32 passed, 0 failed
+check-pr-mergeable.sh (CON-122)
+check-pr-mergeable.sh: 163 passed, 0 failed
+merge-pr.sh (CON-236 base containment and one merge script)
+Auto-merging shared.txt
+Scenario 1: baseline -- the old unbounded sentinel-poll idiom leaks
+Scenario 2: await-sentinel.sh exits promptly once the sentinel appears
+Scenario 3: await-sentinel.sh times out and exits on its own -- never waits unboundedly
+Scenario 4: mutation proof -- an unbounded variant of the REAL script does not self-terminate
+test/scripts/await-sentinel.test.sh: line 244: 3532050 Killed                     "$SCRIPT" "$SENTINEL4" 1 1 > "$WORKDIR/out4.log" 2>&1
+Scenario 5: malformed TIMEOUT_SEC is a loud usage error
+Scenario 6: TIMEOUT_SEC is hard-capped, not merely 'a number the caller should pick sanely'
+await-sentinel.test.sh: 16 passed, 0 failed
+tmp-leak-guard (CON-181)
+instrumentation digest / schema.change drift (CON-191)
+Validating marketplace manifest: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/.claude-plugin/marketplace.json
+Validating plugin: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/.claude-plugin/plugin.json
+Validating hooks: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/hooks/hooks.json
+Validating hooks: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/hooks/fleet-pane/refresh.test.ts
+Validating hooks: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/hooks/fleet-pane/register.tsx
+Validating plugin: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/bin
+Provides:
+Hosts not read for: modules (1), skills (1), bin (1)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+Plugin directory checks for /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+About these checks:
+These plugin directory checks do not change the result below.
+The directory also runs a safety scan and a policy review that this command does not.
+Testing the mod in /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216
+hooks/fleet-pane/lanes.test.ts:
+hooks/fleet-pane/refresh.test.ts:
+hooks/fleet-pane/render.test.ts:
+hooks/fleet-pane/ticket.test.ts:
+hooks/fleet-pane/usage.test.ts:
+Ran 268 tests across 5 files. [3.85s]
+plugin-mod.test.sh: ok
+agent guard, rendered and run (CON-261)
+follow-up-policy: setup-worktree.sh (CON-295)
+follow-up-policy-render.test.sh (CON-295)

@@ -144,7 +144,7 @@ concertino migrate    [--config=PATH] [--out=DIR] [--dry-run]
                       Back-fill any config fields added in a newer version of concertino.
                       Never overwrites existing values.
 
-concertino answer     <ticket> <value> [--sub <index> --total <n>] [--out=DIR]
+concertino answer     <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
                       Answer a pending escalation from outside the dashboard TUI.
 
 concertino completion [fish|zsh|bash]

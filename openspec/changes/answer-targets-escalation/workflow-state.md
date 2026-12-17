@@ -1,0 +1,32 @@
+# Workflow State — CON-216
+TICKET_ID: CON-216
+CHANGE_NAME: answer-targets-escalation
+WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216
+BRANCH: bug/answer-targets-escalation/CON-216
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+CYCLE: 2
+DEV_PORT: 5463
+BACKEND_PORT: 8370
+EXECUTOR_AGENT_ID: a47a90ace40e6b1ba
+EVALUATOR_AGENT_ID: aac929915214bae4c
+LAST_EVAL_VERDICT: PASS
+LAST_EVAL_REPORT: openspec/changes/answer-targets-escalation/evaluation-2.md
+SKEPTIC_CYCLE: 1
+LAST_SKEPTIC_VERDICT: CONFIRM
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"opus","executor":"sonnet","evaluator":"opus","skeptic":"opus","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+SKEPTIC_VERDICTS_TOTAL: 4
+CONSTRAINTS: [{"id":"C1","text":"Every refusal of concertino answer says nothing was recorded, leaves the log and the answer files unchanged, and has a mutation that turns its test red","agreed_at":"design-gate","retired":false}]
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"CONFIRM","promoted":["C1"]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]

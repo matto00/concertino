@@ -1,0 +1,34 @@
+# CON-216 cycle 2: the new tests on the cycle 1 code (before the fixes), 2026-12-16T23:28:19Z
+## node --test
+not ok 37 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+  error: |-
+    'error: 2 escalations are open and the answer names none — nothing was recorded.\n' +
+  expected:
+  actual: |-
+    error: 2 escalations are open and the answer names none — nothing was recorded.
+not ok 38 - a --sub that does not fit the escalation lists its sub-questions as without --sub
+  error: '1 == 2'
+  expected: 2
+  actual: 1
+not ok 39 - the Claude Code command text says the command refuses when the id is MISSING
+  error: |-
+  expected:
+  actual: |-
+not ok 52 - answeredLineBytes leaves room for a project name 100 characters longer than the folder name, and a session id
+  error: 'got 262'
+  expected: true
+  actual: false
+# tests 53
+# pass 49
+# fail 4
+## waiter
+  30 passed, 0 failed
+## gate
+  ok   S1.3 no FAIL line
+  ok   S12 a missing gate and a stale one: exit 1, FAIL wins
+  ok   S12.1 no STALE line is printed under a FAIL
+passed: 201  failed: 0
+## watch poll loop (change request 2: it passes on the cycle 1 code; the mutation that removes the call is in mutations.txt)
+ok 1 - CON-216: a newer multi-part raise lands, one poll later the wizard shows its first step
+# pass 1
+# fail 0

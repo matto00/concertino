@@ -1,0 +1,1462 @@
+# CON-216 red run on the unfixed code (base 344dbce plus the new tests only)
+# date: 2026-12-16T22:10:21Z
+## node --test
+TAP version 13
+# Subtest: the frozen script is the one of commit a82d670
+ok 1 - the frozen script is the one of commit a82d670
+  ---
+  duration_ms: 2.645525
+  type: 'test'
+  ...
+# Subtest: old script: one escalation answered
+ok 2 - old script: one escalation answered
+  ---
+  duration_ms: 134.647381
+  type: 'test'
+  ...
+# Subtest: old script: one escalation after another
+ok 3 - old script: one escalation after another
+  ---
+  duration_ms: 268.611242
+  type: 'test'
+  ...
+# Subtest: old script: two open, answered by id; no id is refused
+not ok 4 - old script: two open, answered by id; no id is refused
+  ---
+  duration_ms: 195.270776
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:42:1'
+  failureType: 'testCodeFailure'
+  error: '0 != 0'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 0
+  operator: '!='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:48:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: old script: multi-part answered by id on an older raise
+not ok 5 - old script: multi-part answered by id on an older raise
+  ---
+  duration_ms: 152.633321
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:56:1'
+  failureType: 'testCodeFailure'
+  error: '1 == 0'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:60:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: old script: --wait-only on the latest raise keeps waiting while an older one is answered by id
+not ok 6 - old script: --wait-only on the latest raise keeps waiting while an older one is answered by id
+  ---
+  duration_ms: 283.844977
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:68:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the answer to X must not resolve the wait for Y: a
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 2
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets-old-render.test.js:75:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: old script: an answer.json already on disk is still read
+ok 7 - old script: an answer.json already on disk is still read
+  ---
+  duration_ms: 97.272403
+  type: 'test'
+  ...
+# Subtest: two open escalations are each answered by id (xy), each answered event carries its own id
+not ok 8 - two open escalations are each answered by id (xy), each answered event carries its own id
+  ---
+  duration_ms: 218.930053
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:43:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 2
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:49:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: two open escalations are each answered by id (yx), each answered event carries its own id
+not ok 9 - two open escalations are each answered by id (yx), each answered event carries its own id
+  ---
+  duration_ms: 224.114564
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:43:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 2
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:49:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: an answer to the older escalation does not create or change answer.json
+not ok 10 - an answer to the older escalation does not create or change answer.json
+  ---
+  duration_ms: 188.51391
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:61:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:65:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: escalations raised and answered one after another keep working
+ok 11 - escalations raised and answered one after another keep working
+  ---
+  duration_ms: 279.2451
+  type: 'test'
+  ...
+# Subtest: several open and no id: refused, nothing written, each printed command works as printed
+not ok 12 - several open and no id: refused, nothing written, each printed command works as printed
+  ---
+  duration_ms: 178.927964
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:80:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:84:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the latest raise is the only open one: answered as before, with its id
+ok 13 - the latest raise is the only open one: answered as before, with its id
+  ---
+  duration_ms: 276.605606
+  type: 'test'
+  ...
+# Subtest: two open, no id, from a lower-case ticket: refused, nothing recorded anywhere, gate still refused
+not ok 14 - two open, no id, from a lower-case ticket: refused, nothing recorded anywhere, gate still refused
+  ---
+  duration_ms: 186.006553
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:132:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered con-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:139:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: one open, from a lower-case ticket: recorded with its id in the main checkout
+not ok 15 - one open, from a lower-case ticket: recorded with its id in the main checkout
+  ---
+  duration_ms: 135.721794
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:145:3'
+  failureType: 'testCodeFailure'
+  error: "undefined == 'CON-1-1797459022771-1fdd4c'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CON-1-1797459022771-1fdd4c'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:152:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: two open, no id, from a call from inside a linked worktree: refused, nothing recorded anywhere, gate still refused
+not ok 16 - two open, no id, from a call from inside a linked worktree: refused, nothing recorded anywhere, gate still refused
+  ---
+  duration_ms: 143.561188
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:132:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:139:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: one open, from a call from inside a linked worktree: recorded with its id in the main checkout
+not ok 17 - one open, from a call from inside a linked worktree: recorded with its id in the main checkout
+  ---
+  duration_ms: 94.164602
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:145:3'
+  failureType: 'testCodeFailure'
+  error: '0 == 1'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:151:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: two open, no id, from --out at a linked worktree: refused, nothing recorded anywhere, gate still refused
+not ok 18 - two open, no id, from --out at a linked worktree: refused, nothing recorded anywhere, gate still refused
+  ---
+  duration_ms: 138.625222
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:132:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:139:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: one open, from --out at a linked worktree: recorded with its id in the main checkout
+not ok 19 - one open, from --out at a linked worktree: recorded with its id in the main checkout
+  ---
+  duration_ms: 90.815138
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:145:3'
+  failureType: 'testCodeFailure'
+  error: '0 == 1'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:151:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: no git repository: refused, nothing recorded
+not ok 20 - no git repository: refused, nothing recorded
+  ---
+  duration_ms: 44.847175
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:157:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:160:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a ticket id emit-event.sh would drop: refused, nothing recorded
+not ok 21 - a ticket id emit-event.sh would drop: refused, nothing recorded
+  ---
+  duration_ms: 72.907003
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:164:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered no-digit-end-x — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:167:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: no emit-event.sh anywhere: refused, nothing recorded
+not ok 22 - no emit-event.sh anywhere: refused, nothing recorded
+  ---
+  duration_ms: 42.769804
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:172:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:175:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the latest raise already answered, an older one open: exit 2, files identical, older one listed, gate still refused
+not ok 23 - the latest raise already answered, an older one open: exit 2, files identical, older one listed, gate still refused
+  ---
+  duration_ms: 238.543522
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:181:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    already answered — already answered
+    
+  operator: 'match'
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:24:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:189:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an unknown id is refused with exit 1 and the open escalations listed
+not ok 24 - an unknown id is refused with exit 1 and the open escalations listed
+  ---
+  duration_ms: 193.205337
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:201:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:205:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an id that is already answered is refused with exit 2
+not ok 25 - an id that is already answered is refused with exit 2
+  ---
+  duration_ms: 208.521557
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:210:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    already answered — already answered
+    
+  operator: 'match'
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:24:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:215:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an empty id, given either way, is refused and the open escalations are listed
+not ok 26 - an empty id, given either way, is refused and the open escalations are listed
+  ---
+  duration_ms: 160.22419
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:220:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:225:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an id for a ticket with no raise at all is refused
+not ok 27 - an id for a ticket with no raise at all is refused
+  ---
+  duration_ms: 61.387827
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:231:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:234:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a misspelled escalation option is refused, whichever way it is misspelled
+not ok 28 - a misspelled escalation option is refused, whichever way it is misspelled
+  ---
+  duration_ms: 155.79853
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:238:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:250:5)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an unknown option names itself in the message
+not ok 29 - an unknown option names itself in the message
+  ---
+  duration_ms: 150.851964
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:255:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /--escalation_id/. Input:
+    
+    'answered CON-1 — escalation.answered recorded\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    answered CON-1 — escalation.answered recorded
+    
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:258:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an option without its value, and an option given twice, are refused
+not ok 30 - an option without its value, and an option given twice, are refused
+  ---
+  duration_ms: 120.502927
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:261:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    error: CON-1 is a single-question escalation — do not pass --sub/--total
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    error: CON-1 is a single-question escalation — do not pass --sub/--total
+    
+  operator: 'match'
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:24:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:264:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a third positional argument is refused and says to quote the value
+not ok 31 - a third positional argument is refused and says to quote the value
+  ---
+  duration_ms: 150.872473
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:271:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:274:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a value that starts with -- and holds spaces is still recorded
+ok 32 - a value that starts with -- and holds spaces is still recorded
+  ---
+  duration_ms: 107.976003
+  type: 'test'
+  ...
+# Subtest: an answer.json written by an older run stays readable and still refuses a second answer
+not ok 33 - an answer.json written by an older run stays readable and still refuses a second answer
+  ---
+  duration_ms: 79.408622
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:286:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    already answered — already answered
+    
+  operator: 'match'
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:24:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:292:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an answer too long for one event line is refused before any write
+not ok 34 - an answer too long for one event line is refused before any write
+  ---
+  duration_ms: 160.705001
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:299:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:303:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: multi-part: the parts already stored count toward the size limit
+not ok 35 - multi-part: the parts already stored count toward the size limit
+  ---
+  duration_ms: 148.308551
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:308:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 (sub 2/2) — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:314:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: --channel=dashboard by id on an older raise is recorded with that channel
+not ok 36 - --channel=dashboard by id on an older raise is recorded with that channel
+  ---
+  duration_ms: 158.837834
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:321:3'
+  failureType: 'testCodeFailure'
+  error: "'CON-1-1797459025516-accf83' == 'CON-1-1797459025468-08ffd3'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CON-1-1797459025468-08ffd3'
+  actual: 'CON-1-1797459025516-accf83'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:328:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: --channel=cli by id on an older raise is recorded with that channel
+not ok 37 - --channel=cli by id on an older raise is recorded with that channel
+  ---
+  duration_ms: 154.151095
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:321:3'
+  failureType: 'testCodeFailure'
+  error: "'CON-1-1797459025669-30147b' == 'CON-1-1797459025626-71b5a4'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CON-1-1797459025626-71b5a4'
+  actual: 'CON-1-1797459025669-30147b'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:328:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: --channel=chat by id on an older raise is recorded with that channel
+not ok 38 - --channel=chat by id on an older raise is recorded with that channel
+  ---
+  duration_ms: 159.738501
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:321:3'
+  failureType: 'testCodeFailure'
+  error: "'CON-1-1797459025824-47a9c7' == 'CON-1-1797459025780-f6de0a'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CON-1-1797459025780-f6de0a'
+  actual: 'CON-1-1797459025824-47a9c7'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:328:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: --channel=self-approved by id on an older raise is recorded with that channel
+not ok 39 - --channel=self-approved by id on an older raise is recorded with that channel
+  ---
+  duration_ms: 154.54387
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:321:3'
+  failureType: 'testCodeFailure'
+  error: "'CON-1-1797459025984-833710' == 'CON-1-1797459025941-4c5703'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CON-1-1797459025941-4c5703'
+  actual: 'CON-1-1797459025984-833710'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:328:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: multi-part by id on an older raise: the shape checks use that escalation, not the latest
+not ok 40 - multi-part by id on an older raise: the shape checks use that escalation, not the latest
+  ---
+  duration_ms: 149.059037
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:334:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:340:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the list has one command per sub-question of a multi-part escalation, none for --total
+not ok 41 - the list has one command per sub-question of a multi-part escalation, none for --total
+  ---
+  duration_ms: 163.242054
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:363:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:368:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+not ok 42 - a caller who gave --sub gets one command, with that --sub, for a multi-part escalation
+  ---
+  duration_ms: 139.615207
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:380:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    error: CON-1 is a single-question escalation — do not pass --sub/--total
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    error: CON-1 is a single-question escalation — do not pass --sub/--total
+    
+  operator: 'match'
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:24:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:385:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: control characters are removed and a long question is clipped; a raise without an id cannot be named
+not ok 43 - control characters are removed and a long question is clipped; a raise without an id cannot be named
+  ---
+  duration_ms: 74.942047
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:393:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:400:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+not ok 44 - the list quotes a value with quotes and spaces, and an --out with a space, so each command runs as printed
+  ---
+  duration_ms: 174.274589
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:411:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    answered CON-1 — escalation.answered recorded
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: '=='
+  stack: |-
+    refused (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:23:10)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:417:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: once the older one is answered, the latest is the only open one and a call without id answers it
+not ok 45 - once the older one is answered, the latest is the only open one and a call without id answers it
+  ---
+  duration_ms: 189.167114
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:429:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    already answered — already answered
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 2
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/answer-targets.test.js:434:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: open-reply stores the target of the escalation on screen
+not ok 46 - open-reply stores the target of the escalation on screen
+  ---
+  duration_ms: 1.467138
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:33:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be loosely deep-equal:
+    
+    undefined
+    
+    should loosely deep-equal
+    
+    {
+      escalationId: 'X',
+      raisedAt: 1
+    }
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    escalationId: 'X'
+    raisedAt: 1
+  operator: 'deepEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:38:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: a raise that lands while the human types: Enter records nothing, the text stays, the message says so
+not ok 47 - a raise that lands while the human types: Enter records nothing, the text stays, the message says so
+  ---
+  duration_ms: 0.61913
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:41:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:51:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: a raise that lands before the keypress: the option key records nothing and says so
+not ok 48 - a raise that lands before the keypress: the option key records nothing and says so
+  ---
+  duration_ms: 0.323767
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:58:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:64:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the answer to the shown escalation is still written
+ok 49 - the answer to the shown escalation is still written
+  ---
+  duration_ms: 0.83267
+  type: 'test'
+  ...
+# Subtest: the banner reply box keeps its target too
+not ok 50 - the banner reply box keeps its target too
+  ---
+  duration_ms: 0.308568
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:77:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be loosely deep-equal:
+    
+    undefined
+    
+    should loosely deep-equal
+    
+    {
+      escalationId: 'X',
+      raisedAt: 1
+    }
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    escalationId: 'X'
+    raisedAt: 1
+  operator: 'deepEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:82:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a wizard step after a new raise starts again from the new escalation's own recorded answers
+not ok 51 - a wizard step after a new raise starts again from the new escalation's own recorded answers
+  ---
+  duration_ms: 0.736649
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:93:1'
+  failureType: 'testCodeFailure'
+  error: 'controller.resyncShown is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalation-targets.test.js:104:14)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# node:internal/modules/cjs/loader:1433
+#   throw err;
+#   ^
+# Error: Cannot find module '../lib/ui/escalations'
+# Require stack:
+# - /home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalations.test.js
+#     at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+#     at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+#     at Function._load (node:internal/modules/cjs/loader:1216:25)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+#     at Module.require (node:internal/modules/cjs/loader:1527:12)
+#     at require (node:internal/modules/helpers:147:16)
+#     at Object.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalations.test.js:4:11)
+#     at Module._compile (node:internal/modules/cjs/loader:1781:14)
+#     at Object..js (node:internal/modules/cjs/loader:1913:10) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalations.test.js'
+#   ]
+# }
+# Node.js v22.23.2
+# Subtest: test/escalations.test.js
+not ok 4 - test/escalations.test.js
+  ---
+  duration_ms: 18.759269
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/escalations.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: the answer to an older raise leaves the shown (newer) escalation open
+not ok 53 - the answer to an older raise leaves the shown (newer) escalation open
+  ---
+  duration_ms: 0.772226
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:13:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of null (reading 'escalationId')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:15:29)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: a timeout of an older raise leaves the shown escalation open
+not ok 54 - a timeout of an older raise leaves the shown escalation open
+  ---
+  duration_ms: 0.160651
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:19:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of null (reading 'escalationId')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:21:29)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: a malformed report of an older raise is not attached to the shown escalation
+not ok 55 - a malformed report of an older raise is not attached to the shown escalation
+  ---
+  duration_ms: 0.575047
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:24:1'
+  failureType: 'testCodeFailure'
+  error: "'bad' == null"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual: 'bad'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:26:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the answer to the shown raise clears it
+ok 56 - the answer to the shown raise clears it
+  ---
+  duration_ms: 0.78979
+  type: 'test'
+  ...
+# Subtest: an answer with an id no raise carries, and an answer with no id, act on the shown escalation
+ok 57 - an answer with an id no raise carries, and an answer with no id, act on the shown escalation
+  ---
+  duration_ms: 0.226765
+  type: 'test'
+  ...
+# Subtest: an event for a raise of this run clears nothing when the shown raise has no id
+not ok 58 - an event for a raise of this run clears nothing when the shown raise has no id
+  ---
+  duration_ms: 0.154198
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:40:1'
+  failureType: 'testCodeFailure'
+  error: 'the id belongs to the older raise, so the raise on screen stays open'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ~
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/reducer-targets.test.js:42:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the set of known ids is not part of the run object
+ok 59 - the set of known ids is not part of the run object
+  ---
+  duration_ms: 0.56088
+  type: 'test'
+  ...
+# Subtest: the latest raise is stored in answer.json, exactly as before
+ok 60 - the latest raise is stored in answer.json, exactly as before
+  ---
+  duration_ms: 1.215457
+  type: 'test'
+  ...
+# Subtest: an older raise is stored in answers/<id>.json and answer.json is untouched
+not ok 61 - an older raise is stored in answers/<id>.json and answer.json is untouched
+  ---
+  duration_ms: 0.53952
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:29:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open '/tmp/claude-1000/-home-matt-Development-helio/178232e2-92a2-44f9-8fb7-656468a7b746/scratchpad/CON-216/concertino-store-t-3rukuD/.concertino/runs/T-1/answers/X.json'"
+  code: 'ENOENT'
+  stack: |-
+    Object.readFileSync (node:fs:440:20)
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:32:19)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: without allowOlder an older raise is refused as superseded, and nothing is written
+not ok 62 - without allowOlder an older raise is refused as superseded, and nothing is written
+  ---
+  duration_ms: 1.290047
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:38:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:41:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: an id the log does not hold is refused, and a path-shaped id never becomes a path
+not ok 63 - an id the log does not hold is refused, and a path-shaped id never becomes a path
+  ---
+  duration_ms: 0.390221
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:48:1'
+  failureType: 'testCodeFailure'
+  error: "undefined == 'unknown'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'unknown'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:50:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a raise without an id is compared by its time: refused once another raise follows
+not ok 64 - a raise without an id is compared by its time: refused once another raise follows
+  ---
+  duration_ms: 0.504705
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:55:1'
+  failureType: 'testCodeFailure'
+  error: "undefined == 'superseded'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'superseded'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:60:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: without a target the store behaves as before: answer.json, write once
+ok 65 - without a target the store behaves as before: answer.json, write once
+  ---
+  duration_ms: 0.22932
+  type: 'test'
+  ...
+# Subtest: sub-answers of an older raise go to answers/<id>.json and are read back from there
+not ok 66 - sub-answers of an older raise go to answers/<id>.json and are read back from there
+  ---
+  duration_ms: 0.364122
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:70:1'
+  failureType: 'testCodeFailure'
+  error: 'true == false'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:76:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a sub-answer for a superseded raise is refused without allowOlder
+not ok 67 - a sub-answer for a superseded raise is refused without allowOlder
+  ---
+  duration_ms: 0.300533
+  type: 'test'
+  location: '/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:84:1'
+  failureType: 'testCodeFailure'
+  error: "undefined == 'superseded'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'superseded'
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/home/matt/Development/concertino/.concertino/worktrees/bug/answer-targets-escalation/CON-216/test/store-targets.test.js:87:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..67
+# tests 67
+# suites 0
+# pass 13
+# fail 54
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5838.658147
+exit=1
+## check-gate-verdicts.test.sh (passing lines left out)
+gate verdict assertion (CON-185, CON-281)
+callers: a run with every verdict passes (control)
+callers: HEL-1099, a log with only run.start
+readiness: HEL-1139, no design verdict
+readiness: a design CONFIRM is not a final CONFIRM
+readiness: verdicts from before the last run.start
+readiness: a verdict whose report is missing
+readiness: proceed-to-delivery with no final verdict
+script: what counts as a verdict
+script: a verdict needs a report
+script: owner overrides
+script: the code being shipped
+script: arguments
+script: owner overrides in a multi-part answer
+callers: check-pr-mergeable.sh finds the run by its branch
+callers: a stale review, with and without --update-base
+callers: a gate run again after the archive
+structure: one rule, three callers
+script: an answer by id counts only for a raise made after the verdict (CON-216)
+  FAIL G1 an answer to an escalation raised before the verdict clears nothing: exit 1
+       expected [1] got [0]
+  FAIL G1.1 names the final gate
+       expected to find [gate=final verdict: REFUTE] in: NOTE skeptic gate cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: REFUTE) — not a skeptic CONFIRM
+NOTE skeptic content check not performed — skeptic gate cleared by owner override
+  FAIL G3 a multi-part answer to an older escalation clears nothing: exit 1
+       expected [1] got [0]
+  FAIL G6 an answer whose id no raise carries clears nothing: exit 1
+       expected [1] got [0]
+text: the limits and the reviewers' duty are written down
+
+passed: 196  failed: 4
+exit=1
+## escalation-waiter-target.test.sh
+emit-event.sh --await takes only its own answer (CON-216)
+  FAIL W1 the waiter for X ignores the answer to the newer Y
+       expected [yes] got [no]
+  FAIL W1.1 it printed nothing
+       expected [] got [c]
+  FAIL W2 the waiter for X resolves with its own answer
+       expected [a] got [c]
+  ok   W2.1 exit 0
+  FAIL W2.2 exactly one answered event for X
+       expected [1] got [0]
+  ok   W2.3 exactly two answered events in all
+  ok   W3 half answered: the multi-part waiter keeps waiting
+  FAIL W3.1 both sub-answers printed in order
+       expected [yes
+no] got []
+  FAIL W3.2 exit 0
+       expected [0] got [1]
+  FAIL W3.3 exactly one answered event
+       expected [1] got [0]
+  FAIL W4 a malformed own file is reported with the waiter's own id
+       expected [1] got [0]
+  ok   W4.1 and never against Y
+  ok   W4.2 the waiter keeps waiting
+  ok   W5 the only waiter resolves from answer.json (written by the dashboard)
+  ok   W5.1 exit 0
+  ok   W5.2 one answered event
+  FAIL W6 --wait-only on the latest is not resolved by an older answer: exit 2
+       expected [2] got [0]
+  FAIL W6.1 it resolves with the latest answer
+       expected [c] got [a]
+  ok   W7 the cut raise line has no id
+  ok   W7.1 an oversized question still resolves from answer.json
+  ok   W7.2 exit 0
+  ok   W7.3 the answered event carries no id (the raise had none)
+  FAIL W7.4 its timeout is written without an id, so the dashboard can clear it
+       expected [0] got [1]
+  ok   W7.5 and it is written
+  FAIL W7.6 a waiter without an id keeps waiting once a later raise exists
+       expected [yes] got [no]
+  FAIL W7.7 it did not take the other question's answer
+       expected [] got [for-the-second]
+  13 passed, 13 failed
+exit=1
