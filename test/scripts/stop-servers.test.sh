@@ -10,7 +10,10 @@ set -uo pipefail
 # CON-181: scope every mktemp/mktemp -d call in this file to a scratch
 # TMPDIR removed on exit -- see test/scripts/lib/tmp-scratch.sh.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
-trap con181_cleanup_scratch EXIT
+# CON-155: free_port comes from here (ports the OS reports unbound, so a stop
+# never reaches a listener this suite did not start).
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/fake-server.sh"
+trap 'fake_cleanup; con181_cleanup_scratch' EXIT
 
 export NO_COLOR=1
 unset FORCE_COLOR
@@ -30,7 +33,6 @@ new_repo() {
   git -C "$d" commit -q --allow-empty -m init
   printf '%s' "$d"
 }
-free_port() { echo $(( 20000 + (RANDOM % 20000) )); }
 wait_http() {
   local i
   for i in $(seq 1 50); do curl -sf "http://127.0.0.1:$1/" >/dev/null 2>&1 && return 0; sleep 0.1; done
@@ -104,6 +106,28 @@ check "exit 0"                               "$RC" "0"
 check "refuses pid 1"                        "$(grep -c 'refusing to signal pid 1$' <<<"$OUT")" "1"
 check "refuses its own ancestor"             "$(grep -c "refusing to signal pid $$\$" <<<"$OUT")" "1"
 check "test shell still alive"               "$(alive $$)" "yes"
+rm -rf "$REPO"
+
+# --- CONCERTINO_STOP_LABELS limits which pidfiles are used (CON-155) ------
+REPO="$(new_repo)"
+WT="$REPO/HEL-5"; mkdir -p "$WT"
+mkdir -p "$REPO/.git/concertino-servers"
+node "$FAKE_SERVER" "$(free_port)" >/dev/null 2>&1 &
+BACK=$!; disown
+node "$FAKE_SERVER" "$(free_port)" >/dev/null 2>&1 &
+FRONT=$!; disown
+sleep 0.3
+echo "$BACK"  > "$REPO/.git/concertino-servers/backend.pid"
+echo "$FRONT" > "$REPO/.git/concertino-servers/frontend.pid"
+OUT="$(CONCERTINO_STOP_LABELS=backend "$STOP" "$WT" 0 0 2>&1)"; RC=$?
+sleep 0.3
+check "exit 0"                               "$RC" "0"
+check "named label stopped"                  "$(alive "$BACK")" "no"
+check "other label left running"             "$(alive "$FRONT")" "yes"
+check "other label's pidfile kept"           "$([ -e "$REPO/.git/concertino-servers/frontend.pid" ] && echo yes || echo no)" "yes"
+"$STOP" "$WT" 0 0 >/dev/null 2>&1
+sleep 0.3
+check "default stops both labels"            "$(alive "$FRONT")" "no"
 rm -rf "$REPO"
 
 # --- nothing to stop is a clean no-op ------------------------------------

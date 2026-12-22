@@ -194,7 +194,8 @@ give up the exact guarantee `slow` asked for.
 ### Dev server setup
 
 Start servers with the **canonical script** (it owns the env-copy, port/CORS
-injection, and health-waits — including reusing a server already healthy):
+injection, and health-waits — and reuses a running server only when it was
+started from the current code, otherwise it restarts it or fails):
 
 ```bash
 cd "$WORKTREE_PATH" && scripts/concertino/start-servers.sh "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"

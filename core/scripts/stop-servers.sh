@@ -22,6 +22,8 @@ set -uo pipefail
 #      git admin dir). start-servers.sh launches servers under `setsid`, so a
 #      recorded pid leads its own process group and the group is signalled —
 #      that takes `npm run dev` and the vite child it spawned down together.
+#      CONCERTINO_STOP_LABELS (default "backend frontend") limits which
+#      pidfiles are used; start-servers.sh restarts one server with it.
 #   2. Whatever still LISTENS on DEV_PORT / BACKEND_PORT (servers started by
 #      an older start-servers.sh, or by hand). Listener pids only — never a
 #      parent — and the group only when the listener leads its own group.
@@ -140,7 +142,7 @@ for port in "$DEV_PORT" "$BACKEND_PORT"; do
 done
 
 # 1. Recorded servers.
-for label in backend frontend; do
+for label in ${CONCERTINO_STOP_LABELS:-backend frontend}; do
   f="${PID_DIR}/${label}.pid"
   [ -f "$f" ] || continue
   signal_target TERM "$(tr -dc '0-9' < "$f")"
