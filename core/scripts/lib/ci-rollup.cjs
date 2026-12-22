@@ -231,7 +231,7 @@ function judge(parsed, localHead, ci) {
 function readStdin() {
   try {
     return fs.readFileSync(0, 'utf8');
-  } catch (e) {
+  } catch {
     return '';
   }
 }
@@ -254,7 +254,7 @@ function cli(argv) {
   let parsed;
   try {
     parsed = JSON.parse(readStdin());
-  } catch (e) {
+  } catch {
     process.stdout.write(JSON.stringify(fail('could not query PR status via gh: the response is not JSON')) + '\n');
     return;
   }

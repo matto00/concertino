@@ -5,7 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { braceExpand } = require('./shell-words.cjs');
+const { braceExpand, SUB } = require('./shell-words.cjs');
 
 // Names that stand for a protected file, used to test globs against.
 const SAMPLE_NAMES = ['.env', '.env.local', '.env.deploy', '.env.production', '.env~', '.concertino.env'];
@@ -32,7 +32,8 @@ function hasGlob(seg) { return /[*?[]/.test(seg); }
 // substitution is unresolved: the real directory is not known.
 const SETTINGS_FILE = 'settings.local.json';
 const SETTINGS_LABEL = '.claude/' + SETTINGS_FILE;
-const UNRESOLVED = /[$\u0001]/;
+// Built from SUB, not written as a literal: consuming repos lint with no-control-regex.
+const UNRESOLVED = new RegExp(`[$${SUB}]`);
 
 // A leading ~, $HOME or ${HOME} as the home directory.
 function homed(text) {
@@ -49,7 +50,7 @@ function isNamed(name, want) {
 
 // The names in `dir` that are the settings file.
 function settingsNames(dir) {
-  try { return fs.readdirSync(dir).filter((n) => isNamed(n, SETTINGS_FILE)); } catch (_) { return []; }
+  try { return fs.readdirSync(dir).filter((n) => isNamed(n, SETTINGS_FILE)); } catch { return []; }
 }
 
 // For a path a tool call names: resolved, with nothing unresolved in it.
@@ -101,8 +102,8 @@ function formNamesSettings(n, cwd) {
 function realForm(p, cwd) {
   const abs = path.resolve(cwd, p);
   let real = null;
-  try { real = fs.realpathSync(abs); } catch (_) {
-    try { real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch (_e) { return null; }
+  try { real = fs.realpathSync(abs); } catch {
+    try { real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return null; }
   }
   return real === abs ? null : real;
 }
@@ -161,7 +162,7 @@ function outerPieces(part) {
 // The alternatives of a glob, or null when it cannot be read reliably.
 function alternatives(glob) {
   const alts = braceExpand(glob);
-  if (alts.length >= 64 || alts.some((a) => /[{}\\$\u0001]|\[\[/.test(a))) return null;
+  if (alts.length >= 64 || alts.some((a) => UNRESOLVED.test(a) || /[{}\\]|\[\[/.test(a))) return null;
   return alts;
 }
 
@@ -377,7 +378,7 @@ const PROC_ENVIRON = /\/proc\/[^\s'"]*\/environ\b/;
 // glob in the last segment that matches "environ" (/proc/1/env*)?
 function procEnviron(text) {
   if (PROC_ENVIRON.test(text)) return true;
-  const m = /\/proc\/[^\s'"]*\/([^\s'"\/]*)$/.exec(text);
+  const m = /\/proc\/[^\s'"]*\/([^\s'"/]*)$/.exec(text);
   return !!(m && hasGlob(m[1]) && fnmatch(m[1], 'environ'));
 }
 
@@ -391,7 +392,7 @@ function walkFindsProtected(root, visible, skipDir) {
   while (queue.length) {
     const [dir, depth] = queue.shift();
     let ents;
-    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { continue; }
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const e of ents) {
       if (++count > 20000 || Date.now() > deadline) return null;
       if (e.isDirectory()) {
@@ -414,12 +415,12 @@ function expandGlobOperand(abs) {
   const dir = path.dirname(abs); const g = path.basename(abs);
   if (!hasGlob(g) || hasGlob(dir)) return [];
   let ents;
-  try { ents = fs.readdirSync(dir); } catch (_) { return []; }
+  try { ents = fs.readdirSync(dir); } catch { return []; }
   return ents.filter((n) => fnmatch(g, n) && (g[0] === '.' || n[0] !== '.')).map((n) => path.join(dir, n));
 }
 
 module.exports = {
   isProtectedName, lastSegment, hasGlob, fnmatch, globMatchesProtected, wordGlobMatchesProtected,
-  SETTINGS_FILE, SETTINGS_LABEL, isNamed, caseForms, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
+  UNRESOLVED, SETTINGS_FILE, SETTINGS_LABEL, isNamed, caseForms, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
   protectedIn, textMentionsProtected, quotedProtected, PROC_ENVIRON, procEnviron, expandGlobOperand, walkFindsProtected, SAMPLE_NAMES,
 };
