@@ -3,6 +3,7 @@
 // and the bounded directory walk. Names only: nothing here opens a file.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 // Names that stand for a protected file, used to test globs against.
@@ -22,6 +23,101 @@ function isProtectedName(seg) {
 }
 
 function hasGlob(seg) { return /[*?[]/.test(seg); }
+
+// ---------- CON-315: .claude/settings.local.json -------------------------------
+// Claude Code puts its "env" block into the environment, so it is protected like
+// an env file. The name is only secret under a .claude directory, so these take a
+// path and a directory, not a segment. A directory segment that holds "$" or a
+// substitution is unresolved: the real directory is not known.
+const SETTINGS_FILE = 'settings.local.json';
+const SETTINGS_LABEL = '.claude/' + SETTINGS_FILE;
+const UNRESOLVED = /[$\u0001]/;
+
+// A leading ~, $HOME or ${HOME} as the home directory.
+function homed(text) {
+  const home = os.homedir();
+  return String(text).replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => home);
+}
+
+// For a path a tool call names: resolved, with nothing unresolved in it.
+function isSettingsFile(p, cwd) {
+  const segs = path.resolve(cwd, p).split('/');
+  if (segs[segs.length - 1] === SETTINGS_FILE && segs[segs.length - 2] === '.claude') return true; // guard-mutation:settings-path
+  return false;
+}
+
+// For a path or glob in a command or a Grep glob, seen from `cwd`. Returns true
+// when it names the file. `dot` is the rule of design decisions 3 and 8.
+function namesSettings(text, cwd) {
+  const n = path.posix.normalize(String(text));
+  const last = lastSegment(n);
+  const glob = hasGlob(last);
+  if (glob ? !fnmatch(last, SETTINGS_FILE) : last !== SETTINGS_FILE) return false;
+  const dir = path.posix.dirname(n);
+  const spelled = glob && last.includes('settings.local'); // the glob itself spells the name
+  if (hasGlob(dir)) {
+    // A glob names .claude only when it starts with a dot or spells "claude".
+    const d = lastSegment(dir);
+    if (!hasGlob(d)) return d === '.claude' || (UNRESOLVED.test(d) && (!glob || spelled));
+    return (fnmatch(d, '.claude') && (d[0] === '.' || d.includes('claude'))) || last.includes('settings.local');
+  }
+  const parent = path.basename(path.resolve(cwd, dir));
+  if (parent === '.claude') return true; // guard-mutation:settings-parent
+  if (!UNRESOLVED.test(parent)) return dir === '.' && spelled;
+  if (!glob) return true; // guard-mutation:settings-unresolved
+  return dir === '.' ? last.includes('settings') : spelled;
+}
+
+// The path with symlinks followed (its directory, when the last part does not
+// exist or is a glob), or null when that changes nothing.
+function realForm(p, cwd) {
+  const abs = path.resolve(cwd, p);
+  let real = null;
+  try { real = fs.realpathSync(abs); } catch (_) {
+    try { real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch (_e) { return null; }
+  }
+  return real === abs ? null : real;
+}
+
+// A glob with a slash against a path, segment by segment, as rg and gitignore do:
+// "*" stays inside one segment and "**" spans any number (at least one at the end).
+function globMatchesPath(glob, file) {
+  const g = glob.replace(/^\//, '').split('/');
+  const f = file.split('/');
+  const seen = new Map();
+  const at = (i, j) => {
+    if (i === g.length) return j === f.length;
+    const key = i * (f.length + 1) + j;
+    if (!seen.has(key)) {
+      let ok;
+      if (g[i] === '**') ok = i === g.length - 1 ? j < f.length : at(i + 1, j) || (j < f.length && at(i, j + 1));
+      else ok = j < f.length && fnmatch(g[i], f[j]) && at(i + 1, j + 1);
+      seen.set(key, ok);
+    }
+    return seen.get(key);
+  };
+  return at(0, 0);
+}
+
+// Does this exclude glob leave the settings file out when rg is given `operand`
+// from `cwd`? A glob with a slash is matched against the path rg builds: the
+// operand (relative to cwd when below it, without a leading "./") and the name.
+// When that path is not known the file counts as searched.
+function excludeHidesSettings(glob, operand, cwd) {
+  if (!glob.includes('/')) return fnmatch(glob, SETTINGS_FILE); // guard-mutation:rg-file-exclude
+  let dir = String(operand);
+  if (path.isAbsolute(dir) && (dir + '/').startsWith(cwd.replace(/\/$/, '') + '/')) dir = path.relative(cwd, dir);
+  dir = dir.replace(/^(\.\/+)+/, '').replace(/\/+$/, '');
+  const seen = dir === '' || dir === '.' ? SETTINGS_FILE : dir + '/' + SETTINGS_FILE;
+  if (UNRESOLVED.test(seen)) return false;
+  if (globMatchesPath(glob, seen)) return true; // guard-mutation:rg-path-exclude
+  return false;
+}
+
+// Is `dir` a .claude directory that holds the file?
+function holdsSettings(dir) {
+  return path.basename(dir) === '.claude' && (UNRESOLVED.test(dir) || fs.existsSync(path.join(dir, SETTINGS_FILE)));
+}
 
 // fnmatch-style glob matching without a regular expression, so that a hostile
 // glob (many stars) cannot take exponential time. "*" and "?" also match a
@@ -96,34 +192,54 @@ function pieces(text) {
   return out;
 }
 
-// The protected name a word points at, or null.
-function protectedIn(text) {
+// The protected name a word points at, or null. `cwd` is the directory the word
+// is read from, for the settings file.
+function protectedIn(text, cwd) {
   for (const piece of pieces(text)) {
     const seg = lastSegment(piece);
     if (isProtectedName(seg)) return seg;
     if (hasGlob(seg) && wordGlobMatchesProtected(seg)) return seg;
+    if (piece[0] === '!') continue; // a filter that leaves files out
+    if (namesSettings(piece, cwd || '/')) return SETTINGS_LABEL; // guard-mutation:settings-word
+    const real = realForm(piece, cwd || '/');
+    if (real && namesSettings(real, '/')) return SETTINGS_LABEL; // guard-mutation:settings-realpath
   }
   return null;
 }
 
+// A settings file named in code or prose: a path to it, or its bare name
+// together with a mention of .claude anywhere in the text.
+function settingsInCode(token, text, cwd) {
+  if (lastSegment(token) !== SETTINGS_FILE) return false;
+  if (namesSettings(token, cwd || '/')) return true;
+  return path.posix.dirname(token) === '.' && /\.claude(?![\w-])/.test(text);
+}
+
 // Free text (prose, a quoted script, a shell heredoc) that mentions a protected
 // name as a word.
-function textMentionsProtected(text) {
+function textMentionsProtected(text, cwd) {
   const re = /(^|[\s'"/=:@(`$])(\.env(?:[.~][A-Za-z0-9._~-]*)?|\.concertino\.env)(?=$|[\s'"):;|&<>`])/g;
   let m;
   while ((m = re.exec(text)) !== null) {
     if (isProtectedName(m[2])) return m[2];
   }
+  // Split first: one regular expression over the whole text takes quadratic time.
+  for (const piece of text.split(/[\s'"():;|&<>`=@,]+/)) {
+    const k = piece.lastIndexOf(SETTINGS_FILE);
+    if (k < 0 || /[\w.-]/.test(piece.charAt(k + SETTINGS_FILE.length))) continue;
+    if (settingsInCode(piece.slice(0, k + SETTINGS_FILE.length), text, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-mention
+  }
   return null;
 }
 
 // A quoted string in code that names a protected file.
-function quotedProtected(code) {
+function quotedProtected(code, cwd) {
   const re = /(['"`])([^'"`\n]*)\1/g;
   let m;
   while ((m = re.exec(code)) !== null) {
     const seg = lastSegment(m[2]);
     if (isProtectedName(seg)) return seg;
+    if (settingsInCode(m[2], code, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-quoted
   }
   return null;
 }
@@ -157,6 +273,8 @@ function walkFindsProtected(root, visible, skipDir) {
         if (depth < 6) queue.push([path.join(dir, e.name), depth + 1]);
       } else if (isProtectedName(e.name) && visible(e.name)) {
         return path.join(dir, e.name);
+      } else if (e.name === SETTINGS_FILE && path.basename(dir) === '.claude' && visible(e.name)) { // guard-mutation:settings-walk
+        return path.join(dir, e.name);
       }
     }
   }
@@ -175,5 +293,6 @@ function expandGlobOperand(abs) {
 
 module.exports = {
   isProtectedName, lastSegment, hasGlob, fnmatch, globMatchesProtected, wordGlobMatchesProtected,
+  SETTINGS_FILE, SETTINGS_LABEL, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings,
   protectedIn, textMentionsProtected, quotedProtected, PROC_ENVIRON, procEnviron, expandGlobOperand, walkFindsProtected, SAMPLE_NAMES,
 };

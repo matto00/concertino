@@ -768,7 +768,8 @@ a lesson from one sub-wave can be wrong for the next one's files.
 Live secrets reached agent transcripts when a sub-agent printed a worktree's env file. The rule lived only in briefs, and a brief that left it out left nothing. Paste the text below into every lane brief, and into every brief a lane writes for a sub-agent.
 
 ```
-Never read, search or print a secrets file. That means any file named .env, any file named .env.<name> (such as .env.deploy), and scripts/concertino/.concertino.env. The one exception is a file that ends in .example. Never dump an environment either: no bare env (env VAR=x cmd is fine), no printenv, no bare set, no export -p, no read of /proc/<pid>/environ, no sbt "show <scope>/envVars", and no sourcing of an env file to print a value.
+Never read, search or print a secrets file. That means any file named .env, any file named .env.<name> (such as .env.deploy), scripts/concertino/.concertino.env, and .claude/settings.local.json in any directory, your home directory included. The one exception is a file that ends in .example. Never print the env block of any Claude settings file. Never dump an environment either: no bare env (env VAR=x cmd is fine), no printenv, no bare set, no export -p, no read of /proc/<pid>/environ, no sbt "show <scope>/envVars", and no sourcing of an env file to print a value.
+Claude Code loads .claude/settings.local.json into the environment. To check a variable, test it by name: [ -n "${VAR:-}" ].
 To see which keys an env file sets, run node scripts/concertino/env-keys.cjs <file>. It prints key names only.
 To check a database URL, use the running app's health or config endpoint, or ask the orchestrator.
 To show that a value is absent, check by key name or by hash. Do not print the value.

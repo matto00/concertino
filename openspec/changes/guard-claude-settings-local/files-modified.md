@@ -1,0 +1,10 @@
+- `core/scripts/lib/guard-paths.cjs` - settings-file path predicate, glob rule, `~`/`$HOME`, mentions in code, walk support
+- `core/scripts/lib/guard-shell.cjs` - directory tracking (`cd`, `pushd`, `popd`, `env -C`, `sudo -D`, `git -C`, `tar -C`, `make -C`, child shells), copy option parsing and copy rule, symlink following, `rg` excludes, `rg` on a `.claude` directory, route text
+- `core/scripts/agent-guard.cjs` - Read, Grep path and glob, symlink target and `.claude` directory target
+- `scripts/concertino/agent-guard.cjs`, `scripts/concertino/lib/guard-paths.cjs`, `scripts/concertino/lib/guard-shell.cjs` - rendered copies of the three files above
+- `test/agent-guard-settings.test.js` - new tests for every route and the allowed cases
+- `test/agent-guard-mutation.test.js` - a case for each new `guard-mutation:` marker
+- `lib/cli/render.js` - secrets rule names the file
+- `skills/concertino-fleet-driver/SKILL.md` - section 19 brief names the file
+- `docs/agent-guard.md` - protected files, coverage decision, limits
+- `openspec/changes/guard-claude-settings-local/` - planning artifacts; design.md notes and tasks
