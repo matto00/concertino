@@ -135,7 +135,7 @@ test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level 
   assert.deepEqual(order, [
     'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
     'gates', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
-    'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'commitTrailer',
+    'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'yieldGuard', 'commitTrailer',
   ]);
 });
 
