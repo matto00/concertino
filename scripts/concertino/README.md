@@ -66,6 +66,28 @@ file — so they stay generic and the config is the single source of truth.
   uses bash 5's `EPOCHREALTIME`, then `date +%s%N` (accepted only as 19
   digits), then node, then whole seconds. Never build a timestamp from
   the `%3N` format of `date`: uutils prints `512` for `.005123456`.
+- `start-servers.sh` reuses a healthy server only when it can show the server
+  was started from the current code (CON-155). Each launch writes
+  `<git admin dir>/concertino-servers/<label>.launch`: a fingerprint of the
+  worktree (tracked and non-ignored files, without `openspec/changes/` and
+  `.concertino-*`), a hash of the start configuration and both ports, and the
+  launcher and listener process identities. When the record does not match, the
+  server is stopped (through `stop-servers.sh`, only when it is this run's) and
+  restarted; when that is not possible the script prints
+  `FAIL <label> stale server at <url>: ...` and starts nothing. A server started
+  by hand or by an older script has no record, so it is replaced once or
+  reported. A start command that itself rewrites a non-ignored file makes the
+  server restart on every run. A listener that is neither under the worktree
+  nor part of the launched server is never recorded or signalled; if it takes
+  the port during a launch, the launch fails. When both labels' health URLs use
+  one port, the second reuses what the first started or verified in that run.
+  **Limitation:** the check is on the code, not on build output, so the start
+  command must build from the current source. A command that serves a prebuilt,
+  git-ignored artifact (`java -jar target/app.jar`) can be run after an edit
+  and before the rebuild; it launches the old artifact under the new
+  fingerprint and is reused after the rebuild. Changes to git-ignored inputs
+  (env files, dependencies, build output) and uncommitted content inside
+  submodules are not detected either.
 - `persist-evidence.sh` copies an artifact into
   `<main checkout>/.concertino/runs/<TICKET>/evidence/` — unlike
   `emit-event.sh`, it can genuinely fail (missing source, unwritable

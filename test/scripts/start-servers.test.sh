@@ -7,7 +7,8 @@ set -uo pipefail
 # CON-181: scope every mktemp/mktemp -d call in this file to a scratch
 # TMPDIR removed on exit -- see test/scripts/lib/tmp-scratch.sh.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
-trap con181_cleanup_scratch EXIT
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/fake-server.sh"
+trap 'fake_cleanup; con181_cleanup_scratch' EXIT
 
 export NO_COLOR=1
 unset FORCE_COLOR
@@ -36,7 +37,7 @@ new_repo() {
 # $WT directories at once.
 start_listener_in() {
   local dir="$1"
-  local port=$(( 20000 + (RANDOM % 20000) ))
+  local port; port="$(free_port)"
   ( cd "$dir" && exec node -e '
       require("http").createServer((_, res) => res.end("ok")).listen(process.argv[1]);
     ' "$port" ) >/dev/null 2>&1 &
@@ -49,17 +50,32 @@ start_listener_in() {
   printf '%s:%s' "$port" "$pid"
 }
 
+# CON-155: a server is reusable only with a launch record, so the reuse blocks
+# start it through the script itself first. Turns <worktree> into a real linked
+# worktree of <repo>, sets LISTENER_PORT, and drops that first run's events.
+prime_server() { # <repo> <worktree>
+  git -C "$1" worktree add -q --detach "$2"
+  LISTENER_PORT="$(free_port)"
+  ( cd "$1" && \
+    CONCERTINO_BACKEND_CWD="." \
+    CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
+    CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
+    CONCERTINO_BACKEND_TIMEOUT="10" \
+    "$SCRIPT" "$2" 0 0 ) >/dev/null 2>&1
+  rm -rf "$1/.concertino"
+}
+
 echo "start-servers.sh"
 
 # --- a server gate.result (reuse branch) carries a numeric duration_ms -----
 REPO="$(new_repo)"
 WT="$REPO/HEL-1"
 mkdir -p "$WT"
-IFS=: read -r LISTENER_PORT LISTENER_PID <<< "$(start_listener_in "$WT")"
+prime_server "$REPO" "$WT"
 (
   cd "$REPO" && \
   CONCERTINO_BACKEND_CWD="." \
-  CONCERTINO_BACKEND_START="true" \
+  CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
   CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
   CONCERTINO_BACKEND_TIMEOUT="5" \
   "$SCRIPT" "$WT" 0 0
@@ -68,14 +84,14 @@ RC=$?
 LOG="$REPO/.concertino/runs/HEL-1/events.jsonl"
 check "exit 0"                     "$RC" "0"
 check "stdout is READY backend"    "$(cat "$REPO/out.txt")" "READY backend=http://127.0.0.1:${LISTENER_PORT}/"
-check "note: reused, on stderr"    "$(grep -c 'already healthy' "$REPO/err.txt")" "1"
+check "note: reused, on stderr"    "$(grep -c 'reusing .*launch record matches' "$REPO/err.txt")" "1"
 check "emits gate.result"          "$([ -f "$LOG" ] && echo yes || echo no)" "yes"
 check "kind is gate.result"        "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).kind)' "$LOG")" "gate.result"
 check "gate is server:backend"     "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).gate)' "$LOG")" "server:backend"
 check "status pass"                "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).status)' "$LOG")" "pass"
 check "duration_ms is numeric"     "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(typeof JSON.parse(l).duration_ms)' "$LOG")" "number"
 check "duration_ms non-negative"   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).duration_ms >= 0)' "$LOG")" "true"
-kill "$LISTENER_PID" 2>/dev/null || true
+fake_cleanup
 rm -rf "$REPO"
 
 # --- no frontend configured emits no second event, and no crash ------------
@@ -123,7 +139,7 @@ rm -rf "$REPO"
 
 # --- sub-second server gate reports true millisecond resolution ------------
 # Same rationale as assert-phase.test.sh's analogous check: a single run of
-# the near-instant "already healthy, reusing" branch could legitimately land
+# the near-instant reuse branch could legitimately land
 # on a millisecond tick (duration_ms == 0) without a bug present, so this
 # samples several runs and only requires that NOT ALL of them collapse onto a
 # multiple of 1000 — the old `date +%s` * 1000 measurement guaranteed one on
@@ -131,13 +147,13 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 WT="$REPO/HEL-3"
 mkdir -p "$WT"
-IFS=: read -r LISTENER_PORT LISTENER_PID <<< "$(start_listener_in "$WT")"
+prime_server "$REPO" "$WT"
 SAW_NON_MULTIPLE=no
 for _ in $(seq 1 20); do
   (
     cd "$REPO" && \
     CONCERTINO_BACKEND_CWD="." \
-    CONCERTINO_BACKEND_START="true" \
+    CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
     CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
     CONCERTINO_BACKEND_TIMEOUT="5" \
     "$SCRIPT" "$WT" 0 0
@@ -151,7 +167,7 @@ for _ in $(seq 1 20); do
 done
 check "sub-second server-start run reports true ms resolution (non-1000-multiple duration_ms) within 20 tries" \
   "$SAW_NON_MULTIPLE" "yes"
-kill "$LISTENER_PID" 2>/dev/null || true
+fake_cleanup
 rm -rf "$REPO"
 
 # ===========================================================================
@@ -169,11 +185,11 @@ echo "start-servers.sh (CON-80: explicit ticket id)"
 REPO="$(new_repo)"
 WT="$REPO/local-llm-harnesses"     # basename is NOT ticket-shaped
 mkdir -p "$WT"
-IFS=: read -r LISTENER_PORT LISTENER_PID <<< "$(start_listener_in "$WT")"
+prime_server "$REPO" "$WT"
 (
   cd "$REPO" && \
   CONCERTINO_BACKEND_CWD="." \
-  CONCERTINO_BACKEND_START="true" \
+  CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
   CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
   CONCERTINO_BACKEND_TIMEOUT="5" \
   "$SCRIPT" "$WT" 0 0 TICK-9
@@ -186,7 +202,7 @@ check "gate.result lands under the explicit ticket id" \
 check "gate.result ticket field is the explicit id" \
   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).ticket)' "$LOG")" \
   "TICK-9"
-kill "$LISTENER_PID" 2>/dev/null || true
+fake_cleanup
 rm -rf "$REPO"
 
 # --- same non-ticket-shaped basename, NO explicit ticket id: no event at
@@ -194,11 +210,11 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 WT="$REPO/local-llm-harnesses"
 mkdir -p "$WT"
-IFS=: read -r LISTENER_PORT LISTENER_PID <<< "$(start_listener_in "$WT")"
+prime_server "$REPO" "$WT"
 (
   cd "$REPO" && \
   CONCERTINO_BACKEND_CWD="." \
-  CONCERTINO_BACKEND_START="true" \
+  CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
   CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
   CONCERTINO_BACKEND_TIMEOUT="5" \
   "$SCRIPT" "$WT" 0 0
@@ -208,7 +224,7 @@ LOG="$REPO/.concertino/runs/local-llm-harnesses/events.jsonl"
 check "exit 0 (no explicit ticket id, non-ticket basename)" "$RC" "0"
 check "no run dir created when the basename isn't ticket-shaped and no id was passed" \
   "$([ -e "$LOG" ] && echo present || echo absent)" "absent"
-kill "$LISTENER_PID" 2>/dev/null || true
+fake_cleanup
 rm -rf "$REPO"
 
 # --- the ticket's own regression scenario: a lowercase-suffix branch, with
@@ -217,11 +233,11 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 WT="$REPO/con-79"        # lowercase, ticket-shaped (Linear's own gitBranchName case)
 mkdir -p "$WT"
-IFS=: read -r LISTENER_PORT LISTENER_PID <<< "$(start_listener_in "$WT")"
+prime_server "$REPO" "$WT"
 (
   cd "$REPO" && \
   CONCERTINO_BACKEND_CWD="." \
-  CONCERTINO_BACKEND_START="true" \
+  CONCERTINO_BACKEND_START="node $FAKE_SERVER $LISTENER_PORT" \
   CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${LISTENER_PORT}/" \
   CONCERTINO_BACKEND_TIMEOUT="5" \
   "$SCRIPT" "$WT" 0 0 CON-79
@@ -237,11 +253,11 @@ check "gate.result ticket field is the canonical id, not the lowercase basename"
   "CON-79"
 check "no phantom lowercase run dir is created" \
   "$([ -e "$PHANTOM" ] && echo present || echo absent)" "absent"
-kill "$LISTENER_PID" 2>/dev/null || true
+fake_cleanup
 rm -rf "$REPO"
 
 # ===========================================================================
-# CON-165: reuse-path process-identity check. The "already healthy, reusing"
+# CON-165: reuse-path process-identity check. The reuse
 # branch must verify the responding process's cwd resolves under
 # WORKTREE_PATH before adopting it, converting silent adoption of a
 # bare/foreign process into a loud FAIL — same shape as the existing

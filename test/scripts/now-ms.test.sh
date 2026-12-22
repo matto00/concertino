@@ -12,7 +12,8 @@
 set -uo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
-trap con181_cleanup_scratch EXIT
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/fake-server.sh"
+trap 'fake_cleanup; con181_cleanup_scratch' EXIT
 
 export NO_COLOR=1
 unset FORCE_COLOR
@@ -199,23 +200,25 @@ REPO="$(mktemp -d)"
 git -C "$REPO" init -q
 git -C "$REPO" commit -q --allow-empty -m init
 WT="$REPO/HEL-1"
-mkdir -p "$WT"
-# The listener runs with its cwd inside the worktree, so the identity check
-# passes and the script takes the real "already healthy, reusing" path.
-PORT=$(( 20000 + (RANDOM % 20000) ))
-( cd "$WT" && exec node -e 'require("http").createServer((_, res) => res.end("ok")).listen(process.argv[1]);' "$PORT" ) >/dev/null 2>&1 &
-LPID=$!
-for _i in $(seq 1 50); do curl -sf "http://127.0.0.1:${PORT}/" >/dev/null 2>&1 && break; sleep 0.1; done
+git -C "$REPO" worktree add -q --detach "$WT"
+# A first run starts the fake server and writes its launch record, so that the
+# second run takes the real reuse path.
+PORT="$(free_port)"
+( cd "$REPO" && \
+    CONCERTINO_BACKEND_CWD="." CONCERTINO_BACKEND_START="node $FAKE_SERVER $PORT" \
+    CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${PORT}/" CONCERTINO_BACKEND_TIMEOUT="10" \
+    "$SCRIPTS/start-servers.sh" "$WT" 0 0 ) >/dev/null 2>&1
+rm -rf "$REPO/.concertino"
 set_instants "1797390220.095123456" "1797390220.120000000"
 ( cd "$REPO" && STUB_MODE=uutils BASH_ENV="$STUBS/no-realtime.sh" PATH="$STUBS:$PATH" \
-    CONCERTINO_BACKEND_CWD="." CONCERTINO_BACKEND_START="true" \
+    CONCERTINO_BACKEND_CWD="." CONCERTINO_BACKEND_START="node $FAKE_SERVER $PORT" \
     CONCERTINO_BACKEND_HEALTH="http://127.0.0.1:${PORT}/" CONCERTINO_BACKEND_TIMEOUT="5" \
     "$SCRIPTS/start-servers.sh" "$WT" 0 0 ) >"$REPO/out.txt" 2>"$REPO/err.txt"
 RC=$?
-kill "$LPID" 2>/dev/null || true
+fake_cleanup
 LOG="$REPO/.concertino/runs/HEL-1/events.jsonl"
 check "start-servers: exit 0" "$RC" "0"
-check "start-servers: took the reuse path" "$(grep -c 'already healthy' "$REPO/err.txt")" "1"
+check "start-servers: took the reuse path" "$(grep -c 'reusing .*launch record matches' "$REPO/err.txt")" "1"
 check "start-servers: status pass" "$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8").trim()).status)' "$LOG" 2>&1)" "pass"
 check "start-servers: start .095, end .120 -> duration_ms 25" \
   "$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8").trim()).duration_ms)' "$LOG" 2>&1)" "25"

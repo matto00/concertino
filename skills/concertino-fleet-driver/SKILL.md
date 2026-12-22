@@ -447,10 +447,12 @@ The tools you use to watch the fleet lie in specific, learnable ways.
   hours later. **The token count is the reliable identifier** — match it against
   each lane's last reported usage before acting on a row. Getting this wrong
   means stopping the wrong lane.
-- **A reused dev server may be serving another branch.** `start-servers.sh`
-  reports "already healthy, reusing" without checking what that process is
-  serving. Confirm with `readlink /proc/<pid>/cwd` before anything is judged
-  against it — including anything you put in front of the owner.
+- **A running dev server may be serving another branch or an old build.**
+  `start-servers.sh` checks what it reuses (cwd and a launch record of the code
+  fingerprint), but a server you find by its port has had no such check.
+  Confirm with `readlink /proc/<pid>/cwd`, or run `start-servers.sh` for that
+  worktree, before anything is judged against it — including anything you put
+  in front of the owner.
 - **Use `scripts/concertino/watchdog.sh <tasks-dir> <lanes-file>` — do not
   rebuild this from prose.** It was reconstructed from scratch at least three
   times before CON-177 shipped it as a real, tested core script; every rebuild
