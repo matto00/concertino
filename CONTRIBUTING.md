@@ -20,7 +20,7 @@ Before starting anything non-trivial, check `ROADMAP.md` and open issues so effo
 
 ```bash
 npm test              # the full suite: node --test plus every test/scripts/*.test.sh
-npm run test:selftest # dry-run `concertino sync` against the bundled helio example config
+npm run test:selftest # real `concertino sync` of the helio example into a scratch dir, output asserted (part of npm test)
 ```
 
 `npm test` runs two kinds of tests, both required to pass before any change lands:
