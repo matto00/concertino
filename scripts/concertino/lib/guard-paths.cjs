@@ -1,3 +1,4 @@
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/guard-paths.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-261: which names the agent guard protects, glob matching against them,
 // and the bounded directory walk. Names only: nothing here opens a file.

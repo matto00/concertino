@@ -1,3 +1,4 @@
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/repo-selectors.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-295: the environment for a child `git` or `gh` that must work on the checkout
 // it is run from. Every GIT_* variable is dropped (git exports them into hooks, and an

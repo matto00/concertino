@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/find-run.sh (the next sync overwrites local edits)
 # lib/find-run.sh — which recorded run belongs to a branch (CON-185).
 #
 # find_run_by_branch <runs-dir> <branch> <worktree>

@@ -91,8 +91,8 @@ OUT="$TARGET/sync-out.txt"
 node "$MAIN/bin/concertino" sync --out="$TARGET" > "$OUT" 2>&1
 RC=$?
 check "3.2 sync exits zero" "$RC" "0"
-check "3.2 renders byte-identical to the package's own core" \
-  "$(cat "$TARGET/scripts/concertino/start-servers.sh")" \
+check "3.2 renders byte-identical to the package's own core, plus the marker" \
+  "$(grep -v '^# concertino:sync v' "$TARGET/scripts/concertino/start-servers.sh")" \
   "$(cat "$MAIN/core/scripts/start-servers.sh")"
 hasnt "3.2 no divergence note printed" "differs from the executing script" "$OUT"
 rm -rf "$MAIN" "$TARGET"
@@ -110,7 +110,7 @@ node "$MAIN/bin/concertino" sync --out="$TARGET" > "$OUT" 2>&1
 RC=$?
 check "3.3 sync exits zero" "$RC" "0"
 check "3.3 renders from the executing script's own core" \
-  "$(cat "$TARGET/scripts/concertino/start-servers.sh")" \
+  "$(grep -v '^# concertino:sync v' "$TARGET/scripts/concertino/start-servers.sh")" \
   "$(cat "$MAIN/core/scripts/start-servers.sh")"
 hasnt "3.3 the unrelated repo's own core is never used" "UNRELATED-CORE" "$TARGET/scripts/concertino/start-servers.sh"
 hasnt "3.3 no divergence note printed"                   "differs from the executing script" "$OUT"
@@ -146,7 +146,7 @@ node "$CONSUMER/node_modules/concertino/bin/concertino" sync --out="$CONSUMER" >
 RC=$?
 check "3.4 sync exits zero" "$RC" "0"
 check "3.4 renders from the nested package's own core" \
-  "$(cat "$CONSUMER/scripts/concertino/start-servers.sh")" \
+  "$(grep -v '^# concertino:sync v' "$CONSUMER/scripts/concertino/start-servers.sh")" \
   "$(cat "$CONSUMER/node_modules/concertino/core/scripts/start-servers.sh")"
 hasnt "3.4 consumer's coincidental core/ is never touched" "CONSUMER-COINCIDENTAL-CORE" "$CONSUMER/scripts/concertino/start-servers.sh"
 hasnt "3.4 no divergence note printed"                      "differs from the executing script" "$OUT"

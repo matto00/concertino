@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/env-keys.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-261: print the key names an env file sets, and nothing else.
 //

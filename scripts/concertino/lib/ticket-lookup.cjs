@@ -1,3 +1,4 @@
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/ticket-lookup.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-295: read a ticket's labels from the tracker, for follow-up-policy.cjs.
 //

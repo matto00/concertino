@@ -1,3 +1,4 @@
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/run-end-status.sh (the next sync overwrites local edits)
 # lib/run-end-status.sh — shared "is this run terminal?" helper (CON-182).
 #
 # Extracted so watchdog.sh's lane_is_complete() and cleanup.sh's

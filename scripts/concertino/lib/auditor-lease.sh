@@ -1,3 +1,4 @@
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/auditor-lease.sh (the next sync overwrites local edits)
 # auditor-lease.sh — shared helper for the CON-171 Phase-4 teardown guard.
 #
 # Owns the one thing that must never drift between the three call sites that

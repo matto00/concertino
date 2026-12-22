@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/cleanup.sh (the next sync overwrites local edits)
 set -euo pipefail
 
 # ===========================================================================

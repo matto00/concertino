@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/gate-verdicts.cjs (the next sync overwrites local edits)
 'use strict';
 // gate-verdicts.cjs <events.jsonl> <runs-dir> <ticket>
 //

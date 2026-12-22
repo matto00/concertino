@@ -5,7 +5,9 @@
 # Enumerates from core/scripts/** only (never from scripts/concertino/), so
 # config-derived render products with no core counterpart (.concertino.env,
 # speeds.json) are out of scope by construction rather than by exclusion
-# list. For each enumerated file: byte-compares it against its rendered
+# list. For each enumerated file: byte-compares its marked form (CON-137:
+# what sync writes is the template plus its do-not-edit marker, built by
+# lib/cli/marker.js, never re-implemented here) against its rendered
 # counterpart, and separately (for .sh files) asserts the render is
 # executable -- NOT that the two modes are equal, since
 # lib/cli/emit.js:450 forces every rendered .sh to 0755 regardless of
@@ -43,6 +45,18 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]
 # and CORE/RENDERED and return before running the test body below.
 SOURCE_ONLY="${RENDERED_SCRIPTS_DRIFT_SOURCE_ONLY:-}"
 
+# $1 = core scripts dir, $2 = output dir. Writes what sync would render from
+# $1, through the same helper sync uses.
+render_tree() {
+  node -e '
+    const path = require("path");
+    const [root, src, dest] = process.argv.slice(1);
+    const { copyMarked } = require(root + "/lib/cli/marker");
+    const { listFilesRecursive } = require(root + "/lib/cli/shared");
+    for (const f of listFilesRecursive(src)) copyMarked(path.join(src, f), path.join(dest, f), "core/scripts/" + f, false);
+  ' "$ROOT" "$1" "$2"
+}
+
 echo "rendered-scripts-drift.test.sh (CON-172 rendered-script-drift-gate)"
 
 # --- the check itself, as a reusable function --------------------------------
@@ -68,9 +82,14 @@ run_drift_check() {
   fi
 
   local differs=() not_exec=() missing=()
-  local rel
+  local rel expected_dir
+  expected_dir="$(mktemp -d)"
+  if ! render_tree "$core_dir" "$expected_dir"; then
+    echo "rendered-scripts-drift: could not render $core_dir"
+    return 1
+  fi
   while IFS= read -r rel; do
-    local core_file="$core_dir/$rel"
+    local expected_file="$expected_dir/$rel"
     local rendered_file="$rendered_dir/$rel"
     if [ ! -e "$rendered_file" ]; then
       if [ -n "${exempt[$rel]+x}" ]; then
@@ -79,7 +98,7 @@ run_drift_check() {
       missing+=("$rel")
       continue
     fi
-    if ! cmp -s "$core_file" "$rendered_file"; then
+    if ! cmp -s "$expected_file" "$rendered_file"; then
       differs+=("$rel")
     fi
     case "$rel" in
@@ -108,6 +127,7 @@ run_drift_check() {
       printf '  %s\n' "${missing[@]}"
     fi
     echo "remedy: run 'concertino sync' and commit the resulting render as its own reviewable diff. Do not hand-edit files under scripts/concertino/."
+    echo "note: each marker carries the package.json version, so a version bump makes every file differ; re-render in the same commit as the bump."
   fi
   return "$rc"
 }
@@ -142,13 +162,11 @@ new_scratch_trees() {
 echo a
 EOF
   chmod 755 "$d/core/a.sh"
-  cp "$d/core/a.sh" "$d/rendered/a.sh"
-  chmod 755 "$d/rendered/a.sh"
 
   cat > "$d/core/README.md" <<'EOF'
 readme
 EOF
-  cp "$d/core/README.md" "$d/rendered/README.md"
+  render_tree "$d/core" "$d/rendered"
 
   printf '%s' "$d"
 }
@@ -166,9 +184,13 @@ case "$OUT" in
   *) bad "2.3 mutated rendered copy: reported under content differs" "$OUT" ;;
 esac
 # restore
-cp "$D/core/a.sh" "$D/rendered/a.sh"; chmod 755 "$D/rendered/a.sh"
+render_tree "$D/core" "$D/rendered"
 run_drift_check "$D/core" "$D/rendered" >/dev/null
 check "2.4 restored rendered copy: green again" "$?" "0"
+# CON-137: a copy without its marker is drift too.
+cp "$D/core/a.sh" "$D/rendered/a.sh"
+run_drift_check "$D/core" "$D/rendered" >/dev/null
+check "2.4b unmarked copy of the template: exits non-zero" "$?" "1"
 rm -rf "$D"
 
 # --- 2.5 non-executable render, content matches ------------------------------

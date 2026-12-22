@@ -1,3 +1,4 @@
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/field-answers.js (the next sync overwrites local edits)
 // field-answers.js — shared multi-line field-answer extraction (CON-169).
 //
 // Not a standalone script: it is a lib `require()`d by `node -e` programs

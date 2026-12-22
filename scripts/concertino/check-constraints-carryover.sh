@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/check-constraints-carryover.sh (the next sync overwrites local edits)
 set -uo pipefail
 
 # ===========================================================================

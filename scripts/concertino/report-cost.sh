@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/report-cost.sh (the next sync overwrites local edits)
 set -uo pipefail
 
 # ===========================================================================

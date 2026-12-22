@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/agent-guard.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-261: the agent guard, a PreToolUse hook.
 //

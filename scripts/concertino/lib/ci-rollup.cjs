@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/ci-rollup.cjs (the next sync overwrites local edits)
 'use strict';
 
 // ci-rollup.cjs: the one place that decides whether a PR's checks are green.

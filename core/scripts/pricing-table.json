@@ -16,12 +16,13 @@
     "degrades to 'tokens known, $ unknown' (report-cost.sh omits cost_usd",
     "entirely) rather than a guessed price — see design.md Decision 2/4.",
     "",
-    "UPKEEP OBLIGATION: seeded once, at this change's authoring time, for the",
+    "UPKEEP: seeded once, at this change's authoring time, for the",
     "Sonnet/Opus/Haiku ids `lib/config.js`'s DEFAULT_MODEL_TIERS/FALLBACK_MODEL",
     "resolve to for claude-code. A new model release, or a published price",
-    "change to an existing one, will NOT self-update — the project owner who",
-    "enabled costTracking.enabled is responsible for keeping this current (see",
-    "docs/config-reference.md)."
+    "change to an existing one, will NOT self-update. Prices are updated in",
+    "concertino's core/scripts/pricing-table.json and picked up by",
+    "re-running `concertino sync`; an edit to the rendered copy in a project",
+    "is overwritten (see docs/config-reference.md)."
   ],
   "claude-opus-4-1-20250805": {
     "inputPerMTok": 15,

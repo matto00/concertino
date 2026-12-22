@@ -1,3 +1,4 @@
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/guard-shell.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-261: judging a shell command for the agent guard.
 //

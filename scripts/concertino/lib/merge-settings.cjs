@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/merge-settings.cjs (the next sync overwrites local edits)
 'use strict';
 
 // merge-settings.cjs (CON-236): the settings the merge path reads, in one place.
