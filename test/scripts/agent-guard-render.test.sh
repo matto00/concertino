@@ -23,6 +23,8 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]
 echo "agent guard, rendered and run (CON-261)"
 
 OUT="$(mktemp -d)"
+# Fingerprint of this checkout's own settings file, so 6.1 can prove the tests never write it.
+REPO_SETTINGS_BEFORE="$(cksum < "$ROOT/.claude/settings.json" 2>/dev/null || echo absent)"
 node -e '
   const fs = require("fs");
   const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
@@ -111,7 +113,7 @@ check "5.3 the Codex hooks file is gone" "$([ -e "$OUT/.codex/hooks.json" ] && e
 check "5.4 the OpenCode plugin is gone" "$([ -e "$OUT/.opencode/plugins/concertino-agent-guard.js" ] && echo present || echo gone)" "gone"
 
 # --- this checkout's own settings are never written by these tests -------------------------------
-check "6.1 the repo's tracked settings file has no guard" "$(grep -c 'agent-guard' "$ROOT/.claude/settings.json" 2>/dev/null)" "0"
+check "6.1 the repo's own settings file is unchanged by these tests" "$(cksum < "$ROOT/.claude/settings.json" 2>/dev/null || echo absent)" "$REPO_SETTINGS_BEFORE"
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

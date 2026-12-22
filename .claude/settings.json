@@ -2,7 +2,22 @@
   "permissions": {
     "allow": [
       "Bash(gh pr merge:*)",
-      "Task(concertino-auditor)"
+      "Task(concertino-auditor)",
+      "Bash(scripts/concertino/merge-pr.sh:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/concertino/agent-guard.cjs --in-place-edits=refuse"
+          }
+        ]
+      }
     ]
   }
 }
