@@ -6,7 +6,7 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/guard
 BRANCH: bug/guard-protects-claude-settings-local/CON-315
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Evaluation
+PHASE: Delivery
 CYCLE: 4
 DEV_PORT: 5562
 BACKEND_PORT: 8469
@@ -25,5 +25,5 @@ PENDING_ESCALATION: null
 SKEPTIC_CYCLE: 1
 LAST_SKEPTIC_VERDICT: CONFIRM
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 5
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":6,"gate":"final","round":4,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 6
