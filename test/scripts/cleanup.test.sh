@@ -53,7 +53,8 @@ write_answer() {
 
 wait_for_escalation() {
   local log="$1"
-  for _ in $(seq 1 100); do
+  # CON-320: the bound is a hang guard, not a timing assumption
+  for _ in $(seq 1 600); do
     [ -f "$log" ] && grep -q escalation.raised "$log" 2>/dev/null && return 0
     sleep 0.1
   done

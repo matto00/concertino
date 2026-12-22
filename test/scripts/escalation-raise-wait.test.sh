@@ -10,6 +10,7 @@ set -uo pipefail
 # TMPDIR removed on exit -- see test/scripts/lib/tmp-scratch.sh.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
 trap con181_cleanup_scratch EXIT
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/wait-bounded.sh"
 
 # See emit-event.test.sh's own header comment for why job control must be on
 # for a TERM/INT-kill test run from inside a non-interactive script.
@@ -47,14 +48,12 @@ echo "emit-event.sh --raise-only / --wait-only (CON-76)"
 # --- --raise-only writes escalation.raised and returns immediately ---------
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-400/events.jsonl"
-START=$(date +%s)
-( cd "$REPO" && "$SCRIPT" escalation --raise-only \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" timeout 60 "$SCRIPT" escalation --raise-only \
     ticket=HEL-400 role=orchestrator question=q options=approve,deny ) \
   > "$REPO/out.txt" 2>"$REPO/err.txt"
 RC=$?
-ELAPSED=$(( $(date +%s) - START ))
 check "--raise-only exits 0"                    "$RC" "0"
-check "--raise-only returned immediately"        "$([ "$ELAPSED" -le 3 ] && echo yes || echo no)" "yes"
+check "--raise-only returned without polling"    "$(poll_count "$REPO/polls")" "0"
 check "--raise-only wrote escalation.raised"     "$(grep -c escalation.raised "$LOG" 2>/dev/null || true)" "1"
 check "--raise-only printed nothing to wait on"  "$(cat "$REPO/out.txt")" ""
 rm -rf "$REPO"
@@ -92,14 +91,12 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-403/events.jsonl"
 ( cd "$REPO" && CONCERTINO_ESCALATION_TIMEOUT_MIN=0 "$SCRIPT" escalation --raise-only \
     ticket=HEL-403 role=orchestrator question=q options=approve,deny ) >/dev/null 2>&1
-START=$(date +%s)
-( cd "$REPO" && CONCERTINO_ESCALATION_TIMEOUT_MIN=0 "$SCRIPT" escalation --wait-only \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" CONCERTINO_ESCALATION_TIMEOUT_MIN=0 "$SCRIPT" escalation --wait-only \
     max_wait_sec=25 ticket=HEL-403 ) >/dev/null 2>&1
 RC=$?
-ELAPSED=$(( $(date +%s) - START ))
 check "--wait-only exits 1 once the real deadline is reached" "$RC" "1"
 check "--wait-only recorded escalation.timeout"                "$(grep -c escalation.timeout "$LOG")" "1"
-check "--wait-only returned well before its own max_wait_sec"  "$([ "$ELAPSED" -le 15 ] && echo yes || echo no)" "yes"
+check "--wait-only returned at its first poll, not at max_wait_sec" "$(poll_count "$REPO/polls")" "0"
 rm -rf "$REPO"
 
 # --- a dashboard answer written BETWEEN two --wait-only calls is picked up -
@@ -127,15 +124,15 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-405/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --raise-only \
     ticket=HEL-405 role=orchestrator question=q options=approve,deny ) >/dev/null 2>&1
-( cd "$REPO" && "$SCRIPT" escalation --wait-only max_wait_sec=30 ticket=HEL-405 ) >/dev/null 2>&1 &
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" exec "$SCRIPT" escalation --wait-only max_wait_sec=600 ticket=HEL-405 ) >/dev/null 2>&1 &
 WAIT_PID=$!
-for _ in $(seq 1 30); do
-  kill -0 "$WAIT_PID" 2>/dev/null && break
-  sleep 0.1
-done
-sleep 0.3
-kill -TERM "$WAIT_PID"
-wait "$WAIT_PID" 2>/dev/null
+wait_polled "$REPO/polls" 1
+# CON-320: signal the whole process group, as a harness or Ctrl-C does. A bash
+# script sent the signal alone, while its `sleep` then ends normally, ignores an
+# INT and runs out its budget, which left these checks passing over a live call.
+kill -TERM -- "-$WAIT_PID"
+wait_killed_bounded "$WAIT_PID" 30
+check "the --wait-only call was ended by the TERM" "$?" "143"
 check "killed --wait-only wrote no escalation.timeout" \
   "$(grep -c escalation.timeout "$LOG" 2>/dev/null || true)" "0"
 check "killed --wait-only wrote no event at all" \
@@ -153,15 +150,12 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-406/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --raise-only \
     ticket=HEL-406 role=orchestrator question=q options=approve,deny ) >/dev/null 2>&1
-( cd "$REPO" && "$SCRIPT" escalation --wait-only max_wait_sec=30 ticket=HEL-406 ) >/dev/null 2>&1 &
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" exec "$SCRIPT" escalation --wait-only max_wait_sec=600 ticket=HEL-406 ) >/dev/null 2>&1 &
 WAIT_PID=$!
-for _ in $(seq 1 30); do
-  kill -0 "$WAIT_PID" 2>/dev/null && break
-  sleep 0.1
-done
-sleep 0.3
-kill -INT "$WAIT_PID"
-wait "$WAIT_PID" 2>/dev/null
+wait_polled "$REPO/polls" 1
+kill -INT -- "-$WAIT_PID"
+wait_killed_bounded "$WAIT_PID" 30
+check "the --wait-only call was ended by the INT" "$?" "130"
 check "INT-killed --wait-only wrote no escalation.timeout" \
   "$(grep -c escalation.timeout "$LOG" 2>/dev/null || true)" "0"
 check "INT-killed --wait-only wrote no event at all" \

@@ -676,20 +676,65 @@ AWAIT_PHASE=""
 KILL_PENDING=0
 append_raise() {
   local line="$1"
-  if [ -z "$AWAIT_PHASE" ]; then
-    printf '%s\n' "$line" >> "$LOG" 2>/dev/null || return 1
-    return 0
-  fi
-  AWAIT_PHASE=writing
+  [ -z "$AWAIT_PHASE" ] || AWAIT_PHASE=writing
+  set_stale_answer_aside
   if ! printf '%s\n' "$line" >> "$LOG" 2>/dev/null; then
-    AWAIT_PHASE=before
+    restore_stale_answer
+    [ -z "$AWAIT_PHASE" ] || AWAIT_PHASE=before
     return 1
   fi
+  # Still `writing` for --await, so no kill lands between the line and this record.
+  record_discarded_answer "$line"
+  [ -n "$AWAIT_PHASE" ] || return 0
   # A raise line cut at the size limit carries no id; the call then has none.
   case "$line" in *"\"escalation_id\":\"${ESCALATION_ID:-}\""*) ;; *) ESCALATION_ID="" ;; esac
   AWAIT_PHASE=raised
   [ "$KILL_PENDING" -eq 1 ] && on_kill
   return 0
+}
+
+# An answer.json that predates a raise may belong to an earlier escalation (a
+# --await killed after a human answered but before it consumed the answer).
+# Acting on it would apply a stale approval to a question nobody meant to
+# answer, so it is never consumed, and never dropped silently either:
+# escalation.answer_discarded records that it existed.
+#
+# CON-320: it is moved aside immediately BEFORE the raise line is appended, once
+# the line is already built (building it can take seconds). Once that line is
+# visible anyone may answer it, so nothing removes answer.json after that.
+#
+# CON-76 design.md Decision 1a: this belongs to the *write* (--await and
+# --raise-only, which set STALE_DISCARD), never to --wait-only's repeated poll
+# nor to a plain event.
+STALE_DISCARD=0
+STALE_ASIDE=""
+set_stale_answer_aside() {
+  [ "$STALE_DISCARD" -eq 1 ] || return 0
+  # CON-156 (cycle 2, finding 4): the malformed-content dedupe marker is scoped
+  # to this run directory, not to one escalation. Left in place, the same
+  # malformed file in a LATER escalation would warn zero times.
+  rm -f "$ANSWER_FILE.malformed-warned" 2>/dev/null || true
+  local aside="${RUN_DIR}/.answer-stale.$$"
+  mv -f "$ANSWER_FILE" "$aside" 2>/dev/null && STALE_ASIDE="$aside"
+  return 0
+}
+
+# The raise failed: put the file back, unless a newer answer.json has arrived.
+restore_stale_answer() {
+  [ -n "$STALE_ASIDE" ] || return 0
+  mv -n "$STALE_ASIDE" "$ANSWER_FILE" 2>/dev/null || true
+  STALE_ASIDE=""
+}
+
+# CON-188 task 3.4: attributable to the escalation that triggered the discard.
+# CON-216: unless that raise line ($1) was cut and carries no id.
+record_discarded_answer() {
+  [ -n "$STALE_ASIDE" ] || return 0
+  rm -f "$STALE_ASIDE" 2>/dev/null || true
+  STALE_ASIDE=""
+  FIELDS=""
+  case "$1" in *"\"escalation_id\":\"${ESCALATION_ID:-}\""*) FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")" ;; esac
+  write_line escalation.answer_discarded || true
 }
 
 # Build the line for KIND, enforce the byte cap, append it. Every event written
@@ -893,51 +938,6 @@ write_escalation_raised() {
   FIELDS="$OTHER_FIELDS"
   write_line escalation.raised
   return $?
-}
-
-# A previous --await was killed after a human answered but before this script
-# consumed it (exactly the scenario `on_kill` below now closes off). That
-# answer may belong to a different, earlier escalation — acting on it here
-# would apply a stale approval to a question nobody meant to answer, which is
-# worse than discarding it. So: never consume it, but never vanish it silently
-# either — record that it existed and was thrown away, so the dashboard and
-# `tail -f` both show it rather than a human's decision disappearing with no
-# trace.
-#
-# CON-76 design.md Decision 1a: this check belongs to the *write*
-# (--await/--raise-only), not the poll (--wait-only) — it is safe only
-# because it runs once, immediately after that same call's own raise, before
-# anything could have legitimately answered the escalation that raise just
-# created. Repeating it on every --wait-only poll (Decision 3 calls it
-# repeatedly against the SAME still-open escalation) would discard a genuine
-# answer landing in the gap between two polls, mistaking it for stale leftover
-# state from an earlier escalation. So this runs exactly once per escalation,
-# as part of the write, never as part of --wait-only.
-discard_stale_answer() {
-  # The file goes first: anything slower in front of the rm widens the window
-  # in which an answer written right after the raise line is thrown away.
-  local had=0
-  [ -e "$ANSWER_FILE" ] && had=1
-  rm -f "$ANSWER_FILE" 2>/dev/null || true
-  # CON-156 (cycle 2, finding 4): the malformed-content dedupe marker
-  # (try_resolve's MALFORMED case, below) is scoped to this run directory's
-  # answer.json, not to a single escalation's lifetime — without clearing it
-  # here, a byte-identical malformed file raised again in a LATER escalation
-  # on the same ticket would silently warn zero times (the marker would still
-  # match), exactly the "operator gets no diagnostic" failure mode this whole
-  # fix exists to close.
-  rm -f "$ANSWER_FILE.malformed-warned" 2>/dev/null || true
-  if [ "$had" -eq 1 ]; then
-    # CON-188 task 3.4: the discarded-answer record is attributable to the
-    # escalation that triggered the discard. CON-216: unless that raise line
-    # was cut and carries no id.
-    local logged own_id="${ESCALATION_ID:-}"
-    read -r _ logged <<< "$(raise_info)"
-    [ "${logged:-0}" = "1" ] || own_id=""
-    FIELDS=""
-    [ -n "$own_id" ] && FIELDS=",\"escalation_id\":$(json_string "$own_id")"
-    write_line escalation.answer_discarded || true
-  fi
 }
 
 # CON-216 design.md Decision 7. The id an event of this call carries: a waiter
@@ -1290,8 +1290,11 @@ if [ "$WAIT_ONLY" -eq 1 ]; then
   # simply ends the process with no event written, leaving the escalation
   # exactly as open as it was before this poll attempt.
 
+  # CON-320: the budget is checked AFTER the poll. Whole-second timestamps mean
+  # a second boundary can pass before a first check, and a call that never polls
+  # would report a stored answer as still open.
   CALL_DEADLINE=$(( $(date +%s) + MAX_WAIT_SEC ))
-  while [ "$(date +%s)" -lt "$CALL_DEADLINE" ]; do
+  while :; do
     if try_resolve; then
       exit 0
     fi
@@ -1307,6 +1310,7 @@ if [ "$WAIT_ONLY" -eq 1 ]; then
       exit 1
     fi
     sleep 1
+    [ "$(date +%s)" -lt "$CALL_DEADLINE" ] || break
   done
 
   # This call's own short budget elapsed first — still open, neither resolved
@@ -1428,6 +1432,7 @@ if [ "$AWAIT" -eq 1 ]; then
   AWAIT_PHASE=before
   trap on_kill TERM INT
 fi
+STALE_DISCARD=1
 if ! write_escalation_raised; then
   exit 1
 fi
@@ -1435,7 +1440,6 @@ fi
 # no id of its own: its events carry none (the reducer treats an event without
 # an id as being about the escalation on screen). OWN_RAISE_N marks which raise
 # line is its own.
-discard_stale_answer
 read -r OWN_RAISE_N OWN_ID_LOGGED <<< "$(raise_info)"
 [ "${OWN_ID_LOGGED:-0}" = "1" ] || ESCALATION_ID=""
 
