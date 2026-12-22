@@ -6,6 +6,7 @@ protected file, in any directory including the home directory. It SHALL refuse a
 read, search, copy or print it, by path, glob, symlink target or recursive directory walk, with the rule
 `env-file-read` and a route that says to test a variable by name (`[ -n "${VAR:-}" ]`). It SHALL NOT open the file.
 A `settings.json` file, and a `settings.local.json` outside a `.claude` directory, SHALL NOT be protected.
+The names `.claude` and `settings.local.json` SHALL be compared in any case; an exclude glob SHALL NOT be folded.
 
 #### Scenario: Reading and printing
 - **WHEN** the payload is a Read of `.claude/settings.local.json`, a Bash `cat .claude/settings.local.json`, or
@@ -34,8 +35,8 @@ A `settings.json` file, and a `settings.local.json` outside a `.claude` director
 - **THEN** the guard exits 2
 
 #### Scenario: Symlink and copy
-- **WHEN** a Read names a symlink that resolves to the file, or a command copies the file to any path or directory
-  that is not itself a protected path
+- **WHEN** a Read names a symlink that resolves to the file, or a command copies, moves or links the file to a name that
+  is not protected, or into a `.claude` directory other than its own
 - **THEN** the guard exits 2
 
 #### Scenario: Symlinked directories and directory copies
@@ -43,7 +44,23 @@ A `settings.json` file, and a `settings.local.json` outside a `.claude` director
   command is `cp -r .claude /tmp/x`, `mv .claude/ x`, `ln -s .claude x`, or
   `cp .claude/settings.local.json $D/`
 - **THEN** the guard exits 2
-- **AND** `cp -r .claude backup/` (an existing directory) and a copy of a whole project root exit 0
+- **AND** a copy of a whole project root and a copy of a template onto the file exit 0
+
+#### Scenario: Copies into another .claude directory
+- **WHEN** the command is `cp .claude/settings.local.json other/.claude/`, `cp -r .claude backup/`,
+  `ln -s .claude/settings.local.json other/.claude/`, `rsync -a .claude other/` or
+  `install .claude/settings.local.json other/.claude/settings.local.json`
+- **THEN** the guard exits 2
+
+#### Scenario: Names in another case
+- **WHEN** the payload is a Read of `.CLAUDE/SETTINGS.LOCAL.JSON`, `cat .Claude/settings.local.json`, or a recursive
+  search of a directory holding `.Claude/Settings.Local.json`, with or without `--exclude=settings.local.json`
+- **THEN** the guard exits 2
+- **AND** the same search with `--exclude=Settings.Local.json` exits 0
+
+#### Scenario: Pieces of a Grep glob
+- **WHEN** a Grep glob is `*.{md,txt},settings.local.json` and the tree holds the file, or `*.{md},.env`
+- **THEN** the guard exits 2
 
 #### Scenario: Directory changes
 - **WHEN** the command is `sudo -D .claude cat settings.local.json`, `tar -C .claude -c settings.local.json`,
@@ -55,7 +72,7 @@ A `settings.json` file, and a `settings.local.json` outside a `.claude` director
   `rsync -R <link>/settings.local.json other/.claude/`, `sudo -nD .claude cat settings.local.json`, or
   `rg KEY sub/.claude -g '!.claude/**'`
 - **THEN** the guard exits 2
-- **AND** `cp -rT .claude other/.claude` and `rg KEY sub/.claude -g '!sub/.claude/**'` exit 0
+- **AND** `rg KEY sub/.claude -g '!sub/.claude/**'` exits 0
 
 #### Scenario: Recursive walks
 - **WHEN** the command is `grep -rn KEY .` or `find . -type f -exec cat {} +` and a `.claude/settings.local.json` is

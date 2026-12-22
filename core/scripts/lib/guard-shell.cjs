@@ -256,7 +256,7 @@ function R(rule, name, detail) { return { allow: false, rule, name, detail }; }
 // An env-file-read refusal, with the route of the file it names.
 const readRefusal = (name) => R('env-file-read', name, name === P.SETTINGS_LABEL ? SETTINGS_ROUTE : ENV_ROUTE);
 // The same for the first protected file a recursive walk found.
-const walkRefusal = (hit) => (P.lastSegment(hit) === P.SETTINGS_FILE
+const walkRefusal = (hit) => (P.isNamed(P.lastSegment(hit), P.SETTINGS_FILE)
   ? R('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + RECURSIVE_ROUTE)
   : R('env-file-read', P.lastSegment(hit), RECURSIVE_ROUTE));
 const base = (t) => path.basename(String(t));
@@ -507,9 +507,12 @@ function parseSearch(ex, from, kind) {
   return info;
 }
 
+// Does an include pattern take this name? For the settings file, in any case.
+const takes = (g, name) => P.fnmatch(g, name) || (P.isNamed(name, P.SETTINGS_FILE) && P.fnmatch(g.toLowerCase(), P.SETTINGS_FILE));
+
 function searchVisible(info) {
   return (name) => {
-    if (info.includes.length && !info.includes.some((g) => P.fnmatch(g, name))) return false;
+    if (info.includes.length && !info.includes.some((g) => takes(g, name))) return false;
     return !info.excludes.some((g) => P.fnmatch(g, name));
   };
 }
@@ -662,9 +665,9 @@ function copyExempt(prog, ex, from, state) {
   return destOk ? 'all' : new Set();
 }
 
-// CON-315: does this copy, move or link put the settings file somewhere it is no
-// longer protected? The file is only protected under .claude, so the path it ends
-// up at must be protected too, whether the source is the file or its directory.
+// CON-315: does this copy, move or link take the settings file out of its own
+// .claude directory, to another one or to a name that is not protected? The source
+// may be the file or its directory.
 function copyLosesSettings(prog, ex, from, state) {
   let { operands: sources, target, opts } = copyArgs(prog, ex, from);
   let dest = target;
@@ -680,11 +683,17 @@ function copyLosesSettings(prog, ex, from, state) {
   // ln -n replaces a link to a directory instead of writing into it.
   let unclear = !!opts.unclear;
   if (opts.noDeref && isLink(to, state)) unclear = true; // guard-mutation:copy-noderef
-  // The directory a result lands in must be a known .claude.
-  const isClaude = (p) => path.basename(path.resolve(state.vcwd, p)) === '.claude'
-    || path.basename(P.realForm(p, state.vcwd) || '') === '.claude';
-  const keepsFile = (result) => P.isProtectedName(P.lastSegment(result))
-    || (P.lastSegment(result) === P.SETTINGS_FILE && isClaude(path.posix.dirname(result)));
+  const followed = (p) => P.realForm(p, state.vcwd) || path.resolve(state.vcwd, p);
+  const sameDir = (a, b) => !/[$\u0001]/.test(followed(a) + followed(b)) && followed(a) === followed(b);
+  const isClaude = (p) => P.isNamed(path.basename(path.resolve(state.vcwd, p)), '.claude') || P.isNamed(path.basename(followed(p)), '.claude');
+  // The file may stay in its own directory, or move to an env name outside any .claude.
+  const keepsFile = (from, result) => {
+    const name = P.lastSegment(result);
+    const dir = path.posix.dirname(result);
+    if (sameDir(from, dir)) return P.isProtectedName(name) || P.isNamed(name, P.SETTINGS_FILE);
+    if (isClaude(dir)) return false; // guard-mutation:copy-other-claude
+    return P.isProtectedName(name);
+  };
   const lost = (src) => {
     const abs = path.resolve(state.vcwd, src);
     const real = P.realForm(src, state.vcwd);
@@ -700,7 +709,7 @@ function copyLosesSettings(prog, ex, from, state) {
     if (opts.exchange && P.namesSettings(result, state.vcwd)) return true; // guard-mutation:copy-exchange
     if (P.namesSettings(src, state.vcwd) || (real && P.namesSettings(real, '/'))) {
       if (unclear) return true; // guard-mutation:copy-unclear
-      if (!keepsFile(result)) return true; // guard-mutation:settings-copy
+      if (!keepsFile(path.dirname(followed(src)), result)) return true; // guard-mutation:settings-copy
     }
     const roots = P.hasGlob(path.basename(abs)) ? P.expandGlobOperand(abs) : [abs];
     // "dir/." (and "dir/" for rsync) copies what is in the directory, not the directory.
@@ -711,7 +720,7 @@ function copyLosesSettings(prog, ex, from, state) {
       if (unclear) return true;
       let landed = contents || !into ? to : path.posix.join(to, path.basename(root));
       if (kept !== null) landed = path.posix.join(to, src.split('/./').pop());
-      if (!isClaude(landed)) return true; // guard-mutation:settings-copy-dir
+      if (!sameDir(root, landed)) return true; // guard-mutation:settings-copy-dir
       return false;
     });
   };
@@ -1039,7 +1048,7 @@ function judgeProgram({ cmd, ctx, state, prev, next, ex, u }) {
           (before === '!' || before === '-not' ? neg : pos).push(args[i + 1].text);
         }
       }
-      const visible = (n) => (pos.length === 0 || pos.some((g) => P.fnmatch(g, n))) && !neg.some((g) => P.fnmatch(g, n));
+      const visible = (n) => (pos.length === 0 || pos.some((g) => takes(g, n))) && !neg.some((g) => P.fnmatch(g, n));
       const hit = walkOperands(starts, state, visible, null);
       if (hit) return walkRefusal(hit); // guard-mutation:find-walk
     }

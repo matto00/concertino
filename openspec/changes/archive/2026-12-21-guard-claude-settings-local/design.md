@@ -45,9 +45,11 @@ only sees agent tool calls, and that does not change); closing limits that alrea
    limit that already applies to env files.
 5. **Copies.** For env files, copying into a directory is allowed because the name, and so the protection, survives.
    Copying this file elsewhere loses the `.claude` parent, so `cp`, `mv`, `ln`, `rsync` and `install` of the file, or of
-   a `.claude` directory holding it (also through a symlink, or as `dir/.`), are allowed only when the path the file
-   ends up at is itself protected: a protected env name, or `settings.local.json` under a known `.claude`. An
-   unresolved destination directory does not count. Copying a template onto the file and copying a whole project root
+   a `.claude` directory holding it (also through a symlink, or as `dir/.`), are refused when the result is in a
+   `.claude` directory other than the source's own, or has a name that is not protected. What stays allowed: the
+   source's own directory, and a protected env name outside any `.claude`. A directory holding the file may therefore
+   only be copied onto itself. Directories are compared by real path; an unresolved one never matches. Copying a
+   template onto the file and copying a whole project root
    stay allowed. Options are read per program (`-f` is a flag for `cp`, a filter for `rsync`; a short cluster holding
    `t` names the target directory, except for `rsync`). The options that change the result path are read too: `-T`
    (the destination is the exact result), `ln -n` on a symlinked destination, `cp --parents` and `rsync -R` (the source
@@ -57,6 +59,11 @@ only sees agent tool calls, and that does not change); closing limits that alrea
 6. **Refusal route.** Same rule id `env-file-read`, its own detail text: Claude Code loads the file into the
    environment; test a variable by name with `[ -n "${VAR:-}" ]`; search code with `git grep`; for a recursive search
    add `--exclude=settings.local.json`. `Matched:` shows `.claude/settings.local.json`.
+6a. **Case.** `.claude` and `settings.local.json` are compared in any case on every route (path, globs, walks, text,
+   include and `find -name` patterns), for filesystems that fold case. Exclude globs are matched against the real name,
+   so folding never makes a file count as hidden when the tool would still search it. Env-file names are not folded.
+6b. **Grep glob pieces.** A part with braces reaches `rg` whole; its pieces at commas outside braces are judged too,
+   as positive globs only.
 7. **Mutation markers.** Each new deciding line carries its own `guard-mutation:<id>` comment with a case in
    `test/agent-guard-mutation.test.js`.
 8. **Unresolved parents and directories** (parity with env files, which are refused under any parent).

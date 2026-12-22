@@ -40,17 +40,31 @@ function homed(text) {
   return String(text).replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => home);
 }
 
+// The two names are compared in any case: on a filesystem that folds case,
+// .Claude/Settings.Local.json is the same file. Exclude globs are not folded.
+function isNamed(name, want) {
+  if (name.toLowerCase() === want) return true; // guard-mutation:settings-case
+  return name === want;
+}
+
+// The names in `dir` that are the settings file.
+function settingsNames(dir) {
+  try { return fs.readdirSync(dir).filter((n) => isNamed(n, SETTINGS_FILE)); } catch (_) { return []; }
+}
+
 // For a path a tool call names: resolved, with nothing unresolved in it.
 function isSettingsFile(p, cwd) {
   const segs = path.resolve(cwd, p).split('/');
-  if (segs[segs.length - 1] === SETTINGS_FILE && segs[segs.length - 2] === '.claude') return true; // guard-mutation:settings-path
+  if (isNamed(segs[segs.length - 1], SETTINGS_FILE) && isNamed(segs[segs.length - 2] || '', '.claude')) return true; // guard-mutation:settings-path
   return false;
 }
 
 // For a path or glob in a command or a Grep glob, seen from `cwd`. Returns true
 // when it names the file. `dot` is the rule of design decisions 3 and 8.
 function namesSettings(text, cwd) {
-  const n = path.posix.normalize(String(text));
+  let n = path.posix.normalize(String(text));
+  const folded = n.toLowerCase();
+  if (folded !== n) n = folded; // guard-mutation:settings-case-glob
   const last = lastSegment(n);
   const glob = hasGlob(last);
   if (glob ? !fnmatch(last, SETTINGS_FILE) : last !== SETTINGS_FILE) return false;
@@ -63,7 +77,7 @@ function namesSettings(text, cwd) {
     return (fnmatch(d, '.claude') && (d[0] === '.' || d.includes('claude'))) || last.includes('settings.local');
   }
   const parent = path.basename(path.resolve(cwd, dir));
-  if (parent === '.claude') return true; // guard-mutation:settings-parent
+  if (isNamed(parent, '.claude')) return true; // guard-mutation:settings-parent
   if (!UNRESOLVED.test(parent)) return dir === '.' && spelled;
   if (!glob) return true; // guard-mutation:settings-unresolved
   return dir === '.' ? last.includes('settings') : spelled;
@@ -108,8 +122,27 @@ function globMatchesPath(glob, file) {
 
 // The Grep tool's glob string as the tool passes it on: split on white space,
 // then on commas in the parts without braces.
+// A part with braces is passed whole by the tool; its pieces at commas outside
+// braces are judged as well, and only as positive globs.
 function splitGlob(glob) {
-  return String(glob).split(/\s+/).filter(Boolean).flatMap((p) => (/[{}]/.test(p) ? [p] : p.split(',').filter(Boolean)));
+  const out = [];
+  for (const part of String(glob).split(/\s+/).filter(Boolean)) {
+    if (!/[{}]/.test(part)) { out.push(...part.split(',').filter(Boolean)); continue; }
+    out.push(part);
+    const pieces = outerPieces(part);
+    if (pieces.length > 1) out.push(...pieces.filter((p) => p && p[0] !== '!')); // guard-mutation:grep-split-braced
+  }
+  return out;
+}
+
+function outerPieces(part) {
+  const pieces = ['']; let depth = 0;
+  for (const c of part) {
+    if (c === '{') depth++;
+    if (c === '}') depth--;
+    if (c === ',' && depth === 0) pieces.push(''); else pieces[pieces.length - 1] += c;
+  }
+  return pieces;
 }
 
 // The alternatives of a glob, or null when it cannot be read reliably.
@@ -123,7 +156,7 @@ function alternatives(glob) {
 function takesSettings(glob) {
   const alts = alternatives(glob);
   if (!alts) return true; // guard-mutation:glob-unreadable
-  return (alts || [glob]).some((a) => fnmatch(lastSegment(a), SETTINGS_FILE));
+  return (alts || [glob]).some((a) => fnmatch(lastSegment(a).toLowerCase(), SETTINGS_FILE));
 }
 
 // Does this exclude glob leave out the file `below` (its path under the operand)
@@ -145,7 +178,7 @@ function excludeHidesSettings(glob, operand, cwd, below) {
     const name = a.replace(/\/$/, '');
     if (!name.includes('/')) {
       if (dirs.some((d) => fnmatch(name, d))) return true; // guard-mutation:rg-dir-prune
-      if (name === a && fnmatch(name, SETTINGS_FILE)) return true; // guard-mutation:rg-file-exclude
+      if (name === a && fnmatch(name, lastSegment(rel))) return true; // guard-mutation:rg-file-exclude
       return false;
     }
     if (UNRESOLVED.test(seen)) return false;
@@ -169,7 +202,7 @@ function globsReachHidden(globs) {
   return globs.some(({ g, neg }) => {
     if (neg) return false;
     const alts = alternatives(g);
-    return !alts || alts.some((a) => a.split('/').some((s) => s !== '' && fnmatch(s, '.claude')));
+    return !alts || alts.some((a) => a.split('/').some((s) => s !== '' && fnmatch(s.toLowerCase(), '.claude')));
   });
 }
 
@@ -183,9 +216,12 @@ function searchesSettings(operand, cwd, globs, entersHidden) {
   const roots = [abs];
   if (real) roots.push(real); // guard-mutation:settings-rg-real
   return roots.some((root) => {
-    if (holdsSettings(root)) return globsSearch(globs, operand, cwd, SETTINGS_FILE); // guard-mutation:settings-dir
+    if (holdsSettings(root)) { // guard-mutation:settings-dir
+      const names = settingsNames(root);
+      return (names.length ? names : [SETTINGS_FILE]).some((n) => globsSearch(globs, operand, cwd, n));
+    }
     if (!walks) return false;
-    const visible = (name, full) => name === SETTINGS_FILE && globsSearch(globs, operand, cwd, path.relative(root, full));
+    const visible = (name, full) => isNamed(name, SETTINGS_FILE) && globsSearch(globs, operand, cwd, path.relative(root, full));
     if (walkFindsProtected(root, visible, null)) return true; // guard-mutation:settings-glob-walk
     return false;
   });
@@ -193,7 +229,7 @@ function searchesSettings(operand, cwd, globs, entersHidden) {
 
 // Is `dir` a .claude directory that holds the file?
 function holdsSettings(dir) {
-  return path.basename(dir) === '.claude' && (UNRESOLVED.test(dir) || fs.existsSync(path.join(dir, SETTINGS_FILE)));
+  return isNamed(path.basename(dir), '.claude') && (UNRESOLVED.test(dir) || settingsNames(dir).length > 0);
 }
 
 // fnmatch-style glob matching without a regular expression, so that a hostile
@@ -287,9 +323,9 @@ function protectedIn(text, cwd) {
 // A settings file named in code or prose: a path to it, or its bare name
 // together with a mention of .claude anywhere in the text.
 function settingsInCode(token, text, cwd) {
-  if (lastSegment(token) !== SETTINGS_FILE) return false;
+  if (!isNamed(lastSegment(token), SETTINGS_FILE)) return false;
   if (namesSettings(token, cwd || '/')) return true;
-  return path.posix.dirname(token) === '.' && /\.claude(?![\w-])/.test(text);
+  return path.posix.dirname(token) === '.' && /\.claude(?![\w-])/i.test(text);
 }
 
 // Free text (prose, a quoted script, a shell heredoc) that mentions a protected
@@ -302,9 +338,10 @@ function textMentionsProtected(text, cwd) {
   }
   // Split first: one regular expression over the whole text takes quadratic time.
   for (const piece of text.split(/[\s'"():;|&<>`=@,]+/)) {
-    const k = piece.lastIndexOf(SETTINGS_FILE);
-    if (k < 0 || /[\w.-]/.test(piece.charAt(k + SETTINGS_FILE.length))) continue;
-    if (settingsInCode(piece.slice(0, k + SETTINGS_FILE.length), text, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-mention
+    const low = piece.toLowerCase();
+    const k = low.lastIndexOf(SETTINGS_FILE);
+    if (k < 0 || /[\w.-]/.test(low.charAt(k + SETTINGS_FILE.length))) continue;
+    if (settingsInCode(low.slice(0, k + SETTINGS_FILE.length), text, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-mention
   }
   return null;
 }
@@ -350,7 +387,7 @@ function walkFindsProtected(root, visible, skipDir) {
         if (depth < 6) queue.push([path.join(dir, e.name), depth + 1]);
       } else if (isProtectedName(e.name) && visible(e.name, path.join(dir, e.name))) {
         return path.join(dir, e.name);
-      } else if (e.name === SETTINGS_FILE && path.basename(dir) === '.claude' && visible(e.name, path.join(dir, e.name))) { // guard-mutation:settings-walk
+      } else if (isNamed(e.name, SETTINGS_FILE) && isNamed(path.basename(dir), '.claude') && visible(e.name, path.join(dir, e.name))) { // guard-mutation:settings-walk
         return path.join(dir, e.name);
       }
     }
@@ -370,6 +407,6 @@ function expandGlobOperand(abs) {
 
 module.exports = {
   isProtectedName, lastSegment, hasGlob, fnmatch, globMatchesProtected, wordGlobMatchesProtected,
-  SETTINGS_FILE, SETTINGS_LABEL, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
+  SETTINGS_FILE, SETTINGS_LABEL, isNamed, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
   protectedIn, textMentionsProtected, quotedProtected, PROC_ENVIRON, procEnviron, expandGlobOperand, walkFindsProtected, SAMPLE_NAMES,
 };
