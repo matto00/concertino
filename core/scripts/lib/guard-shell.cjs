@@ -11,8 +11,10 @@ const { parse, ParseError, SUB, LIT, braceExpand } = require('./shell-words.cjs'
 const P = require('./guard-paths.cjs');
 
 const ENV_ROUTE = 'To see which keys an env file sets, run node scripts/concertino/env-keys.cjs on it. It prints key names only. To find code that uses a setting, search tracked files with git grep.';
-const RECURSIVE_ROUTE = 'A recursive search prints the matching lines of any env file below the directory. Search tracked files with git grep, or add --exclude=\'.env*\' --exclude=\'*.env\' to the search.';
+const RECURSIVE_ROUTE = 'A recursive search prints the matching lines of any env file below the directory. Search tracked files with git grep, or add --exclude=\'.env*\' --exclude=\'*.env\' --exclude=settings.local.json to the search.';
+const SETTINGS_ROUTE = 'Claude Code loads .claude/settings.local.json into the environment, so test a variable by name: [ -n "${VAR:-}" ]. To find code that uses a setting, search tracked files with git grep. For a recursive search, add --exclude=settings.local.json.';
 const PROC_ROUTE = 'A process environment holds secrets. To check one setting, use the running app\'s health or config endpoint, or ask your caller.';
+const GLOB_ROUTE = 'A glob makes this search read ignored files. Filter by `type` (--type), which keeps ignore rules so a gitignored settings file stays out, or add a negated glob after the positive one: !settings.local.json.';
 const DUMP_ROUTE = 'Do not print the whole environment. To see which keys a project sets, run node scripts/concertino/env-keys.cjs on its env file. It prints key names only.';
 const INPLACE_ROUTE = 'Change files with the Write/Edit tools. To apply a change for a mutation check, use git apply on a patch.';
 
@@ -26,7 +28,7 @@ const SCRIPT_FIRST = new Set(['sed', 'awk', 'gawk', 'mawk', 'jq', 'yq']);
 const IN_PLACE_AGENTS = new Set(['concertino-executor', 'concertino-evaluator']);
 
 const WRAPPERS = {
-  sudo: { argFlags: ['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-T', '-U', '-R'] },
+  sudo: { argFlags: ['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-T', '-U', '-R', '--chdir'] },
   doas: { argFlags: ['-u', '-C'] },
   nice: { argFlags: ['-n', '--adjustment'] },
   nohup: {}, time: {}, command: {}, builtin: {}, setsid: {},
@@ -251,6 +253,12 @@ function psShowsEnvironment(args) {
 }
 
 function R(rule, name, detail) { return { allow: false, rule, name, detail }; }
+// An env-file-read refusal, with the route of the file it names.
+const readRefusal = (name) => R('env-file-read', name, name === P.SETTINGS_LABEL ? SETTINGS_ROUTE : ENV_ROUTE);
+// The same for the first protected file a recursive walk found.
+const walkRefusal = (hit) => (P.isNamed(P.lastSegment(hit), P.SETTINGS_FILE)
+  ? R('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + RECURSIVE_ROUTE)
+  : R('env-file-read', P.lastSegment(hit), RECURSIVE_ROUTE));
 const base = (t) => path.basename(String(t));
 
 // ---------- word expansion -----------------------------------------------------
@@ -260,6 +268,7 @@ function expand(word, state) {
     const n = a || b;
     return Object.prototype.hasOwnProperty.call(state.vars, n) ? state.vars[n] : m;
   });
+  v = P.homed(v); // a leading ~, $HOME or ${HOME}
   const unknown = v.includes('$');
   const text = v.split(LIT).join('$');
   const alts = word.alts && word.alts.length > 1 ? braceExpand(text) : [text];
@@ -269,11 +278,134 @@ function expand(word, state) {
 function fileExists(text, state) {
   try { return fs.existsSync(path.resolve(state.cwd, text)); } catch (_) { return false; }
 }
+function isLink(text, state) {
+  try { return fs.lstatSync(path.resolve(state.cwd, text)).isSymbolicLink(); } catch (_) { return false; }
+}
 function isDir(text, state) {
   try { return fs.statSync(path.resolve(state.cwd, text)).isDirectory(); } catch (_) { return false; }
 }
 
+// ---------- directory tracking -------------------------------------------------------
+// state.cwd and state.cwdUnknown are where walks and file tests look. state.vcwd
+// is the same directory with each unknown part spelled "$" (CON-315), so that the
+// last segment of an unresolved target is kept: cd "$X/.claude" is still .claude.
+const snapshot = (s) => ({ cwd: s.cwd, cwdUnknown: s.cwdUnknown, vcwd: s.vcwd, stack: s.stack.slice(), vars: { ...s.vars } });
+const known = (a) => !a.unknown && !a.dynamic && a.text !== '-' && !a.text.startsWith('~');
+function unknownDir(a) {
+  const tail = path.basename(a.text);
+  return /[$\u0001]/.test(tail) || tail === '-' || tail.startsWith('~') ? '/$' : '/$/' + tail;
+}
+function changeDir(state, a) {
+  if (known(a)) {
+    state.cwd = path.resolve(state.cwd, a.text); state.vars.PWD = state.cwd; state.cwdUnknown = false;
+    state.vcwd = path.resolve(state.vcwd, a.text);
+  } else { state.cwdUnknown = true; state.vcwd = unknownDir(a); }
+}
+const UNKNOWN_DIR = { text: '-', unknown: true, dynamic: false };
+
+function cd(args, state) {
+  const arg = args.find((e) => !e.text.startsWith('-'));
+  if (arg) return changeDir(state, arg);
+  if (args.some((e) => e.text === '-')) return changeDir(state, UNKNOWN_DIR);
+  const home = state.vars.HOME || P.homed('~');
+  return changeDir(state, { text: home, unknown: home.includes('$'), dynamic: false });
+}
+
+function pushd(args, state) {
+  if (args.some((e) => e.text === '-n')) return;
+  state.stack.push({ cwd: state.cwd, cwdUnknown: state.cwdUnknown, vcwd: state.vcwd });
+  const arg = args.find((e) => !/^[-+]/.test(e.text));
+  changeDir(state, arg || UNKNOWN_DIR);
+}
+
+function popd(state) {
+  const top = state.stack.pop();
+  if (top) Object.assign(state, top);
+}
+
+// The short flags of each program that take a value, to read a cluster.
+const VALUE_FLAGS = { env: 'uSC', sudo: 'ughpCDrtTUR', make: 'CfIoWEjlO', tar: 'fbCHTXIgKNVFL' };
+const CHDIR_FLAG = { env: 'C', sudo: 'D', make: 'C', tar: 'C' };
+
+// The directories that -C/-D, clustered or attached, and --chdir/--directory (or
+// a prefix of them) name among the words of one program.
+function toolDirs(tool, ex, from, to) {
+  const letter = CHDIR_FLAG[tool];
+  const long = tool === 'env' || tool === 'sudo' ? 'chdir' : 'directory';
+  const dirs = [];
+  for (let i = from; i < to; i++) {
+    const t = ex[i].text;
+    const m = /^--([a-z]+)(=|$)/.exec(t);
+    if (m && m[1].length >= 3 && long.startsWith(m[1])) {
+      if (m[2]) dirs.push({ ...ex[i], text: t.slice(m[0].length) });
+      else if (ex[i + 1]) dirs.push(ex[++i]);
+      continue;
+    }
+    const rest = clusterValue(t, letter, VALUE_FLAGS[tool]);
+    if (rest === null) continue;
+    if (rest) dirs.push({ ...ex[i], text: rest });
+    else if (ex[i + 1]) dirs.push(ex[++i]);
+  }
+  return dirs;
+}
+
+// tar's old form, without a dash ("tar cfC a.tar dir"): the values follow in the
+// order of the letters that take one.
+function oldTarDirs(ex, from) {
+  const word = ex[from] ? ex[from].text : '';
+  if (!/^[A-Za-z]+$/.test(word)) return [];
+  const values = [...word].filter((c) => VALUE_FLAGS.tar.includes(c));
+  const at = values.indexOf('C');
+  const dir = at >= 0 ? ex[from + 1 + at] : null;
+  if (dir) return [dir]; // guard-mutation:tar-old-style
+  return [];
+}
+
+// The directories that env -C, sudo -D, git -C, tar -C and make -C change to, for
+// this command only.
+function commandDirs(u, ex, start) {
+  const dirs = [];
+  let wrapper = null; let from = 0;
+  const flush = (to) => { if (wrapper) dirs.push(...toolDirs(wrapper, ex, from, to)); };
+  for (let i = start; i < u.progIdx; i++) {
+    const name = base(ex[i].text);
+    if (name === 'env') { flush(i); wrapper = 'env'; from = i + 1; continue; }
+    if (name === 'sudo') { flush(i); wrapper = 'sudo'; from = i + 1; } // guard-mutation:chdir-sudo
+  }
+  flush(u.progIdx);
+  if (u.prog === 'git') {
+    const sub = gitSubcommand(ex.slice(u.progIdx + 1));
+    for (let i = u.progIdx + 1; i < u.progIdx + 1 + sub; i++) if (ex[i].text === '-C' && ex[i + 1]) dirs.push(ex[++i]);
+  }
+  if (u.prog === 'tar') dirs.push(...toolDirs('tar', ex, u.progIdx + 1, ex.length), ...oldTarDirs(ex, u.progIdx + 1)); // guard-mutation:chdir-tar
+  if (u.prog === 'make' || u.prog === 'gmake') dirs.push(...toolDirs('make', ex, u.progIdx + 1, ex.length)); // guard-mutation:chdir-make
+  return dirs;
+}
+
 // ---------- wrappers -------------------------------------------------------------
+// Where `letter` stands in a short-flag word such as -nD or -sCdir: null when it
+// does not (another flag before it takes the rest as its value), else the rest of
+// the word, which is empty when the value is the next word.
+function clusterValue(t, letter, takesValue) {
+  if (!/^-[^-]/.test(t)) return null;
+  for (let k = 1; k < t.length; k++) {
+    if (t[k] === letter) return t.slice(k + 1);
+    if (takesValue.includes(t[k])) return null;
+  }
+  return null;
+}
+
+// Does a wrapper flag take the next word as its value? A cluster does when its
+// first value letter is its last character. --chd is short for --chdir.
+function takesNext(argFlags, t) {
+  if (argFlags.includes(t)) return true;
+  if (t.startsWith('--')) return t.length >= 5 && '--chdir'.startsWith(t) && argFlags.includes('--chdir');
+  for (let k = 1; k < t.length; k++) {
+    if (argFlags.includes('-' + t[k])) return k === t.length - 1; // guard-mutation:wrapper-cluster
+  }
+  return false;
+}
+
 function skipWrapperArgs(name, words, j) {
   const spec = WRAPPERS[name];
   const argFlags = spec.argFlags || [];
@@ -282,7 +414,7 @@ function skipWrapperArgs(name, words, j) {
     const t = words[j].text;
     if (t === '--') { j++; break; }
     if (t.startsWith('-') && t.length > 1) {
-      j += argFlags.includes(t) ? 2 : 1;
+      j += takesNext(argFlags, t) ? 2 : 1;
       continue;
     }
     if (pos > 0) { pos--; j++; continue; }
@@ -328,16 +460,22 @@ const SEARCH_SPECS = {
 
 function parseSearch(ex, from, kind) {
   const spec = SEARCH_SPECS[kind];
-  const info = { patterns: [], operands: [], shorts: new Set(), longs: new Set(), includes: [], excludes: [], excludeDirs: [], uCount: 0 };
+  const info = { patterns: [], operands: [], shorts: new Set(), longs: new Set(), includes: [], excludes: [], excludeDirs: [], globs: [], uCount: 0 };
   let onlyOperands = false;
-  const addGlob = (list, other, v) => { if (v.startsWith('!') && other) other.push(v.slice(1)); else list.push(v); };
+  // rg's globs are also kept in order, --iglob ones in lower case (the name is lower case).
+  const addGlob = (flag, value) => {
+    const v = flag === 'iglob' ? value.toLowerCase() : value;
+    const neg = v.startsWith('!');
+    info.globs.push({ g: neg ? v.slice(1) : v, neg });
+    if (neg) info.excludes.push(v.slice(1)); else info.includes.push(v);
+  };
   // Records a flag's value, given its text and the index of the word that holds it.
   const addVal = (flag, v, idx) => {
     if (flag === 'e' || flag === 'regexp' || flag === 'f' || flag === 'file') info.patterns.push(idx);
     else if (flag === 'include') info.includes.push(v);
     else if (flag === 'exclude') info.excludes.push(v);
     else if (flag === 'exclude-dir') info.excludeDirs.push(v);
-    else if (flag === 'g' || flag === 'glob' || flag === 'iglob') addGlob(info.includes, info.excludes, v);
+    else if (flag === 'g' || flag === 'glob' || flag === 'iglob') addGlob(flag, v);
   };
   for (let i = from; i < ex.length; i++) {
     const t = ex[i].text;
@@ -369,9 +507,12 @@ function parseSearch(ex, from, kind) {
   return info;
 }
 
+// Does an include pattern take this name? For the settings file, in any case.
+const takes = (g, name) => P.fnmatch(g, name) || (P.isNamed(name, P.SETTINGS_FILE) && P.caseForms(g).some((f) => P.fnmatch(f, P.SETTINGS_FILE)));
+
 function searchVisible(info) {
   return (name) => {
-    if (info.includes.length && !info.includes.some((g) => P.fnmatch(g, name))) return false;
+    if (info.includes.length && !info.includes.some((g) => takes(g, name))) return false;
     return !info.excludes.some((g) => P.fnmatch(g, name));
   };
 }
@@ -390,7 +531,10 @@ function walkOperands(texts, state, visible, skipDir) {
       for (const root of globbed ? P.expandGlobOperand(abs) : [abs]) {
         if (globbed && skipped(root)) continue;
         if (!isDir(root, { cwd: '/' })) continue;
-        const hit = P.walkFindsProtected(root, visible, skipDir);
+        let top = root;
+        const real = P.realForm(root, '/');
+        if (real) top = real; // guard-mutation:settings-walk-root
+        const hit = P.walkFindsProtected(top, visible, skipDir);
         if (hit) return hit;
       }
     }
@@ -454,24 +598,133 @@ function gitSubcommand(args) {
   return -1;
 }
 
-function copyExempt(ex, from, state) {
+// The options of each copier that take a value, per program: -f is a plain flag
+// for cp, mv and ln and a filter rule for rsync, where -t keeps times.
+const COPY_SHORT_VALUE = { cp: 'tS', mv: 'tS', ln: 'tS', install: 'tSmog', rsync: 'efTBM' };
+const COPY_LONG_VALUE = new Set(['--suffix', '--rsh', '--exclude', '--include', '--filter', '--mode', '--owner', '--group', '--strip-program', '--backup-dir', '--temp-dir']);
+// Short flags that change the path a result lands at, or keep what was there
+// under another name.
+const COPY_SHORT_EFFECT = {
+  cp: { T: 'exact', b: 'backup', S: 'backup' },
+  mv: { T: 'exact', b: 'backup', S: 'backup' },
+  ln: { T: 'exact', b: 'backup', S: 'backup', n: 'noDeref' },
+  install: { T: 'exact', b: 'backup', S: 'backup' },
+  rsync: { R: 'relative', b: 'backup' },
+};
+// The same as long options. GNU programs accept any prefix of one; rsync does not.
+const COPY_LONG_EFFECT = {
+  cp: { 'no-target-directory': 'exact', parents: 'parents', backup: 'backup', suffix: 'backup' },
+  mv: { 'no-target-directory': 'exact', backup: 'backup', suffix: 'backup', exchange: 'exchange' },
+  ln: { 'no-target-directory': 'exact', backup: 'backup', suffix: 'backup', 'no-dereference': 'noDeref' },
+  install: { 'no-target-directory': 'exact', backup: 'backup', suffix: 'backup' },
+  rsync: { relative: 'relative', backup: 'backup', 'backup-dir': 'backup' },
+};
+const attached = (word, text) => ({ ...word, text, alts: [text] });
+
+// The operands of a copy, the -t/--target-directory word when there is one, and
+// the options that change where a result lands.
+function copyArgs(prog, ex, from) {
   const operands = [];
-  let target = null;
+  const opts = {};
+  let target = null; let done = false;
   for (let i = from; i < ex.length; i++) {
     const t = ex[i].text;
-    if (t === '-t' || t === '--target-directory') { target = i + 1; i++; continue; }
-    if (t.startsWith('--target-directory=')) { target = i; continue; }
-    if (['-m', '-o', '-g', '-S', '-e', '-f', '--suffix', '--rsh', '--exclude', '--include', '--filter'].includes(t)) { i++; continue; }
-    if (t.startsWith('-') && t.length > 1) continue;
-    operands.push(i);
+    // An unquoted expansion on its own, or inside a flag, may be any option.
+    if (!done && !ex[i].quoted && (/^[$\u0001][^/]*$/.test(t) || /^-[^=]*[$\u0001]/.test(t))) opts.unclear = true;
+    if (!done && t === '--') { done = true; continue; }
+    if (done || !t.startsWith('-') || t.length < 2) { operands.push(ex[i]); continue; }
+    if (t.startsWith('--')) {
+      const eq = t.indexOf('=');
+      const name = t.slice(2, eq === -1 ? t.length : eq);
+      const rsync = prog === 'rsync';
+      if (!rsync && 'target-directory'.startsWith(name)) target = eq === -1 ? ex[++i] : attached(ex[i], t.slice(eq + 1));
+      else {
+        for (const [full, effect] of Object.entries(COPY_LONG_EFFECT[prog])) if (rsync ? full === name : full.startsWith(name)) opts[effect] = true;
+        if (COPY_LONG_VALUE.has(t)) i++;
+      }
+      continue;
+    }
+    for (let k = 1; k < t.length; k++) {
+      const effect = COPY_SHORT_EFFECT[prog][t[k]];
+      if (effect) opts[effect] = true;
+      if (!COPY_SHORT_VALUE[prog].includes(t[k])) continue;
+      const value = k + 1 < t.length ? attached(ex[i], t.slice(k + 1)) : ex[++i];
+      if (t[k] === 't' && prog !== 'rsync') target = value; // guard-mutation:copy-target
+      break;
+    }
   }
-  let destIdx;
-  if (target !== null) destIdx = target; else destIdx = operands.length ? operands[operands.length - 1] : -1;
-  if (destIdx < 0 || !ex[destIdx]) return new Set();
-  let dest = ex[destIdx].text;
-  if (dest.startsWith('--target-directory=')) dest = dest.slice('--target-directory='.length);
-  const destOk = P.isProtectedName(P.lastSegment(dest)) || dest.endsWith('/') || isDir(dest, state);
+  return { operands, target, opts };
+}
+
+function copyExempt(prog, ex, from, state) {
+  const { operands, target } = copyArgs(prog, ex, from);
+  const dest = target || operands[operands.length - 1];
+  if (!dest) return new Set();
+  const text = dest.text;
+  const destOk = P.isProtectedName(P.lastSegment(text)) || text.endsWith('/') || isDir(text, state) || P.namesSettings(text, state.vcwd);
   return destOk ? 'all' : new Set();
+}
+
+// CON-315: does this copy, move or link take the settings file out of its own
+// .claude directory, to another one or to a name that is not protected? The source
+// may be the file or its directory.
+function copyLosesSettings(prog, ex, from, state) {
+  let { operands: sources, target, opts } = copyArgs(prog, ex, from);
+  let dest = target;
+  if (!dest) {
+    dest = sources[sources.length - 1];
+    if (!dest) return false;
+    if (sources.length === 1) dest = attached(dest, '.'); // ln FILE links into this directory
+    else sources = sources.slice(0, -1);
+  }
+  const to = dest.text;
+  let into = target !== null || to.endsWith('/') || isDir(to, state);
+  if (opts.exact) into = false; // guard-mutation:copy-exact
+  // ln -n replaces a link to a directory instead of writing into it.
+  let unclear = !!opts.unclear;
+  if (opts.noDeref && isLink(to, state)) unclear = true; // guard-mutation:copy-noderef
+  const followed = (p) => P.realForm(p, state.vcwd) || path.resolve(state.vcwd, p);
+  const sameDir = (a, b) => !/[$\u0001]/.test(followed(a) + followed(b)) && followed(a) === followed(b);
+  const isClaude = (p) => P.isNamed(path.basename(path.resolve(state.vcwd, p)), '.claude') || P.isNamed(path.basename(followed(p)), '.claude');
+  // The file may stay in its own directory, or move to an env name outside any .claude.
+  const keepsFile = (from, result) => {
+    const name = P.lastSegment(result);
+    const dir = path.posix.dirname(result);
+    if (sameDir(from, dir)) return P.isProtectedName(name) || P.isNamed(name, P.SETTINGS_FILE);
+    if (isClaude(dir)) return false; // guard-mutation:copy-other-claude
+    return P.isProtectedName(name);
+  };
+  const lost = (src) => {
+    const abs = path.resolve(state.vcwd, src);
+    const real = P.realForm(src, state.vcwd);
+    const name = P.hasGlob(P.lastSegment(src)) ? P.SETTINGS_FILE : P.lastSegment(src);
+    // cp --parents and rsync -R keep the source path below the destination.
+    let kept = null;
+    if (opts.parents) kept = path.posix.join(path.posix.dirname(src), name); // guard-mutation:copy-parents
+    if (opts.relative) kept = path.posix.join(path.posix.dirname(src.split('/./').pop()), name); // guard-mutation:copy-relative
+    let result = into ? path.posix.join(to, name) : to;
+    if (kept !== null) result = path.posix.join(to, kept);
+    // A backup, or an exchange, puts what was there under another name.
+    if (opts.backup && P.namesSettings(result, state.vcwd)) return true; // guard-mutation:copy-backup
+    if (opts.exchange && P.namesSettings(result, state.vcwd)) return true; // guard-mutation:copy-exchange
+    if (P.namesSettings(src, state.vcwd) || (real && P.namesSettings(real, '/'))) {
+      if (unclear) return true; // guard-mutation:copy-unclear
+      if (!keepsFile(path.dirname(followed(src)), result)) return true; // guard-mutation:settings-copy
+    }
+    const roots = P.hasGlob(path.basename(abs)) ? P.expandGlobOperand(abs) : [abs];
+    // "dir/." (and "dir/" for rsync) copies what is in the directory, not the directory.
+    const contents = /(^|\/)\.\.?$/.test(src) || (prog === 'rsync' && src.endsWith('/'));
+    return roots.some((root) => {
+      const followed = P.realForm(root, '/');
+      if (!P.holdsSettings(root) && !(followed && P.holdsSettings(followed))) return false;
+      if (unclear) return true;
+      let landed = contents || !into ? to : path.posix.join(to, path.basename(root));
+      if (kept !== null) landed = path.posix.join(to, src.split('/./').pop());
+      if (!sameDir(root, landed)) return true; // guard-mutation:settings-copy-dir
+      return false;
+    });
+  };
+  return sources.some((e) => e.alts.some(lost));
 }
 
 function exemptIndexes(u, ex, cmd, state, nextXargsNonMeta, search) {
@@ -512,7 +765,7 @@ function exemptIndexes(u, ex, cmd, state, nextXargsNonMeta, search) {
     return set;
   }
   if (COPIERS.has(prog)) {
-    const c = copyExempt(ex, from, state);
+    const c = copyExempt(prog, ex, from, state);
     return c === 'all' ? 'all' : set;
   }
   if (search) { for (const i of search.patterns) set.add(i); return set; }
@@ -562,16 +815,16 @@ function judgeText(text, ctx, state) {
   if (ctx.depth > 6) return null;
   let parsed;
   try { parsed = parse(text); } catch (e) {
-    if (e instanceof ParseError) return fallbackText(text);
+    if (e instanceof ParseError) return fallbackText(text, state.vcwd);
     throw e;
   }
   return judgeCommands(parsed, { ...ctx, depth: ctx.depth + 1 }, state);
 }
 
 // What a parser failure leaves: a plain text search.
-function fallbackText(text) {
-  const name = P.textMentionsProtected(text);
-  if (name) return R('env-file-read', name, ENV_ROUTE);
+function fallbackText(text, cwd) {
+  const name = P.textMentionsProtected(text, cwd);
+  if (name) return readRefusal(name);
   if (P.PROC_ENVIRON.test(text)) return R('proc-environ', 'environ', PROC_ROUTE);
   if (/\bprintenv\b/.test(text)) return R('env-dump', 'printenv', DUMP_ROUTE);
   return null;
@@ -589,11 +842,11 @@ function judgeCommands(parsed, ctx, state) {
     const ids = c.subs || [];
     for (const [id, saved] of [...open]) {
       if (ids.includes(id)) continue;
-      state.cwd = saved.cwd; state.cwdUnknown = saved.cwdUnknown; state.vars = saved.vars;
+      Object.assign(state, saved);
       open.delete(id);
     }
     for (const id of ids) {
-      if (!open.has(id)) open.set(id, { cwd: state.cwd, cwdUnknown: state.cwdUnknown, vars: { ...state.vars } });
+      if (!open.has(id)) open.set(id, snapshot(state));
     }
     const list = stages.get(c.pipeline);
     const at = list.indexOf(c);
@@ -619,15 +872,15 @@ function judgeSimple(cmd, ctx, state, prev, next) {
   // Assigning a protected path to a variable: the later use cannot be judged.
   for (const a of cmd.assigns) {
     const v = expand(a.word.value, state);
-    const name = P.protectedIn(v.text);
-    if (name) return R('env-file-read', name, ENV_ROUTE);
+    const name = P.protectedIn(v.text, state.vcwd);
+    if (name) return readRefusal(name);
   }
   const start = stripKeywords(cmd.words);
   for (const r of cmd.redirs) {
     if (r.op !== '<' && r.op !== '<>') continue;
     const t = expand(r.target, state);
-    const name = P.protectedIn(t.text);
-    if (name) return R('env-file-read', name, ENV_ROUTE);
+    const name = P.protectedIn(t.text, state.vcwd);
+    if (name) return readRefusal(name);
     if (P.procEnviron(t.text)) return R('proc-environ', 'environ', PROC_ROUTE);
   }
   if (start >= cmd.words.length) {
@@ -647,21 +900,32 @@ function judgeSimple(cmd, ctx, state, prev, next) {
       const t = ex[i].text;
       const file = t === '-a' || t === '--arg-file' ? (ex[i + 1] ? ex[i + 1].text : '') : t.startsWith('--arg-file=') ? t.slice(11) : /^-a./.test(t) ? t.slice(2) : '';
       if (!file) continue;
-      const name = P.protectedIn(file);
-      if (name) return R('env-file-read', name, ENV_ROUTE);
+      const name = P.protectedIn(file, state.vcwd);
+      if (name) return readRefusal(name);
       if (P.procEnviron(file)) return R('proc-environ', 'environ', PROC_ROUTE);
     }
   }
+  const dirs = commandDirs(u, ex, start);
+  if (!dirs.length) return judgeProgram({ cmd, ctx, state, prev, next, ex, u });
+  // tar's -C is positional, so what stands before it is read from here too.
+  if (u.prog === 'tar') { // guard-mutation:tar-both
+    const r = judgeProgram({ cmd, ctx, state, prev, next, ex, u });
+    if (r) return r;
+  }
+  const saved = snapshot(state);
+  // An unknown target leaves cwd alone, so what walks look at is not widened away.
+  for (const d of dirs) { if (known(d)) changeDir(state, d); else state.vcwd = unknownDir(d); }
+  try { return judgeProgram({ cmd, ctx, state, prev, next, ex, u }); } finally { Object.assign(state, saved); }
+}
+
+function judgeProgram({ cmd, ctx, state, prev, next, ex, u }) {
   const prog = u.prog;
   const isShell = SHELLS.has(prog);
   const isInterp = INTERP.test(prog);
 
-  if (prog === 'cd') {
-    const arg = ex.slice(u.progIdx + 1).find((e) => !e.text.startsWith('-'));
-    if (arg && !arg.unknown && !arg.dynamic && arg.text !== '-' && !arg.text.startsWith('~')) { state.cwd = path.resolve(state.cwd, arg.text); state.vars.PWD = state.cwd; state.cwdUnknown = false; }
-    else state.cwdUnknown = true;
-    return null;
-  }
+  if (prog === 'cd') { cd(ex.slice(u.progIdx + 1), state); return null; }
+  if (prog === 'pushd') { pushd(ex.slice(u.progIdx + 1), state); return null; }
+  if (prog === 'popd') { popd(state); return null; }
 
   let r = ruleEnvDump(u, ex, cmd, state, prev);
   if (r) return r;
@@ -671,6 +935,11 @@ function judgeSimple(cmd, ctx, state, prev, next) {
   // Shells and eval run text: judge it as a command.
   if (isShell || prog === 'eval') {
     const args = ex.slice(u.progIdx + 1);
+    // A child shell's cd and variables end with it; eval runs in this shell.
+    const child = () => {
+      if (isShell) return snapshot(state); // guard-mutation:child-shell
+      return state;
+    };
     if (prog === 'eval') {
       r = judgeText(args.map((e) => e.text).join(' '), ctx, state);
       if (r) return r;
@@ -678,10 +947,10 @@ function judgeSimple(cmd, ctx, state, prev, next) {
       const k = args.findIndex((e) => /^-[A-Za-z]*c[A-Za-z]*$/.test(e.text));
       if (k >= 0) {
         const script = args.slice(k + 1).find((e) => !e.text.startsWith('-'));
-        if (script) { r = judgeText(script.text, ctx, state); if (r) return r; }
+        if (script) { r = judgeText(script.text, ctx, child()); if (r) return r; }
       }
-      for (const h of cmd.heredocs) { r = judgeText(h.body, ctx, state); if (r) return r; }
-      for (const w of cmd.hereStrings) { r = judgeText(expand(w, state).text, ctx, state); if (r) return r; }
+      for (const h of cmd.heredocs) { r = judgeText(h.body, ctx, child()); if (r) return r; }
+      for (const w of cmd.hereStrings) { r = judgeText(expand(w, state).text, ctx, child()); if (r) return r; }
     }
   }
 
@@ -689,10 +958,12 @@ function judgeSimple(cmd, ctx, state, prev, next) {
   let code = null;
   if (isInterp) {
     code = ex.slice(u.progIdx + 1).map((e) => e.text).concat(stdinTexts(cmd, state, null)).join('\n');
-    const q = P.quotedProtected(code);
-    if (q) return R('env-file-read', q, ENV_ROUTE);
+    const q = P.quotedProtected(code, state.vcwd);
+    if (q) return readRefusal(q);
     if (ENV_PRINT.some((re) => re.test(code)) || printsEnvironment(code)) return R('env-dump', 'environ', DUMP_ROUTE);
   }
+
+  if (COPIERS.has(prog) && copyLosesSettings(prog, ex, u.progIdx + 1, state)) return readRefusal(P.SETTINGS_LABEL);
 
   // env-file-read
   let search = null; let searchKind = null;
@@ -705,16 +976,33 @@ function judgeSimple(cmd, ctx, state, prev, next) {
   const xargsNext = nextIsXargsNonMeta(next, state);
   const exempt = exemptIndexes(u, ex, cmd, state, xargsNext, search);
   const shellOrInterp = isShell || isInterp;
-  let anyNamed = false;
+  let anyNamed = null;
   for (let i = 0; i < ex.length; i++) {
     const e = ex[i];
     let name = null;
-    if (/\s/.test(e.text) && !fileExists(e.text, state)) name = shellOrInterp ? P.textMentionsProtected(e.text) : null;
-    else for (const alt of e.alts) { name = name || P.protectedIn(alt); }
-    if (name && (exempt === 'all' || !exempt.has(i))) anyNamed = true; // an exempt pattern or filter names nothing
-    if (exempt !== 'all' && !exempt.has(i) && name) return R('env-file-read', name, ENV_ROUTE); // guard-mutation:env-file-read
+    if (/\s/.test(e.text) && !fileExists(e.text, state)) name = shellOrInterp ? P.textMentionsProtected(e.text, state.vcwd) : null;
+    else for (const alt of e.alts) { name = name || P.protectedIn(alt, state.vcwd); }
+    if (name && (exempt === 'all' || !exempt.has(i))) anyNamed = name; // an exempt pattern or filter names nothing
+    if (exempt !== 'all' && !exempt.has(i) && name) return readRefusal(name); // guard-mutation:env-file-read
   }
-  if (anyNamed && xargsNext) return R('env-file-read', 'xargs', ENV_ROUTE);
+  if (anyNamed && xargsNext) return readRefusal(anyNamed === P.SETTINGS_LABEL ? anyNamed : 'xargs');
+
+  // CON-315: rg and ag do not skip a .claude directory that is named as the target,
+  // and a positive glob makes rg read ignored files.
+  if (searchKind === 'rg' && (search.operands.length || !prev) && !search.longs.has('files')) {
+    const targets = search.operands.length ? search.operands.flatMap((i) => ex[i].alts) : ['.'];
+    // Each operand is kept as rg is given it: globs are matched against that, not the real path.
+    const operands = targets.flatMap((t) => {
+      const abs = path.resolve(state.vcwd, t);
+      if (!P.hasGlob(path.basename(abs))) return [t];
+      return P.expandGlobOperand(abs).map((m) => (path.isAbsolute(t) ? m : path.relative(state.vcwd, m)));
+    });
+    const globs = search.longs.has('glob-case-insensitive') ? search.globs.map((x) => ({ g: x.g.toLowerCase(), neg: x.neg })) : search.globs;
+    const hidden = search.longs.has('hidden') || search.shorts.has('.') || search.uCount >= 2 || P.globsReachHidden(globs);
+    if (operands.some((t) => P.searchesSettings(t, state.vcwd, globs, hidden))) { // guard-mutation:settings-search-shell
+      return R('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + GLOB_ROUTE);
+    }
+  }
 
   // Recursive search over a directory that holds an env file.
   if (searchKind === 'grep' || searchKind === 'rg' || (searchKind === 'gitgrep' && search.longs.has('no-index'))) {
@@ -727,7 +1015,7 @@ function judgeSimple(cmd, ctx, state, prev, next) {
       const dirs = search.operands.length ? search.operands.map((i) => ex[i]) : [{ text: '.', alts: ['.'], unknown: false, dynamic: false }];
       const skipDir = (n) => search.excludeDirs.some((g) => P.fnmatch(g, n));
       const hit = walkOperands(dirs, state, searchVisible(search), skipDir);
-      if (hit) return R('env-file-read', P.lastSegment(hit), RECURSIVE_ROUTE); // guard-mutation:recursive-search
+      if (hit) return walkRefusal(hit); // guard-mutation:recursive-search
     }
   }
   if (prog === 'find') {
@@ -740,7 +1028,7 @@ function judgeSimple(cmd, ctx, state, prev, next) {
       while (j < args.length && args[j].text !== ';' && args[j].text !== '+') j++;
       const inner = args.slice(i + 1, j).map((e) => "'" + e.text.replace(/'/g, "'\\''") + "'").join(' ');
       if (inner) { // guard-mutation:find-exec
-        r = judgeText(inner, ctx, state);
+        r = judgeText(inner, ctx, snapshot(state));
         if (r) return r;
       }
     }
@@ -760,9 +1048,9 @@ function judgeSimple(cmd, ctx, state, prev, next) {
           (before === '!' || before === '-not' ? neg : pos).push(args[i + 1].text);
         }
       }
-      const visible = (n) => (pos.length === 0 || pos.some((g) => P.fnmatch(g, n))) && !neg.some((g) => P.fnmatch(g, n));
+      const visible = (n) => (pos.length === 0 || pos.some((g) => takes(g, n))) && !neg.some((g) => P.fnmatch(g, n));
       const hit = walkOperands(starts, state, visible, null);
-      if (hit) return R('env-file-read', P.lastSegment(hit), RECURSIVE_ROUTE); // guard-mutation:find-walk
+      if (hit) return walkRefusal(hit); // guard-mutation:find-walk
     }
   }
 
@@ -775,8 +1063,8 @@ function judgeSimple(cmd, ctx, state, prev, next) {
 }
 
 function judgeShell(command, ctx) {
-  const state = { cwd: ctx.cwd, cwdUnknown: false, vars: { PWD: ctx.cwd } };
+  const state = { cwd: ctx.cwd, cwdUnknown: false, vcwd: ctx.cwd, stack: [], vars: { PWD: ctx.cwd } };
   return judgeText(command, { ...ctx, depth: -1 }, state);
 }
 
-module.exports = { judgeShell, fallbackText, ENV_ROUTE, PROC_ROUTE };
+module.exports = { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, GLOB_ROUTE, PROC_ROUTE };

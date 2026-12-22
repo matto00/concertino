@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./lib/guard-paths.cjs');
-const { judgeShell, fallbackText, ENV_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
+const { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, GLOB_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
 const { braceExpand } = require('./lib/shell-words.cjs');
 const F = require('./lib/follow-up-rules.cjs');
 
@@ -49,25 +49,41 @@ function refusalText(r) {
   return lines.join('\n') + '\n';
 }
 
+const settingsRefusal = () => refuse('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE);
+
 // A path from a Read or Grep call: judged by its name, and by the name of the
 // file it resolves to, so a symlink under another name is caught.
-function judgePath(p, cwd) {
+function judgePath(given, cwd) {
+  const p = P.homed(given);
   if (P.procEnviron(p)) return refuse('proc-environ', 'environ', PROC_ROUTE);
   const seg = P.lastSegment(p);
   if (P.isProtectedName(seg)) return refuse('env-file-read', seg, ENV_ROUTE); // guard-mutation:env-file-read-tool
+  if (P.isSettingsFile(p, cwd)) return settingsRefusal(); // guard-mutation:settings-read
   let real = null;
   try { real = fs.realpathSync(path.resolve(cwd, p)); } catch (_) { real = null; }
   if (real && P.isProtectedName(P.lastSegment(real))) return refuse('env-file-read', P.lastSegment(real), ENV_ROUTE); // guard-mutation:symlink-target
+  if (real && P.isSettingsFile(real, '/')) return settingsRefusal(); // guard-mutation:settings-read-target
   return null;
 }
 
-function judgeGlob(g) {
-  if (g.startsWith('!')) return null;
-  // Braces are expanded first: "*.{env,js}" is two globs.
-  for (const alt of braceExpand(g)) {
+// CON-315: a Grep reads the settings file when its target is a .claude directory
+// that holds it, or when a positive glob (which overrides ignore rules) can match
+// it anywhere below the target. A negated glob after it leaves it out.
+function judgeSearch(target, glob, cwd) {
+  const globs = P.splitGlob(typeof glob === 'string' ? glob : '').map((p) => (p.startsWith('!') ? { g: p.slice(1), neg: true } : { g: p, neg: false }));
+  if (P.searchesSettings(P.homed(target), cwd, globs, true)) return refuse('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + GLOB_ROUTE); // guard-mutation:settings-dir-tool
+  return null;
+}
+
+function judgeGlob(glob, base) {
+  // Split as the tool does; braces are expanded first: "*.{env,js}" is two globs.
+  let parts = [glob];
+  if (glob) parts = P.splitGlob(glob); // guard-mutation:grep-split
+  for (const alt of parts.filter((p) => !p.startsWith('!')).flatMap(braceExpand)) {
     const seg = P.lastSegment(alt);
     const name = P.isProtectedName(seg) ? seg : (P.hasGlob(seg) && P.wordGlobMatchesProtected(seg) ? seg : null);
     if (name) return refuse('env-file-read', name, ENV_ROUTE);
+    if (P.namesSettings(alt, base)) return settingsRefusal(); // guard-mutation:settings-glob
   }
   return null;
 }
@@ -130,7 +146,10 @@ function evaluateInner(payload, opts) {
   }
   if (tool === 'Grep') {
     if (typeof input.path === 'string') { const r = judgePath(input.path, cwd); if (r) return r; }
-    if (typeof input.glob === 'string') { const r = judgeGlob(input.glob); if (r) return r; }
+    const target = typeof input.path === 'string' ? input.path : '.';
+    if (typeof input.glob === 'string') { const r = judgeGlob(input.glob, path.resolve(cwd, P.homed(target))); if (r) return r; }
+    const d = judgeSearch(target, input.glob, cwd);
+    if (d) return d;
     return { allow: true };
   }
   if (SAVE_ISSUE_TOOLS.has(tool)) return judgeFiling(input, opts) || { allow: true };

@@ -23,6 +23,8 @@ function put(rel, body) {
 put('backend/.env', 'DATABASE_URL=invented-value\n');
 put('backend/.env.example', 'DATABASE_URL=\n');
 put('clean/readme.txt', 'x\n');
+// CON-315: a synthetic settings file, in a project of its own.
+put('s/.claude/settings.local.json', '{"env":{"INVENTED_KEY":"invented-value"}}\n');
 fs.symlinkSync(path.join(P, 'backend', '.env'), path.join(P, 'clean', 'innocent.txt'));
 
 const bash = (command, extra) => Object.assign({ tool_name: 'Bash', tool_input: { command }, cwd: P }, extra || {});
@@ -33,6 +35,16 @@ const FU = makeScriptsDir();
 const FU_OFF = makeScriptsDir({ policy: null });
 const FU_OPTS = { refuseInPlaceEdits: true, scriptDir: FU.dir };
 const save = (input) => ({ tool_name: 'mcp__linear__save_issue', tool_input: Object.assign({ title: 't' }, input), cwd: P });
+
+const readOf = (file_path) => ({ tool_name: 'Read', tool_input: { file_path }, cwd: P });
+const grepOf = (input) => ({ tool_name: 'Grep', tool_input: Object.assign({ pattern: 'K' }, input), cwd: P });
+
+const local = 's/.claude/settings.local.json';
+fs.mkdirSync(path.join(P, 'other', '.claude'), { recursive: true });
+fs.symlinkSync(path.join(P, 's', '.claude'), path.join(P, 'link'));
+fs.symlinkSync(path.join(P, local), path.join(P, 'clean', 'settings-link.txt'));
+
+fs.symlinkSync(path.join(P, 'other', '.claude'), path.join(P, 'dirlink'));
 
 // id: [payload the rule decides, whether the intact guard allows it, options (default OPTS)]. The mutant decides the other way.
 const CASES = {
@@ -45,6 +57,51 @@ const CASES = {
   'proc-environ': [bash('cat /proc/1/environ'), false],
   'env-dump': [bash('printenv'), false],
   'in-place-edit': [bash('sed -i s/a/b/ f', { agent_type: 'concertino-executor' }), false],
+  'settings-path': [readOf('missing/.claude/settings.local.json'), false],
+  'settings-parent': [bash('cat ' + local), false],
+  'settings-unresolved': [bash('cat $D/settings.local.json'), false],
+  'settings-quoted': [bash("cd s && python3 <<'X'\nimport os\nopen(os.path.join('.claude', 'settings.local.json'))\nX"), false],
+  'settings-walk': [bash('grep -rn INVENTED_KEY s'), false],
+  'settings-copy': [bash('cp ' + local + ' clean/'), false],
+  'settings-dir-tool': [grepOf({ path: 's/.claude' }), false],
+  'settings-glob': [grepOf({ path: 'clean', glob: '**/settings.local.json' }), false],
+  'settings-read': [readOf('missing/.claude/settings.local.json'), false],
+  'settings-read-target': [readOf('clean/settings-link.txt'), false],
+  'settings-word': [bash('cat missing/.claude/settings.local.json'), false],
+  'settings-realpath': [bash('cat clean/settings-link.txt'), false],
+  'settings-mention': [bash('cat missing/.claude/settings.local.json "unclosed'), false],
+  'settings-walk-root': [bash('grep -rn INVENTED_KEY link'), false],
+  'settings-rg-real': [bash('rg INVENTED_KEY link'), false],
+  'rg-file-exclude': [bash("rg INVENTED_KEY s/.claude -g '!settings.local.json'"), true],
+  'settings-copy-dir': [bash('cp -r s/.claude x'), false],
+  'copy-target': [bash('cp -at clean ' + local + ' ' + local), false],
+  'chdir-sudo': [bash('sudo -D s/.claude cat settings.local.json'), false],
+  'chdir-tar': [bash('tar -C s/.claude -cf x.tar settings.local.json'), false],
+  'chdir-make': [bash('make -C s/.claude show F=settings.local.json'), false],
+  'tar-both': [bash('cd s/.claude && tar -cf x.tar settings.local.json -C /'), false],
+  'child-shell': [bash("cd s/.claude; bash -c 'cd /'; cat settings.local.json"), false],
+  'rg-path-exclude': [bash("rg INVENTED_KEY s/.claude -g '!s/.claude/**'"), true],
+  'wrapper-cluster': [bash('sudo -nu root printenv'), false],
+  'tar-old-style': [bash('tar cfC x.tar s/.claude settings.local.json'), false],
+  'copy-exact': [bash('cp -rT s/.claude s'), false],
+  'copy-noderef': [bash('ln -sfn ' + local + ' link'), false],
+  'copy-parents': [bash('cp --parents link/settings.local.json s/.claude/'), false],
+  'copy-relative': [bash('rsync -R link/settings.local.json s/.claude/'), false],
+  'copy-backup': [bash('cp -b clean/readme.txt ' + local), false],
+  'copy-exchange': [bash('mv --exchange clean/readme.txt ' + local), false],
+  'copy-unclear': [bash('cp $FLAGS ' + local + ' s/.claude/'), false],
+  'glob-last-wins': [bash("rg INVENTED_KEY s/.claude -g '!settings.local.json' -g '*.json'"), false],
+  'glob-unreadable': [grepOf({ path: 's', glob: '*.{zz' }), false],
+  'rg-dir-prune': [bash("rg --hidden -g '*.json' -g '!.claude' INVENTED_KEY s"), true],
+  'settings-dir': [bash('rg INVENTED_KEY s/.claude'), false],
+  'settings-glob-walk': [grepOf({ path: 's', glob: '*.json' }), false],
+  'settings-search-shell': [bash("rg --hidden -g '*.json' INVENTED_KEY s"), false],
+  'grep-split': [grepOf({ path: 'clean', glob: '*.md,.env' }), false],
+  'settings-case': [readOf('missing/.CLAUDE/SETTINGS.LOCAL.JSON'), false],
+  'settings-case-glob': [bash('cat s/.claude/[S]ETTINGS*'), false],
+  'copy-other-claude': [bash('cp ' + local + ' other/.claude/.env'), false],
+  'grep-split-braced': [grepOf({ path: 'clean', glob: '*.{md},.env' }), false],
+  'settings-case-class': [bash("cat 's/.claude/SETTINGS.local.[^J]son'"), false],
   'example-exemption': [bash('cat backend/.env.example'), true],
   'failure-path': [{}, false],
   'park-priority': [save({ priority: 4, labels: ['Follow-up', 'parked'] }), true, FU_OPTS],

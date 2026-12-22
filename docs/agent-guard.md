@@ -6,6 +6,25 @@ The agent guard stops an agent from reading a secrets file by accident. It is a 
 
 A protected file is any file named `.env`, any file named `.env.<name>` (such as `.env.deploy`), any file named `.env~...`, and `.concertino.env`. A name that ends in `.example` is not protected.
 
+A file named `settings.local.json` whose parent directory is named `.claude` is protected too, in any directory, the home directory included, with both names compared in any case (an exclude glob is not folded). Claude Code loads its `env` block into the environment of every command, so a key kept there is a secret. To check a variable, test it by name: `[ -n "${VAR:-}" ]`. A `settings.local.json` under any other directory is not protected.
+
+### Settings files that are not covered
+
+- A project's `.claude/settings.json`, with or without an `env` block. It is tracked configuration that holds the guard's own wiring and the permission rules agents are asked to check, and a secret in a tracked file is already in the repository.
+- `~/.claude/settings.json`. It holds permissions, hooks, the status line and plugins, which agents are often asked to read and change, and refusing Read would block the Edit tool too. The guard cannot tell whether it holds a secret without opening it. So a key kept in its `env` block can be printed. Never print the `env` block of any Claude settings file, and keep keys in `settings.local.json`.
+
+### How the settings file is judged
+
+- The path is resolved against the directory the command is in, following `cd`, `pushd`, `popd`, `env -C`/`--chdir`, `sudo -D`/`--chdir`, `git -C`, `tar -C`/`--directory` and `make -C`/`--directory`, inside a flag cluster too (`sudo -nD dir`, `make -sCdir`). A `cd` inside a child shell (`bash -c`, `find -exec`) ends with it, and `eval` keeps it. A leading `~`, `$HOME` or `${HOME}` is the home directory, for env files too.
+- Symbolic links are followed for shell operands, input redirects, walk roots, and Read and Grep paths, so `link/settings.local.json` and `grep -r KEY link` are refused when `link` points at `.claude`.
+- A glob that could match the name is refused when its directory is `.claude`, or when the glob itself spells `settings.local` and its directory is not a literal other one. A shell `*.json` in a project root is allowed.
+- A positive glob given to a search (the Grep tool's `glob`, `rg -g`, `--glob`, `--iglob`) wins over ignore rules. It is refused when it can match `settings.local.json`, a settings file is at or below the target, and no later negated glob leaves it out. For `rg` this needs a way into the hidden directory (`--hidden`, `-.`, `-uu`, or a glob such as `*`). The match is on the glob's last part, so `config/*.json` is refused too, and a glob that cannot be read counts as matching. Filter by `type` instead (it keeps ignore rules), or add `!settings.local.json` after the glob. The Grep glob is split on white space and on commas outside braces, and every piece is judged, for env files too.
+- When a directory is not known (`$D/settings.local.json`, `cd "$DIR"`), the file is refused under it. After `cd "$X/.claude"` the last part is still known to be `.claude`.
+- A Grep call, or `rg` or `ag`, aimed at a `.claude` directory that holds the file is refused unless a glob leaves the file out. An `rg` exclude with a slash is matched against the path `rg` builds from its operand, and the last glob that matches the file decides.
+- A `cp`, `mv`, `ln`, `rsync` or `install` of the file, or of a `.claude` directory that holds it, is allowed only when the result stays in the same `.claude` directory, or is a protected env name outside any `.claude`. A copy into another `.claude` directory is refused. A destination directory that is not known (`$D/`) does not count. The options that change where a result lands are read: `-T`, `ln -n`, `cp --parents`, `rsync -R`, and their long forms or prefixes. A backup or `mv --exchange` that would move what is at the file is refused, and so is a copy of the file or its directory with an option held in an unquoted variable. Copying a whole project root is allowed, and so is copying a template onto the file.
+- Listing it, `git check-ignore` and writing it with a redirect are allowed. The Edit tool needs a Read first, so a person edits this file, not an agent.
+- A recursive search from a directory that holds the file is refused. Use `git grep`, or add `--exclude=settings.local.json`.
+
 ## What it refuses
 
 | Rule | What it refuses |
@@ -63,6 +82,11 @@ The guard reads the command line, and some reads do not show there. These are no
 - A command that spawns children is judged by its text. `console.log(f(env))` with a variable that holds the environment is refused, because the guard does not know what `f` does.
 - Direct dumps the guard does not catch: `uv run`, `poetry run` or `npx tsx` in front of inline code that prints the environment, `compgen -e` with `${!v}`, `rgrep`, `coproc env`, `function f { env; }`, `xargs cat <<< FILE`, and a `ps` option written some other way than a BSD cluster.
 - A positive filter that names env files and feeds `xargs`, such as `git ls-files | grep .env | xargs cat`. A filter that leaves them out (`grep -v .env`, `! -name '.env*'`) is allowed.
+- An env file named in another case (`.ENV`) on a case-insensitive filesystem.
+- An abbreviated directory option the guard does not know, such as a short prefix of `--chdir` or `--directory`.
+- A directory or command passed inside the value of `env -S`.
+- A filtered search of an unknown directory (`"$D"`), or one past the walk bounds.
+- For the settings file: archiving a directory that holds it (`tar -cf x.tar .claude`, `zip -r`), a symbolic link reached only through a glob in an earlier segment or met inside a walked tree (`grep -R`), a directory flag of another program, and a Grep or `rg` over a project root with no path or glob.
 - A command that changes directory inside a function, or a directory that depends on a variable, is not tracked.
 - A glob operand under a recursive search or `find` is expanded one level, in its last segment only. A glob in an earlier segment, such as `*/src`, is not walked.
 - A recursive search in a directory named by an unknown variable, or past the search bounds (depth 6, 20,000 entries, 200 ms). A search that hits a bound is allowed.
