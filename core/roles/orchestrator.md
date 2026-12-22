@@ -1384,6 +1384,19 @@ Run directly (no subagent).
    and push, then repeat the refused call. The reviewed code is unchanged by
    that commit (it is under the planning prefix, which the comparison ignores),
    so the new verdict stays valid.
+0b. **Fixture teardown (CON-157).** The final gate is done, so nothing needs
+   the data this run created:
+
+   ```bash
+   scripts/concertino/fixtures.sh teardown "$TICKET_ID"
+   ```
+
+   Exit `0` (`RESULT fixtures=none` or `pass`) → proceed to step 1. Any other
+   exit → a Phase-3 `BLOCKER`: surface its `REMAINING`, `UNRECORDED` and
+   `ERROR` lines to the human and do not squash or archive. Never remove a row
+   by hand to make it pass, and never `release` a claim yourself. Keep the
+   `MODIFIED`, `EXEMPT` and `RELEASED` lines for the closing comment.
+
 1. **Re-persist `design.md` once more, unconditionally, before the squash**
    (CON-132 — cheap and idempotent, mirrors Phase 1 step 6's persist call):
 
@@ -1681,8 +1694,12 @@ holder only.
      intentionally left in place) was confirmed true. Parse the `RESULT
      worktree=<ok|fail|not-attempted> branch_local=<ok|fail|skipped|
      not-attempted> branch_remote=<ok|fail_or_absent|skipped|not-attempted>
-     base=<...>` line the script prints to stderr immediately before
-     `READY cleaned worktree=...` and proceed to step 2 below. `base=`
+     base=<...> fixtures=<none|pass|fail|unchecked|not-attempted>` line the
+     script prints to stderr immediately before `READY cleaned worktree=...`
+     and proceed to step 2 below. `fixtures=unchecked` with exit 0 means no
+     fixture ledger was checked (CON-157), and `fixtures=fail` with exit 0
+     means `--force-teardown` left items behind: say either in your final
+     report. `base=`
      reflects the fast-forward outcome specifically (`current`/`updated`
      are the clean cases; `dirty`/`diverged`/`failed`/`fetch-failed`/
      `no-local-base` are the tolerated non-fatal outcomes above) and never
@@ -1709,6 +1726,10 @@ holder only.
    "what shipped + merged PR link") lists every question in
    `DESIGN_QUESTIONS`, its answer, and the resulting action: `fold-in` → the
    merged PR link, `standalone` → the new ticket's id, `discard` → no action.
+   In every case (CON-157), include the `MODIFIED`, `EXEMPT` and `RELEASED`
+   lines `cleanup.sh` printed for the fixture ledger (or
+   `scripts/concertino/fixtures.sh check "$TICKET_ID"` prints): rows this run
+   changed and did not revert, and rows it left in place, with the reason.
 3. **Hygiene check** (report only — do not auto-fix):
 {{block:hygiene}}
 
@@ -1793,6 +1814,14 @@ The single source of truth for **what resolves in-loop vs. what reaches the
 human** — what makes it safe to run many orchestrators unattended: every loop is
 bounded, every bound has a defined escalation. Nothing thrashes forever, nothing
 fails silently.
+
+**A run that stops short of Phase 4 still cleans up its data (CON-157).**
+Whenever you halt or park a run (a `halt` answer, a `BLOCKER` you cannot clear,
+an abandoned run), run `scripts/concertino/fixtures.sh teardown "$TICKET_ID"`
+before your final report. There is no closing comment on such a run, so put its
+`MODIFIED`, `EXEMPT`, `RELEASED`, `REMAINING`, `UNRECORDED` and `ERROR` lines,
+and its `RESULT` line, in that report. A failed teardown is reported, never
+hidden. Waiting on an escalation that may still be answered is not parking.
 
 ### How to raise one
 

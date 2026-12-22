@@ -135,7 +135,7 @@ test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level 
   assert.deepEqual(order, [
     'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
     'gates', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
-    'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'yieldGuard', 'commitTrailer',
+    'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'yieldGuard', 'devData', 'commitTrailer',
   ]);
 });
 
@@ -1030,6 +1030,48 @@ test('withCostTrackingFixHint does not double the instruction when reason alread
   const msg = configLib.withCostTrackingFixHint('no .claude/settings.json found — run `concertino sync`');
   const hits = (msg.match(/concertino sync/g) || []).length;
   assert.equal(hits, 1);
+});
+
+// --- CON-157: devData -------------------------------------------------------
+
+const devDataErrors = (devData) => configLib.collectConfigIssues(baseConfig({ devData }), { out: __dirname })
+  .errors.filter((e) => e.path.startsWith('devData'));
+
+test('devData: absent leaves .concertino.env without any DEVDATA line', () => {
+  const c = configLib.withDefaults(baseConfig({}));
+  assert.equal(c.devData, undefined);
+  assert.ok(!renderLib.renderEnv(c).includes('DEVDATA'));
+});
+
+test('devData: the rendered values survive being sourced by bash', () => {
+  const devData = {
+    delete: "psql -c \"delete from t where id = '$CONCERTINO_FIXTURE_ID'\"",
+    exists: './db/exists.sh "$CONCERTINO_FIXTURE_KIND"',
+    probe: './db/probe.sh',
+    timeoutSec: 30,
+    exempt: [{ kind: 'audit', reason: "the log's append-only" }],
+  };
+  assert.deepEqual(devDataErrors(devData), []);
+  const env = renderLib.renderEnv(configLib.withDefaults(baseConfig({ devData })));
+  const read = (name) => execFileSync('bash', ['-c', 'eval "$1"; printf %s "${!2}"', 'bash', env, name], { encoding: 'utf8' });
+  assert.equal(read('CONCERTINO_DEVDATA_DELETE'), devData.delete);
+  assert.equal(read('CONCERTINO_DEVDATA_EXISTS'), devData.exists);
+  assert.equal(read('CONCERTINO_DEVDATA_PROBE'), devData.probe);
+  assert.equal(read('CONCERTINO_DEVDATA_TIMEOUT'), '30');
+  assert.deepEqual(JSON.parse(read('CONCERTINO_DEVDATA_EXEMPT')), devData.exempt);
+});
+
+test('devData: delete and exists go together, exempt needs kind and reason', () => {
+  assert.match(devDataErrors({ delete: 'x' })[0].message, /delete and exists together/);
+  assert.match(devDataErrors({ exists: 'x' })[0].message, /delete and exists together/);
+  assert.equal(devDataErrors({ probe: 'x' }).length, 0);
+  assert.equal(devDataErrors({ exempt: [{ kind: 'audit' }] }).length, 1);
+  assert.equal(devDataErrors({ exempt: [{ reason: 'r' }] }).length, 1);
+  assert.equal(devDataErrors({ exempt: [{ kind: 'bad kind', reason: 'r' }] }).length, 1);
+  assert.equal(devDataErrors({ delete: '', exists: 'x' }).length, 1);
+  assert.equal(devDataErrors({ delete: 'a\nb', exists: 'x' }).length, 1);
+  assert.equal(devDataErrors({ delete: 'a', exists: 'x', timeoutSec: 0 }).length, 1);
+  assert.equal(devDataErrors('yes').length, 1);
 });
 
 // --- CON-148: cleanup.skipSync -------------------------------------------

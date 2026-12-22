@@ -27,6 +27,10 @@ All commands run inside `WORKTREE_PATH`.
 
 {{block:secretsRule}}
 
+## Fixtures you create (CON-157)
+
+{{block:fixtureLedger}}
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}
