@@ -53,7 +53,7 @@ write_answer() {
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-338/events.jsonl"
 
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-338 role=orchestrator \
     question="add zod@3.23 as a runtime dependency?" \
     options=approve,deny ) > "$REPO/out.txt" 2> "$REPO/err.txt" &
@@ -61,10 +61,7 @@ AWAIT_PID=$!
 
 # Wait for escalation.raised to land — this is what the dashboard would poll
 # the event log for to light up NEEDS YOU in the first place.
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 check "escalation.raised landed before the answer" \
   "$(grep -c escalation.raised "$LOG" 2>/dev/null || echo 0)" "1"
 
@@ -110,15 +107,12 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-339/events.jsonl"
 
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-339 role=orchestrator question=q options=approve,deny ) \
   > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
 
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 
 FIRST="$(write_answer "$REPO" HEL-339 approve)"
 SECOND="$(write_answer "$REPO" HEL-339 deny)"
@@ -149,16 +143,13 @@ write_sub_answer() {
 # --- an incomplete multi-part answer.json does not resolve the wait --------
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-340/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-340 role=orchestrator \
     sub_questions='[{"question":"Keep foo?","options":["yes","no"]},{"question":"Rename bar?","options":["rename","keep"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
 
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 check "multi-part: escalation.raised landed" \
   "$(grep -c escalation.raised "$LOG" 2>/dev/null || echo 0)" "1"
 
@@ -168,9 +159,9 @@ check "multi-part: first sub-answer write ok" \
 check "multi-part: first sub-answer write is not yet complete" \
   "$(node -e "console.log(JSON.parse(process.argv[1]).complete)" "$RESULT1")" "false"
 
-# Give --await a couple of poll ticks to prove an incomplete file is treated
-# identically to no file at all — it must NOT resolve the wait.
-sleep 2
+# Let --await poll the incomplete file: it must be treated identically to no
+# file at all — it must NOT resolve the wait.
+wait_polled "$REPO/polls"
 check "multi-part: incomplete file does not resolve — --await is still running" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "multi-part: no escalation.answered yet" \
@@ -232,7 +223,7 @@ rm -rf "$REPO"
 #
 # To make this race deterministic instead of relying on real scheduling luck,
 # reconstruct the OLD (pre-CON-180-fix) two-read shape and inject a
-# controllable delay between its two reads via CON180_RACE_WINDOW_SEC (a
+# hold between its two reads via CON180_RACE_RELEASE (a
 # test-only hook that does not exist in, and is irrelevant to, the actual
 # fixed script itself).
 #
@@ -274,7 +265,7 @@ bash_old = (
 bash_new = (
     '        reason="${result#MALFORMED:}"\n'
     '        [ -n "${CON180_FIRST_READ_MARKER:-}" ] && printf %s read > "$CON180_FIRST_READ_MARKER"\n'
-    '        [ -n "${CON180_RACE_WINDOW_SEC:-}" ] && sleep "$CON180_RACE_WINDOW_SEC"\n'
+    '        [ -n "${CON180_RACE_RELEASE:-}" ] && for _ in $(seq 1 1200); do [ -e "$CON180_RACE_RELEASE" ] && break; sleep 0.05; done\n'
     '        content_hash="$(cksum "$ANSWER_FILE" 2>/dev/null)"\n'
 )
 assert src.count(bash_old) == 1, "premise changed: emit-event.sh's MALFORMED-branch parsing no longer matches the expected fixed shape"
@@ -299,42 +290,27 @@ TICKET=HEL-978
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
 FIRST_READ_MARKER="$(mktemp -u)"
-( cd "$REPO" && CON180_RACE_WINDOW_SEC=2 CON180_FIRST_READ_MARKER="$FIRST_READ_MARKER" "$OLD_MUTANT" escalation --await \
+RACE_RELEASE="$(mktemp -u)"
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" CON180_RACE_RELEASE="$RACE_RELEASE" CON180_FIRST_READ_MARKER="$FIRST_READ_MARKER" "$OLD_MUTANT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]},{"question":"b?","options":["y","n"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
-# `discard_stale_answer()` (called before the raise) removes any answer.json
+wait_logged "$LOG" escalation.raised
+# The raise removes any answer.json
 # that pre-dates this escalation, so A has to land AFTER raising, not before.
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' "$MALFORMED_A" > "$ANSWER_FILE"
-# CON-200: wait for POSITIVE EVIDENCE that the mutant has actually read A --
-# the marker its injected MALFORMED branch writes immediately after parsing
-# the read's result, before entering the injected 2s window -- then write B
-# inside that window. This used to be a fixed `sleep 1`, which raced
-# emit-event.sh's OWN 1s poll period: measured first-read margins were
-# 0.943-0.947s unloaded (~55ms of headroom) and bimodal under load
-# (0.106-0.179s, or 1.048-1.050s -- past the budget, so B won the first read
-# and the STALE-reason assertion below failed). Because the wait and the
-# period it races were the same length, no constant <= the period is safe and
-# a larger one only narrows the failing phase band; hence a condition wait.
-# Bounded at 10s (~10x the observed event, far under the 20s this file's
-# wait_killed_bounded calls use) and reported as a LOUD failure on timeout --
-# never a silent fallthrough that would assert the split below against an
-# interleaving nobody established.
-for _ in $(seq 1 200); do
-  [ -s "$FIRST_READ_MARKER" ] && break
-  sleep 0.05
-done
+# CON-200/CON-320: wait for POSITIVE EVIDENCE that the mutant has read A (the
+# marker its injected MALFORMED branch writes), write B while the mutant is held
+# between its two reads, then release it. No step depends on elapsed time.
+wait_until "CON-180 repro: the mutant's first read" test -s "$FIRST_READ_MARKER"
 check "CON-180 repro: the mutant recorded its first read of A before B was written" \
   "$([ -s "$FIRST_READ_MARKER" ] && echo recorded || echo MISSING)" "recorded"
 printf '%s' "$MALFORMED_B" > "$ANSWER_FILE"
 HASH_B="$(cksum "$ANSWER_FILE")"
-sleep 3
+: > "$RACE_RELEASE"
+wait_logged "$LOG" escalation.malformed
 kill "$AWAIT_PID" 2>/dev/null
 wait_killed_bounded "$AWAIT_PID" 20
 REPRO_LINE="$(grep escalation.malformed "$LOG" | head -1)"
@@ -359,24 +335,21 @@ REPO="$(new_repo)"
 TICKET=HEL-979
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]},{"question":"b?","options":["y","n"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' "$MALFORMED_A" > "$ANSWER_FILE"
 # CON-180's fix hashes with sha1 (crypto.createHash), not `cksum` -- match
 # that here so the comparison below is apples-to-apples.
 FIXED_HASH_A="$(sha1sum "$ANSWER_FILE" | awk '{print $1}')"
-sleep 1
+wait_logged "$LOG" escalation.malformed
 printf '%s' "$MALFORMED_B" > "$ANSWER_FILE"
 FIXED_HASH_B="$(sha1sum "$ANSWER_FILE" | awk '{print $1}')"
-sleep 3
+wait_logged "$LOG" escalation.malformed 2
 kill "$AWAIT_PID" 2>/dev/null
 wait_killed_bounded "$AWAIT_PID" 20
 FIXED_LINE="$(grep escalation.malformed "$LOG" | head -1)"
@@ -412,15 +385,12 @@ write_sub_answer_q() {
 # never rejected when it's simply correct.
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-350/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-350 role=orchestrator \
     sub_questions='[{"question":"Keep foo?","options":["yes","no"]},{"question":"Rename bar?","options":["rename","keep"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 write_sub_answer_q "$REPO" HEL-350 0 yes 2 "Keep foo?" >/dev/null
 write_sub_answer_q "$REPO" HEL-350 1 rename 2 "Rename bar?" >/dev/null
 wait_killed_bounded "$AWAIT_PID" 20; AWAIT_RC=$?
@@ -444,20 +414,18 @@ rm -rf "$REPO"
 # never silently misattributed to the wrong sub-question.
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-351/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-351 role=orchestrator \
     sub_questions='[{"question":"Keep foo?","options":["yes","no"]},{"question":"Rename bar?","options":["rename","keep"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 # The stored text at index 1 belongs to a DIFFERENT question than the one
 # actually raised at that index — the CON-151 off-by-one shape.
 write_sub_answer_q "$REPO" HEL-351 0 yes 2 "Keep foo?" >/dev/null
 write_sub_answer_q "$REPO" HEL-351 1 rename 2 "Ship it?" >/dev/null
-sleep 3
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-179 mismatch: --await is still running (malformed is non-terminal)" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "CON-179 mismatch: never printed a decision" "$(cat "$REPO/out.txt")" ""
@@ -481,15 +449,12 @@ rm -rf "$REPO"
 # provenance to check, so the resolve loop must not invent a mismatch.
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-352/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-352 role=orchestrator \
     sub_questions='[{"question":"Keep foo?","options":["yes","no"]},{"question":"Rename bar?","options":["rename","keep"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 # Legacy 5-arg write_sub_answer (no question) -- pre-CON-179 shape.
 write_sub_answer "$REPO" HEL-352 0 yes 2 >/dev/null
 write_sub_answer "$REPO" HEL-352 1 rename 2 >/dev/null
@@ -502,15 +467,12 @@ rm -rf "$REPO"
 # --- a complete multi-part answer.json resolves the wait immediately -------
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-343/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket=HEL-343 role=orchestrator \
     sub_questions='[{"question":"Ship it?","options":["ship","hold"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 write_sub_answer "$REPO" HEL-343 0 ship 1 >/dev/null
 wait_killed_bounded "$AWAIT_PID" 20; AWAIT_RC=$?
 check "single-sub-question multi-part: --await exits 0" "$AWAIT_RC" "0"
@@ -525,7 +487,7 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-341/events.jsonl"
 BIGOPT="$(head -c 6000 /dev/zero | tr '\0' 'x')"
 BIGSQ='[{"question":"q","options":["'"$BIGOPT"'"]}]'
-( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-341 role=orchestrator \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await ticket=HEL-341 role=orchestrator \
     sub_questions="$BIGSQ" ) >/dev/null 2>&1
 RC=$?
 check "oversized sub_questions, no context: raise fails outright (non-zero exit)" "$RC" "1"
@@ -538,7 +500,7 @@ rm -rf "$REPO"
 # truncation fallback path instead.
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-342/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-342 role=orchestrator \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await ticket=HEL-342 role=orchestrator \
     sub_questions="$BIGSQ" context="small, otherwise-truncatable context" ) >/dev/null 2>&1
 RC=$?
 check "oversized sub_questions with small context: raise still fails outright" "$RC" "1"
@@ -555,16 +517,13 @@ REPO="$(new_repo)"
 TICKET=HEL-973
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"Fold in toast?","options":["fold-in","standalone"]},{"question":"Follow-up severity?","options":["High","Medium"]}]' \
   ) > "$REPO/out.txt" 2> "$REPO/err.txt" &
 AWAIT_PID=$!
 
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 check "CON-156: escalation.raised landed" \
   "$(grep -c escalation.raised "$LOG" 2>/dev/null || echo 0)" "1"
 
@@ -573,9 +532,10 @@ check "CON-156: escalation.raised landed" \
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' '{"answer": "fold-in-toast-only; follow-up-1 standalone High", "complete": true}' > "$ANSWER_FILE"
 
-# Give --await several poll ticks to prove the malformed file never resolves
-# the wait — it must be treated exactly like no file / an incomplete file.
-sleep 3
+# Let --await poll the malformed file again and again: it must never resolve the
+# wait — it is treated exactly like no file / an incomplete file.
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-156: malformed file does not resolve — --await is still running" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "CON-156: no escalation.answered was recorded for the malformed file" \
@@ -628,19 +588,17 @@ REPO="$(new_repo)"
 TICKET=HEL-974
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]},{"question":"b?","options":["y","n"]},{"question":"c?","options":["y","n"]}]' \
   ) > "$REPO/out.txt" 2> "$REPO/err.txt" &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' '{"subAnswers": ["y"], "total": 3, "complete": true}' > "$ANSWER_FILE"
-sleep 3
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-156 arity: mismatched-arity file does not resolve — --await still running" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "CON-156 arity: no escalation.answered was recorded" \
@@ -665,19 +623,17 @@ REPO="$(new_repo)"
 TICKET=HEL-977
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]},{"question":"b?","options":["y","n"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' '{"subAnswers": ["x", null], "complete": true}' > "$ANSWER_FILE"
-sleep 3
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-156 null-entry: right-length-but-null file does not resolve — --await still running" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "CON-156 null-entry: no escalation.answered was recorded" \
@@ -703,18 +659,16 @@ REPO="$(new_repo)"
 TICKET=HEL-978
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]}]' \
   ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' '{"subAnswers": [""], "complete": true}' > "$ANSWER_FILE"
-sleep 2
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-156 empty-string entry: does not resolve" \
   "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 kill "$AWAIT_PID" 2>/dev/null
@@ -732,54 +686,36 @@ LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
 ANSWER_FILE="$REPO/.concertino/runs/$TICKET/answer.json"
 MALFORMED_JSON='{"answer": "x", "complete": true}'
 
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"a?","options":["y","n"]},{"question":"b?","options":["y","n"]}]' \
   ) > "$REPO/out1.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 mkdir -p "$(dirname "$ANSWER_FILE")"
 printf '%s' "$MALFORMED_JSON" > "$ANSWER_FILE"
-sleep 2
+wait_logged "$LOG" escalation.malformed
+wait_polled "$REPO/polls"
 check "CON-156 marker: first escalation logs one escalation.malformed" \
   "$(grep -c escalation.malformed "$LOG" 2>/dev/null || echo 0)" "1"
 check "CON-156 marker: malformed-warned marker file exists after the first escalation" \
   "$([ -f "$ANSWER_FILE.malformed-warned" ] && echo yes || echo no)" "yes"
 
-# Resolve the first escalation properly, then discard_stale_answer's next run
-# (triggered by raising a SECOND escalation on the same ticket) must clear the
-# marker file — this simulates the run's next escalation, not a poll of the
-# same one.
+# Resolve the first escalation properly; raising a SECOND one on the same ticket
+# must clear the marker file — this simulates the run's next escalation, not a
+# poll of the same one.
 write_sub_answer "$REPO" "$TICKET" 0 y 2 >/dev/null
 write_sub_answer "$REPO" "$TICKET" 1 n 2 >/dev/null
 wait_killed_bounded "$AWAIT_PID" 20
 
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator \
     sub_questions='[{"question":"c?","options":["y","n"]},{"question":"d?","options":["y","n"]}]' \
   ) > "$REPO/out2.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ "$(grep -c escalation.raised "$LOG" 2>/dev/null || echo 0)" -ge 2 ] && break
-  sleep 0.1
-done
-# CON-156 flake fix: write_escalation_raised() (which is what the loop above
-# polls for, via the escalation.raised line landing in LOG) and
-# discard_stale_answer()'s `rm -f "$ANSWER_FILE.malformed-warned"` are two
-# SEPARATE statements in the script (core/scripts/emit-event.sh) — the log
-# write happens first, the marker removal second. Checking the marker in the
-# same instant the log line appears races that gap: under load (this repo's
-# full `npm test` run, many scripts executing concurrently) the marker check
-# can observe the file before the script has reached its own rm -f, producing
-# an intermittent false "yes" here. Poll for the marker's actual absence,
-# bounded, rather than asserting on the log write alone.
-for _ in $(seq 1 50); do
-  [ -f "$ANSWER_FILE.malformed-warned" ] || break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised 2
+# CON-320: the marker is removed before the raise line is appended, so it is
+# gone by the time that line can be read.
 check "CON-156 marker: cleared by the second escalation's raise" \
   "$([ -f "$ANSWER_FILE.malformed-warned" ] && echo yes || echo no)" "no"
 
@@ -787,40 +723,13 @@ check "CON-156 marker: cleared by the second escalation's raise" \
 # (a second escalation.malformed event) — not be silently suppressed by a
 # marker left over from the first.
 #
-# CI investigation (cycle 2, finding 9 / cycle 3, finding 1): this
-# assertion failed on GitHub Actions (PR #135, test(16)/test(22)) with
-# count=3 instead of 2, at both 358d2dc and 2bfda46 (the latter already had
-# the marker-absence poll above). Cycle 2's own local reproduction attempt
-# (5x under heavy load) never produced more than 1 event, but the cycle-3
-# reviewer reproduced a genuinely different race (43/96) in the discard
-# ordering when the answer is written before discard_stale_answer runs, and
-# separately ran 0/96 standalone, 0/30 parallel-full-suite, and 0/16
-# single-core reproductions of THIS specific count=3 symptom, ruling out
-# byte-identical dedupe-marker collision, torn reads, cksum mismatch,
-# writeSubAnswer, write_line double-writing, and an orphaned poller as
-# causes. THE GOT-[3] CAUSE REMAINS UNCONFIRMED — this comment makes no
-# claim to have found it; do not read the fix below as a root-cause claim.
-#
-# Cycle 2's own "fix" here was itself a bug: it broke out of its
-# stabilization loop after just ONE unchanged 0.2s sample once the count
-# reached 2, which is a FAR shorter window than emit-event.sh's own poll
-# period (`try_resolve` then `sleep 1`) — so a genuine regression (e.g. a
-# mutant that never writes `$ANSWER_FILE.malformed-warned` at all, which
-# re-warns on every ~1s poll and would eventually reach count=4) could still
-# land on a transient, unchanged count=2 or 3 reading inside a single 0.2s
-# window and PASS. Fixed by waiting for the count to first reach >= 2, then
-# observing across a FULL fixed window of at least two of emit-event.sh's
-# own poll intervals (>= 2s) before taking the final reading — long enough
-# that a same-process re-warn on the very next poll tick would show up, and
-# NOT adaptively short-circuited the moment two consecutive samples happen
-# to agree. On a mismatch, dump the run's own event log to help diagnose
-# the still-open got-[3] question rather than requiring a re-run to see it.
+# CON-156: the got-[3] failure once seen on CI (PR #135) was never explained.
+# Waiting for the 2nd event and then for further whole polls (not a short
+# stable-count sample) still catches a re-warn on every poll; on a mismatch the
+# run's event log is dumped below.
 printf '%s' "$MALFORMED_JSON" > "$ANSWER_FILE"
-for _ in $(seq 1 100); do
-  [ "$(grep -c escalation.malformed "$LOG" 2>/dev/null || echo 0)" -ge 2 ] && break
-  sleep 0.1
-done
-sleep 2.5 # >= 2 full emit-event.sh poll intervals (1s each), fixed, not adaptive
+wait_logged "$LOG" escalation.malformed 2
+wait_polled "$REPO/polls" 3
 FINAL_MALFORMED_COUNT="$(grep -c escalation.malformed "$LOG" 2>/dev/null || echo 0)"
 if [ "$FINAL_MALFORMED_COUNT" != "2" ]; then
   echo "CON-156 marker assertion about to fail — dumping $LOG for diagnosis:" >&2
@@ -837,14 +746,11 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 TICKET=HEL-975
 LOG="$REPO/.concertino/runs/$TICKET/events.jsonl"
-( cd "$REPO" && "$SCRIPT" escalation --await \
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" "$SCRIPT" escalation --await \
     ticket="$TICKET" role=orchestrator question=q options=approve,deny ) \
   > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 RESULT="$(write_answer "$REPO" "$TICKET" approve)"
 check "CON-156 regression: single-question writer still reports success" \
   "$(node -e "console.log(JSON.parse(process.argv[1]).ok)" "$RESULT")" "true"

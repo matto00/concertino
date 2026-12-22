@@ -82,3 +82,44 @@ assert_children_dead() {
   alive="$(children_alive "$captured")"
   check "$label" "$([ -z "$alive" ] && echo none || echo "alive:$alive")" "none"
 }
+
+# CON-320: waits on a condition, never on a fixed time. The bound is a hang
+# guard, not a timing assumption, and running out of it is a failed check.
+WAIT_BOUND_S="${WAIT_BOUND_S:-60}"
+
+# wait_until <label> <command...>
+wait_until() {
+  local label="$1" i; shift
+  for (( i = 0; i < WAIT_BOUND_S * 10; i++ )); do
+    "$@" && return 0
+    sleep 0.1
+  done
+  check "$label" "not seen within ${WAIT_BOUND_S}s" "seen"
+  return 1
+}
+
+_log_has() { [ "$(grep -c "\"kind\":\"$2\"" "$1" 2>/dev/null)" -ge "$3" ] 2>/dev/null; }
+
+# wait_logged <log> <event kind> [at least n]
+wait_logged() { wait_until "${3:-1} $2 in $1" _log_has "$1" "$2" "${3:-1}"; }
+
+# Proof that a waiter polled: emit-event.sh sleeps 1s only after a poll, so a
+# `sleep` put first on ITS PATH records one mark per finished poll. Run the
+# script as: PATH="$POLL_BIN:$PATH" POLL_MARK=<file> emit-event.sh ...
+POLL_BIN="$(mktemp -d)"
+cat > "$POLL_BIN/sleep" <<SHIM
+#!/bin/sh
+[ "\$*" = 1 ] && [ -n "\${POLL_MARK:-}" ] && echo >> "\$POLL_MARK"
+exec "$(command -v sleep)" "\$@"
+SHIM
+chmod +x "$POLL_BIN/sleep"
+
+poll_count() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
+_polled_to() { [ "$(poll_count "$1")" -ge "$2" ]; }
+
+# wait_polled <mark file> [n, default 2]: n more marks from now. The first may
+# belong to a poll that was already running, so 2 is the least that shows one
+# whole poll started after this call.
+wait_polled() {
+  wait_until "the waiter polled ${2:-2} more times ($1)" _polled_to "$1" "$(( $(poll_count "$1") + ${2:-2} ))"
+}

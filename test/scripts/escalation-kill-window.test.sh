@@ -115,7 +115,10 @@ EOF
 # --- anchors in the script under test --------------------------------------
 anchor() { grep -n -E "$1" "$EMIT_SCRIPT" | head -1 | cut -d: -f1; }
 A_ID="$(anchor '^ESCALATION_ID="\$\{TICKET\}-')"
-A_DISCARD="$(anchor '^discard_stale_answer$')"
+# CON-320: the leftover answer is moved aside and recorded inside append_raise
+A_WRITE="$(anchor '^  set_stale_answer_aside$')"
+A_ASIDE="$(anchor '^  mv -f "\$ANSWER_FILE" "\$aside"')"
+A_RECORD="$(anchor '^  record_discarded_answer "\$line"')"
 A_OWN="$(anchor '^read -r OWN_RAISE_N OWN_ID_LOGGED')"
 A_AWAIT="$(anchor '^AWAIT_OWN=1$')"
 A_LOOP="$(anchor '^while \[ "\$\(date \+%s\)" -lt "\$DEADLINE" \]')"
@@ -125,7 +128,7 @@ A_TRAP="$(anchor '^ *trap on_kill TERM INT')"
 A_WER="$(anchor '^if ! write_escalation_raised; then')"
 APPEND_LINES=" $(grep -n -F '>> "$LOG"' "$EMIT_SCRIPT" | cut -d: -f1 | tr '\n' ' ')"
 echo "emit-event.sh --await: a kill closes exactly the question it raised (CON-309)"
-for a in A_ID A_DISCARD A_OWN A_AWAIT A_LOOP A_AFTER A_TRAP A_WER; do
+for a in A_ID A_WRITE A_ASIDE A_RECORD A_OWN A_AWAIT A_LOOP A_AFTER A_TRAP A_WER; do
   [ -n "${!a}" ] && [ "${!a}" -gt 0 ] || { bad "anchor $a is found in $EMIT_SCRIPT" "empty"; echo "  $PASS passed, $FAIL failed"; exit 1; }
 done
 A_SLEEP=$((A_POLL + 3))
@@ -311,13 +314,14 @@ sweep() { # <tag> <qkind> <sig> <start> <stop> <action> <expected tally> <expect
     *" $start "*) ok "sweep $tag: the recording holds the start line" ;;
     *) bad "sweep $tag: the recording holds the start line" "missing $start" ;;
   esac
-  # single-question sweep: by execution order, points before the first append of a log line
-  # leave nothing (exit 1 once the handler is installed); from the append on, one raise and one timeout
+  # single-question sweep: by execution order, points before the raise is being written (from the
+  # move-aside of a leftover answer to the append, a signal is held until the line is in) leave
+  # nothing (exit 1 once the handler is installed); from there on, one raise and one timeout
   local ordered=0 idx=0 idx_app=999999 idx_trap=999999
   [ "$start" = "$A_ID" ] && ordered=1
   for l in $LINES_REC; do
     idx=$((idx+1))
-    case "$APPEND_LINES" in *" $l "*) [ "$idx_app" -eq 999999 ] && idx_app=$idx ;; esac
+    case "$APPEND_LINES$A_WRITE " in *" $l "*) [ "$idx_app" -eq 999999 ] && idx_app=$idx ;; esac
     [ "$l" = "$A_TRAP" ] && [ "$idx_trap" -eq 999999 ] && idx_trap=$idx
   done
   [ "$ordered" -eq 0 ] || [ "$idx_app" -ne 999999 ] || bad "sweep $tag: the recording holds the append of the raise line" "no append line was executed"
@@ -357,7 +361,7 @@ echo "  (sweep of the stored answer took ${SECONDS}s)"
 # --- 3. chosen points: other kinds of question, INT, a leftover answer -----
 points() { # <tag> <qkind> <sig>
   local tag="$1" qk="$2" sig="$3" line want
-  for line in "$A_ID" "$A_WER" "$A_DISCARD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
+  for line in "$A_ID" "$A_WER" "$A_ASIDE" "$A_RECORD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
     run_fire "$tag-$line" "$qk" "$sig" "$A_ID" "$line" none "$A_SLEEP"
     want="1/1/0"; { [ "$line" = "$A_ID" ] || [ "$line" = "$A_WER" ]; } && want="0/0/0"
     check "$tag at line $line: tally" "$R" "$want"
@@ -373,11 +377,12 @@ points int single INT
 points big big TERM
 points sub sub TERM
 
-for line in "$A_DISCARD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
+for line in "$A_WRITE" "$A_ASIDE" "$A_RECORD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
   run_fire "left-$line" single TERM "$A_ID" "$line" leftover "$A_SLEEP"
   check "leftover answer, kill at line $line: the signal was sent" "$FIRED" "yes"
   check "leftover answer, kill at line $line: raised once, timed out once, never answered" "$R" "1/1/0"
   check "leftover answer, kill at line $line: its content was not printed" "$(grep -c stale "$REPO/out.txt")" "0"
+  check "leftover answer, kill at line $line: recorded as discarded, not left behind" "$(count "$LOG" escalation.answer_discarded):$(ls "$REPO/.concertino/runs/$T" | grep -c answer)" "1:0"
   rm -rf "$REPO"
 done
 
@@ -399,7 +404,7 @@ check "answer recorded before the kill: raised once, answered at least once" "$(
 rm -rf "$REPO"
 
 # --- 4b. an earlier question without an id is already closed (CON-309 cycle 2) -
-for line in "$A_DISCARD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
+for line in "$A_ASIDE" "$A_RECORD" "$A_OWN" "$A_AWAIT" "$A_POLL"; do
   PRIOR=1 run_fire "prior-$line" big TERM "$A_ID" "$line" none "$A_SLEEP"
   check "an earlier closed oversized question, kill at line $line: the signal was sent" "$FIRED" "yes"
   check "an earlier closed oversized question, kill at line $line: both questions end in a timeout" "$R" "2/2/0"

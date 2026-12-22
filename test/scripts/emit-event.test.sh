@@ -70,7 +70,7 @@ LEAKY_PID=$!
 # (CON-183 cycle-3 hardening -- a fixed sleep is exactly the class of
 # load-fragile wait this ticket exists to remove, even though no failure of
 # this specific line has ever been reproduced).
-for _ in $(seq 1 50); do
+for _ in $(seq 1 600); do
   LEAKY_CHILD="$(capture_children "$LEAKY_PID")"
   [ -n "$LEAKY_CHILD" ] && break
   sleep 0.1
@@ -94,7 +94,7 @@ kill -KILL "$LEAKY_CHILD" 2>/dev/null
 wait "$LEAKY_CHILD" 2>/dev/null
 # CON-189 cycle 4: bounded poll for the SIGKILL to actually be reflected by
 # `kill -0` before asserting, mirroring this same file's own "wait for the
-# child to appear" idiom a few lines above (seq 1 50 / sleep 0.1 = 5s bound)
+# child to appear" idiom a few lines above (seq 1 600 / sleep 0.1 = 60s bound)
 # rather than a fixed sleep or a magic constant (CON-200 precedent: no
 # constant at or below the poll period it races is ever safe). `wait
 # "$LEAKY_CHILD"` above is best-effort only -- LEAKY_CHILD is a grandchild of
@@ -104,7 +104,7 @@ wait "$LEAKY_CHILD" 2>/dev/null
 # next `kill -0` can still observe it alive. This is what turned CI red
 # (test (22)=FAILURE, PR #143): the assertion ran before the kill had
 # actually taken effect.
-for _ in $(seq 1 50); do
+for _ in $(seq 1 600); do
   [ -z "$(children_alive "$LEAKY_CHILD")" ] && break
   sleep 0.1
 done
@@ -220,10 +220,7 @@ REPO="$(new_repo)"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-6 question="add zod?" options=approve,deny ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
 # Wait for the raised event, then answer it the way the TUI would.
-for _ in $(seq 1 50); do
-  [ -f "$REPO/.concertino/runs/HEL-6/events.jsonl" ] && break
-  sleep 0.1
-done
+wait_logged "$REPO/.concertino/runs/HEL-6/events.jsonl" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-6/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20; AWAIT_RC=$?
 check "--await exit 0 when answered" "$AWAIT_RC" "0"
@@ -242,10 +239,7 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-10 question=q ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$REPO/.concertino/runs/HEL-10/events.jsonl" ] && break
-  sleep 0.1
-done
+wait_logged "$REPO/.concertino/runs/HEL-10/events.jsonl" escalation.raised
 BIGANS="$(head -c 9000 /dev/zero | tr '\0' 'y')"
 node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({answer: process.argv[2]}))' \
   "$REPO/.concertino/runs/HEL-10/answer.json" "$BIGANS"
@@ -261,13 +255,11 @@ REPO="$(new_repo)"
 mkdir -p "$REPO/.concertino/runs/HEL-11"
 : > "$REPO/.concertino/runs/HEL-11/events.jsonl"
 chmod 400 "$REPO/.concertino/runs/HEL-11/events.jsonl"
-START=$(date +%s)
-( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-11 question=q ) >/dev/null 2>&1
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" timeout 60 "$SCRIPT" escalation --await ticket=HEL-11 question=q ) >/dev/null 2>&1
 RC=$?
-ELAPSED=$(( $(date +%s) - START ))
 chmod 600 "$REPO/.concertino/runs/HEL-11/events.jsonl"
 check "--await exit 1 when it cannot log" "$RC" "1"
-check "--await bailed fast, did not poll"  "$([ "$ELAPSED" -le 3 ] && echo yes || echo no)" "yes"
+check "--await bailed fast, did not poll"  "$(poll_count "$REPO/polls")" "0"
 rm -rf "$REPO"
 fi
 
@@ -279,10 +271,7 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-12/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-12 question=q ) >/dev/null 2>&1 &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 # Captured BEFORE signalling -- see capture_children()'s header comment for
 # why capturing AFTER the parent is reaped cannot ever catch a leak.
 PRE_KILL_CHILDREN="$(capture_children "$AWAIT_PID")"
@@ -302,10 +291,7 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-13/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-13 question=q ) >/dev/null 2>&1 &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 PRE_KILL_CHILDREN="$(capture_children "$AWAIT_PID")"
 kill -INT "$AWAIT_PID"
 wait_killed_bounded "$AWAIT_PID" 10
@@ -334,16 +320,100 @@ check "discard was recorded in the log"     "$(grep -c escalation.answer_discard
 check "timeout was also recorded"           "$(grep -c escalation.timeout "$LOG")" "1"
 rm -rf "$REPO"
 
+# --- CON-320: an answer written the moment the raise line is visible -------
+# A DEBUG trap in the script's own process writes answer.json before the first
+# command that runs with the raise line in the log, so no timing is involved.
+# The script used to discard it as stale and then wait for nothing.
+ON_RAISE="$(mktemp)"
+cat > "$ON_RAISE" <<'EOF'
+case "$0" in */emit-event.sh) ;; *) return 0 ;; esac
+set -T
+__done=0
+__answer_on_raise() {
+  [ "$BASHPID" = "$$" ] && [ "$__done" = 0 ] || return 0
+  grep -q '"kind":"escalation.raised"' "$AR_RUN/events.jsonl" 2>/dev/null || return 0
+  __done=1; printf '{"answer":"approve"}' > "$AR_RUN/answer.json"
+}
+trap __answer_on_raise DEBUG
+EOF
+REPO="$(new_repo)"
+LOG="$REPO/.concertino/runs/HEL-320/events.jsonl"
+( cd "$REPO" && AR_RUN="$REPO/.concertino/runs/HEL-320" BASH_ENV="$ON_RAISE" exec "$SCRIPT" escalation --await ticket=HEL-320 question=q ) > "$REPO/out.txt" 2>/dev/null &
+AWAIT_PID=$!
+wait_killed_bounded "$AWAIT_PID" 30; RC=$?
+check "immediate answer: --await exit 0" "$RC" "0"
+check "immediate answer: --await prints it" "$(cat "$REPO/out.txt")" "approve"
+check "immediate answer: not discarded as stale" "$(grep -c escalation.answer_discarded "$LOG")" "0"
+rm -rf "$REPO" "$ON_RAISE"
+
+# --- CON-320: an answer written while the raise is still being built -------
+# persist-evidence.sh runs while an oversized context's raise line is built;
+# this stand-in writes answer.json there. It predates the question: discard it.
+REPO="$(new_repo)"
+DIR="$(mktemp -d)"
+cp -r "$SCRIPT" "$(dirname "$SCRIPT")/lib" "$DIR/"
+RUN="$REPO/.concertino/runs/HEL-321"
+cat > "$DIR/persist-evidence.sh" <<EOF
+#!/bin/sh
+mkdir -p "$RUN"
+printf '{"answer":"too-early"}' > "$RUN/answer.json"
+echo "READY ref=stub"
+EOF
+chmod +x "$DIR/persist-evidence.sh"
+BIGCTX="$(head -c 6000 /dev/zero | tr '\0' 'x')"
+( cd "$REPO" && "$DIR/emit-event.sh" escalation --raise-only ticket=HEL-321 question=q context="$BIGCTX" ) >/dev/null 2>&1
+check "answer during the build: the stand-in ran (context_ref=stub)" "$(grep -c '"context_ref":"stub"' "$RUN/events.jsonl")" "1"
+check "answer during the build: recorded as discarded, after the raise" \
+  "$(sed -n 's/.*"kind":"\([^"]*\)".*/\1/p' "$RUN/events.jsonl" | tr '\n' ' ')" "escalation.raised escalation.answer_discarded "
+( cd "$REPO" && "$DIR/emit-event.sh" escalation --wait-only max_wait_sec=1 ticket=HEL-321 ) > "$REPO/out.txt" 2>/dev/null
+check "answer during the build: does not resolve the new escalation" "$?" "2"
+check "answer during the build: nothing printed" "$(cat "$REPO/out.txt")" ""
+rm -rf "$REPO" "$DIR"
+
+# --- CON-320: a raise that cannot be appended leaves the old answer alone ---
+if [ "$(id -u)" -ne 0 ]; then
+REPO="$(new_repo)"
+RUN="$REPO/.concertino/runs/HEL-322"
+mkdir -p "$RUN"
+printf '{"answer":"earlier"}' > "$RUN/answer.json"
+: > "$RUN/events.jsonl"
+chmod 400 "$RUN/events.jsonl"
+( cd "$REPO" && "$SCRIPT" escalation --raise-only ticket=HEL-322 question=q ) >/dev/null 2>&1
+check "failed raise: exit 1" "$?" "1"
+chmod 600 "$RUN/events.jsonl"
+check "failed raise: the leftover answer is put back" "$(cat "$RUN/answer.json" 2>/dev/null)" '{"answer":"earlier"}'
+check "failed raise: no moved-aside file is left" "$(ls -A "$RUN" | grep -c '^\.answer-stale')" "0"
+rm -rf "$REPO"
+fi
+
+# --- CON-320: --wait-only polls even when a second passes before it does ---
+# A `date` whose `+%s` moves on one second per call puts a boundary between the
+# call's deadline and its first check, every time.
+REPO="$(new_repo)"
+STEP="$(mktemp -d)"
+cat > "$STEP/date" <<EOF
+#!/bin/sh
+[ "\$*" = "+%s" ] || exec "$(command -v date)" "\$@"
+n=\$(cat "$STEP/n" 2>/dev/null || echo 1000)
+echo \$((n + 1)) > "$STEP/n"
+echo "\$n"
+EOF
+chmod +x "$STEP/date"
+( cd "$REPO" && "$SCRIPT" escalation --raise-only ticket=HEL-323 question=q ) >/dev/null 2>&1
+printf '{"answer":"on-disk"}' > "$REPO/.concertino/runs/HEL-323/answer.json"
+OUT="$( cd "$REPO" && PATH="$STEP:$PATH" "$SCRIPT" escalation --wait-only max_wait_sec=1 ticket=HEL-323 )"
+check "second boundary before the first poll: exit 0" "$?" "0"
+check "second boundary before the first poll: the answer is printed" "$OUT" "on-disk"
+check "second boundary: the stepping date was used" "$([ -s "$STEP/n" ] && echo yes || echo no)" "yes"
+rm -rf "$REPO" "$STEP"
+
 # --- a small context= rides inline unchanged, no truncation flags ----------
 REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-15/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-15 question=q options=a,b \
     context="package zod@3.23.0, imported by lib/ui/ticket.js" ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-15/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20; RC=$?
 check "small context: exit 0" "$RC" "0"
@@ -365,10 +435,7 @@ BIGCTX="$(head -c 6000 /dev/zero | tr '\0' 'x')"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-16 question=q options=a,b \
     context="$BIGCTX" ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-16/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20
 RAISEDLINE="$(grep escalation.raised "$LOG" | head -1)"
@@ -405,10 +472,7 @@ BIGCTX="$(head -c 6000 /dev/zero | tr '\0' 'x')"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-17 question=q options=a,b \
     context="$BIGCTX" ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-17/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20
 chmod 700 "$REPO/.concertino/runs/HEL-17/evidence"
@@ -438,10 +502,7 @@ CALCTX="$(head -c 6000 /dev/zero | tr '\0' 'x')"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-19 question=q options=a,b \
     context="$CALCTX" ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-19/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20
 CALLINE="$(grep escalation.raised "$LOG" | head -1)"
@@ -472,10 +533,7 @@ MBCTX="${BEFORE}${EMOJI}${AFTER}"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-20 question=q options=a,b \
     context="$MBCTX" ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-20/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20
 RAISEDLINE="$(grep escalation.raised "$LOG" | head -1)"
@@ -505,10 +563,7 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-18/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-18 question=q options=a,b ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 printf '{"answer":"approve"}' > "$REPO/.concertino/runs/HEL-18/answer.json"
 wait_killed_bounded "$AWAIT_PID" 20
 check "no context=: no context key at all" \
@@ -691,15 +746,20 @@ rm -rf "$REPO" "$DIR"
 
 # --- no .concertino.env anywhere: the hardcoded default still applies --------
 # Can't wait out 60 minutes, so assert the observable consequence: the script
-# is still polling (never exited) well past the point the two cases above
-# returned in, i.e. it did NOT pick up a 0-minute deadline from nowhere.
+# polls again and again (never exits), i.e. it did NOT pick up a 0-minute
+# deadline from nowhere.
 REPO="$(new_repo)"
 DIR="$(script_copy)"
+( cd "$REPO" && PATH="$POLL_BIN:$PATH" POLL_MARK="$REPO/polls" exec "$DIR/emit-event.sh" escalation --await ticket=HEL-33 question=q ) >/dev/null 2>&1 &
+AWAIT_PID=$!
+wait_polled "$REPO/polls" 3
 check "no .concertino.env: default deadline still governs (still waiting)" \
-  "$(run_await_bounded 3 "$REPO" "$DIR/emit-event.sh" escalation --await ticket=HEL-33 question=q)" \
-  "still-running-after-3s"
+  "$(kill -0 "$AWAIT_PID" 2>/dev/null && echo running || echo exited)" "running"
 check "no .concertino.env: raised but not timed out" \
   "$(grep -c escalation.timeout "$REPO/.concertino/runs/HEL-33/events.jsonl" || true)" "0"
+# SIGKILL: TERM/INT are trapped and would write the timeout checked for above.
+kill -KILL "$AWAIT_PID" 2>/dev/null
+wait "$AWAIT_PID" 2>/dev/null
 rm -rf "$REPO" "$DIR"
 
 echo "  $PASS passed, $FAIL failed"
@@ -778,10 +838,7 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-61 question=q options=a,b ) > "$REPO/out.txt" 2>/dev/null &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$REPO/.concertino/runs/HEL-61/events.jsonl" ] && break
-  sleep 0.1
-done
+wait_logged "$REPO/.concertino/runs/HEL-61/events.jsonl" escalation.raised
 LOG="$REPO/.concertino/runs/HEL-61/events.jsonl"
 check "--await: escalation_id matches <TICKET>-<epoch_ms>-<hex>" \
   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();const id=JSON.parse(l).escalation_id;console.log(/^HEL-61-\d+-[0-9a-f]+$/.test(id)?"yes":"no:"+id)' "$LOG")" \
@@ -835,10 +892,7 @@ REPO="$(new_repo)"
 LOG="$REPO/.concertino/runs/HEL-64/events.jsonl"
 ( cd "$REPO" && "$SCRIPT" escalation --await ticket=HEL-64 question=q ) >/dev/null 2>&1 &
 AWAIT_PID=$!
-for _ in $(seq 1 50); do
-  [ -f "$LOG" ] && grep -q escalation.raised "$LOG" 2>/dev/null && break
-  sleep 0.1
-done
+wait_logged "$LOG" escalation.raised
 RAISED_ID="$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim();console.log(JSON.parse(l).escalation_id)' "$LOG")"
 kill -TERM "$AWAIT_PID"
 wait_killed_bounded "$AWAIT_PID" 10
