@@ -10,6 +10,11 @@ const path = require('path');
 const { parse, ParseError, SUB, LIT, braceExpand } = require('./shell-words.cjs');
 const P = require('./guard-paths.cjs');
 
+// A word that starts with "$" or a substitution, and a flag whose name holds one.
+// Built from SUB, not written as literals: consuming repos lint with no-control-regex.
+const UNRESOLVED_WORD = new RegExp(`^[$${SUB}][^/]*$`);
+const UNRESOLVED_FLAG = new RegExp(`^-[^=]*[$${SUB}]`);
+
 const ENV_ROUTE = 'To see which keys an env file sets, run node scripts/concertino/env-keys.cjs on it. It prints key names only. To find code that uses a setting, search tracked files with git grep.';
 const RECURSIVE_ROUTE = 'A recursive search prints the matching lines of any env file below the directory. Search tracked files with git grep, or add --exclude=\'.env*\' --exclude=\'*.env\' --exclude=settings.local.json to the search.';
 const SETTINGS_ROUTE = 'Claude Code loads .claude/settings.local.json into the environment, so test a variable by name: [ -n "${VAR:-}" ]. To find code that uses a setting, search tracked files with git grep. For a recursive search, add --exclude=settings.local.json.';
@@ -276,13 +281,13 @@ function expand(word, state) {
 }
 
 function fileExists(text, state) {
-  try { return fs.existsSync(path.resolve(state.cwd, text)); } catch (_) { return false; }
+  try { return fs.existsSync(path.resolve(state.cwd, text)); } catch { return false; }
 }
 function isLink(text, state) {
-  try { return fs.lstatSync(path.resolve(state.cwd, text)).isSymbolicLink(); } catch (_) { return false; }
+  try { return fs.lstatSync(path.resolve(state.cwd, text)).isSymbolicLink(); } catch { return false; }
 }
 function isDir(text, state) {
-  try { return fs.statSync(path.resolve(state.cwd, text)).isDirectory(); } catch (_) { return false; }
+  try { return fs.statSync(path.resolve(state.cwd, text)).isDirectory(); } catch { return false; }
 }
 
 // ---------- directory tracking -------------------------------------------------------
@@ -293,7 +298,7 @@ const snapshot = (s) => ({ cwd: s.cwd, cwdUnknown: s.cwdUnknown, vcwd: s.vcwd, s
 const known = (a) => !a.unknown && !a.dynamic && a.text !== '-' && !a.text.startsWith('~');
 function unknownDir(a) {
   const tail = path.basename(a.text);
-  return /[$\u0001]/.test(tail) || tail === '-' || tail.startsWith('~') ? '/$' : '/$/' + tail;
+  return P.UNRESOLVED.test(tail) || tail === '-' || tail.startsWith('~') ? '/$' : '/$/' + tail;
 }
 function changeDir(state, a) {
   if (known(a)) {
@@ -630,7 +635,7 @@ function copyArgs(prog, ex, from) {
   for (let i = from; i < ex.length; i++) {
     const t = ex[i].text;
     // An unquoted expansion on its own, or inside a flag, may be any option.
-    if (!done && !ex[i].quoted && (/^[$\u0001][^/]*$/.test(t) || /^-[^=]*[$\u0001]/.test(t))) opts.unclear = true;
+    if (!done && !ex[i].quoted && (UNRESOLVED_WORD.test(t) || UNRESOLVED_FLAG.test(t))) opts.unclear = true;
     if (!done && t === '--') { done = true; continue; }
     if (done || !t.startsWith('-') || t.length < 2) { operands.push(ex[i]); continue; }
     if (t.startsWith('--')) {
@@ -684,7 +689,7 @@ function copyLosesSettings(prog, ex, from, state) {
   let unclear = !!opts.unclear;
   if (opts.noDeref && isLink(to, state)) unclear = true; // guard-mutation:copy-noderef
   const followed = (p) => P.realForm(p, state.vcwd) || path.resolve(state.vcwd, p);
-  const sameDir = (a, b) => !/[$\u0001]/.test(followed(a) + followed(b)) && followed(a) === followed(b);
+  const sameDir = (a, b) => !P.UNRESOLVED.test(followed(a) + followed(b)) && followed(a) === followed(b);
   const isClaude = (p) => P.isNamed(path.basename(path.resolve(state.vcwd, p)), '.claude') || P.isNamed(path.basename(followed(p)), '.claude');
   // The file may stay in its own directory, or move to an env name outside any .claude.
   const keepsFile = (from, result) => {
@@ -852,14 +857,14 @@ function judgeCommands(parsed, ctx, state) {
     const at = list.indexOf(c);
     // An xargs anywhere later in the pipeline receives what this stage prints.
     const later = list.slice(at + 1);
-    const next = later.find((st) => nextIsXargsNonMeta(st, state)) || later[0] || null;
+    const next = later.find((st) => nextIsXargsNonMeta(st)) || later[0] || null;
     const r = judgeSimple(c, ctx, state, list[at - 1] || null, next);
     if (r) return r;
   }
   return null;
 }
 
-function nextIsXargsNonMeta(next, state) {
+function nextIsXargsNonMeta(next) {
   if (!next || !next.words.length) return false;
   const s = stripKeywords(next.words);
   if (s >= next.words.length) return false;
@@ -973,7 +978,7 @@ function judgeProgram({ cmd, ctx, state, prev, next, ex, u }) {
     const rel = gitSubcommand(ex.slice(u.progIdx + 1));
     if (rel >= 0 && ex[u.progIdx + 1 + rel].text === 'grep') { searchKind = 'gitgrep'; search = parseSearch(ex, u.progIdx + 2 + rel, 'grep'); }
   }
-  const xargsNext = nextIsXargsNonMeta(next, state);
+  const xargsNext = nextIsXargsNonMeta(next);
   const exempt = exemptIndexes(u, ex, cmd, state, xargsNext, search);
   const shellOrInterp = isShell || isInterp;
   let anyNamed = null;

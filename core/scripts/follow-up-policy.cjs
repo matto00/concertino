@@ -44,7 +44,7 @@ function parseKv(args, allowed) {
 function parseLabelsArg(v) {
   if (v === undefined || v === '') return [];
   if (v.trim().startsWith('[')) {
-    try { const j = JSON.parse(v); return Array.isArray(j) && j.every((x) => typeof x === 'string') ? j : null; } catch (_) { return null; }
+    try { const j = JSON.parse(v); return Array.isArray(j) && j.every((x) => typeof x === 'string') ? j : null; } catch { return null; }
   }
   if (v.includes(',')) return null;
   return [v];

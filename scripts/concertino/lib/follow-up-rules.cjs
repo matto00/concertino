@@ -148,7 +148,7 @@ function policyFileText(tp) {
 }
 
 function isOwnPolicyFile(text) {
-  try { const d = JSON.parse(text); return isObject(d) && d.generatedBy === GENERATED_BY; } catch (_) { return false; }
+  try { const d = JSON.parse(text); return isObject(d) && d.generatedBy === GENERATED_BY; } catch { return false; }
 }
 
 // Reads the policy the rendered scripts directory holds.
@@ -163,13 +163,13 @@ function loadPolicy(scriptDir) {
   } catch (e) {
     if (!e || e.code !== 'ENOENT') return { state: 'error', reason: 'the policy file cannot be read (' + (e && e.code ? e.code : 'error') + ')' };
     let manifest;
-    try { manifest = JSON.parse(fs.readFileSync(path.join(scriptDir, MANIFEST_BASENAME), 'utf8')); } catch (_) { manifest = null; }
+    try { manifest = JSON.parse(fs.readFileSync(path.join(scriptDir, MANIFEST_BASENAME), 'utf8')); } catch { manifest = null; }
     if (!isObject(manifest) || !Array.isArray(manifest.rendered)) return { state: 'error', reason: 'there is no policy file and no readable render manifest, so it cannot be told whether a policy was configured' };
     if (manifest.rendered.includes(POLICY_REL)) return { state: 'error', reason: 'the render manifest lists ' + POLICY_REL + ' and it is missing' };
     return { state: 'off' };
   }
   let doc;
-  try { doc = JSON.parse(text); } catch (_) { return { state: 'error', reason: 'the policy file is not valid JSON' }; }
+  try { doc = JSON.parse(text); } catch { return { state: 'error', reason: 'the policy file is not valid JSON' }; }
   if (!isObject(doc)) return { state: 'error', reason: 'the policy file is not a JSON object' };
   if (UNSUPPORTED_KINDS.includes(doc.kind)) return { state: 'error', reason: 'the policy file is for tickets in local files, which the follow-up policy does not support yet' };
   if (!PROVIDER_KINDS.includes(doc.kind)) return { state: 'error', reason: 'the policy file has no valid provider kind' };

@@ -60,7 +60,7 @@ function judgePath(given, cwd) {
   if (P.isProtectedName(seg)) return refuse('env-file-read', seg, ENV_ROUTE); // guard-mutation:env-file-read-tool
   if (P.isSettingsFile(p, cwd)) return settingsRefusal(); // guard-mutation:settings-read
   let real = null;
-  try { real = fs.realpathSync(path.resolve(cwd, p)); } catch (_) { real = null; }
+  try { real = fs.realpathSync(path.resolve(cwd, p)); } catch { real = null; }
   if (real && P.isProtectedName(P.lastSegment(real))) return refuse('env-file-read', P.lastSegment(real), ENV_ROUTE); // guard-mutation:symlink-target
   if (real && P.isSettingsFile(real, '/')) return settingsRefusal(); // guard-mutation:settings-read-target
   return null;
@@ -160,7 +160,7 @@ function evaluate(payload, opts) {
   const o = Object.assign({ refuseInPlaceEdits: false }, opts || {});
   try {
     return evaluateInner(payload, o);
-  } catch (e) {
+  } catch {
     return refuse('guard-error', null, 'The agent guard failed while judging this call, and a call it cannot judge is refused. If this repeats, report it. A project can turn the guard off with agentGuard.enabled set to false in concertino.config.json.');
   }
 }
@@ -170,7 +170,7 @@ function main() {
   const flag = args.find((a) => a.startsWith('--in-place-edits='));
   const opts = { refuseInPlaceEdits: flag === '--in-place-edits=refuse' };
   let payload;
-  try { payload = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (_) { payload = undefined; }
+  try { payload = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { payload = undefined; }
   const r = evaluate(payload, opts);
   if (r.allow) process.exit(0);
   process.stderr.write(refusalText(r));

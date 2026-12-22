@@ -30,7 +30,7 @@ const oneLine = (v, n) => String(v === undefined || v === null ? '' : v).replace
 
 function readEvents(file) {
   return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
-    try { return JSON.parse(l); } catch (e) { return null; }
+    try { return JSON.parse(l); } catch { return null; }
   }).filter((e) => e && typeof e === 'object');
 }
 
@@ -38,9 +38,9 @@ function readEvents(file) {
 // ticket id and persist-evidence.sh does not, so the name is compared in lower case.
 function recordDirs(runsDir, ticket) {
   let names = [];
-  try { names = fs.readdirSync(runsDir); } catch (e) { return []; }
+  try { names = fs.readdirSync(runsDir); } catch { return []; }
   return names.filter((n) => n.toLowerCase() === ticket.toLowerCase()).map((n) => {
-    try { return fs.realpathSync(path.join(runsDir, n)); } catch (e) { return null; }
+    try { return fs.realpathSync(path.join(runsDir, n)); } catch { return null; }
   }).filter(Boolean);
 }
 
@@ -49,7 +49,7 @@ function reportProblem(ref, dirs) {
   const shown = oneLine(ref);
   if (!path.isAbsolute(ref)) return `report path is not absolute: ${shown}`;
   let real;
-  try { real = fs.realpathSync(ref); } catch (e) { return `report missing: ${shown}`; }
+  try { real = fs.realpathSync(ref); } catch { return `report missing: ${shown}`; }
   const st = fs.statSync(real);
   if (!st.isFile()) return `report is not a file: ${shown}`;
   if (st.size === 0) return `report is empty: ${shown}`;
@@ -64,7 +64,7 @@ function answersWith(e, token) {
   if (e.answer === token) return true;
   let subs = e.sub_answers;
   if (typeof subs === 'string') {
-    try { subs = JSON.parse(subs); } catch (err) { return false; }
+    try { subs = JSON.parse(subs); } catch { return false; }
   }
   return Array.isArray(subs) && subs.includes(token);
 }

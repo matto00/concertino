@@ -107,14 +107,14 @@ function readConfig(file) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
-  } catch (e) {
+  } catch {
     return { error: 'cannot read ' + file };
   }
   try {
     const cfg = JSON.parse(text);
     if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) return { error: file + ' is not a JSON object' };
     return { cfg };
-  } catch (e) {
+  } catch {
     return { error: file + ' is not valid JSON' };
   }
 }

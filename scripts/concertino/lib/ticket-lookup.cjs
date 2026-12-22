@@ -70,7 +70,7 @@ async function lookupLinear(id, policy, env) {
   if (!res || typeof res.status !== 'number') fail('Linear gave no HTTP status');
   if (res.status < 200 || res.status >= 300) fail('Linear answered HTTP ' + res.status);
   let json;
-  try { json = JSON.parse(res.body); } catch (_) { fail('the answer from Linear was not JSON'); }
+  try { json = JSON.parse(res.body); } catch { fail('the answer from Linear was not JSON'); }
   if (json && Array.isArray(json.errors) && json.errors.length) fail('Linear returned an error (' + scrub((json.errors[0] && json.errors[0].message) || 'GraphQL error', key) + ')');
   const data = json && json.data;
   const issue = data && data.issue;
@@ -108,7 +108,7 @@ function lookupGithub(id, repoRoot, env) {
     fail('gh failed (' + scrub((e && e.stderr ? String(e.stderr).trim().split('\n')[0] : '') || (e && e.message) || 'error', null) + ')');
   }
   let json;
-  try { json = JSON.parse(out); } catch (_) { fail('the answer from gh was not JSON'); }
+  try { json = JSON.parse(out); } catch { fail('the answer from gh was not JSON'); }
   if (!json || Number(json.number) !== Number(number)) fail('gh answered for another ticket');
   if (!Array.isArray(json.labels) || !json.labels.every((l) => l && typeof l.name === 'string')) fail('the answer has no complete label list');
   return { identifier: id, labels: json.labels.map((l) => l.name), priority: null, parent: null, parentKnown: false, parkedLabelExists: null, parkedLabelChecked: false };
