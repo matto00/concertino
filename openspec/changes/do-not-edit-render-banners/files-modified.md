@@ -1,0 +1,72 @@
+- `lib/cli/marker.js` — new: the one definition of the do-not-edit marker and its placement by format
+- `lib/cli/emit.js` — assets, agents, commands, codex roles and the manifest are written marked
+- `lib/cli/render.js` — `.concertino.env` and `speeds.json` are marked
+- `lib/cli/follow-up.js` — `follow-up-policy.json` is marked
+- `lib/cli/agent-guard.js` — the OpenCode plugin gets a marker on line 2; line 1 (ownership header) is unchanged
+- `lib/cli/diff.js` — compares against the marked form
+- `lib/cli/doctor.js` — compares against the marked form
+- `core/scripts/pricing-table.json` — `_comment` no longer asks a downstream owner to edit the rendered copy
+Re-rendered under scripts/concertino (one marker line per file, plus the pricing-table wording; no mode changes):
+
+- `scripts/concertino/README.md`
+- `scripts/concertino/agent-guard.cjs`
+- `scripts/concertino/assert-cwd.sh`
+- `scripts/concertino/assert-phase.sh`
+- `scripts/concertino/await-sentinel.sh`
+- `scripts/concertino/check-agent-merge-permission.sh`
+- `scripts/concertino/check-constraints-carryover.sh`
+- `scripts/concertino/check-cycle-budget.sh`
+- `scripts/concertino/check-gate-chain-change.sh`
+- `scripts/concertino/check-gate-verdicts.sh`
+- `scripts/concertino/check-merge-readiness.sh`
+- `scripts/concertino/check-pr-mergeable.sh`
+- `scripts/concertino/cleanup.sh`
+- `scripts/concertino/emit-event.sh`
+- `scripts/concertino/env-keys.cjs`
+- `scripts/concertino/follow-up-policy.cjs`
+- `scripts/concertino/gather-escalation-context.sh`
+- `scripts/concertino/lib/auditor-lease.sh`
+- `scripts/concertino/lib/ci-gate.sh`
+- `scripts/concertino/lib/ci-rollup.cjs`
+- `scripts/concertino/lib/field-answers.js`
+- `scripts/concertino/lib/find-run.sh`
+- `scripts/concertino/lib/follow-up-rules.cjs`
+- `scripts/concertino/lib/gate-verdicts.cjs`
+- `scripts/concertino/lib/git-child-env.selftest.sh`
+- `scripts/concertino/lib/git-child-env.sh`
+- `scripts/concertino/lib/guard-paths.cjs`
+- `scripts/concertino/lib/guard-shell.cjs`
+- `scripts/concertino/lib/merge-settings.cjs`
+- `scripts/concertino/lib/now-ms.sh`
+- `scripts/concertino/lib/pr-reconcile.sh`
+- `scripts/concertino/lib/repo-selectors.cjs`
+- `scripts/concertino/lib/run-end-status.sh`
+- `scripts/concertino/lib/shell-words.cjs`
+- `scripts/concertino/lib/ticket-lookup.cjs`
+- `scripts/concertino/lib/verdict-repeats.cjs`
+- `scripts/concertino/merge-pr.sh`
+- `scripts/concertino/next-report-number.sh`
+- `scripts/concertino/next-ticket-id.sh`
+- `scripts/concertino/persist-evidence.sh`
+- `scripts/concertino/pricing-table.json`
+- `scripts/concertino/redact-secrets.cjs`
+- `scripts/concertino/report-cost.sh`
+- `scripts/concertino/resolve-review-base.sh`
+- `scripts/concertino/resolve-speed.sh`
+- `scripts/concertino/set-ticket-state.sh`
+- `scripts/concertino/setup-worktree.sh`
+- `scripts/concertino/squash-branch.sh`
+- `scripts/concertino/start-servers.sh`
+- `scripts/concertino/stop-servers.sh`
+- `scripts/concertino/test-gate-in-isolation.sh`
+- `scripts/concertino/triage-followup.sh`
+- `scripts/concertino/tui-attached.sh`
+- `scripts/concertino/watchdog.sh`
+- `docs/config-reference.md` — documents the marker, its exceptions, and pricing-table upkeep
+- `test/render-markers.test.js` — new: completeness gate, placement, override source, doctor/diff, plugin upgrade, eject
+- `test/scripts/rendered-scripts-drift.test.sh` — compares against the marked form; new unmarked-copy mutation case
+- `test/scripts/sync-core-resolution.test.sh` — the three raw-core comparisons ignore the marker line
+
+## Audit (task 3.2)
+
+No script under `core/scripts` writes to its own directory or reads its own header by line number. The one "keep this file current yourself" text was in `pricing-table.json` and its docs (fixed). Runtime files a driver edits (the watchdog lanes file) are not rendered. Exceptions with no marker are listed in `docs/config-reference.md`.

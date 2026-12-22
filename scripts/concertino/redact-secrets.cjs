@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/redact-secrets.cjs (the next sync overwrites local edits)
 'use strict';
 // CON-261: mask secret-shaped strings in a file that is about to be kept as evidence.
 //

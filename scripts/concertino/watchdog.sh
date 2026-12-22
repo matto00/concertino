@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/watchdog.sh (the next sync overwrites local edits)
 # watchdog.sh — two-signal fleet staleness watchdog (CON-177).
 #
 # Rebuilt from a driving session's scratchpad at least three times

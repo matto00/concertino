@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/ci-gate.sh (the next sync overwrites local edits)
 # lib/ci-gate.sh: the CI wait shared by check-pr-mergeable.sh and
 # check-merge-readiness.sh (condition 1). Source it; it defines functions only.
 #

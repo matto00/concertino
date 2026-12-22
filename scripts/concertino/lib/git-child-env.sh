@@ -1,3 +1,4 @@
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/git-child-env.sh (the next sync overwrites local edits)
 # git-child-env.sh — hermetic environment for child `git` invocations (bash).
 #
 # WHY THIS EXISTS

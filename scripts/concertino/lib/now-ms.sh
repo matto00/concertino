@@ -1,3 +1,4 @@
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/now-ms.sh (the next sync overwrites local edits)
 # shellcheck shell=bash
 # CON-283: the one millisecond clock of the procedure scripts. Source it.
 #

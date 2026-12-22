@@ -693,8 +693,10 @@ fabricated `$0.00`.
    release, or a published price change to an existing one, will **not**
    self-update. A stale/missing entry degrades honestly (tokens known, `$`
    unknown — never a guessed price), but the dollar figures you see are only
-   as accurate as this file is kept. Enabling `costTracking.enabled` is
-   accepting that ongoing upkeep obligation.
+   as current as the table. Prices are updated in Concertino's
+   `core/scripts/pricing-table.json` and picked up by re-running
+   `concertino sync`; an edit to the rendered copy in your project is
+   overwritten.
 
 `concertino doctor`/`concertino validate` warn, in a dedicated "Cost
 tracking" section, if this config key is `true` but either hook entry is
@@ -723,7 +725,31 @@ into a few shared files that keep your own content: `.claude/settings.json`,
 `AGENTS.md`, `.codex/config.toml` and `opencode.json`. With the agent guard on, it also writes `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`.
 
 Never edit a rendered file. The next sync overwrites it; change `core/` in
-Concertino, or this config, instead.
+Concertino, or this config, instead. No rendered script expects to be changed
+in your project.
+
+Each file sync owns says so near its top (in a `_generated` key for JSON):
+
+```
+concertino:sync v<version> — do not edit by hand. Source: <path> (the next sync overwrites local edits)
+```
+
+`<path>` is the source inside Concertino (`core/`, `adapters/` or `lib/cli/`),
+or your own `.concertino/roles/<role>.md` when a role is rendered from that
+override. These files carry no marker:
+
+- `.claude/settings.json`, `AGENTS.md`, `.codex/config.toml` and
+  `opencode.json`, which keep your own content;
+- `.codex/hooks.json`, whose schema Codex owns;
+- `.concertino/workflow-state.template.md`, which is copied by hand into live
+  `workflow-state.md` files, where the line would be false. Do not edit the
+  template either.
+
+`concertino eject` prints a role for you to change, so its output has only the
+version line. Because the marker names the version, every marked file changes
+when Concertino is upgraded: `concertino doctor` reports the copied assets as
+differing until you re-run sync. (In the Concertino repository itself, a
+version bump needs `scripts/concertino/` re-rendered in the same commit.)
 
 Every lane works in a git worktree, and **a git worktree contains only
 tracked files**. Sync records every path it wrote, relative to the project

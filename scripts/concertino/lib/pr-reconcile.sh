@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/pr-reconcile.sh (the next sync overwrites local edits)
 # lib/pr-reconcile.sh — shared helpers for the base branch of a PR.
 #
 # Containment (CON-236): pr_base_name, pr_base_contained and

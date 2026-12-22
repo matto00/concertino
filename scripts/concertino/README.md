@@ -1,3 +1,4 @@
+<!-- concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/README.md (the next sync overwrites local edits) -->
 # Concertino procedure scripts
 
 Canonical, deterministic procedures the agents **call** instead of recalling a
