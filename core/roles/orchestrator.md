@@ -31,7 +31,7 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
   `slow`-only flags, all persisted in `workflow-state.md`. Every reference
   below to a budget number, a role's model, or either flag means: **read the
   current resolved value from `workflow-state.md`**, not a hardcoded number —
-  the counters this workflow already tracks across resume (`CYCLE`,
+  the counters this workflow already tracks across resume (`EVAL_CYCLES`,
   `SKEPTIC_CYCLE`) were already runtime state; the bounds they're compared
   against are runtime state too, for exactly the same resume-safety reason.
 - `ADDRESS_FAILURE` (optional, CON-98): `true`, or unset/`false` — forwarded
@@ -205,6 +205,47 @@ session can recover. Write it on each phase transition (see the template in
 requested ticket, read it and resume from the recorded phase. Overwrite after every
 transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:followUpResume}}
 
+### The two execution counters (CON-221)
+
+They count different things. Never read one as the other.
+
+- `EXECUTOR_RUNS`: add 1 before **every** executor spawn or resume, for any
+  reason (first run, evaluator `FAIL`, final-gate `REFUTE`, follow-up, an
+  escalation answer, a cold fallback spawn). It records the shape of the run.
+  No budget bounds it, and you never compare it with one.
+- `EVAL_CYCLES`: add 1 on every evaluator `FAIL` verdict that counts (see "A
+  verdict counts only with its record"), wherever in the run it arrives. A
+  `PASS` and a skeptic `REFUTE` do not change it. It is the only quantity
+  `EXECUTION_CYCLES` bounds, and it is never lowered.
+
+Every evaluator spawn **or resume** carries the current `EVAL_CYCLES=<n>` from
+`workflow-state.md`; the value the evaluator got at its original spawn is stale.
+
+### Legacy state file (before CON-221)
+
+A `workflow-state.md` with a `CYCLE` line and no `EVAL_CYCLES` comes from before
+these counters. Convert it before anything else uses it. Derive neither value
+from `CYCLE`, which mixed the two, and do not start either at 0. Count them from
+the ticket's event log (main checkout,
+`.concertino/runs/<TICKET_ID>/events.jsonl`):
+
+- **Window:** every event after the ticket's last `run.end` with
+  `status=delivered`, or the whole log if there is none. `run.start` is **not**
+  the boundary (an address-failure re-entry writes a new one, which would hand a
+  run that had spent its budget a fresh one), and neither is `run.end` with
+  `status=escalated`.
+- `EVAL_CYCLES`: the number of `verdict` events with `role=evaluator` and
+  `verdict=FAIL` in that window.
+- `EXECUTOR_RUNS`: the number of `agent.spawn` plus `agent.resume` events with
+  `agent=executor` in that window.
+
+Write both lines and remove the `CYCLE` line. Counting too high only brings the
+escalation earlier. If the log cannot be read, write neither value: the usage is
+unknown, and the budget check below ends in a `BLOCKER`.
+
+The same counting fills both fields whenever you **rebuild** a missing
+`workflow-state.md` for a ticket that already has a log.
+
 ---
 
 ## Dashboard telemetry
@@ -215,7 +256,8 @@ you are already stopping at.
 
 ```bash
 scripts/concertino/emit-event.sh phase.enter \
-  ticket=$TICKET_ID role=orchestrator phase=<Phase> cycle=<n>
+  ticket=$TICKET_ID role=orchestrator phase=<Phase> \
+  eval_cycles=<EVAL_CYCLES> executor_runs=<EXECUTOR_RUNS>
 ```
 
 `<Phase>` must be exactly one of: `Setup | Planning | Execution | Evaluation |
@@ -245,8 +287,13 @@ lost event never fails a delivery and their `PASS`/`READY` output is unchanged.
 
 Also emit:
 
-- `agent.spawn role=orchestrator agent=<executor|evaluator|skeptic|auditor>` when you spawn one,
-- `agent.resume role=orchestrator agent=<executor|evaluator> cycle=<n>` when you resume one.
+- `agent.spawn role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you spawn one of these two,
+- `agent.spawn role=orchestrator agent=<skeptic|auditor>` when you spawn one of the others,
+- `agent.resume role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you resume one.
+
+On an executor or evaluator spawn or resume, send the values **after** any
+increment (add 1 to `EXECUTOR_RUNS`, then emit): the event is what puts the new
+value in the record.
 
 **Never emit `run.end` for a circuit breaker that sends the run to the human
 instead of to delivery (CON-182).** An earlier version of this document had
@@ -496,7 +543,9 @@ Never let telemetry block delivery: if a call fails, continue.
    <resolved value>` and `REVIEW_BASE_REMOTE: <resolved value>` (from step
    5a — coordinates only, never a cached SHA), AGENT_MERGE: `<resolved
    value>`, `TICKET_TYPE: <resolved value>` (from the design-ticket-type
-   check above), `DESIGN_QUESTIONS: null`, plus every field parsed in step 4:
+   check above), `DESIGN_QUESTIONS: null`, `EXECUTOR_RUNS: 0` and `EVAL_CYCLES: 0`
+   (only here; later transitions carry both forward, and a rebuilt file follows
+   "Legacy state file" above instead), plus every field parsed in step 4:
    `SPEED`, `EXECUTION_CYCLES`, `SKEPTIC_DESIGN_ROUNDS`, `SKEPTIC_FINAL_ROUNDS`,
    `DEBUG_ATTEMPTS`, `MODELS`, `SECOND_FINAL_GATE_SKEPTIC`,
    `EVALUATOR_CLEAN_WORKTREE` — see `core/workflow-state.template.md`). Every
@@ -585,6 +634,10 @@ never a second, parallel implementation of it.
      like Setup step 1 with `ADDRESS_FAILURE` unset), and **state this
      plainly** in the audit summary from step 1 — never silently proceed as
      though a resume occurred when none did.
+   - Whenever `workflow-state.md` is rebuilt here (either missing case,
+     including the fresh-run fallback), fill `EXECUTOR_RUNS` and `EVAL_CYCLES`
+     by counting the event log as "Legacy state file" describes, never with 0:
+     the earlier attempt's evaluator `FAIL`s still count.
 4. **Persist the audit as evidence**, via the same script Phase 1 step 6
    already uses, so the audit shows up in the drill-down's EVIDENCE panel
    like any other artifact:
@@ -744,7 +797,7 @@ from memory:
    not here — see the "durable `verdict.ref`, no redundant `evidence` event"
    note in `evaluator.md`/`skeptic.md`.)
 
-Update `workflow-state.md` (PHASE: Execution, CYCLE: 1) — **`TICKET_TYPE ==
+Update `workflow-state.md` (PHASE: Execution; both counters unchanged) — **`TICKET_TYPE ==
 feature` only.** A `design` ticket instead follows "Design-ticket Planning"
 immediately below, which reaches this same transition itself (step 4) when a
 `fold-in` scope applies, or proceeds straight to Phase 4 instead (step 6)
@@ -802,7 +855,7 @@ guessed answers the way step 3 would.
    change, so there is nothing to restore. Once `CONFIRM`ed, persist evidence
    for the (now-written) planning artifacts exactly as step 6 above, then
    proceed into Phase 2 Execution for that combined scope, unmodified —
-   update `workflow-state.md` (PHASE: Execution, CYCLE: 1) and continue
+   update `workflow-state.md` (PHASE: Execution) and continue
    exactly as an ordinary ticket would from here.
 5. **`standalone` verdicts.** File a follow-up ticket per the sub-procedure's
    existing standalone behavior; record its identifier into
@@ -813,7 +866,7 @@ guessed answers the way step 3 would.
    with no code to execute — do not consider it done on a recorded-but-
    unactioned verdict. Skip Phase 2 and Phase 3 entirely and proceed straight
    to **Phase 4**'s alternate no-code entry condition (see Phase 4 below)
-   instead of the `Update workflow-state.md (PHASE: Execution, CYCLE: 1)`
+   instead of the `Update workflow-state.md (PHASE: Execution)`
    transition step 4 above uses (update `workflow-state.md` PHASE: Cleanup
    instead).
 
@@ -821,13 +874,14 @@ guessed answers the way step 3 would.
 
 ## Phase 2: Execution + Evaluation Loop
 
-Track cycle count (persisted in `workflow-state.md`). Maximum: read
+Track `EVAL_CYCLES` and `EXECUTOR_RUNS` (persisted in `workflow-state.md`, see
+"The two execution counters"). The maximum for `EVAL_CYCLES`: read
 `EXECUTION_CYCLES` from `workflow-state.md` (the `default` speed's value is
 **{{var:budgets.executionCycles}}**, shown only as an illustrative example —
 see the `SPEED` note in Input/Setup above for why the live run's authoritative
 bound lives in `workflow-state.md`, not this template-baked number).
 
-### Cycle 1 — fresh spawns
+### First pass — fresh spawns
 
 Read `DEV_PORT`/`BACKEND_PORT` from `workflow-state.md` (they were derived by
 `setup-worktree.sh`). If the file was lost, read them from the `dev_port` and
@@ -846,10 +900,10 @@ result, poll for the executor's commit or the evaluator's report path
 instead of returning control, or escalate — never end the turn believing
 one is still on its way.
 
-1. Spawn the **executor**: `CHANGE_NAME`, `WORKTREE_PATH`, `TICKET_ID`, `BRANCH`. First run —
+1. Add 1 to `EXECUTOR_RUNS`, then spawn the **executor**: `CHANGE_NAME`, `WORKTREE_PATH`, `TICKET_ID`, `BRANCH`. First run —
    implement the change.
 2. After it returns, spawn the **evaluator**: `WORKTREE_PATH`, `CHANGE_NAME`,
-   `TICKET_ID`, `BRANCH`, `CYCLE=1`, `DEV_PORT`, `BACKEND_PORT`. If `EVALUATOR_CLEAN_WORKTREE`
+   `TICKET_ID`, `BRANCH`, `EVAL_CYCLES=<n>` (0 on a new run), `DEV_PORT`, `BACKEND_PORT`. If `EVALUATOR_CLEAN_WORKTREE`
    (from `workflow-state.md`) is `true` — `slow` speed only — also pass
    `CLEAN_WORKTREE=true`; see "`slow`-only: evaluator clean-worktree" below for
    what the evaluator does with it.
@@ -861,7 +915,7 @@ and OpenCode have no equivalent per-spawn call.
 
 Record agent IDs in `workflow-state.md` for resume.
 
-### Cycles 2+ — resume (do NOT spawn fresh)
+### Later passes — resume (do NOT spawn fresh)
 
 Re-use the same ports. A warm `SendMessage` resume carries `WORKTREE_PATH`/`BRANCH`/
 `CHANGE_NAME`/`TICKET_ID` forward implicitly (already-bound in the resumed agent's
@@ -875,10 +929,11 @@ this ordinary resume path (see "Harness resume model" above for the
 harness-specific mechanics of what that call is). As a sub-agent, ending your
 turn on a resume is exactly as fatal as on a
 spawn — you receive no notification when suspended, and the resumed agent
-does not survive you either. Resume the **executor**: *Cycle N. Address
-change requests in `EVALUATION_REPORT_PATH=<path>`, then re-run gates and
-commit.* After it returns, resume the **evaluator**: *Cycle N. Re-evaluate —
-the executor addressed cycle (N-1)'s change requests.* (Resuming a warm agent
+does not survive you either. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
+first): *Executor run N. Address change requests in
+`EVALUATION_REPORT_PATH=<path>`, then re-run gates and commit.* After it returns,
+resume the **evaluator**: *`EVAL_CYCLES=<n>`. Re-evaluate — the executor
+addressed your change requests.* (Resuming a warm agent
 carries no per-spawn `model` parameter to (re)set — the model was already
 pinned at that agent's original fresh spawn above, for the whole of its warm
 lifetime.) If the harness can't wait inline on a resume, or you otherwise
@@ -911,12 +966,34 @@ The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
 - **PASS** → **do not deliver yet — run the final gate (Skeptic).** Do NOT read the
   evaluator report (a PASS report holds only non-blocking notes).
 - **BLOCKER** → read the report, surface to human, wait for direction.
-- **FAIL, cycle < max** → read the report so you can pass `EVALUATION_REPORT_PATH`
-  to the resumed executor; increment cycle.
-- **FAIL, cycle = max** → read the report (includes Critical Path), surface to
-  human, ask how to proceed. The evaluator gate has **no owner override**: the
-  owner can grant more rounds, but the scripts will not open or merge a PR while
-  the latest evaluator verdict is not `PASS` (CON-185).
+- **FAIL** → read the report. Then, in this order: add 1 to `EVAL_CYCLES`, write
+  `workflow-state.md`, emit the new value (on every `FAIL`, whatever the check
+  then says: an exhausted budget is followed by no spawn or resume that would
+  carry it), and run the budget check:
+
+  ```bash
+  scripts/concertino/emit-event.sh phase.enter \
+    ticket=$TICKET_ID role=orchestrator phase=<current PHASE> \
+    eval_cycles=<EVAL_CYCLES> executor_runs=<EXECUTOR_RUNS>
+  ```
+
+  ```bash
+  scripts/concertino/check-cycle-budget.sh "$WORKTREE_PATH/<change-dir>/workflow-state.md"
+  ```
+
+  Branch on its exit status, and on nothing you counted yourself:
+  - **Exit 0** (`OK`) → resume the executor with `EVALUATION_REPORT_PATH`.
+  - **Exit 3** (`EXHAUSTED`) → surface the report (it includes Critical Path) to
+    the human and ask how to proceed (a `budget` escalation). The evaluator gate
+    has **no owner override**: the owner can grant more rounds, but the scripts
+    will not open or merge a PR while the latest evaluator verdict is not `PASS`
+    (CON-185). Record a grant by **raising `EXECUTION_CYCLES`** in
+    `workflow-state.md` by the number of rounds granted, then run the check
+    again. Never lower `EVAL_CYCLES`.
+  - **Anything else** (`UNKNOWN`, a missing script, any other status) → **never
+    resume the executor on this.** Recover `EVAL_CYCLES` as "Legacy state file"
+    describes and run the check once more. If it is still not 0 or 3, raise a
+    `BLOCKER` with the script's output.
 
 ### Final gate (Skeptic)
 
@@ -948,9 +1025,9 @@ path there is no other way the verdict reaches you.
   the same way for its verdict** (CON-185). The order is executor, evaluator,
   skeptic: a fix that touches code makes the evaluator's earlier `PASS` stale
   (`check-gate-verdicts.sh` refuses it with `STALE evaluator`), and a skeptic
-  `CONFIRM` is not a substitute for it. That extra evaluator run does not use
-  up `EXECUTION_CYCLES` when it passes; an evaluator `FAIL` there uses one, as
-  any evaluator `FAIL` does. Increment `SKEPTIC_CYCLE`. Budget: read
+  `CONFIRM` is not a substitute for it. That extra evaluator run leaves
+  `EVAL_CYCLES` unchanged when it passes; an evaluator `FAIL` there adds one and
+  goes through the budget check, as any evaluator `FAIL` does. Increment `SKEPTIC_CYCLE`. Budget: read
   `SKEPTIC_FINAL_ROUNDS` from `workflow-state.md` (the `default` speed's value
   is **{{var:budgets.skepticFinalRounds}}**, shown only as an illustrative
   example) REFUTE rounds; if still REFUTE, escalate with
@@ -2142,7 +2219,7 @@ Every bound named below is `workflow-state.md`'s resolved value for this run
 `default`-speed number the table below shows as an illustrative example.
 
 - Self-approvable planning decisions (anything not escalated in Phase 1).
-- Evaluator `FAIL` while `CYCLE < EXECUTION_CYCLES` → resume executor.
+- Evaluator `FAIL` while the budget check reports `OK` (`EVAL_CYCLES < EXECUTION_CYCLES`) → resume executor.
 - Skeptic design-gate `REFUTE` while round `< SKEPTIC_DESIGN_ROUNDS` → revise + re-run fresh.
 - Skeptic final-gate `REFUTE` while round `< SKEPTIC_FINAL_ROUNDS` → resume executor.
 - A bug whose root cause the executor confirms within its debug budget
@@ -2156,7 +2233,9 @@ Every bound named below is `workflow-state.md`'s resolved value for this run
   Planning ESCALATION — a single multi-part one — per "Design-ticket Planning"
   above; so is the single-question fallback when nothing was extractable.
 - **Budget exhausted:** any counter below at its bound — surface the report + ask
-  how to proceed.
+  how to proceed. For the execution budget that is `check-cycle-budget.sh`
+  exiting 3, and the `budget` context's `counter=` is
+  `EVAL_CYCLES <n> of EXECUTION_CYCLES <m>`, never `EXECUTOR_RUNS`.
 - **BLOCKER (environmental):** dev server won't start, creds missing, infra/tooling
   failure. Never retried as a code change.
 - **Contradiction:** a change request that is impossible or contradicts the spec.
@@ -2207,7 +2286,7 @@ model a role runs on move.
 
 | Loop                         | Bound (`workflow-state.md` field, default-speed example) | On exhaustion                          |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}})        | escalate (evaluator emits Critical Path) |
+| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path) |
 | Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
 | Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
@@ -2223,14 +2302,14 @@ model a role runs on move.
 ## Guardrails
 
 - Never implement code or modify source files directly.
-- Track cycle count in `workflow-state.md` — survive compaction.
+- Track `EVAL_CYCLES` and `EXECUTOR_RUNS` in `workflow-state.md` — survive compaction.
 - Do not proceed to delivery without **both** an evaluator PASS **and** a skeptic
   `CONFIRM` on the final gate, and a design-gate `CONFIRM` before them: each as a
   recorded `verdict` event with a report that exists (CON-185), or the design
   or final gate cleared by the owner's recorded answer. The scripts refuse the
   PR and the merge otherwise. A verdict you only read in a return
   text is no verdict, and you never write one yourself.
-- Cycles 2+ resume (warm) the executor and evaluator — **but the skeptic (and the
+- Later passes resume (warm) the executor and evaluator — **but the skeptic (and the
   auditor, when agent-merge runs) is always spawned fresh (cold)**, every
   invocation.
 - A skeptic `REFUTE` at the final gate re-enters the execution loop (executor fixes →

@@ -39,6 +39,17 @@ const OPTS = { cols: 78, now: 5000 };
 
 // --- mockup structure --------------------------------------------------
 
+test('CON-221: header, gates title and timeline show the two counters by name', () => {
+  const out = plain(renderDrillDown(run({
+    cycle: null, evalCycles: 0, executorRuns: 5,
+    events: [{ t: 2000, kind: 'agent.resume', role: 'orchestrator', agent: 'executor', eval_cycles: 0, executor_runs: 5 }],
+  }), { cols: 120, now: 5000 }));
+  assert.match(out, /Evaluation · f0 r5/);
+  assert.match(out, /GATES · f0 r5/);   // the box is too narrow for the long form
+  assert.match(out, /resumed\s+eval fails 0 · exec runs 5/);
+  assert.doesNotMatch(out, /cycle \d/);   // the footer's "tab cycle" is not a counter
+});
+
 test('renders the header: ticket, change name, branch, worktree, ports, harness/model', () => {
   const out = plain(renderDrillDown(run({}), OPTS));
   assert.match(out, /HEL-334/);

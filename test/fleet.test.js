@@ -52,6 +52,12 @@ test('shows phase and cycle for fully instrumented runs', () => {
   assert.match(out, /2\/3/);
 });
 
+test('CON-221: a row shows both counters, preferred over an old cycle in the same log', () => {
+  const out = plain(renderFleet([run({ phase: 'Execution', cycle: 7, evalCycles: 0, executorRuns: 5 })], OPTS));
+  assert.match(out, /f0 r5/);
+  assert.doesNotMatch(out, /cycle 7/);
+});
+
 test('a partially instrumented run says so instead of inventing a phase', () => {
   const out = renderFleet([run({ telemetry: 'partial', phase: null })], OPTS);
   assert.match(out, /phase unknown/);

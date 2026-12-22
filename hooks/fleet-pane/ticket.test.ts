@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { phaseSpans, priorityName, splitTicketBody } from './ticket'
+import { counters, phaseSpans, priorityName, splitTicketBody } from './ticket'
 import { newestFirst, openLabel } from './render'
 
 // ── splitTicketBody ────────────────────────────────────────────────────────────────────────────
@@ -117,6 +117,17 @@ test('phaseSpans: one span per phase.enter, each ending where the next begins; t
     ['Planning', 1, 10, 20, ['evidence']],
     ['Execution', 2, 20, null, ['agent.spawn', 'verdict']],
   ])
+})
+
+test('phaseSpans: CON-221 counters are carried per span; an old cycle is not read as one', async () => {
+  const spans = phaseSpans([
+    { t: 10, kind: 'phase.enter', phase: 'Planning', cycle: 2 },
+    { t: 20, kind: 'phase.enter', phase: 'Execution', eval_cycles: 0, executor_runs: 5 },
+  ], null)
+  expect(spans.map(s => [s.cycle, s.evalCycles ?? null, s.executorRuns ?? null])).toEqual([[2, null, null], [null, 0, 5]])
+  expect(counters(0, 5)).toBe('eval fails 0 · exec runs 5')
+  expect(counters(0, 5, true)).toBe('f0 r5')
+  expect(counters(undefined, undefined)).toBe('')
 })
 
 test('phaseSpans: events before the first phase.enter form a Setup span; endedAt closes the last', async () => {

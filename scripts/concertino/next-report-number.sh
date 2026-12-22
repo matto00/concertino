@@ -9,7 +9,7 @@ set -uo pipefail
 #   <kind> is one of: evaluation | skeptic-design | skeptic-final
 #
 # Why this exists (CON-81): the evaluator/skeptic used to number their report
-# filenames off a run-local counter (CYCLE/N) that always restarts at 1 for a
+# filenames off a run-local counter (EVAL_CYCLES/N) that always restarts at 1 for a
 # new sub-run. A `fold-in` follow-up reopens an already-archived change in a
 # freshly re-created worktree whose change directory already contains the
 # first sub-run's evaluation-*.md/skeptic-*-*.md files — so the second

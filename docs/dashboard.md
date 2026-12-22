@@ -28,7 +28,7 @@ concertino · helio  4 runs · 1 needs you
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ RUNNING ─────────────────────────────────────────────────────────────────────────────────────────┐
 │     HEL-501   live-one                                                                           │
-│       ▪▪▪▪▪▪▪▪▪▪░░░░░░░░░░  Execution     cycle 1   gates 1/2   23m                              │
+│       ▪▪▪▪▪▪▪▪▪▪░░░░░░░░░░  Execution     f0 r1     gates 1/2   23m                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ FAILED ──────────────────────────────────────────────────────────────────────────────────────────┐
 │     HEL-502   broke                                                                              │
@@ -456,11 +456,17 @@ pretending:
 
 | Shown | Means |
 | --- | --- |
-| Phase, cycle, gates, verdicts | Fully instrumented — the agent is emitting events |
+| Phase, counters, gates, verdicts | Fully instrumented — the agent is emitting events |
 | `phase unknown`, gates present | Only the procedure scripts are reporting |
 | `no telemetry · idle 11m` | Nothing but the tmux process itself |
 
 A run you cannot see into looks conspicuously uninstrumented, never healthy.
+
+A run shows two counters. `eval fails` (`f` in narrow rows) is the number of
+evaluator `FAIL` verdicts, the only count `EXECUTION_CYCLES` bounds. `exec runs`
+(`r`) is the number of executor spawns and resumes, which no budget bounds. A log
+written before the two were separated shows `cycle N` (or `cN`) as before; that
+number mixed the two and says nothing about the budget.
 
 `idle` is tmux's own last-activity time for the window, so it is true on the
 first frame and survives restarting the dashboard — `idle 11m` means the run has
@@ -669,7 +675,7 @@ neither is ever part of the window set reaping considers.
 When you drive runs from a Claude Code session instead of tmux (the
 `concertino-fleet-driver` skill), the dashboard cannot see their liveness.
 The concertino plugin ships a docked **Fleet** pane for that session instead:
-lanes with phase, cycle, gates, elapsed time and agent liveness, and a detail
+lanes with phase, counters, gates, elapsed time and agent liveness, and a detail
 view (ticket, escalation, timeline, PR) for the selected lane. It follows the
 transcript: open an orchestrator's transcript from the tasks list and the
 detail switches to that lane.

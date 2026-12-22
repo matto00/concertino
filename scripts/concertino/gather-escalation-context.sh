@@ -104,7 +104,7 @@ EOF
     require counter last_verdict change_request
     cat <<EOF
 Budget exhausted
-  cycle counter:            ${F[counter]}
+  budget counter:           ${F[counter]}
   last evaluator/skeptic verdict: ${F[last_verdict]}
   change request that survived being "fixed": ${F[change_request]}
 EOF
