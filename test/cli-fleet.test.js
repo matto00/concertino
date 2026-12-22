@@ -61,6 +61,22 @@ test('buildSnapshot: live run carries reducer fields plus ticket_doc, pendingAns
   assert.deepEqual(run.timeline[3], { t: T0 + 3000, kind: 'gate.result', gate: 'phase:setup', status: 'pass', role: 'script' });
 });
 
+test('CON-221: snapshot and table carry both counters; an old log still shows cN', async () => {
+  const root = mkTmpDir('concertino-fleet-');
+  writeRun(root, 'CON-1', [START, { kind: 'agent.resume', agent: 'executor', eval_cycles: 0, executor_runs: 5 }]);
+  writeRun(root, 'CON-2', [START, { kind: 'phase.enter', phase: 'Execution', cycle: 3 }]);
+  const snap = await fleet.buildSnapshot(root, { now: T0 });
+  const byTicket = Object.fromEntries(snap.runs.map((r) => [r.ticket, r]));
+  assert.equal(byTicket['CON-1'].evalCycles, 0);
+  assert.equal(byTicket['CON-1'].executorRuns, 5);
+  assert.equal(byTicket['CON-1'].timeline[1].eval_cycles, 0);
+  assert.equal(byTicket['CON-1'].timeline[1].executor_runs, 5);
+  assert.equal(byTicket['CON-2'].evalCycles, null);
+  const lines = fleet.renderTable(snap).split('\n');
+  assert.match(lines.find((l) => l.includes('CON-1')), / f0 r5 /);
+  assert.match(lines.find((l) => l.includes('CON-2')), / c3 /);
+});
+
 test('buildSnapshot: ticket_doc is null fields when evidence/ticket.md is missing; excerpt is capped at 1024 chars', async () => {
   const root = mkTmpDir('concertino-fleet-');
   writeRun(root, 'CON-1', [START]);

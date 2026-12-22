@@ -9,7 +9,7 @@ import {
   answeredCount, draftFor, escalationKey, escalationTitle, groupLanes, laneState, newestComments,
   pickDetailLane, questionsOf, stateColour, summaryParts, type GroupKey, type LaneGroup, type LaneState,
 } from './lanes'
-import { phaseSpans, priorityName, splitTicketBody } from './ticket'
+import { counters, phaseSpans, priorityName, splitTicketBody } from './ticket'
 import { fmtTokens, fmtUsd, laneShare, laneUsd, limitColour, resetLabel, windowLabel } from './usage'
 
 type PaneEls = Elements[RenderSurface]
@@ -76,7 +76,8 @@ export function rowTail(lane: Lane, now: number, w: number): string {
   if (s === 'done' || s === 'failed') return r.endedAt != null ? fmtAgo(now - r.endedAt) : s
   const time = fmtElapsed(elapsedOf(r, now))
   if (w < NARROW || !r.phase) return time
-  return `${r.phase}${r.cycle ? ` c${r.cycle}` : ''} · ${time}`
+  const count = counters(r.evalCycles, r.executorRuns, true) || (r.cycle ? `c${r.cycle}` : '')
+  return `${r.phase}${count ? ` ${count}` : ''} · ${time}`
 }
 
 function laneRow(els: PaneEls, model: PaneModel, lane: Lane, index: number, isDetail: boolean): RenderElement {
@@ -318,7 +319,10 @@ function gatesBlock(els: PaneEls, lane: Lane): RenderElement | null {
 export function humanEvent(ev: TimelineEvent): string {
   switch (ev.kind) {
     case 'run.start': return 'run started'
-    case 'phase.enter': return `${ev.phase ?? 'phase'} started${ev.cycle && ev.cycle > 1 ? ` (cycle ${ev.cycle})` : ''}`
+    case 'phase.enter': {
+      const count = counters(ev.eval_cycles, ev.executor_runs) || (ev.cycle && ev.cycle > 1 ? `cycle ${ev.cycle}` : '')
+      return `${ev.phase ?? 'phase'} started${count ? ` (${count})` : ''}`
+    }
     case 'agent.spawn': return `${ev.agent ?? ev.role ?? 'agent'} started`
     case 'verdict': return `${ev.role ?? 'verdict'}: ${ev.verdict ?? '?'}${ev.gate ? ` (${ev.gate})` : ''}`
     case 'gate.result': return `gate ${(ev.gate ?? '').replace(/^phase:/, '')} ${ev.status ?? ''}`.trim()
@@ -593,11 +597,12 @@ function activityTab(els: PaneEls, model: PaneModel, lane: Lane): RenderElement[
   if (r.timelineTruncated) out.push(<Box key="activity-cut" marginTop={1}><Text dimColor>Older events not shown.</Text></Box>)
   spans.forEach((sp, i) => {
     const took = sp.end != null ? fmtElapsed(sp.end - sp.start) : `${fmtElapsed(model.now - sp.start)} so far`
+    const count = counters(sp.evalCycles, sp.executorRuns) || (sp.cycle ? `cycle ${sp.cycle}` : '')
     out.push(
       <Box key={`span:${i}`} flexDirection="column" marginTop={1}>
         <Box flexDirection="row" gap={1}>
           <Text bold>{sp.phase}</Text>
-          {sp.cycle ? <Text dimColor>{`cycle ${sp.cycle}`}</Text> : null}
+          {count ? <Text dimColor>{count}</Text> : null}
           <Box flexGrow={1} />
           <Text dimColor>{`${hhmm(sp.start)} · ${took}`}</Text>
         </Box>

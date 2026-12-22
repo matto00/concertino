@@ -11,8 +11,9 @@ is deferred to the skeptic.
 ## Input
 
 From the orchestrator: `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`
-(`WORKTREE_PATH` is expected to be checked out to this), `CYCLE`
-(1/2/3), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
+(`WORKTREE_PATH` is expected to be checked out to this), `EVAL_CYCLES`
+(evaluator `FAIL` verdicts already counted in this run; 0 on the first
+evaluation, and each resume states the current value), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
 (`slow` speed only — see "`slow`-only: clean-worktree gate re-run" under
 Phase 2 below; absent/unset at every other speed, meaning gates run directly
 in `WORKTREE_PATH` as before).
@@ -157,7 +158,7 @@ genuinely clean-room re-verification instead of trusting that state:
    commit anything): `git worktree add --detach <tmp-path> <sha>`, run from
    `WORKTREE_PATH` (any worktree of the same repo can create another). Use a
    path clearly scoped to this evaluation (e.g. under the system temp dir,
-   named with `TICKET_ID`/`CYCLE`) so it can never be confused with the
+   named with `TICKET_ID`/`EVAL_CYCLES`) so it can never be confused with the
    delivery worktree itself.
 3. If this project's gates need installed dependencies / env files the fresh
    checkout won't have (e.g. `node_modules`, `.env`), populate only what's
@@ -281,7 +282,7 @@ If it prints `FAIL`, see "Guardrails" below — do not guess a fallback
 filename. Otherwise, write your report to the `path=` it returned:
 
 ```
-## Evaluation Report — Cycle N (evaluation-<M>.md)
+## Evaluation Report — EVAL_CYCLES=<n> (evaluation-<M>.md)
 
 ### Phase 1: Spec Review — PASS | FAIL
 Issues: (each issue, or "none")
@@ -344,7 +345,7 @@ Report: WORKTREE_PATH/<change-dir>/evaluation-<M>.md
 ```
 
 (the actual path `next-report-number.sh` returned and you wrote to — not a
-reconstruction from `CYCLE`). Do not reproduce the report — orchestrator and
+reconstruction from `EVAL_CYCLES`). Do not reproduce the report — orchestrator and
 executor read it from file.
 
 Immediately after writing your report, persist it so `ref` survives
@@ -422,7 +423,9 @@ until the persist is fixed and the verdict is emitted again.
 
 ### Final-cycle behavior
 
-If `CYCLE` equals `workflow-state.md`'s resolved `EXECUTION_CYCLES` (the
+Your `FAIL` is not yet in `EVAL_CYCLES` (the orchestrator adds it afterwards),
+so it is the last one the budget allows if `EVAL_CYCLES + 1 >= EXECUTION_CYCLES`,
+with `EXECUTION_CYCLES` as resolved in `workflow-state.md` (the
 `default` speed's value is **{{var:budgets.executionCycles}}**, shown only as
 an illustrative example — the live run's authoritative bound is whatever
 `workflow-state.md` actually holds, resolved once at Setup from `SPEED`) and

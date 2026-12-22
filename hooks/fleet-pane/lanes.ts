@@ -243,7 +243,7 @@ export const detailTicket = (lanes: Lane[], selected: string | null, viewAgentId
 
 export function fingerprint(lanes: Lane[], error: string | null, hidden = 0): string {
   const rows = lanes.map(l => [
-    l.run.ticket, l.run.status, l.run.phase, l.run.cycle, l.run.gates.map(g => g.status).join(''),
+    l.run.ticket, l.run.status, l.run.phase, l.run.cycle, l.run.evalCycles, l.run.executorRuns, l.run.gates.map(g => g.status).join(''),
     l.driver, l.agent ?? null, l.run.escalation?.escalationId ?? l.run.escalation?.raisedAt ?? null,
     l.run.timeline.at(-1)?.t ?? null, l.run.pendingAnswer !== null, l.run.currentAgent, l.run.prUrl ?? null, l.run.costUsd,
     l.run.ticket_meta?.fetchedAt ?? null, newestComments(l.run.ticket_meta?.comments ?? [], 1)[0]?.id ?? null, l.run.ticket_meta_error,

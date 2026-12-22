@@ -70,6 +70,26 @@ test('tracks the latest phase and cycle', () => {
   assert.equal(run.cycle, 2);
 });
 
+test('CON-221: executor runs and evaluation cycles fold into separate fields', () => {
+  const [run] = reduce(log('HEL-1', [
+    { t: 1, kind: 'phase.enter', phase: 'Execution', eval_cycles: 0, executor_runs: 1 },
+    { t: 2, kind: 'agent.spawn', agent: 'executor', eval_cycles: 0, executor_runs: 2 },
+    { t: 3, kind: 'agent.resume', agent: 'executor', eval_cycles: 0, executor_runs: 5 },
+  ]), [], NOW);
+  assert.equal(run.evalCycles, 0);
+  assert.equal(run.executorRuns, 5);
+  assert.equal(run.cycle, null);
+});
+
+test('CON-221: an old cycle field is kept apart and never read as either counter', () => {
+  const [run] = reduce(log('HEL-1', [
+    { t: 1, kind: 'agent.resume', agent: 'executor', cycle: 5 },
+  ]), [], NOW);
+  assert.equal(run.cycle, 5);
+  assert.equal(run.evalCycles, null);
+  assert.equal(run.executorRuns, null);
+});
+
 test('keeps only the latest result per gate name', () => {
   const [run] = reduce(log('HEL-1', [
     { t: 1, kind: 'gate.result', ticket: 'HEL-1', role: 'script', gate: 'test', status: 'fail', duration_ms: 900 },

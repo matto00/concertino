@@ -51,7 +51,23 @@ export function priorityName(p: number | null): string | null {
   }
 }
 
-export type PhaseSpan = { phase: string; cycle: number | null; start: number; end: number | null; events: TimelineEvent[]; implicit?: true }
+/**
+ * A run's two execution counters in words: evaluator FAIL verdicts and executor runs; `compact`
+ * for narrow rows. '' when neither is known, and the caller then shows a pre-CON-221 `cycle`.
+ */
+export function counters(evalCycles: number | null | undefined, executorRuns: number | null | undefined, compact = false): string {
+  const parts: string[] = []
+  if (evalCycles != null) parts.push(`${compact ? 'f' : 'eval fails '}${evalCycles}`)
+  if (executorRuns != null) parts.push(`${compact ? 'r' : 'exec runs '}${executorRuns}`)
+  return parts.join(compact ? ' ' : ' · ')
+}
+
+export type PhaseSpan = { phase: string; cycle: number | null; evalCycles?: number; executorRuns?: number; start: number; end: number | null; events: TimelineEvent[]; implicit?: true }
+
+const spanCounts = (ev: TimelineEvent): { evalCycles?: number; executorRuns?: number } => ({
+  ...(ev.eval_cycles != null ? { evalCycles: ev.eval_cycles } : {}),
+  ...(ev.executor_runs != null ? { executorRuns: ev.executor_runs } : {}),
+})
 
 /**
  * The timeline cut at each `phase.enter`: one span per entry, ending where the next begins (the
@@ -66,10 +82,11 @@ export function phaseSpans(timeline: readonly TimelineEvent[], endedAt: number |
       if (prev?.implicit && spans.length === 1 && ev.phase === 'Setup') {
         delete prev.implicit
         prev.cycle = ev.cycle ?? null
+        Object.assign(prev, spanCounts(ev))
         continue
       }
       if (prev && prev.end == null) prev.end = ev.t
-      spans.push({ phase: ev.phase ?? 'Phase', cycle: ev.cycle ?? null, start: ev.t, end: null, events: [] })
+      spans.push({ phase: ev.phase ?? 'Phase', cycle: ev.cycle ?? null, ...spanCounts(ev), start: ev.t, end: null, events: [] })
       continue
     }
     if (!spans.length) spans.push({ phase: 'Setup', cycle: null, start: ev.t, end: null, events: [], implicit: true })

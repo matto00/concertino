@@ -27,13 +27,25 @@ REVIEW_BASE_BRANCH: <branch>
 REVIEW_BASE_REMOTE: <remote>
 PHASE: Setup | Planning | Execution | Evaluation | Delivery | Cleanup
 # Enforced by PHASE_ORDER in lib/ui/reducer.js — keep both lists in sync.
-CYCLE: <n>
+# CON-221. Two counters that must never be read as each other.
+# EXECUTOR_RUNS: every executor spawn or resume, for any reason. It records the
+# shape of the run; no budget bounds it and nothing compares it with one.
+# EVAL_CYCLES: evaluator FAIL verdicts. The only quantity EXECUTION_CYCLES
+# bounds (check-cycle-budget.sh reads these two lines and nothing else). Never
+# lowered; an owner grant raises EXECUTION_CYCLES instead. A file without
+# EVAL_CYCLES is from before CON-221 and is converted, never read as 0 (see
+# "Legacy state file" in the orchestrator role).
+EXECUTOR_RUNS: <n>
+EVAL_CYCLES: <n>
 DEV_PORT: <port>
 BACKEND_PORT: <port>
 EXECUTOR_AGENT_ID: <id-or-name>
 EVALUATOR_AGENT_ID: <id-or-name>
 LAST_EVAL_VERDICT: PASS | FAIL | BLOCKER | —
 LAST_EVAL_REPORT: <path or —>
+# SKEPTIC_CYCLE: final-gate REFUTE rounds, the quantity SKEPTIC_FINAL_ROUNDS
+# bounds. (Design-gate rounds are the `round` of the design CONSTRAINT_REVIEWS
+# entries.)
 SKEPTIC_CYCLE: <n>
 LAST_SKEPTIC_VERDICT: CONFIRM | REFUTE | BLOCKER | —
 # CON-185: LAST_EVAL_VERDICT and LAST_SKEPTIC_VERDICT are this file's own

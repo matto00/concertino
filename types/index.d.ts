@@ -43,6 +43,9 @@ export type TimelineEvent = {
   t: number
   kind: string
   phase?: string
+  eval_cycles?: number
+  executor_runs?: number
+  /** Pre-CON-221 logs only: mixed the two counts above, never a budget figure. */
   cycle?: number
   agent?: string
   role?: string
@@ -65,6 +68,11 @@ export type Run = {
   branch: string | null
   worktree: string | null
   phase: string | null
+  /** Evaluator FAIL verdicts, the count `EXECUTION_CYCLES` bounds. */
+  evalCycles?: number | null
+  /** Executor spawns and resumes, bounded by nothing. */
+  executorRuns?: number | null
+  /** Pre-CON-221 logs only: mixed the two counts above, never a budget figure. */
   cycle: number | null
   gates: Gate[]
   lastVerdict: { role: string; verdict: string; ref: string | null } | null

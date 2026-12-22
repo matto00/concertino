@@ -1,0 +1,26 @@
+## Context
+
+No code compares a counter with `EXECUTION_CYCLES` today: the comparison is prose in `orchestrator.md` ("`CYCLE < EXECUTION_CYCLES`") and `evaluator.md` (final-cycle behaviour). Resume prompts label each executor resume "Cycle N", including skeptic-REFUTE resumes, so `CYCLE` drifts into an invocation count.
+
+## Decisions
+
+1. **Two fields, `CYCLE` removed.** `EXECUTOR_RUNS`: starts at 0, +1 on every executor spawn or resume for any reason. Consumer: the record and dashboard (run shape). Never compared with a budget. `EVAL_CYCLES`: starts at 0, +1 on every evaluator FAIL verdict. Consumer: the execution budget check. Skeptic REFUTE resumes and passing re-evaluations do not change it, matching the existing rule that only an evaluator FAIL uses the budget. A rename, not a redefinition of `CYCLE`, so an old value cannot be read as a new one.
+2. **Exhaustion rule.** Exhausted iff `EVAL_CYCLES >= EXECUTION_CYCLES`. This preserves today's behaviour: with a limit of 3, the third FAIL escalates. The evaluator, which runs before the increment, treats its FAIL as final when `EVAL_CYCLES + 1 >= EXECUTION_CYCLES`.
+3. **`check-cycle-budget.sh <workflow-state.md>`** (in `core/scripts/`, rendered to `scripts/concertino/`). Reads only the `EVAL_CYCLES` and `EXECUTION_CYCLES` lines. Prints `OK eval_cycles=<n> limit=<m>` (exit 0), `EXHAUSTED eval_cycles=<n> limit=<m>` (exit 3), or `UNKNOWN <reason>` (exit 2) when either field is missing or not a non-negative integer. A state file with only the old `CYCLE` is UNKNOWN, never exhausted. It never reads `EXECUTOR_RUNS` or `CYCLE`. No permission rule is added for it.
+4. **What the orchestrator does with the result.** On an evaluator FAIL, in this order: increment `EVAL_CYCLES`, write `workflow-state.md`, run the script, branch on its exit code. Exit 0 (`OK`) resumes the executor. Exit 3 (`EXHAUSTED`) escalates. Anything else (`UNKNOWN`, a missing script, any other code) never resumes the executor: recover the value per Decision 4a and run the script once more; if it is still not 0 or 3, raise a `BLOCKER`. An owner grant of more rounds is recorded by raising `EXECUTION_CYCLES` in `workflow-state.md` by the number granted; `EVAL_CYCLES` is never lowered.
+
+4a. **Legacy resume.** A state file with `CYCLE` and no `EVAL_CYCLES` is converted before anything else uses it. The counting window is every event after the ticket's last `run.end` with `status=delivered` (the whole log if there is none). `run.start` is deliberately not the boundary: the Address-Failure entry point writes a new one, which would hand a run that had spent its budget a fresh one. `run.end status=escalated` in old logs is not a boundary either. In that window `EVAL_CYCLES` is the number of evaluator `FAIL` verdict events and `EXECUTOR_RUNS` is the number of `agent.spawn` plus `agent.resume` events with `agent=executor`. Neither is derived from `CYCLE`, and the `CYCLE` line is removed. Over-counting only brings the escalation earlier. If the event log cannot be read, the usage stays unknown and Decision 4 ends in a `BLOCKER`.
+
+5. **Events.** Emitters send `eval_cycles=` and `executor_runs=`; no new event carries `cycle=`. `emit-event.sh` takes arbitrary keys, so it needs no change.
+6. **Consumers.** The reducer exposes `evalCycles` and `executorRuns`; `cycle` stays populated only from old events. Display: new runs show both counters with distinct words (for example "eval fails 0 · exec runs 5", compact form in narrow rows); old runs keep "cycle N" and gain no budget meaning. A run whose log has both (one that crossed the upgrade) shows the new counters. `TIMELINE_FIELDS` in `lib/cli/fleet.js` includes `eval_cycles` and `executor_runs`. Applies to drill-down, fleet rows, `concertino fleet` (table and JSON), and the fleet pane.
+7. **Other budgets.** `SKEPTIC_CYCLE` counts final-gate REFUTE rounds, which is what `SKEPTIC_FINAL_ROUNDS` bounds, and `DEBUG_ATTEMPTS` is counted inside the executor. `SKEPTIC_DESIGN_ROUNDS` has no counter field of its own: it is compared with the design-gate REFUTE rounds, recorded as the `round` of the design entries in `CONSTRAINT_REVIEWS`. All compare like with like; the template gets a comment saying what `SKEPTIC_CYCLE` counts. No rename.
+8. The `budget` escalation context label "cycle counter" becomes "budget counter".
+
+## Testing
+
+`test/scripts/check-cycle-budget.test.sh`, added to the `npm test` chain: a state with `EXECUTOR_RUNS: 5`, `EVAL_CYCLES: 0`, limit 3 reports OK; limit reached reports EXHAUSTED; a legacy `CYCLE: 5` state reports UNKNOWN; and the role sources and template contain no `CYCLE` field and no comparison of anything but `EVAL_CYCLES` with `EXECUTION_CYCLES`. It also asserts that `orchestrator.md` invokes `check-cycle-budget.sh`. The test must be shown failing against origin/main; the executor records which assertions fail and why (on origin/main the behavioural cases fail only because the script is absent, so the role-source assertions are the meaningful pre-fix failures). Reducer and display tests cover new events and legacy `cycle` events.
+
+## Risks
+
+- [A run in flight across `concertino sync` holds `CYCLE`] → Decision 4a.
+- [A consumer repo's rendered scripts lag its role text] → the script ships through the same sync as the roles.
