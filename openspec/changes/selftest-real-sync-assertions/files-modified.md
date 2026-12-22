@@ -1,4 +1,0 @@
-- `test/scripts/selftest.test.sh` — new: real sync of the helio example into a scratch dir, one `check` function reused by the green case and six red cases
-- `test/scripts/lib/selftest-assert.js` — new: assertions on the rendered files (presence, size, emptiness, frontmatter, hook wiring, scripts and laws, pinned config values, tokens, empty vars, manifest and count)
-- `package.json` — `test:selftest` runs the script; appended to the `npm test` chain
-- `CONTRIBUTING.md` — corrected the description of `npm run test:selftest`
