@@ -76,8 +76,8 @@ refused('Grep .claude directory with a json glob', grep({ path: '.claude', glob:
 allowed('Grep .claude directory with a glob that leaves the file out', grep({ path: '.claude', glob: '*.md' }));
 allowed('Grep .claude directory with the file negated', grep({ path: '.claude', glob: '!settings.local.json' }));
 allowed('Grep of a .claude directory without the file', grep({ path: 'bare/.claude' }));
-allowed('Grep glob *.json in a project root', grep({ glob: '*.json' }));
-allowed('Grep glob **/*.json', grep({ glob: '**/*.json' }));
+allowed('Grep glob *.json in a tree without the file', grep({ path: 'bare', glob: '*.json' }));
+allowed('Grep glob **/*.json in a tree without the file', grep({ path: 'bare', glob: '**/*.json' }));
 allowed('Grep over the project root', grep({}));
 allowed('Read of settings.json', read('.claude/settings.json'));
 allowed('Read of the home settings.json', read(path.join(H, '.claude/settings.json')));
@@ -418,3 +418,42 @@ const ALLOW3 = [
 ];
 for (const c of ALLOW3) allowed(c, bash(c));
 allowed('Grep negated glob that matches the path', grep({ path: 'deep/er/.claude', glob: '!deep/er/.claude/**' }));
+
+// ---------- cycle 4: filtered searches ignore ignore rules ----------------------
+const GLOBS_REFUSED = ['settings.local.json', '*.json', '**/*.json', '*.local.json', 's*.json', '*settings*', 'settings*.json',
+  '*.{json,md}', '*.{json}', '*', '*.md,settings.local.json', '*.ts settings.local.json', '*.md,*.json', '*.{json',
+  '!settings.local.json *.json', '*.json !.claude/**'];
+for (const glob of GLOBS_REFUSED) refused('Grep tool glob ' + glob, grep({ glob }));
+refused('Grep tool json glob below a sub directory', grep({ path: 'deep', glob: '*.json' }));
+refused('Grep tool json glob in the home directory', grep({ path: H, glob: '*.json' }));
+
+for (const glob of ['*.ts', '*.md', '*.{ts,md}', '*.md,*.ts', '!*.json', '*.json !settings.local.json', '*.json !.claude', '*.json !**/settings.local.json']) {
+  allowed('Grep tool glob ' + glob, grep({ glob }));
+}
+allowed('Grep tool json glob in a clean tree', grep({ path: 'clean', glob: '*.json' }));
+allowed('Grep tool type json', grep({ type: 'json' }));
+
+test('CON-315: the refusal of a filtered search names routes that leave the file out', () => {
+  const text = refusalText(evaluate(grep({ glob: '*.json' }), {}));
+  assert.match(text, /`type`/);
+  assert.match(text, /!settings\.local\.json/);
+});
+
+for (const glob of ['*.md,.env', '*.md .env', '*.ts,*.md .concertino.env']) {
+  test('CON-315: a split Grep glob refuses an env file: ' + glob, () => {
+    assert.equal(evaluate(grep({ path: 'clean', glob }), {}).rule, 'env-file-read');
+  });
+}
+
+const RG_REFUSED = [
+  "rg -g '*' KEY", "rg -g '**' KEY", "rg -. -g '*.json' KEY", "rg --hidden --iglob '*.JSON' KEY", "rg --hidden -t json -g '*.json' KEY",
+  'rg --hidden -g settings.local.json KEY', "rg --hidden --glob='*.json' KEY .", "rg --hidden --glob-case-insensitive -g '*.JSON' KEY",
+  "rg -uu -g '*.{json}' KEY", "rg --hidden -g '!settings.local.json' -g '*.json' KEY", "rg --hidden -g '*.json' KEY deep",
+  "rg --hidden -g '*.json' KEY ~",
+];
+for (const c of RG_REFUSED) refused(c, bash(c));
+const RG_ALLOWED = [
+  "rg -g '*.json' KEY", "rg --hidden -g '*.ts' KEY", "rg --hidden -g '*.json' -g '!settings.local.json' KEY", "rg --hidden -g '*.json' -g '!.claude' KEY",
+  "rg --hidden -g '*.json' KEY bare", "rg -g '*' KEY bare", "rg --files --hidden -g '*'", "rg KEY .claude -g '*.json' -g '!settings.local.json'",
+];
+for (const c of RG_ALLOWED) allowed(c, bash(c));

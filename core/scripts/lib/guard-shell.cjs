@@ -14,6 +14,7 @@ const ENV_ROUTE = 'To see which keys an env file sets, run node scripts/concerti
 const RECURSIVE_ROUTE = 'A recursive search prints the matching lines of any env file below the directory. Search tracked files with git grep, or add --exclude=\'.env*\' --exclude=\'*.env\' --exclude=settings.local.json to the search.';
 const SETTINGS_ROUTE = 'Claude Code loads .claude/settings.local.json into the environment, so test a variable by name: [ -n "${VAR:-}" ]. To find code that uses a setting, search tracked files with git grep. For a recursive search, add --exclude=settings.local.json.';
 const PROC_ROUTE = 'A process environment holds secrets. To check one setting, use the running app\'s health or config endpoint, or ask your caller.';
+const GLOB_ROUTE = 'A glob makes this search read ignored files. Filter by `type` (--type), which keeps ignore rules so a gitignored settings file stays out, or add a negated glob after the positive one: !settings.local.json.';
 const DUMP_ROUTE = 'Do not print the whole environment. To see which keys a project sets, run node scripts/concertino/env-keys.cjs on its env file. It prints key names only.';
 const INPLACE_ROUTE = 'Change files with the Write/Edit tools. To apply a change for a mutation check, use git apply on a patch.';
 
@@ -459,16 +460,22 @@ const SEARCH_SPECS = {
 
 function parseSearch(ex, from, kind) {
   const spec = SEARCH_SPECS[kind];
-  const info = { patterns: [], operands: [], shorts: new Set(), longs: new Set(), includes: [], excludes: [], excludeDirs: [], uCount: 0 };
+  const info = { patterns: [], operands: [], shorts: new Set(), longs: new Set(), includes: [], excludes: [], excludeDirs: [], globs: [], uCount: 0 };
   let onlyOperands = false;
-  const addGlob = (list, other, v) => { if (v.startsWith('!') && other) other.push(v.slice(1)); else list.push(v); };
+  // rg's globs are also kept in order, --iglob ones in lower case (the name is lower case).
+  const addGlob = (flag, value) => {
+    const v = flag === 'iglob' ? value.toLowerCase() : value;
+    const neg = v.startsWith('!');
+    info.globs.push({ g: neg ? v.slice(1) : v, neg });
+    if (neg) info.excludes.push(v.slice(1)); else info.includes.push(v);
+  };
   // Records a flag's value, given its text and the index of the word that holds it.
   const addVal = (flag, v, idx) => {
     if (flag === 'e' || flag === 'regexp' || flag === 'f' || flag === 'file') info.patterns.push(idx);
     else if (flag === 'include') info.includes.push(v);
     else if (flag === 'exclude') info.excludes.push(v);
     else if (flag === 'exclude-dir') info.excludeDirs.push(v);
-    else if (flag === 'g' || flag === 'glob' || flag === 'iglob') addGlob(info.includes, info.excludes, v);
+    else if (flag === 'g' || flag === 'glob' || flag === 'iglob') addGlob(flag, v);
   };
   for (let i = from; i < ex.length; i++) {
     const t = ex[i].text;
@@ -971,27 +978,21 @@ function judgeProgram({ cmd, ctx, state, prev, next, ex, u }) {
   }
   if (anyNamed && xargsNext) return readRefusal(anyNamed === P.SETTINGS_LABEL ? anyNamed : 'xargs');
 
-  // CON-315: rg and ag do not skip a .claude directory that is named as the target.
-  if (searchKind === 'rg' && (search.operands.length || !prev)) {
+  // CON-315: rg and ag do not skip a .claude directory that is named as the target,
+  // and a positive glob makes rg read ignored files.
+  if (searchKind === 'rg' && (search.operands.length || !prev) && !search.longs.has('files')) {
     const targets = search.operands.length ? search.operands.flatMap((i) => ex[i].alts) : ['.'];
-    // Each root keeps the operand rg is given: globs are matched against that, not the real path.
-    const roots = targets.flatMap((t) => {
+    // Each operand is kept as rg is given it: globs are matched against that, not the real path.
+    const operands = targets.flatMap((t) => {
       const abs = path.resolve(state.vcwd, t);
-      if (!P.hasGlob(path.basename(abs))) return [{ typed: t, abs }];
-      return P.expandGlobOperand(abs).map((m) => ({ typed: path.isAbsolute(t) ? m : path.relative(state.vcwd, m), abs: m }));
+      if (!P.hasGlob(path.basename(abs))) return [t];
+      return P.expandGlobOperand(abs).map((m) => (path.isAbsolute(t) ? m : path.relative(state.vcwd, m)));
     });
-    // A later -g wins over an earlier one and the order is not kept, so an include
-    // that names the file counts as searching it.
-    const named = search.includes.some((g) => P.fnmatch(P.lastSegment(g), P.SETTINGS_FILE));
-    const searches = ({ typed, abs }) => {
-      const real = P.realForm(abs, '/');
-      let holds = P.holdsSettings(abs);
-      if (real && P.holdsSettings(real)) holds = true; // guard-mutation:settings-rg-real
-      if (!holds) return false;
-      if (named) return true; // guard-mutation:rg-include-wins
-      return !search.includes.length && !search.excludes.some((g) => P.excludeHidesSettings(g, typed, state.vcwd));
-    };
-    if (roots.some(searches)) return readRefusal(P.SETTINGS_LABEL); // guard-mutation:settings-dir-shell
+    const globs = search.longs.has('glob-case-insensitive') ? search.globs.map((x) => ({ g: x.g.toLowerCase(), neg: x.neg })) : search.globs;
+    const hidden = search.longs.has('hidden') || search.shorts.has('.') || search.uCount >= 2 || P.globsReachHidden(globs);
+    if (operands.some((t) => P.searchesSettings(t, state.vcwd, globs, hidden))) { // guard-mutation:settings-search-shell
+      return R('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + GLOB_ROUTE);
+    }
   }
 
   // Recursive search over a directory that holds an env file.
@@ -1057,4 +1058,4 @@ function judgeShell(command, ctx) {
   return judgeText(command, { ...ctx, depth: -1 }, state);
 }
 
-module.exports = { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, PROC_ROUTE };
+module.exports = { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, GLOB_ROUTE, PROC_ROUTE };

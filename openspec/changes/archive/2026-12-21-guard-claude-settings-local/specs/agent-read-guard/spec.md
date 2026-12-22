@@ -15,7 +15,17 @@ A `settings.json` file, and a `settings.local.json` outside a `.claude` director
 #### Scenario: Globs
 - **WHEN** the command is `cat .claude/*.json` or a Grep call has the glob `**/settings.local.json`
 - **THEN** the guard exits 2
-- **AND** `cat *.json` in a project root and a Grep with the glob `*.json` exit 0
+- **AND** `cat *.json` in a project root exits 0
+
+#### Scenario: Filtered searches that ignore ignore rules
+- **WHEN** a `.claude/settings.local.json` exists at or below the search target, and a Grep call has a positive glob
+  that can match the name (`settings.local.json`, `*.json`, `**/*.json`, `*`, one part of `*.md,*.json`, or a glob that
+  cannot be read), or `rg` gets such a glob with `-g`, `--glob` or `--iglob` and can enter the hidden directory
+  (`--hidden`, `-.`, `-uu`, or a glob such as `*` that matches `.claude`)
+- **THEN** the guard exits 2 and the message names `type` and a negated glob as routes
+- **AND** a glob that cannot match (`*.ts`), a negated glob after the positive one (`*.json !settings.local.json`), the
+  `type` parameter, and a `*.json` search of a tree without the file exit 0
+- **AND** a Grep glob `*.md,.env` or `*.md .env` exits 2
 
 #### Scenario: Home directory and unresolved paths
 - **WHEN** the command is `cd ~/.claude && cat *.json`, `grep -r KEY "$HOME/.claude"`,

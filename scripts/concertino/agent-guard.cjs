@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./lib/guard-paths.cjs');
-const { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
+const { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, GLOB_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
 const { braceExpand } = require('./lib/shell-words.cjs');
 const F = require('./lib/follow-up-rules.cjs');
 
@@ -66,24 +66,20 @@ function judgePath(given, cwd) {
   return null;
 }
 
-// CON-315: a Grep whose target is a .claude directory holding the settings file
-// reads it, unless the glob leaves the file out.
-function judgeDir(target, glob, cwd) {
-  const dir = path.resolve(cwd, P.homed(target));
-  const takes = (g) => P.fnmatch(P.lastSegment(g), P.SETTINGS_FILE);
-  const hides = (g) => P.excludeHidesSettings(g, P.homed(target), cwd);
-  let shown = true;
-  if (typeof glob === 'string') shown = glob.startsWith('!') ? !braceExpand(glob.slice(1)).some(hides) : braceExpand(glob).some(takes);
-  let real = dir;
-  try { real = fs.realpathSync(dir); } catch (_) { real = dir; }
-  if (shown && (P.holdsSettings(dir) || P.holdsSettings(real))) return settingsRefusal(); // guard-mutation:settings-dir-tool
+// CON-315: a Grep reads the settings file when its target is a .claude directory
+// that holds it, or when a positive glob (which overrides ignore rules) can match
+// it anywhere below the target. A negated glob after it leaves it out.
+function judgeSearch(target, glob, cwd) {
+  const globs = P.splitGlob(typeof glob === 'string' ? glob : '').map((p) => (p.startsWith('!') ? { g: p.slice(1), neg: true } : { g: p, neg: false }));
+  if (P.searchesSettings(P.homed(target), cwd, globs, true)) return refuse('env-file-read', P.SETTINGS_LABEL, SETTINGS_ROUTE + ' ' + GLOB_ROUTE); // guard-mutation:settings-dir-tool
   return null;
 }
 
-function judgeGlob(g, base) {
-  if (g.startsWith('!')) return null;
-  // Braces are expanded first: "*.{env,js}" is two globs.
-  for (const alt of braceExpand(g)) {
+function judgeGlob(glob, base) {
+  // Split as the tool does; braces are expanded first: "*.{env,js}" is two globs.
+  let parts = [glob];
+  if (glob) parts = P.splitGlob(glob); // guard-mutation:grep-split
+  for (const alt of parts.filter((p) => !p.startsWith('!')).flatMap(braceExpand)) {
     const seg = P.lastSegment(alt);
     const name = P.isProtectedName(seg) ? seg : (P.hasGlob(seg) && P.wordGlobMatchesProtected(seg) ? seg : null);
     if (name) return refuse('env-file-read', name, ENV_ROUTE);
@@ -151,9 +147,9 @@ function evaluateInner(payload, opts) {
   if (tool === 'Grep') {
     if (typeof input.path === 'string') { const r = judgePath(input.path, cwd); if (r) return r; }
     const target = typeof input.path === 'string' ? input.path : '.';
-    const d = judgeDir(target, input.glob, cwd);
-    if (d) return d;
     if (typeof input.glob === 'string') { const r = judgeGlob(input.glob, path.resolve(cwd, P.homed(target))); if (r) return r; }
+    const d = judgeSearch(target, input.glob, cwd);
+    if (d) return d;
     return { allow: true };
   }
   if (SAVE_ISSUE_TOOLS.has(tool)) return judgeFiling(input, opts) || { allow: true };

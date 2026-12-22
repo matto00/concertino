@@ -21,18 +21,27 @@ only sees agent tool calls, and that does not change); closing limits that alrea
 2. **Routes.** Read and Grep paths and their realpath; shell words, redirects, assignments, `xargs -a`; quoted strings
    and heredocs in interpreter and shell code (a quoted `settings.local.json` together with a `.claude` mention
    counts); the parse-failure text fallback; `find` and recursive `grep`/`rg`/`git grep --no-index` walks.
-3. **Globs.** A glob names the file only when its last segment could match `settings.local.json` AND one of: its
+3. **Globs** (shell words; a filtered ripgrep search is judged by decision 3a). A glob names the file only when its last segment could match `settings.local.json` AND one of: its
    parent segment names `.claude` (literally or by glob); with no parent, the effective cwd is `.claude`; or the
    glob's own literal text holds `settings.local` and its parent is absent, a glob or unresolved. A literal parent
    other than `.claude` is never refused (`config/settings.local*` is allowed). `*.json` in a project root stays
    allowed; `.claude/*`, `.claude/*.json` and `.claude/settings*.json` are refused.
+3a. **A filtered ripgrep search.** A positive glob (the Grep tool's `glob`; `rg -g/--glob/--iglob`) wins over ignore
+   rules, so it reads the gitignored file whenever it matches the name. One rule, failing closed: such a search is
+   refused when a settings file exists at or below the target and the last glob that matches it is positive. The match
+   is on the glob's last segment, so a slash glob aimed elsewhere (`config/*.json`) is refused too. For `rg` it applies
+   when the hidden directory can be reached (`--hidden`, `-.`, `-uu`, or a positive glob matching `.claude`);
+   `rg --files` only lists names and is left alone. The Grep glob is split on white space, then on commas outside
+   braces, for env files too. A glob that cannot be read (unbalanced braces, escapes, variables) matches and does not
+   hide. Routes: the `type` filter keeps ignore rules, and a later negated glob leaves the file out (both probed with
+   ripgrep 15.2.0 on synthetic files).
 4. **A `.claude` directory as the search target.** `rg` does not skip an explicitly named hidden directory, so a Grep
    tool call whose `path` is a `.claude` directory holding the file, and an `rg`/`ag` operand that is one, are refused
    unless the glob leaves the file out. For
    `rg`, an exclude glob leaves it out only when it matches the file name, or, with a slash, the path
    `rg` builds (the operand relative to the cwd, then the name), segment by segment; a bare directory name does not,
-   because `rg` never filters the directory it is given (probed with ripgrep 15.2.0 on synthetic fixtures). An include
-   that names the file wins, since the order of the globs is not kept. The Grep tool's negated glob is judged the same way. A Grep or rg over a project root with no path or glob stays the documented
+   because `rg` never filters the directory it is given (below the target it prunes directories) (probed with ripgrep 15.2.0 on synthetic fixtures). The
+   order of the globs is kept: the last one that matches decides. The Grep tool's negated glob is judged the same way. A Grep or rg over a project root with no path or glob stays the documented
    limit that already applies to env files.
 5. **Copies.** For env files, copying into a directory is allowed because the name, and so the protection, survives.
    Copying this file elsewhere loses the `.claude` parent, so `cp`, `mv`, `ln`, `rsync` and `install` of the file, or of

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { braceExpand } = require('./shell-words.cjs');
 
 // Names that stand for a protected file, used to test globs against.
 const SAMPLE_NAMES = ['.env', '.env.local', '.env.deploy', '.env.production', '.env~', '.concertino.env'];
@@ -99,19 +100,95 @@ function globMatchesPath(glob, file) {
   return at(0, 0);
 }
 
-// Does this exclude glob leave the settings file out when rg is given `operand`
-// from `cwd`? A glob with a slash is matched against the path rg builds: the
-// operand (relative to cwd when below it, without a leading "./") and the name.
-// When that path is not known the file counts as searched.
-function excludeHidesSettings(glob, operand, cwd) {
-  if (!glob.includes('/')) return fnmatch(glob, SETTINGS_FILE); // guard-mutation:rg-file-exclude
+// ---------- CON-315: a filtered ripgrep search -------------------------------------
+// A positive glob (rg -g/--glob/--iglob, the Grep tool's glob) wins over ignore
+// rules, so such a search reads the gitignored settings file whenever the glob
+// matches its name. One rule, failing closed: what cannot be read matches, and
+// does not hide.
+
+// The Grep tool's glob string as the tool passes it on: split on white space,
+// then on commas in the parts without braces.
+function splitGlob(glob) {
+  return String(glob).split(/\s+/).filter(Boolean).flatMap((p) => (/[{}]/.test(p) ? [p] : p.split(',').filter(Boolean)));
+}
+
+// The alternatives of a glob, or null when it cannot be read reliably.
+function alternatives(glob) {
+  const alts = braceExpand(glob);
+  if (alts.length >= 64 || alts.some((a) => /[{}\\$\u0001]|\[\[/.test(a))) return null;
+  return alts;
+}
+
+// Can this positive glob match the settings file?
+function takesSettings(glob) {
+  const alts = alternatives(glob);
+  if (!alts) return true; // guard-mutation:glob-unreadable
+  return (alts || [glob]).some((a) => fnmatch(lastSegment(a), SETTINGS_FILE));
+}
+
+// Does this exclude glob leave out the file `below` (its path under the operand)
+// when rg is given `operand` from `cwd`? A glob without a slash is matched against
+// the file name and the directories below the operand, which it prunes; the
+// operand itself is never filtered. A glob with a slash is matched against the
+// path rg builds: the operand (relative to cwd when below it, without a leading
+// "./") and `below`. When that path is not known the file counts as searched.
+function excludeHidesSettings(glob, operand, cwd, below) {
+  const alts = alternatives(glob);
+  if (!alts) return false;
+  const rel = below || SETTINGS_FILE;
+  const dirs = rel.split('/').slice(0, -1);
   let dir = String(operand);
   if (path.isAbsolute(dir) && (dir + '/').startsWith(cwd.replace(/\/$/, '') + '/')) dir = path.relative(cwd, dir);
   dir = dir.replace(/^(\.\/+)+/, '').replace(/\/+$/, '');
-  const seen = dir === '' || dir === '.' ? SETTINGS_FILE : dir + '/' + SETTINGS_FILE;
-  if (UNRESOLVED.test(seen)) return false;
-  if (globMatchesPath(glob, seen)) return true; // guard-mutation:rg-path-exclude
-  return false;
+  const seen = dir === '' || dir === '.' ? rel : dir + '/' + rel;
+  return alts.some((a) => {
+    const name = a.replace(/\/$/, '');
+    if (!name.includes('/')) {
+      if (dirs.some((d) => fnmatch(name, d))) return true; // guard-mutation:rg-dir-prune
+      if (name === a && fnmatch(name, SETTINGS_FILE)) return true; // guard-mutation:rg-file-exclude
+      return false;
+    }
+    if (UNRESOLVED.test(seen)) return false;
+    if (globMatchesPath(a, seen)) return true; // guard-mutation:rg-path-exclude
+    return false;
+  });
+}
+
+// The globs of one call, in order, as { g, neg }: the last one that matches
+// decides. With a positive glob present, a file that none matches is left out.
+function globsSearch(globs, operand, cwd, below) {
+  for (let i = globs.length - 1; i >= 0; i--) {
+    const { g, neg } = globs[i];
+    if (neg ? excludeHidesSettings(g, operand, cwd, below) : takesSettings(g)) return !neg; // guard-mutation:glob-last-wins
+  }
+  return !globs.some((x) => !x.neg);
+}
+
+// Would a positive glob make rg enter a hidden .claude directory?
+function globsReachHidden(globs) {
+  return globs.some(({ g, neg }) => {
+    if (neg) return false;
+    const alts = alternatives(g);
+    return !alts || alts.some((a) => a.split('/').some((s) => s !== '' && fnmatch(s, '.claude')));
+  });
+}
+
+// Does a search of `operand` with these globs read a settings file? A .claude
+// operand is searched as it is. Anything else is walked when `entersHidden` and a
+// positive glob is present; without one rg keeps its ignore rules.
+function searchesSettings(operand, cwd, globs, entersHidden) {
+  const abs = path.resolve(cwd, operand);
+  const real = realForm(abs, '/');
+  const walks = entersHidden && globs.some((x) => !x.neg);
+  const roots = [abs];
+  if (real) roots.push(real); // guard-mutation:settings-rg-real
+  return roots.some((root) => {
+    if (holdsSettings(root)) return globsSearch(globs, operand, cwd, SETTINGS_FILE); // guard-mutation:settings-dir
+    if (!walks) return false;
+    const visible = (name, full) => name === SETTINGS_FILE && globsSearch(globs, operand, cwd, path.relative(root, full));
+    if (walkFindsProtected(root, visible, null)) return true; // guard-mutation:settings-glob-walk
+    return false;
+  });
 }
 
 // Is `dir` a .claude directory that holds the file?
@@ -271,9 +348,9 @@ function walkFindsProtected(root, visible, skipDir) {
         if (e.name === '.git' || e.name === 'node_modules') continue;
         if (skipDir && skipDir(e.name)) continue;
         if (depth < 6) queue.push([path.join(dir, e.name), depth + 1]);
-      } else if (isProtectedName(e.name) && visible(e.name)) {
+      } else if (isProtectedName(e.name) && visible(e.name, path.join(dir, e.name))) {
         return path.join(dir, e.name);
-      } else if (e.name === SETTINGS_FILE && path.basename(dir) === '.claude' && visible(e.name)) { // guard-mutation:settings-walk
+      } else if (e.name === SETTINGS_FILE && path.basename(dir) === '.claude' && visible(e.name, path.join(dir, e.name))) { // guard-mutation:settings-walk
         return path.join(dir, e.name);
       }
     }
@@ -293,6 +370,6 @@ function expandGlobOperand(abs) {
 
 module.exports = {
   isProtectedName, lastSegment, hasGlob, fnmatch, globMatchesProtected, wordGlobMatchesProtected,
-  SETTINGS_FILE, SETTINGS_LABEL, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings,
+  SETTINGS_FILE, SETTINGS_LABEL, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
   protectedIn, textMentionsProtected, quotedProtected, PROC_ENVIRON, procEnviron, expandGlobOperand, walkFindsProtected, SAMPLE_NAMES,
 };
