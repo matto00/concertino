@@ -234,12 +234,12 @@ run_emit "$REPO" verdict ticket=CONT-50 role=auditor verdict=MERGE
 cleanup_fixture
 
 # --- an unresolvable run root fails CLOSED, not open ------------------------
-# A cwd outside any git repo at all fails even earlier, at cleanup.sh's
-# pre-existing REPO_ROOT (`--show-toplevel`) resolution — the guard's own
-# `lease_resolve_root` never gets a chance to run. That is still a
-# fail-closed outcome (worktree untouched), just attributed to the
-# pre-existing mechanism rather than the new one; assert generically rather
-# than pinning to either message.
+# A path from which no repository can be derived fails even earlier, at
+# cleanup.sh's REPO_ROOT resolution from the WORKTREE_PATH argument (CON-211)
+# — the guard's own `lease_resolve_root` never gets a chance to run. That is
+# still a fail-closed outcome (worktree untouched), just attributed to the
+# resolution step rather than the guard; assert generically rather than
+# pinning to either message.
 OUTSIDE="$(mktemp -d)"
 run_cleanup "$OUTSIDE" nofoce "$OUTSIDE/nonexistent-worktree" ""
 check "9.5 an unresolvable root refuses (fails closed)" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"
