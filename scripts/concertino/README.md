@@ -279,6 +279,7 @@ file — so they stay generic and the config is the single source of truth.
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
 | `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. With the follow-up policy set it also judges Linear `save_issue` filing calls (CON-295). Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
+| `yield-guard.cjs` | PostToolUse + SubagentStop hook (CON-146): stops an orchestrator sub-agent ending its turn while an agent it launched or resumed is running. Ships always; wired by `concertino sync` only with `yieldGuard.enabled`; see `docs/yield-guard.md` | reads a hook payload on stdin; `--max-wait-minutes=N` |
 | `env-keys.cjs` | Print the key names of an env file, never the values | `<FILE>` |
 | `redact-secrets.cjs` | Write a masked copy of a file (used by `persist-evidence.sh`) | `<SOURCE> <DEST>` |
 | `set-ticket-state.sh` | Set a local ticket's state (write-back seam for `ticketProvider.kind: "local"`) | `<tickets-dir> <TICKET_ID> <state>`               |

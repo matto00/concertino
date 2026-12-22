@@ -30,6 +30,7 @@ After any edit, run `concertino sync` to re-render.
 | `budgets` | object | see below | Circuit-breaker bounds. |
 | `providers` | object | `{}` | Provider-aware model configuration (currently just `ollama`) — see below. |
 | `ci` | object | `{requiredChecks:[],hasChecks:true}` | Which CI checks the merge gates require — see [`ci`](#ci). |
+| `yieldGuard` | object | `{enabled:false}` | Stops an orchestrator ending its turn with a child running — see [`yieldGuard`](#yieldguard). |
 | `commitTrailer` | string | `""` | Trailer appended to commits. |
 
 `harnesses` also drives the `CONCERTINO_HARNESS` value `sync` writes into
@@ -714,6 +715,15 @@ A hook that refuses tool calls that would read or print a secrets file. It is on
 | ----- | ---- | ------- | ------- |
 | `enabled` | boolean | `true` | Wires the guard into `.claude/settings.json`, `.codex/hooks.json` and the OpenCode plugin `.opencode/plugins/concertino-agent-guard.js`. `false` removes Concertino's entries and leaves the rest of each file. |
 | `refuseInPlaceEdits` | boolean | `true` | Refuses `sed -i` and similar for the executor and the evaluator on Claude Code. Codex and OpenCode never refuse them. |
+
+## `yieldGuard`
+
+Hooks that stop an orchestrator sub-agent from ending its turn while an agent it started is still running. Off by default, Claude Code only. What it does and where it stops is in [yield-guard.md](yield-guard.md).
+
+| Field | Type | Default | Purpose |
+| ----- | ---- | ------- | ------- |
+| `enabled` | boolean | `false` | Wires a `PostToolUse` and a `SubagentStop` hook into `.claude/settings.json`. `false` removes Concertino's entries and leaves the rest of the file. |
+| `maxWaitMinutes` | integer, 1 or more | `240` | How long the guard keeps blocking for one child, counted from that child's latest launch or resume. |
 
 ## Rendered output: track it or gitignore it
 

@@ -261,6 +261,15 @@
         "refuseInPlaceEdits": { "type": "boolean", "default": true, "description": "When true, the executor and evaluator are refused sed -i, perl -pi and inline scripts that write files, with a pointer to Write/Edit. Claude Code only: Codex and OpenCode give the hook no role. Env-file reads are refused whatever this says." }
       }
     },
+    "yieldGuard": {
+      "type": "object",
+      "description": "Whether `concertino sync` wires the yield guard: PostToolUse and SubagentStop hooks that stop a concertino-orchestrator sub-agent from ending its turn while an agent it launched or resumed in the background is still running. Off by default. Claude Code only; see docs/yield-guard.md. Turning it off removes only what sync added.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "When true, concertino sync wires the two hooks into .claude/settings.json." },
+        "maxWaitMinutes": { "type": "integer", "minimum": 1, "default": 240, "description": "How long the guard keeps blocking for one child, counted from that child's latest launch or resume. After it, the orchestrator may end its turn." }
+      }
+    },
     "commitTrailer": { "type": "string", "description": "Trailer appended to commits.", "default": "" }
   },
   "$defs": {
