@@ -2,7 +2,9 @@
 
 ## Purpose
 Gives the evaluator and skeptic collision-safe, disk-derived filename numbering for their reports, so a fold-in reopen of an archived change never overwrites an earlier sub-run's `evaluation-*.md` / `skeptic-*-*.md` history.
+
 ## Requirements
+
 ### Requirement: next-report-number.sh computes a collision-safe filename number from disk state
 `core/scripts/next-report-number.sh <change-dir> <kind>` (`kind` SHALL be one of `evaluation`,
 `skeptic-design`, `skeptic-final`) SHALL scan `<change-dir>` for existing files matching
@@ -51,23 +53,23 @@ stderr and exit non-zero.
 ### Requirement: The evaluator writes its report to the disk-derived filename
 `core/roles/evaluator.md` SHALL, before writing its report, call
 `next-report-number.sh <change-dir> evaluation` and write the report to the `path=` it returns,
-rather than unconditionally writing to `evaluation-<CYCLE>.md`. The report's own header SHALL
-still state the orchestrator-supplied `CYCLE` (unchanged run-local semantics, still what the
-Final-cycle-behavior check and `EXECUTION_CYCLES` budget read), alongside the filename actually
-used. The verdict returned to the orchestrator (`Report: <path>`) SHALL be this literal path. If
-`next-report-number.sh` fails, the evaluator SHALL treat it as an environmental `BLOCKER` (same
-treatment as any other environmental script failure in this role) rather than guessing a fallback
-filename.
+rather than unconditionally writing to a filename built from a run-local counter. The report's own
+header SHALL state the orchestrator-supplied `EVAL_CYCLES` (the evaluation cycles spent in this
+run, which the final-cycle behaviour and the `EXECUTION_CYCLES` budget read), alongside the
+filename actually used. The verdict returned to the orchestrator (`Report: <path>`) SHALL be this
+literal path. If `next-report-number.sh` fails, the evaluator SHALL treat it as an environmental
+`BLOCKER` (same treatment as any other environmental script failure in this role) rather than
+guessing a fallback filename.
 
 #### Scenario: Single-sub-run numbering is unaffected
 - **GIVEN** a change directory with no pre-existing `evaluation-*.md` files
-- **WHEN** the evaluator runs for `CYCLE=1`
-- **THEN** its report is written to `evaluation-1.md`, exactly as before this change
+- **WHEN** the evaluator runs for the first time
+- **THEN** its report is written to `evaluation-1.md`
 
 #### Scenario: A reopened change's evaluator report does not overwrite the prior sub-run's
 - **GIVEN** a change directory already containing `evaluation-1.md` from an earlier, already
   -delivered sub-run
-- **WHEN** a new sub-run's evaluator runs for its own `CYCLE=1`
+- **WHEN** a new sub-run's evaluator runs with its own `EVAL_CYCLES=0`
 - **THEN** its report is written to `evaluation-2.md`, and `evaluation-1.md`'s content is
   unchanged
 
@@ -97,4 +99,3 @@ any other environmental script failure in this role.
 - **WHEN** a new sub-run's skeptic runs the final gate for its own round `N=1`
 - **THEN** its report is written to `skeptic-final-3.md`, and the two prior reports' content is
   unchanged
-
