@@ -59,12 +59,25 @@ function isSettingsFile(p, cwd) {
   return false;
 }
 
+// The forms of a glob to compare in any case: as written, all lower case, and
+// lower case outside bracket expressions, since folding [^J] would change what
+// it leaves out. A match in any form counts.
+function caseForms(glob) {
+  const forms = [glob];
+  const lower = glob.toLowerCase();
+  const outside = glob.split(/(\[.[^\]]*\])/).map((p, i) => (i % 2 ? p : p.toLowerCase())).join('');
+  if (lower !== glob) forms.push(lower); // guard-mutation:settings-case-glob
+  if (outside !== glob) forms.push(outside); // guard-mutation:settings-case-class
+  return forms;
+}
+
 // For a path or glob in a command or a Grep glob, seen from `cwd`. Returns true
 // when it names the file. `dot` is the rule of design decisions 3 and 8.
 function namesSettings(text, cwd) {
-  let n = path.posix.normalize(String(text));
-  const folded = n.toLowerCase();
-  if (folded !== n) n = folded; // guard-mutation:settings-case-glob
+  return caseForms(path.posix.normalize(String(text))).some((n) => formNamesSettings(n, cwd));
+}
+
+function formNamesSettings(n, cwd) {
   const last = lastSegment(n);
   const glob = hasGlob(last);
   if (glob ? !fnmatch(last, SETTINGS_FILE) : last !== SETTINGS_FILE) return false;
@@ -156,7 +169,7 @@ function alternatives(glob) {
 function takesSettings(glob) {
   const alts = alternatives(glob);
   if (!alts) return true; // guard-mutation:glob-unreadable
-  return (alts || [glob]).some((a) => fnmatch(lastSegment(a).toLowerCase(), SETTINGS_FILE));
+  return (alts || [glob]).some((a) => caseForms(lastSegment(a)).some((f) => fnmatch(f, SETTINGS_FILE)));
 }
 
 // Does this exclude glob leave out the file `below` (its path under the operand)
@@ -202,7 +215,7 @@ function globsReachHidden(globs) {
   return globs.some(({ g, neg }) => {
     if (neg) return false;
     const alts = alternatives(g);
-    return !alts || alts.some((a) => a.split('/').some((s) => s !== '' && fnmatch(s.toLowerCase(), '.claude')));
+    return !alts || alts.some((a) => a.split('/').some((s) => s !== '' && caseForms(s).some((f) => fnmatch(f, '.claude'))));
   });
 }
 
@@ -341,7 +354,7 @@ function textMentionsProtected(text, cwd) {
     const low = piece.toLowerCase();
     const k = low.lastIndexOf(SETTINGS_FILE);
     if (k < 0 || /[\w.-]/.test(low.charAt(k + SETTINGS_FILE.length))) continue;
-    if (settingsInCode(low.slice(0, k + SETTINGS_FILE.length), text, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-mention
+    if (settingsInCode(piece.slice(0, k + SETTINGS_FILE.length), text, cwd)) return SETTINGS_LABEL; // guard-mutation:settings-mention
   }
   return null;
 }
@@ -407,6 +420,6 @@ function expandGlobOperand(abs) {
 
 module.exports = {
   isProtectedName, lastSegment, hasGlob, fnmatch, globMatchesProtected, wordGlobMatchesProtected,
-  SETTINGS_FILE, SETTINGS_LABEL, isNamed, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
+  SETTINGS_FILE, SETTINGS_LABEL, isNamed, caseForms, homed, isSettingsFile, namesSettings, holdsSettings, realForm, excludeHidesSettings, splitGlob, searchesSettings, globsReachHidden,
   protectedIn, textMentionsProtected, quotedProtected, PROC_ENVIRON, procEnviron, expandGlobOperand, walkFindsProtected, SAMPLE_NAMES,
 };

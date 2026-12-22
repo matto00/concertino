@@ -6,7 +6,7 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/guard
 BRANCH: bug/guard-protects-claude-settings-local/CON-315
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Evaluation
 CYCLE: 4
 DEV_PORT: 5562
 BACKEND_PORT: 8469

@@ -490,3 +490,13 @@ refused('case: Read', read('.CLAUDE/SETTINGS.LOCAL.JSON'));
 refused('case: Grep glob', inC(grep({ path: 'ci', glob: '*.json' })));
 refused('case: Grep negated glob of another case', inC(grep({ path: 'ci', glob: '*.json !settings.local.json' })));
 for (const c of ["rg --hidden -g '*.json' -g '!Settings.Local.json' K ci", 'grep -r K ci --exclude=Settings.Local.json', 'grep -r K ci --exclude-dir=.Claude', 'cat Config/Settings.Local.json']) allowed('case: ' + c, inC(bash(c)));
+
+// Folding a glob must not fold what stands inside a bracket expression only.
+for (const c of [
+  "cat .claude/settings.local.[^J]son", "cat .claude/SETTINGS.local.[^J]son", "cat .claud[^E]/settings.local.json",
+  "cat .claude/settings.local.[!J]son", "rg --hidden -g 'settings.local.[^J]son' KEY", "rg -g '.claud[^E]/**' KEY",
+  "find . -name 'settings.local.[^J]son' -exec cat {} +", "python3 -c \"open('.claud[^E]/settings.local.json')\"",
+]) refused('bracket case: ' + c, bash(c));
+refused('bracket case: Grep glob', grep({ glob: 'settings.local.[^J]son' }));
+refused('bracket case: find -name on a file of another case', inC(bash("find ci -name 'settings.local.[^J]son' -exec cat {} +")));
+refused('bracket case: grep --include on a file of another case', inC(bash("grep -r K ci --include='settings.local.[^J]son'")));

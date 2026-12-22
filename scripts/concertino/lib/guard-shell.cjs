@@ -508,7 +508,7 @@ function parseSearch(ex, from, kind) {
 }
 
 // Does an include pattern take this name? For the settings file, in any case.
-const takes = (g, name) => P.fnmatch(g, name) || (P.isNamed(name, P.SETTINGS_FILE) && P.fnmatch(g.toLowerCase(), P.SETTINGS_FILE));
+const takes = (g, name) => P.fnmatch(g, name) || (P.isNamed(name, P.SETTINGS_FILE) && P.caseForms(g).some((f) => P.fnmatch(f, P.SETTINGS_FILE)));
 
 function searchVisible(info) {
   return (name) => {
