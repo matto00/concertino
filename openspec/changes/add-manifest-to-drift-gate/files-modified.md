@@ -1,2 +1,0 @@
-- `lib/cli/emit.js` — extract `aggregateScriptDigest`; export it and `computeInstrumentationManifest` for the drift gate
-- `test/scripts/rendered-scripts-drift.test.sh` — add `run_manifest_check`, its real-tree run and scratch-repository mutation cases; qualify the header's out-of-scope wording
