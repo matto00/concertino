@@ -478,15 +478,23 @@ check "inherited GIT_DIR: committed in the ticket's repository" "$(subject "$D")
 check "inherited GIT_DIR: the other repository is untouched" "$(commits "$DECOY")" "1"
 rm -rf "$D" "$DECOY"
 
+# --- a failed commit says what git said ----------------------------------------
+seed_git
+: > "$D/.git/index.lock"
+ERR="$("$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"; RC=$?
+check "commit fails: exit 0" "$RC" "0"
+contains "commit fails: the note carries git's own message" "$ERR" "index.lock"
+rm -rf "$D"
+
 # --- the lock ------------------------------------------------------------------
 seed_git
-mkdir "$D/.git/concertino-ticket-state.lock"
+: > "$D/.git/concertino-ticket-state.lock"
 OUT="$(CONCERTINO_TICKET_LOCK_WAIT_SEC=1 "$SCRIPT" "$D" CON-12 started 2>&1)"; RC=$?
 check "lock held: exit 1" "$RC" "1"
 contains "lock held: names the lock" "$OUT" "concertino-ticket-state.lock"
 check "lock held: ticket unchanged" "$(git -C "$D" status --porcelain)" ""
-check "lock held: not stolen" "$([ -d "$D/.git/concertino-ticket-state.lock" ] && echo yes)" "yes"
-rmdir "$D/.git/concertino-ticket-state.lock"
+check "lock held: not stolen" "$([ -e "$D/.git/concertino-ticket-state.lock" ] && echo yes)" "yes"
+rm "$D/.git/concertino-ticket-state.lock"
 "$SCRIPT" "$D" CON-12 started >/dev/null
 check "lock released after success" "$([ -e "$D/.git/concertino-ticket-state.lock" ] && echo held || echo free)" "free"
 printf '%s\n' '---' 'title: no state line' '---' > "$D/CON-13.md"
@@ -495,32 +503,68 @@ check "lock released after a failure" "$([ -e "$D/.git/concertino-ticket-state.l
 # One lock for every worktree of the repository.
 LINKED="$(mktemp -d)/wt"
 git -C "$D" worktree add -q -b linked "$LINKED" main
-mkdir "$D/.git/concertino-ticket-state.lock"
+: > "$D/.git/concertino-ticket-state.lock"
 CONCERTINO_TICKET_LOCK_WAIT_SEC=1 "$SCRIPT" "$LINKED" CON-12 completed >/dev/null 2>&1; RC=$?
 check "lock held: a linked worktree is blocked too" "$RC" "1"
 rm -rf "$D" "$(dirname "$LINKED")"
 
 # A writer waits for the holder rather than failing.
 seed_git
-mkdir "$D/.git/concertino-ticket-state.lock"
+: > "$D/.git/concertino-ticket-state.lock"
 CONCERTINO_TICKET_LOCK_WAIT_SEC=30 "$SCRIPT" "$D" CON-12 started >/dev/null 2>&1 &
 WRITER=$!
 sleep 1
 check "lock held: the writer has not written yet" "$(grep -c '^state: unstarted$' "$D/CON-12.md")" "1"
-rmdir "$D/.git/concertino-ticket-state.lock"
+rm "$D/.git/concertino-ticket-state.lock"
 wait "$WRITER"; RC=$?
 check "lock released: the waiting writer succeeds" "$RC/$(subject "$D")" "0/tickets: CON-12 -> started"
 rm -rf "$D"
+
+# The lock must not lean on mkdir(1) failing for an existing directory: uutils
+# mkdir 0.10.0 (Ubuntu 26.04) checks, then creates, and reports success when
+# another process made the directory in between, so two writers both held it.
+# The function below is that lost race, made certain.
+LIB="$(dirname "$SCRIPT")/lib/ticket-state.sh"
+seed_git
+OUT="$(CONCERTINO_TICKET_LOCK_WAIT_SEC=1 bash -c '
+  mkdir() { command mkdir -p "$@"; }
+  . "$1"
+  ts_lock_acquire "$2" || { echo "first refused"; exit; }
+  ( TS_LOCK_FILE=""; ts_lock_acquire "$2" 2>/dev/null && echo "two holders" || echo "second refused" )
+' _ "$LIB" "$D")"
+check "lock: exclusive even when mkdir succeeds on an existing directory" "$OUT" "second refused"
+rm -rf "$D"
+
+# And with the system's own tools: many acquisitions, never two holders.
+seed_git
+for w in 1 2 3; do
+  bash -c '
+    . "$1"
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+      ts_lock_acquire "$2" || { echo refused; exit; }
+      [ -e "$2/inside" ] && echo overlap
+      : > "$2/inside"; sleep 0.02; rm -f "$2/inside"
+      echo taken
+      ts_lock_release
+    done
+  ' _ "$LIB" "$D" > "$D.$w" 2>&1 &
+done
+wait
+check "lock stress: every acquisition succeeded" "$(cat "$D".[123] | grep -c '^taken$')" "45"
+check "lock stress: never two holders" "$(cat "$D".[123] | grep -v '^taken$')" ""
+rm -rf "$D" "$D".[123]
 
 # Concurrent writers for different tickets.
 seed_git; add_ticket CON-13; add_ticket CON-14
 PIDS=""
 for t in CON-12 CON-13 CON-14; do
-  "$SCRIPT" "$D" "$t" started >/dev/null 2>&1 &
+  "$SCRIPT" "$D" "$t" started >/dev/null 2>"$D/.git/writer-$t.err" &
   PIDS="$PIDS $!"
 done
 FAILED=0
 for p in $PIDS; do wait "$p" || FAILED=$((FAILED+1)); done
+# A writer that exits 0 without committing says why only here.
+check "concurrent writers: none printed a note" "$(cat "$D"/.git/writer-*.err)" ""
 check "concurrent writers: all succeed" "$FAILED" "0"
 check "concurrent writers: one commit each" "$(commits "$D")" "6"
 check "concurrent writers: each commit is one file" \

@@ -90,7 +90,7 @@ file — so they stay generic and the config is the single source of truth.
   submodules are not detected either.
 - `lib/ticket-state.sh` is shared by `set-ticket-state.sh` and `cleanup.sh`
   (CON-232): the per-repository lock
-  (`<git common dir>/concertino-ticket-state.lock`, a directory, waited on for
+  (`<git common dir>/concertino-ticket-state.lock`, a file made with bash `noclobber`, waited on for
   up to `CONCERTINO_TICKET_LOCK_WAIT_SEC`, default 120, and never stolen),
   what counts as a clean checkout, and what counts as a ticket-state commit.
   `set-ticket-state.sh` commits only on a clean base branch and pushes only

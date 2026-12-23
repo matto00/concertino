@@ -202,6 +202,21 @@ skip_note() {
   echo "set-ticket-state: wrote $ID -> $STATE but did not commit it: ${SKIP_REASON}. To commit it, on branch ${BASE_BRANCH}: ${recover}" >&2
 }
 
+# commit_ticket: commit this one file. On failure COMMIT_ERROR holds what git
+# (or a commit hook) said. A file, not $(...): a hook that leaves a background
+# process holding stderr would otherwise hang the script with the lock held.
+COMMIT_ERROR=""
+commit_ticket() {
+  local log rc=0
+  log="$(mktemp)" || log=/dev/null
+  git -C "$DIR" commit -q -m "tickets: $ID -> $STATE" -- "$ID.md" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ "$log" != /dev/null ]; then
+    COMMIT_ERROR="$(tr '\n' ' ' < "$log")"
+  fi
+  [ "$log" = /dev/null ] || rm -f "$log"
+  return "$rc"
+}
+
 push_base() {
   local remote="${CONCERTINO_BASE_REMOTE:-origin}"
   if ! git -C "$DIR" remote get-url "$remote" >/dev/null 2>&1; then
@@ -225,10 +240,10 @@ if [ "$IN_GIT" = "true" ]; then
     [ -n "$SKIP_REASON" ] || git -C "$DIR" add -- "$ID.md" >/dev/null 2>&1 || true
   elif [ -n "$SKIP_REASON" ]; then
     skip_note
-  elif git -C "$DIR" commit -q -m "tickets: $ID -> $STATE" -- "$ID.md" >/dev/null 2>&1; then
+  elif commit_ticket; then
     [ "${CONCERTINO_TICKET_STATE_PUSH:-}" = "true" ] && push_base
   else
-    echo "set-ticket-state: wrote $ID -> $STATE but could not commit it in $DIR (e.g. no git identity configured) — change is uncommitted in the working tree" >&2
+    echo "set-ticket-state: wrote $ID -> $STATE but could not commit it in $DIR — change is uncommitted in the working tree; git said: ${COMMIT_ERROR:-nothing}" >&2
   fi
 fi
 

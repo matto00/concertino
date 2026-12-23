@@ -15,10 +15,19 @@
 # The canonical ticket shape (guarded by test/scripts/ticket-pattern.test.sh).
 TS_ID_RE='^[A-Za-z#][A-Za-z0-9_-]*[0-9]$'
 
-TS_LOCK_DIR=""
+TS_LOCK_FILE=""
+
+# _ts_lock_create FILE: create FILE, failing if it is already there, in one
+# step. bash's own noclobber redirect opens with O_EXCL. Not `mkdir`: uutils
+# mkdir 0.10.0 (Ubuntu 26.04) checks and then creates, and succeeds when another
+# process got in between, so two writers both held the lock. The subshell keeps
+# noclobber local.
+_ts_lock_create() {
+  ( set -C; : > "$1" ) 2>/dev/null
+}
 
 # ts_lock_acquire DIR: take the lock shared by every worktree of the
-# repository containing DIR. mkdir, not flock (absent on macOS). Waits a
+# repository containing DIR. A lock file, not flock (absent on macOS). Waits a
 # bounded time and never steals: a leftover lock is reported with its path.
 # The caller installs the EXIT trap that runs ts_lock_release.
 ts_lock_acquire() {
@@ -31,8 +40,8 @@ ts_lock_acquire() {
   wait="${CONCERTINO_TICKET_LOCK_WAIT_SEC:-120}"
   case "$wait" in ''|*[!0-9]*) wait=120 ;; esac
   deadline=$(( SECONDS + wait ))
-  while ! mkdir "$lock" 2>/dev/null; do
-    if [ -d "$lock" ]; then
+  while ! _ts_lock_create "$lock"; do
+    if [ -e "$lock" ]; then
       missing=0
     else
       # Either released just now, or it cannot be created at all.
@@ -43,18 +52,18 @@ ts_lock_acquire() {
       fi
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "ticket-state: lock still held after ${wait}s: ${lock} — if no ticket-state write or cleanup is running, remove that directory by hand" >&2
+      echo "ticket-state: lock still held after ${wait}s: ${lock} — if no ticket-state write or cleanup is running, remove it by hand" >&2
       return 1
     fi
     sleep 0.1
   done
-  TS_LOCK_DIR="$lock"
+  TS_LOCK_FILE="$lock"
 }
 
 ts_lock_release() {
-  if [ -n "$TS_LOCK_DIR" ]; then
-    rmdir "$TS_LOCK_DIR" 2>/dev/null || true
-    TS_LOCK_DIR=""
+  if [ -n "$TS_LOCK_FILE" ]; then
+    rm -f "$TS_LOCK_FILE" 2>/dev/null || true
+    TS_LOCK_FILE=""
   fi
   return 0
 }

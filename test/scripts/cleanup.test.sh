@@ -1339,7 +1339,7 @@ set_state "$P" TK-1 completed
 echo "uncommitted" >> "$P/file.txt"
 BEFORE="$(git -C "$P" rev-parse main)"
 check "strictly ahead: fixture holds two unpushed state commits" "$(git -C "$P" rev-list --count origin/main..main)" "2"
-mkdir "$P/.git/concertino-ticket-state.lock"   # no lock is needed here
+: > "$P/.git/concertino-ticket-state.lock"   # no lock is needed here
 ticket_cleanup "$BASE" TK-1
 check "strictly ahead: exit 0" "$RC" "0"
 has "strictly ahead: base reported current" "base=current" "$ERR"
@@ -1481,10 +1481,10 @@ rm -rf "$BASE"
 BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
 set_state "$P" TK-1 started
 advance_remote "$BASE/remote.git"
-mkdir "$P/.git/concertino-ticket-state.lock"
+: > "$P/.git/concertino-ticket-state.lock"
 CONCERTINO_TICKET_LOCK_WAIT_SEC=1 expect_diverged "lock held"
 has "lock held: names the lock" "concertino-ticket-state.lock" "$ERR"
-[ -d "$P/.git/concertino-ticket-state.lock" ] && ok "lock held: not stolen" || bad "lock held: not stolen" "removed"
+[ -e "$P/.git/concertino-ticket-state.lock" ] && ok "lock held: not stolen" || bad "lock held: not stolen" "removed"
 rm -rf "$BASE"
 
 echo "  $PASS passed, $FAIL failed"

@@ -253,7 +253,7 @@ base branch.
 shared by every worktree of the repository
 (`<git common dir>/concertino-ticket-state.lock`). A writer waits up to 120
 seconds, then changes nothing and exits 1, naming the lock. A lock left behind
-by a killed process is never stolen: remove that directory by hand.
+by a killed process is never stolen: remove that file by hand.
 
 **Push.** With `pushStateChanges: true`, one non-forced push of the base branch
 to `project.baseRemote` (default `origin`) follows each commit. It is never
