@@ -63,6 +63,50 @@ error.
 - Never rely on a sub-agent's _report_ of success — verify independently. (This is
   why the evaluator re-runs the gates rather than trusting the executor.)
 
+## Rules for trusting a check (R1-R4)
+
+Fresh output is evidence only if the check that produced it could have said
+otherwise. Each rule says when it applies.
+
+- **R1. Show that the check can fail.** When a check is new or changed, or its
+  ability to fail is itself the claim, break the thing it guards and see it
+  report failure. Break the very artifact the check reads, not a source it was
+  built or copied from. Use a scratch copy or disposable fixture, or revert and
+  confirm the revert. Never leave the tree modified; a read-only role uses a
+  disposable copy.
+- **R2. Count what actually ran.** Whenever you rely on a passing check or test
+  run, read how many assertions, tests or files it examined, and compare that
+  with the expected number when one is known. A helper that passes when the file
+  it should inspect is missing still prints a pass. If no count is printed, list
+  what was examined (a verbose or list mode) or state that the count is unknown.
+- **R3. Give every probe a positive control.** Whenever a claim rests on an
+  ad-hoc probe reporting nothing wrong (no match, a zero count, or a success
+  status from a command line you composed), first show that the same invocation
+  can find a known-present instance. For a success status, show that the same
+  command line reports failure on a known-bad input: a pipe, for example, reports
+  the status of its last command. The project's declared gates are not ad-hoc
+  probes.
+- **R4. Name the consumer of the signal.** When a check is added or changed, or
+  is called a gate, state who reads the result and what they do differently
+  because of it. That consumer must actually act on it. A check whose exit status
+  the caller ignores is not a gate, however clearly it prints the problem.
+
+### What R1-R4 cover, and what they do not
+
+| How a check misleads                                               | Coverage                                                                          |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| It cannot fail, or nothing ran                                     | R1, R2                                                                            |
+| The measurement is broken (a pipe swallows the exit status)        | R3, only when the control goes through the identical command line                 |
+| A substituted or different tool returns nothing                    | R3                                                                                |
+| Nobody acts on the signal                                          | R4                                                                                |
+| It is empty only in some configurations (unset variable, missing prerequisite) | Not reliably covered: a control in one configuration says nothing about another |
+| The assertion accepts an unrelated symptom                         | Not covered: a positive control matches too                                       |
+| It reports failure although the action succeeded                   | Not covered: all four rules assume the risk is a false pass                       |
+| You altered a different artifact than the check reads              | A misapplication of R1 or R3 (see R1)                                             |
+
+These are known classes and the list is open. Satisfying all four rules does not
+prove a check correct.
+
 ## Banned hedge language (STOP before using)
 
 "should," "should be fine," "probably," "seems to," "I think it works," and
