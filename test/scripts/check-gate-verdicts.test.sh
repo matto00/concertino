@@ -22,8 +22,9 @@ ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 # has <name> <text> <needle>: the needle is in the text.
-has()  { if grep -qF -- "$3" <<< "$2"; then ok "$1"; else bad "$1" "expected to find [$3] in: $2"; fi; }
-lacks(){ if grep -qF -- "$3" <<< "$2"; then bad "$1" "did NOT expect [$3] in: $2"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_str_has "$1" "$3" "$2"; }
+lacks(){ assert_str_lacks "$1" "$3" "$2"; }
 
 echo "gate verdict assertion (CON-185, CON-281)"
 
@@ -144,7 +145,7 @@ run_gv() {
   RC=$?
   ERR="$(cat "$TMPDIR/gv.err")"
 }
-count_lines() { printf '%s\n' "$1" | grep -c "$2"; }
+count_lines() { al_grep_count_str "$1" -e "$2"; }
 RUNDIR() { printf '%s/.concertino/runs/%s' "$REPO" "$TICKET"; }
 
 echo "script: what counts as a verdict"

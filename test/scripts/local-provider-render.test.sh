@@ -16,8 +16,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PASS=0; FAIL=0
 ok()     { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()    { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()    { grep -qF "$2" "$3" 2>/dev/null && ok "$1" || bad "$1" "expected to find [$2] in $3"; }
-hasnt()  { grep -qF "$2" "$3" 2>/dev/null && bad "$1" "expected NOT to find [$2] in $3" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()    { assert_has "$@"; }
+hasnt()  { assert_lacks "$@"; }
 
 echo "local ticket provider rendering (CON-44)"
 

@@ -20,6 +20,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
@@ -28,7 +29,9 @@ echo "ticket-id pattern (assert-phase.sh / start-servers.sh / emit-event.sh / pe
 
 extract() {
   # Pull the ^...$ bracket-expression body out of the script's [[ =~ ]] test.
-  grep -oE '\^\[A-Za-z#\]\[A-Za-z0-9_-\]\*\[0-9\]\$' "$1" | head -1
+  # No match is empty; a failed search is the library's token (CON-217).
+  local m; m="$(al_grep_out "$1" -o -E -e '\^\[A-Za-z#\]\[A-Za-z0-9_-\]\*\[0-9\]\$')" || { printf '%s\n' "$m"; return 2; }
+  printf '%s' "$m" | head -1
 }
 
 P_ASSERT="$(extract "$ROOT/core/scripts/assert-phase.sh")"
@@ -37,11 +40,11 @@ P_EMIT="$(extract "$ROOT/core/scripts/emit-event.sh")"
 P_PERSIST="$(extract "$ROOT/core/scripts/persist-evidence.sh")"
 P_SETSTATE="$(extract "$ROOT/core/scripts/set-ticket-state.sh")"
 
-if [ -n "$P_ASSERT" ]; then ok "assert-phase.sh carries the pattern"; else bad "assert-phase.sh: pattern not found"; fi
-if [ -n "$P_SERVERS" ]; then ok "start-servers.sh carries the pattern"; else bad "start-servers.sh: pattern not found"; fi
-if [ -n "$P_EMIT" ]; then ok "emit-event.sh carries the pattern"; else bad "emit-event.sh: pattern not found"; fi
-if [ -n "$P_PERSIST" ]; then ok "persist-evidence.sh carries the pattern"; else bad "persist-evidence.sh: pattern not found"; fi
-if [ -n "$P_SETSTATE" ]; then ok "set-ticket-state.sh carries the pattern"; else bad "set-ticket-state.sh: pattern not found"; fi
+if al_found "$P_ASSERT"; then ok "assert-phase.sh carries the pattern"; else bad "assert-phase.sh: pattern not found"; fi
+if al_found "$P_SERVERS"; then ok "start-servers.sh carries the pattern"; else bad "start-servers.sh: pattern not found"; fi
+if al_found "$P_EMIT"; then ok "emit-event.sh carries the pattern"; else bad "emit-event.sh: pattern not found"; fi
+if al_found "$P_PERSIST"; then ok "persist-evidence.sh carries the pattern"; else bad "persist-evidence.sh: pattern not found"; fi
+if al_found "$P_SETSTATE"; then ok "set-ticket-state.sh carries the pattern"; else bad "set-ticket-state.sh: pattern not found"; fi
 
 # CON-44: the looser dotted variant this script used to ship must not come
 # back — it is the one shape ticket.js singles out as breaking tmux addressing.

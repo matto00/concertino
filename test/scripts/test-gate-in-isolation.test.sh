@@ -24,7 +24,8 @@ FIXTURES_DIR="$ROOT/test/scripts/fixtures/gate-in-isolation"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { if printf '%s' "$2" | grep -qF "$3"; then ok "$1"; else bad "$1" "expected to find [$3] in: $2"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_str_has "$1" "$3" "$2"; }
 
 echo "test-gate-in-isolation.sh (CON-132)"
 

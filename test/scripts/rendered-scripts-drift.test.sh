@@ -41,6 +41,7 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 
 # When sourced with RENDERED_SCRIPTS_DRIFT_SOURCE_ONLY=1 (used by the manual
 # mutation-transcript runs against the real tree), define run_drift_check,
@@ -91,7 +92,14 @@ run_drift_check() {
     echo "rendered-scripts-drift: could not render $core_dir"
     return 1
   fi
+  # A listing that fails is not an empty core with no drift (CON-217).
+  local core_files
+  if ! core_files="$(al_list_files "$core_dir")"; then
+    echo "rendered-scripts-drift: could not list $core_dir"
+    return 1
+  fi
   while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
     local expected_file="$expected_dir/$rel"
     local rendered_file="$rendered_dir/$rel"
     if [ ! -e "$rendered_file" ]; then
@@ -111,7 +119,7 @@ run_drift_check() {
         fi
         ;;
     esac
-  done < <(cd "$core_dir" && find . -type f | sed 's#^\./##' | sort)
+  done <<< "$core_files"
 
   local rc=0
   if [ "${#differs[@]}" -gt 0 ] || [ "${#not_exec[@]}" -gt 0 ] || [ "${#missing[@]}" -gt 0 ]; then

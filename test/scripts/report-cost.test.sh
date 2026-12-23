@@ -28,6 +28,7 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 
 new_repo() {
   local d; d="$(mktemp -d)"
@@ -38,16 +39,13 @@ new_repo() {
 
 # json_field <file> <dotted.path> — reads the LAST line of a JSONL file (the
 # most recently appended event) and prints one field, "undefined" (as a
-# literal string) when the field/line is absent — never throws on a missing
-# file (mirrors report-cost.sh's own "missing degrades to absent" posture).
+# literal string) when the field is absent. A file that cannot be read or parsed
+# is not "absent": it yields the library's token (CON-217).
 json_field() {
-  node -e '
+  al_run node -e '
     const fs = require("fs");
-    let last;
-    try {
-      const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n").filter(Boolean);
-      last = JSON.parse(lines[lines.length - 1]);
-    } catch (e) { console.log("undefined"); process.exit(0); }
+    const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n").filter(Boolean);
+    const last = JSON.parse(lines[lines.length - 1]);
     const path = process.argv[2].split(".");
     let v = last;
     for (const p of path) v = (v == null) ? undefined : v[p];
@@ -57,7 +55,7 @@ json_field() {
 
 # event_count <file> — number of JSONL lines, "0" for a missing file.
 event_count() {
-  [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0
+  al_or_absent "${REPO:-}" "$1" 0 al_file_lines "$1"
 }
 
 write_transcript() {
@@ -100,7 +98,7 @@ check "2.4 input_tokens summed"           "$(json_field "$LOG" input_tokens)" "1
 check "2.5 output_tokens summed"          "$(json_field "$LOG" output_tokens)" "50"
 check "2.6 cache_read_tokens summed"      "$(json_field "$LOG" cache_read_tokens)" "10"
 check "2.7 cache_creation_tokens summed"  "$(json_field "$LOG" cache_creation_tokens)" "5"
-check "2.8 recognized model resolves cost_usd" "$([ "$(json_field "$LOG" cost_usd)" != "undefined" ] && echo present || echo absent)" "present"
+check "2.8 recognized model resolves cost_usd" "$(v="$(json_field "$LOG" cost_usd)"; al_found "$v" && [ "$v" != "undefined" ] && echo present || echo absent)" "present"
 rm -rf "$REPO"
 
 # --- 3. SubagentStop with agent_type -> role derived correctly --------------

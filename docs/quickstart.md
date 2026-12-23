@@ -96,3 +96,9 @@ If `concertino doctor` warns that a script has drifted from `core`, that's
 this exact situation: something (usually a hand-edit) diverged from the
 generated copy. `concertino sync` will overwrite it back to the generated
 version — intentionally, and without asking.
+
+**Do not gate a script or CI job on `concertino doctor` for artifact health.**
+It exits 1 only for an error-level environment prerequisite (for example, a
+harness CLI that is not installed, or a config that is not valid JSON).
+Drifted, missing and unrendered artifacts are warnings, so exit status 0 says
+nothing about them.
