@@ -130,7 +130,7 @@ fi
 # Prints gh's answer, or its error text when gh fails (then returns non-zero).
 pr_json() { # <ref> <fields>
   local raw rc
-  raw="$(gh pr view "$1" --json "$2" 2>&1)"
+  raw="$(gh_json pr view "$1" --json "$2")"
   rc=$?
   printf '%s' "$raw" | tr '\n' ' '
   return "$rc"

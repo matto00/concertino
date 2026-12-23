@@ -168,7 +168,7 @@ fi
 # --- 2: mergeable, polled only on the transient UNKNOWN state --------------
 merge_elapsed=0
 while :; do
-  MERGE_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json mergeable,mergeStateStatus,reviewDecision,headRefOid 2>&1)"
+  MERGE_RAW="$(cd "$WORKTREE_PATH" && gh_json pr view "$BRANCH" --json mergeable,mergeStateStatus,reviewDecision,headRefOid)"
   if [ $? -ne 0 ]; then
     fail "could not query PR mergeability via gh: $(printf '%s' "$MERGE_RAW" | tr '\n' ' ' | cut -c1-200)"
   fi

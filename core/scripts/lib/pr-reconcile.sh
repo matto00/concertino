@@ -19,11 +19,33 @@
 # BEHIND at all), prints nothing and returns 0. On failure, prints exactly
 # one reason line to stdout (the caller prints it as its own FAIL line) and
 # returns 1. Never touches caller-scoped state directly.
+# gh_json <gh args...> (CON-321)
+#
+# Runs gh and prints only its stdout when it succeeds. On failure it prints
+# stdout then stderr, so callers can still quote gh's error, and returns gh's
+# exit code. stderr is never mixed into a successful answer: since gh 2.108,
+# `gh pr view` writes a "hint: ... gh event listen" note to stderr even on
+# success, and capturing that with 2>&1 corrupted the JSON every caller
+# parses (all merges failed closed). Same pattern as lib/ci-gate.sh.
+gh_json() {
+  local errfile out rc
+  errfile="$(mktemp)" || return 1
+  out="$(gh "$@" 2>"$errfile")"
+  rc=$?
+  if [ $rc -eq 0 ]; then
+    printf '%s' "$out"
+  else
+    printf '%s %s' "$out" "$(cat "$errfile")"
+  fi
+  rm -f "$errfile"
+  return $rc
+}
+
 pr_reconcile_behind_once() {
   local worktree="$1" branch="$2"
   local pre_raw pre_status base_ref fetch_out merge_out push_out
 
-  pre_raw="$(cd "$worktree" && gh pr view "$branch" --json mergeStateStatus,baseRefName 2>&1)"
+  pre_raw="$(cd "$worktree" && gh_json pr view "$branch" --json mergeStateStatus,baseRefName)"
   if [ $? -ne 0 ]; then
     return 0 # let the caller's own subsequent query surface the gh failure
   fi
@@ -82,7 +104,7 @@ pr_verify_head() {
 
   local_head="$(cd "$worktree" && git rev-parse HEAD 2>/dev/null)"
   if [ -z "$head_ref_oid" ] || [ "$local_head" != "$head_ref_oid" ]; then
-    recheck_raw="$(cd "$worktree" && gh pr view "$branch" --json headRefOid 2>&1)"
+    recheck_raw="$(cd "$worktree" && gh_json pr view "$branch" --json headRefOid)"
     if [ $? -eq 0 ]; then
       head_ref_oid="$(printf '%s' "$recheck_raw" | jq -r '.headRefOid // ""' 2>/dev/null)"
     else
@@ -119,7 +141,7 @@ pr_base_name() {
   local worktree="$1" branch="$2" raw pr_state
   PR_BASE_NAME=""
   PR_BASE_MESSAGE=""
-  raw="$(cd "$worktree" && gh pr view "$branch" --json baseRefName,state 2>&1)"
+  raw="$(cd "$worktree" && gh_json pr view "$branch" --json baseRefName,state)"
   if [ $? -ne 0 ]; then
     PR_BASE_MESSAGE="could not query PR base via gh: $(printf '%s' "$raw" | tr '\n' ' ' | cut -c1-200)"
     return 1
