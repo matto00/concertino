@@ -1,0 +1,35 @@
+# Workflow State — CON-184
+
+TICKET_ID: CON-184
+CHANGE_NAME: require-long-command-timeouts
+WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/task/require-long-command-timeouts/CON-184
+BRANCH: task/require-long-command-timeouts/CON-184
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+EXECUTOR_RUNS: 1
+EVAL_CYCLES: 0
+DEV_PORT: 5431
+BACKEND_PORT: 8338
+EXECUTOR_AGENT_ID: —
+EVALUATOR_AGENT_ID: —
+LAST_EVAL_VERDICT: PASS
+LAST_EVAL_REPORT: openspec/changes/require-long-command-timeouts/evaluation-1.md
+SKEPTIC_CYCLE: 0
+LAST_SKEPTIC_VERDICT: —
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 3

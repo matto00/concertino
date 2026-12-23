@@ -27,6 +27,10 @@ All commands run inside `WORKTREE_PATH`.
 
 {{block:secretsRule}}
 
+## Long commands
+
+{{block:longCommandRule}}
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}

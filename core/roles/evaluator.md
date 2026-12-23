@@ -26,6 +26,12 @@ in `WORKTREE_PATH` as before).
 
 ---
 
+## Long commands
+
+{{block:longCommandRule}}
+
+---
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}
