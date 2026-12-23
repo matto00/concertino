@@ -38,10 +38,19 @@ set -uo pipefail
 # this script GENERATES (the rewritten `state:` line) explicitly re-appends
 # the same \r so a CRLF file is not silently downgraded to mixed endings.
 #
+# CON-232: inside a git working tree the check, write, commit and push run
+# under one per-repository lock. The rewrite is committed (that one file only)
+# when the checkout is on the base branch (CONCERTINO_BASE_BRANCH, default
+# main), is clean apart from other pending state writes, and tracks the ticket
+# file; otherwise the file is left uncommitted and a stderr note says why. It
+# is pushed only when CONCERTINO_TICKET_STATE_PUSH is exactly `true`
+# (ticketProvider.pushStateChanges, default false).
+#
 # Exit 0 with `OK <id> <state>` on success; exit 1 with a message on stderr
-# for a missing file, an unknown state, a malformed <TICKET_ID>, or a file
-# with no frontmatter `state:` line to rewrite. The orchestrator treats a
-# non-zero exit exactly as it treats any other FAIL -> BLOCKER.
+# for a missing file, an unknown state, a malformed <TICKET_ID>, a file with no
+# frontmatter `state:` line to rewrite, or a lock that stays held (nothing is
+# changed then). The orchestrator treats a non-zero exit exactly as it treats
+# any other FAIL -> BLOCKER.
 # ===========================================================================
 
 STATES="backlog unstarted started completed canceled"
@@ -86,6 +95,47 @@ esac
 
 FILE="$DIR/$ID.md"
 [ -f "$FILE" ] || die "no ticket at $FILE"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-state.sh" || die "missing ${SCRIPT_DIR}/lib/ticket-state.sh — run concertino sync"
+# shellcheck disable=SC1091
+[ -f "${SCRIPT_DIR}/.concertino.env" ] && source "${SCRIPT_DIR}/.concertino.env"
+# A git hook exports these, and they beat `git -C "$DIR"`.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
+
+# Every git command below is run with `-C "$DIR"`, and pathspecs are the file's
+# BASENAME only ("$ID.md"), never $FILE (which already carries the $DIR/ prefix
+# and would double-prefix against -C "$DIR" whenever $DIR is relative — the
+# exact shape the orchestrator's real call site uses).
+BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
+IN_GIT="$(git -C "$DIR" rev-parse --is-inside-work-tree 2>/dev/null)" || IN_GIT=""
+SKIP_REASON=""
+TRACKED=0
+BRANCH=""
+if [ "$IN_GIT" = "true" ]; then
+  trap ts_lock_release EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  ts_lock_acquire "$DIR" || die "nothing changed: could not take the ticket-state lock"
+
+  # The commit gate is judged BEFORE the rewrite.
+  TOP="$(git -C "$DIR" rev-parse --show-toplevel)" || die "cannot find the work tree of $DIR"
+  PREFIX="$(git -C "$DIR" rev-parse --show-prefix)" || die "cannot find the work tree of $DIR"
+  BRANCH="$(git -C "$DIR" symbolic-ref --quiet --short HEAD 2>/dev/null)" || BRANCH=""
+  git -C "$DIR" ls-files --error-unmatch -- "$ID.md" >/dev/null 2>&1 && TRACKED=1
+  if [ -z "$BRANCH" ]; then
+    SKIP_REASON="HEAD is detached, not on the base branch $BASE_BRANCH"
+  elif [ "$BRANCH" != "$BASE_BRANCH" ]; then
+    SKIP_REASON="the checkout is on $BRANCH, not the base branch $BASE_BRANCH"
+  elif [ "$TRACKED" -ne 1 ]; then
+    SKIP_REASON="the ticket file is not tracked by git"
+  elif ! ts_is_clean "$TOP" "$PREFIX"; then
+    SKIP_REASON="the checkout has other uncommitted changes to tracked files"
+  fi
+fi
 
 # The frontmatter block is the text between the first line (which must be
 # `---`, optionally CRLF-terminated) and the next such line. Everything
@@ -140,41 +190,60 @@ fi
 
 mv "$TMP" "$FILE" || { rm -f "$TMP"; die "could not replace $FILE"; }
 
-# CON-90: the rewrite above is a working-tree-only edit. When <tickets-dir>
-# is inside a real git working tree, commit it (pathspec-limited to just
-# this one file) so the state transition is durable in history, then make
-# one best-effort, non-forced push so a collaborator sees it without being
-# handed the main checkout directly. Neither step is a precondition for
-# success — the file rewrite already succeeded — so any failure here is
-# noted on stderr and never turns into a non-zero exit. See design.md
-# Decisions 1-4 in openspec/changes/local-status-writeback-fix/.
-#
-# Every git command below is run with `-C "$DIR"` and, per design.md
-# Decision 2, pathspecs are the file's BASENAME only ("$ID.md"), never the
-# existing $FILE variable (which already carries the $DIR/ prefix and would
-# double-prefix against -C "$DIR", failing whenever $DIR is relative — the
-# exact shape the orchestrator's real call site uses).
-if git -C "$DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  if git -C "$DIR" add -- "$ID.md" && \
-     git -C "$DIR" commit -q -m "tickets: $ID -> $STATE" -- "$ID.md" >/dev/null 2>&1; then
-    # Best-effort push, only after a successful commit. Mirrors
-    # cleanup.sh's BASE_REMOTE resolution exactly (including sourcing
-    # .concertino.env the same way, if present) so no new config surface is
-    # introduced.
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    # shellcheck disable=SC1091
-    [ -f "${SCRIPT_DIR}/.concertino.env" ] && source "${SCRIPT_DIR}/.concertino.env"
-    REMOTE="${CONCERTINO_BASE_REMOTE:-origin}"
+# CON-90/CON-232: make the write durable where that is safe. Nothing below is a
+# precondition for success — the file rewrite already succeeded — so a skipped
+# or failed commit or push is noted on stderr and never exits non-zero.
 
-    BRANCH="$(git -C "$DIR" symbolic-ref --short HEAD 2>/dev/null)" || BRANCH=""
-    if [ -n "$BRANCH" ]; then
-      if ! git -C "$DIR" push "$REMOTE" "HEAD:$BRANCH" >/dev/null 2>&1; then
-        echo "set-ticket-state: committed $ID -> $STATE locally, but push to $REMOTE/$BRANCH did not land (offline, no access, or the branch has diverged) — commit remains local-only" >&2
-      fi
-    fi
-    # Detached HEAD: skip the push attempt entirely, no error.
+# skip_note: why the write stays uncommitted, and the command that commits it.
+skip_note() {
+  local rel="${PREFIX}${ID}.md" recover
+  recover="git -C '${TOP}' commit -m \"tickets: $ID -> $STATE\" -- '${rel}'"
+  [ "$TRACKED" -eq 1 ] || recover="git -C '${TOP}' add -- '${rel}' && ${recover}"
+  echo "set-ticket-state: wrote $ID -> $STATE but did not commit it: ${SKIP_REASON}. To commit it, on branch ${BASE_BRANCH}: ${recover}" >&2
+}
+
+# commit_ticket: commit this one file. On failure COMMIT_ERROR holds what git
+# (or a commit hook) said. A file, not $(...): a hook that leaves a background
+# process holding stderr would otherwise hang the script with the lock held.
+COMMIT_ERROR=""
+commit_ticket() {
+  local log rc=0
+  log="$(mktemp)" || log=/dev/null
+  git -C "$DIR" commit -q -m "tickets: $ID -> $STATE" -- "$ID.md" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ "$log" != /dev/null ]; then
+    COMMIT_ERROR="$(tr '\n' ' ' < "$log")"
+  fi
+  [ "$log" = /dev/null ] || rm -f "$log"
+  return "$rc"
+}
+
+push_base() {
+  local remote="${CONCERTINO_BASE_REMOTE:-origin}"
+  if ! git -C "$DIR" remote get-url "$remote" >/dev/null 2>&1; then
+    echo "set-ticket-state: committed $ID -> $STATE locally; no remote named $remote, so nothing was pushed" >&2
+    return 0
+  fi
+  # Nothing may sit on a prompt while the lock is held.
+  export GIT_TERMINAL_PROMPT=0
+  if [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] \
+     && ! git -C "$DIR" config --get core.sshCommand >/dev/null 2>&1; then
+    export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+  fi
+  git -C "$DIR" push "$remote" "HEAD:$BRANCH" </dev/null >/dev/null 2>&1 || \
+    echo "set-ticket-state: committed $ID -> $STATE locally, but push to $remote/$BRANCH did not land (offline, no access, or the branch has diverged) — commit remains local-only" >&2
+}
+
+if [ "$IN_GIT" = "true" ]; then
+  if [ "$TRACKED" -eq 1 ] && git -C "$DIR" diff --quiet HEAD -- "$ID.md" >/dev/null 2>&1; then
+    # Nothing differs from HEAD, so there is nothing to commit. Where the gate
+    # passed, also drop any staged older state of this file.
+    [ -n "$SKIP_REASON" ] || git -C "$DIR" add -- "$ID.md" >/dev/null 2>&1 || true
+  elif [ -n "$SKIP_REASON" ]; then
+    skip_note
+  elif commit_ticket; then
+    [ "${CONCERTINO_TICKET_STATE_PUSH:-}" = "true" ] && push_base
   else
-    echo "set-ticket-state: wrote $ID -> $STATE but could not commit it in $DIR (e.g. no git identity configured) — change is uncommitted in the working tree" >&2
+    echo "set-ticket-state: wrote $ID -> $STATE but could not commit it in $DIR — change is uncommitted in the working tree; git said: ${COMMIT_ERROR:-nothing}" >&2
   fi
 fi
 
