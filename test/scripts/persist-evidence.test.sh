@@ -12,6 +12,7 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
 
 # Each test runs in a throwaway git repo so the script's main-checkout
 # resolution is exercised for real.
@@ -229,13 +230,13 @@ persist_text() {  # $1 = ticket, $2 = file content; prints READY line, sets REPO
 redact_case() {  # $1 = label, $2 = secret value, $3 = expected kind
   persist_text TICKET-30 "$(printf 'before\nkey is %s end\nafter\n' "$2")"
   check "redaction ($1): exit 0" "$RCP" "0"
-  check "redaction ($1): stdout is the single READY line" "$(printf '%s\n' "$OUTP" | grep -c .)" "1"
-  check "redaction ($1): copy holds the marker" "$(grep -c "\[REDACTED:$3\]" "$REF")" "1"
-  check "redaction ($1): copy holds no secret" "$(grep -cF "$2" "$REF")" "0"
+  check "redaction ($1): stdout is the single READY line" "$(al_grep_count_str "$OUTP" -e .)" "1"
+  check "redaction ($1): copy holds the marker" "$(al_grep_count "$REF" -e "\[REDACTED:$3\]")" "1"
+  check "redaction ($1): copy holds no secret" "$(al_grep_count "$REF" -F -e "$2")" "0"
   check "redaction ($1): the text around it is kept" "$(sed -n 1p "$REF")|$(sed -n 3p "$REF")" "before|after"
-  check "redaction ($1): the source is unchanged" "$(grep -cF "$2" "$REPO/report.md")" "1"
-  check "redaction ($1): stderr never prints the value" "$(grep -cF "$2" "$ERRF")" "0"
-  check "redaction ($1): stderr gives a count" "$(grep -ci 'redact' "$ERRF" | awk '{print ($1>0)?"yes":"no"}')" "yes"
+  check "redaction ($1): the source is unchanged" "$(al_grep_count "$REPO/report.md" -F -e "$2")" "1"
+  check "redaction ($1): stderr never prints the value" "$(al_grep_count "$ERRF" -F -e "$2")" "0"
+  check "redaction ($1): stderr gives a count" "$(al_grep_count "$ERRF" -i -e 'redact' | awk '{print ($1>0)?"yes":"no"}')" "yes"
   rm -rf "$REPO"
 }
 

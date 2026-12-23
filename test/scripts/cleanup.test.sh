@@ -36,8 +36,9 @@ source "$ROOT/core/scripts/lib/now-ms.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { grep -qF "$2" "$3" && ok "$1" || bad "$1" "expected to find [$2] in $3"; }
-hasnt(){ grep -qF "$2" "$3" && bad "$1" "unexpectedly found [$2] in $3" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 
 echo "cleanup.sh (fast-forward local main)"
@@ -883,7 +884,7 @@ drop_worktree() {
 branch_in() {
   # $1=repository (checkout or bare remote) $2=branch: prints it if present.
   # Full refname stripped here, so a same-named tag cannot lengthen it.
-  git -C "$1" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$2"
+  al_run git -C "$1" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$2"
 }
 
 new_gone() {
@@ -1149,10 +1150,11 @@ run_from() {
 
 repo_state() {
   # Everything cleanup could change in a repository.
-  git -C "$1" for-each-ref
-  git -C "$1" worktree list --porcelain
-  git -C "$1" status --porcelain
-  ls "$1/.concertino/runs" 2>/dev/null
+  # A failed read prints a new token each time, so before never equals after.
+  al_run git -C "$1" for-each-ref
+  al_run git -C "$1" worktree list --porcelain
+  al_run git -C "$1" status --porcelain
+  [ ! -e "$1/.concertino/runs" ] || al_run ls "$1/.concertino/runs"
 }
 
 hold_lease() {

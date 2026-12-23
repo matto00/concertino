@@ -25,8 +25,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-hasnt(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 
 echo "openspec validate command surface (CON-130)"
 
@@ -39,9 +40,8 @@ RC=$?
 check "a.1 sync exits zero" "$RC" "0"
 
 ORCH_MD="$OUT/.claude/agents/concertino-orchestrator.md"
-# The file-exists precondition is load-bearing: hasnt's grep -qF ... negated
-# returns "ok" against a missing file, so an exists-check must run first or
-# a render that wrote nothing would report all-green.
+# The non-empty precondition is load-bearing: hasnt fails on a missing file
+# (CON-217), but an empty render would still satisfy it.
 [ -s "$ORCH_MD" ] && ok "a.2 rendered concertino-orchestrator.md exists and is non-empty" || bad "a.2 rendered concertino-orchestrator.md exists and is non-empty" "missing or empty: $ORCH_MD"
 
 has "a.3 rendered orchestrator contains the corrected invocation" 'openspec validate "<CHANGE_NAME>" --type change' "$ORCH_MD"
@@ -68,10 +68,10 @@ strip_documented_as_broken() {
 # copy-paste slip -- silently removes everything after it from the assertion and
 # the suite still reports green. That is strictly worse than the substring guard
 # it replaced. Balance must therefore be checked BEFORE any strip is trusted.
-markers_balanced() {
+markers_balanced() { # 0 balanced, 1 unbalanced, 2 could not count
   local starts ends
-  starts=$(grep -c 'documented-as-broken:start' "$1" || true)
-  ends=$(grep -c 'documented-as-broken:end' "$1" || true)
+  starts="$(al_grep_count "$1" -e 'documented-as-broken:start')" || return 2
+  ends="$(al_grep_count "$1" -e 'documented-as-broken:end')" || return 2
   [ "$starts" = "$ends" ]
 }
 
@@ -104,11 +104,12 @@ UNBALANCED="$OUT/orchestrator-unbalanced.md"
   printf '\n<!-- documented-as-broken:start -->\n'
   printf 'Run `openspec validate --change "<NAME>"` to check.\n'
 } > "$UNBALANCED"
-if markers_balanced "$UNBALANCED"; then
-  bad "a.7 an unclosed start marker is detected (strip cannot silently swallow the rest)" \
-      "markers_balanced accepted a file with an unmatched start marker"
-else
+markers_balanced "$UNBALANCED"; BALANCED_RC=$?
+if [ "$BALANCED_RC" -eq 1 ]; then
   ok "a.7 an unclosed start marker is detected (strip cannot silently swallow the rest)"
+else
+  bad "a.7 an unclosed start marker is detected (strip cannot silently swallow the rest)" \
+      "markers_balanced returned $BALANCED_RC (1 = unbalanced) for a file with an unmatched start marker"
 fi
 
 MUTANT="$OUT/orchestrator-mutant.md"

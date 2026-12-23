@@ -41,8 +41,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF -- "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-lacks(){ if grep -qF -- "$2" "$3" 2>/dev/null; then bad "$1" "did NOT expect [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+lacks(){ assert_lacks "$@"; }
 
 echo "merge-pr.sh (CON-236 base containment and one merge script)"
 
@@ -216,8 +217,8 @@ run_mp() {
   OUT="$(cd "${MP_CWD:-$WT}" && PATH="${EXTRA_PATH:+$EXTRA_PATH:}$MOCKBIN:$PATH" "$MP" "$@" 2>"$ERR")"
   RC=$?
 }
-merge_calls() { local c; c="$(grep -c '^pr merge' "$GHD/calls.log" 2>/dev/null)"; echo "${c:-0}"; }
-all_calls() { cat "$GHD/calls.log" 2>/dev/null | wc -l | tr -d ' '; }
+merge_calls() { al_or_absent "${GHD:-}" "${GHD:-}/calls.log" 0 al_grep_count "${GHD:-}/calls.log" -e '^pr merge'; }
+all_calls() { al_or_absent "${GHD:-}" "${GHD:-}/calls.log" 0 al_file_lines "${GHD:-}/calls.log"; }
 done_world() { git -C "$MAIN" worktree prune >/dev/null 2>&1; rm -rf "$W" "$ERR"; }
 origin_main() { git --git-dir="$ORIGIN" rev-parse refs/heads/main; }
 
@@ -371,8 +372,8 @@ HEOF
 unaudited_refused() { # <label>
   check "$1 exit 1" "$RC" "1"
   has "$1.1 says it merged at another head" "not at the audited head" "$ERR"
-  check "$1.2 no MERGED line" "$(printf '%s\n' "$OUT" | grep -c '^MERGED')" "0"
-  check "$1.3 no RACED line" "$(printf '%s\n' "$OUT" | grep -c '^RACED')" "0"
+  check "$1.2 no MERGED line" "$(al_grep_count_str "$OUT" -e '^MERGED')" "0"
+  check "$1.3 no RACED line" "$(al_grep_count_str "$OUT" -e '^RACED')" "0"
 }
 # Z1: after readiness, before the last fetch (the base moves too)
 mk_world squash; snap

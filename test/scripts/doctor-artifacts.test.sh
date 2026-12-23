@@ -6,9 +6,10 @@
 # nothing emitted telemetry and the dashboard showed an empty screen. Doctor was
 # entirely silent about all of it.
 #
-# Doctor's own exit code is not asserted: it also checks the environment (gh
-# auth, the claude CLI), which is not what this test is about. The artifact
-# lines are.
+# CON-217 pins doctor's exit-status contract: artifact problems are warnings and
+# exit 0, so nothing may gate on it for artifact health; an error-level
+# prerequisite (here, a config that is not JSON) exits 1. The harness CLIs are
+# stubbed below so this machine's own tools do not decide the status.
 set -uo pipefail
 
 # CON-181: scope every mktemp/mktemp -d call in this file to a scratch
@@ -21,8 +22,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { grep -qF "$2" "$3" && ok "$1" || bad "$1" "expected to find [$2]"; }
-hasnt(){ grep -qF "$2" "$3" && bad "$1" "unexpectedly found [$2]" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
+check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 
 # Create a throwaway copy of the project for testing resolveCore() — ensures
 # tests don't mutate the real repository or leave dangling git worktree entries.
@@ -93,6 +96,7 @@ printf '\n# local edit that never went back upstream\n' >> "$WORK/scripts/concer
 rm -f "$WORK/.claude/agents/concertino-skeptic.md"
 
 node "$ROOT/bin/concertino" doctor --out="$WORK" > "$OUT" 2>&1
+check "drifted artifacts leave the exit status 0" "$?" "0"
 has "names the deleted script as missing"  "missing: scripts/concertino/cleanup.sh"      "$OUT"
 has "names the edited script as differing" "differs from core: scripts/concertino/emit-event.sh" "$OUT"
 has "names the unrendered agent file"      ".claude/agents/concertino-skeptic.md"        "$OUT"
@@ -100,6 +104,18 @@ has "tells the user how to fix it"         "run \`concertino sync\`"            
 # A warning, never a hard failure: drift is recoverable and doctor must still
 # report the rest of the environment.
 hasnt "drift is a warning, not an error"   "action required"                             "$OUT"
+
+# --- the control: the status can differ -------------------------------------
+cp "$WORK/concertino.config.json" "$WORK/config.good"
+printf '{ not json\n' > "$WORK/concertino.config.json"
+node "$ROOT/bin/concertino" doctor --out="$WORK" > "$OUT" 2>&1
+check "an error-level prerequisite (invalid config JSON) exits 1" "$?" "1"
+has "and says action is required" "action required" "$OUT"
+cp "$WORK/config.good" "$WORK/concertino.config.json"
+
+# --- the contract is stated where a gate author would look ------------------
+node "$ROOT/bin/concertino" doctor --help > "$OUT" 2>&1
+has "help: exit status 0 says nothing about artifacts" "Exit status 0 says nothing about artifact health" "$OUT"
 
 # --- and that `sync` is genuinely the fix -----------------------------------
 node "$ROOT/bin/concertino" sync --out="$WORK" > /dev/null 2>&1

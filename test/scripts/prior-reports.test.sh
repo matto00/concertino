@@ -13,6 +13,7 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
 
 echo "prior-reports.sh"
 
@@ -73,8 +74,8 @@ rm -rf "$D"
 # --- failures: non-zero, FAIL on stderr, nothing on stdout -------------------
 expect_fail() {
   check "$1: exit non-zero"   "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"
-  check "$1: nothing on stdout" "$(wc -c < "$OUT_FILE" | tr -d ' ')" "0"
-  check "$1: FAIL on stderr"  "$(grep -c '^FAIL ' "$ERR")" "1"
+  check "$1: nothing on stdout" "$(al_file_bytes "$OUT_FILE")" "0"
+  check "$1: FAIL on stderr"  "$(al_grep_count "$ERR" -e '^FAIL ')" "1"
 }
 
 D="$(mktemp -d)"

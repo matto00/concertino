@@ -17,6 +17,9 @@
 # (every test/scripts/*.test.sh file does, identically) -- assert_children_dead
 # reports through it exactly like every other assertion in these suites.
 
+# CON-217: "could not look" is never "found nothing".
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/assert.sh" || exit 1
+
 # wait_killed_bounded <pid> <max_seconds>
 #
 # Polls `kill -0 <pid>` at 0.1s resolution up to <max_seconds>. If the
@@ -51,7 +54,11 @@ wait_killed_bounded() {
 # `pgrep -P` under the ORIGINAL pid) -- this is not a corner case, it is
 # guaranteed, so the capture must happen while <pid> is still alive.
 capture_children() {
-  pgrep -P "$1" 2>/dev/null
+  local out rc=0
+  out="$(pgrep -P "$1")" || rc=$?
+  # pgrep: 1 is "no process matched"; anything higher is "could not look".
+  [ "$rc" -le 1 ] || { _al_unknown "pgrep -P $1 exited $rc"; return; }
+  [ -z "$out" ] || printf '%s\n' "$out"
 }
 
 # children_alive <captured-pids-from-capture_children>
@@ -79,6 +86,7 @@ children_alive() {
 # own `check()`.
 assert_children_dead() {
   local label="$1" captured="$2" alive
+  al_counted "$captured" || { check "$label" "children not captured: $captured" "none"; return; }
   alive="$(children_alive "$captured")"
   check "$label" "$([ -z "$alive" ] && echo none || echo "alive:$alive")" "none"
 }
@@ -114,12 +122,17 @@ exec "$(command -v sleep)" "\$@"
 SHIM
 chmod +x "$POLL_BIN/sleep"
 
-poll_count() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
+# 0 only while nothing is written yet under the suite's $REPO, where every mark
+# file lives.
+poll_count() { al_or_absent "${REPO:-}" "$1" 0 al_file_lines "$1"; }
 _polled_to() { [ "$(poll_count "$1")" -ge "$2" ]; }
 
 # wait_polled <mark file> [n, default 2]: n more marks from now. The first may
 # belong to a poll that was already running, so 2 is the least that shows one
 # whole poll started after this call.
 wait_polled() {
-  wait_until "the waiter polled ${2:-2} more times ($1)" _polled_to "$1" "$(( $(poll_count "$1") + ${2:-2} ))"
+  local now label="the waiter polled ${2:-2} more times ($1)"
+  now="$(poll_count "$1")"
+  al_counted "$now" || { check "$label" "$now" "a count"; return 1; }
+  wait_until "$label" _polled_to "$1" "$(( now + ${2:-2} ))"
 }

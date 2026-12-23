@@ -18,8 +18,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PASS=0; FAIL=0
 ok()  { echo "  ok   $1"; PASS=$((PASS+1)); }
 bad() { echo "  FAIL $1"; echo "       $2"; FAIL=$((FAIL+1)); }
-has()   { if grep -qF "$2" "$3"; then ok "$1"; else bad "$1" "expected [$2] in $3"; fi; }
-lacks() { if grep -qF "$2" "$3"; then bad "$1" "did NOT expect [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()   { assert_has "$@"; }
+lacks() { assert_lacks "$@"; }
 
 echo "codex per-role render (CON-74)"
 OUT="$(mktemp -d)"

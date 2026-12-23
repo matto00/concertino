@@ -18,7 +18,8 @@ SCRIPT="$ROOT/core/scripts/assert-cwd.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { if grep -qF "$2" <<<"$3"; then ok "$1"; else bad "$1" "expected to find [$2] in [$3]"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_str_has "$@"; }
 
 echo "assert-cwd.sh (CON-174)"
 

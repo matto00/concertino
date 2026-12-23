@@ -113,7 +113,12 @@ trap '__sw_dbg "$LINENO"' DEBUG
 EOF
 
 # --- anchors in the script under test --------------------------------------
-anchor() { grep -n -E "$1" "$EMIT_SCRIPT" | head -1 | cut -d: -f1; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+# No match is empty; a failed search is the library's token, never empty.
+anchor() {
+  local m; m="$(al_grep_out "$EMIT_SCRIPT" -n -E -e "$1")" || { printf '%s\n' "$m"; return 2; }
+  printf '%s' "$m" | head -1 | cut -d: -f1
+}
 A_ID="$(anchor '^ESCALATION_ID="\$\{TICKET\}-')"
 # CON-320: the leftover answer is moved aside and recorded inside append_raise
 A_WRITE="$(anchor '^  set_stale_answer_aside$')"
@@ -122,7 +127,6 @@ A_RECORD="$(anchor '^  record_discarded_answer "\$line"')"
 A_OWN="$(anchor '^read -r OWN_RAISE_N OWN_ID_LOGGED')"
 A_AWAIT="$(anchor '^AWAIT_OWN=1$')"
 A_LOOP="$(anchor '^while \[ "\$\(date \+%s\)" -lt "\$DEADLINE" \]')"
-A_POLL=$(( ${A_LOOP:-0} + 1 ))
 A_AFTER="$(awk -v s="${A_LOOP:-0}" 'NR>s && /^done$/ {f=1; next} f && NR>s && !/^[[:space:]]*(#|$)/ {print NR; exit}' "$EMIT_SCRIPT")"
 A_TRAP="$(anchor '^ *trap on_kill TERM INT')"
 A_WER="$(anchor '^if ! write_escalation_raised; then')"
@@ -131,6 +135,7 @@ echo "emit-event.sh --await: a kill closes exactly the question it raised (CON-3
 for a in A_ID A_WRITE A_ASIDE A_RECORD A_OWN A_AWAIT A_LOOP A_AFTER A_TRAP A_WER; do
   [ -n "${!a}" ] && [ "${!a}" -gt 0 ] || { bad "anchor $a is found in $EMIT_SCRIPT" "empty"; echo "  $PASS passed, $FAIL failed"; exit 1; }
 done
+A_POLL=$((A_LOOP + 1)) # only after every anchor is known to be a number
 A_SLEEP=$((A_POLL + 3))
 check "anchor: the poll loop ends with its sleep" "$(sed -n "${A_SLEEP}p" "$EMIT_SCRIPT" | tr -d ' ')" "sleep1"
 check "anchor: the poll step is the try_resolve call" "$(sed -n "${A_POLL}p" "$EMIT_SCRIPT" | tr -d ' ')" "iftry_resolve;then"
@@ -169,19 +174,20 @@ wait_gone() {
   done
   kill -KILL "$1" 2>/dev/null; wait "$1" 2>/dev/null; RC=124; return 1
 }
-count() { grep -c "\"kind\":\"$2\"" "$1" 2>/dev/null || true; }
-tally() { # <log> -> "raised/timeout/answered"
-  [ -f "$1" ] || { echo "0/0/0"; return; }
-  echo "$(count "$1" escalation.raised)/$(count "$1" escalation.timeout)/$(count "$1" escalation.answered)"
-}
+# "Nothing written yet" is only believed for a path under the current $REPO.
+count() { al_or_absent "${REPO:-}" "$1" 0 al_grep_count "$1" -e "\"kind\":\"$2\""; }
+_tally_present() { echo "$(count "$1" escalation.raised)/$(count "$1" escalation.timeout)/$(count "$1" escalation.answered)"; }
+tally() { al_or_absent "${REPO:-}" "$1" "0/0/0" _tally_present "$1"; } # <log> -> "raised/timeout/answered"
 valid_lines() { # every log line is a complete JSON object line
-  [ -f "$1" ] || { echo ok; return; }
-  node -e '
+  al_or_absent "${REPO:-}" "$1" ok al_run node -e '
     const ls = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean);
     let bad = 0; for (const l of ls) { try { JSON.parse(l); } catch { bad++; } }
     process.stdout.write(bad === 0 ? "ok" : bad + " bad lines");' "$1"
 }
-ids_of() { grep '"kind":"escalation.raised"' "$1" | sed -n 's/.*"escalation_id":"\([^"]*\)".*/\1/p' | head -1; }
+ids_of() {
+  local m; m="$(al_grep_out "$1" -e '"kind":"escalation.raised"')" || { printf '%s\n' "$m"; return 2; }
+  printf '%s\n' "$m" | sed -n 's/.*"escalation_id":"\([^"]*\)".*/\1/p' | head -1
+}
 store_single() { node -e '
   const s = require(process.argv[1]); const r = s.writeAnswer(process.argv[2], process.argv[3], "stored-answer");
   if (!r.ok) process.exit(1);' "$ROOT/lib/ui/store.js" "$1" "$2"; }

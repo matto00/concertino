@@ -25,7 +25,8 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-alive(){ kill -0 "$1" 2>/dev/null && echo yes || echo no; }
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
+alive(){ al_alive "$1"; }
 
 new_repo() {
   local d; d="$(mktemp -d)"

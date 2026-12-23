@@ -34,7 +34,8 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
 
 echo "harness identity (CON-2)"
 
@@ -143,13 +144,13 @@ run_setup() {
 }
 
 harness_of() {
-  # $1 = repo, $2 = ticket
-  node -e '
+  # $1 = repo, $2 = ticket. Empty only when the repo exists and has no log yet.
+  al_or_absent "$1" "$1/.concertino/runs/$2/events.jsonl" "" al_run node -e '
     const fs = require("fs");
     const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n");
     const line = lines.map(l => JSON.parse(l)).find(e => e.kind === "run.start");
     console.log(line ? line.harness : "<no run.start event>");
-  ' "$1/.concertino/runs/$2/events.jsonl" 2>/dev/null
+  ' "$1/.concertino/runs/$2/events.jsonl"
 }
 
 # --- CLAUDECODE set, no static default -> claude-code -----------------------
@@ -277,7 +278,7 @@ has_str() {
   # $1 = label, $2 = haystack string, $3 = needle — has() above greps a FILE
   # ($3 is a path), which the multi-line READY capture below is not; this is
   # the string-content equivalent.
-  if printf '%s' "$2" | grep -qF "$3"; then ok "$1"; else bad "$1" "expected to find [$3] in [$2]"; fi
+  assert_str_has "$1" "$3" "$2"
 }
 
 run_field() {
