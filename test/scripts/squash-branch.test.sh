@@ -2471,6 +2471,135 @@ else
 fi
 
 # ---------------------------------------------------------------------
+# Scenario 20 (CON-226): the declaration is changed-files.md, with
+# files-modified.md read only when changed-files.md exists neither on disk
+# nor in the index. Every fixture above uses the legacy name.
+echo "Scenario 20: changed-files.md declaration and the legacy fallback"
+
+BASE20="$(mktemp -d)"
+REMOTE20="$BASE20/remote.git"
+PRIMARY20="$BASE20/primary"
+CHANGE_DIR20="openspec/changes/con-226-demo"
+git init -q --bare "$REMOTE20"
+git clone -q "$REMOTE20" "$PRIMARY20" 2>/dev/null
+echo "root" > "$PRIMARY20/root.txt"
+commit_all "$PRIMARY20" "init"
+git -C "$PRIMARY20" branch -M main
+git -C "$PRIMARY20" push -q origin main
+
+# new_branch20 <name> — a feature checkout with own-file.txt and an empty
+# change dir; sets B20 to its path.
+new_branch20() {
+  B20="$BASE20/$1"
+  git clone -q "$REMOTE20" "$B20" 2>/dev/null
+  git -C "$B20" checkout -q -b "feature/con-226/$1" origin/main
+  echo "own work" > "$B20/own-file.txt"
+  mkdir -p "$B20/$CHANGE_DIR20"
+}
+declare20() { printf -- '- `%s` — work\n' "$2" > "$B20/$CHANGE_DIR20/$1"; }
+run20() {
+  OUT20="$("$SCRIPT" "$B20" origin main "CON-226 squash" "$CHANGE_DIR20" "$@" 2>&1)"
+  RC20=$?
+}
+# expect_refusal20 <label> <required output text> — non-zero, the stated
+# cause, and HEAD unmoved relative to HEAD_BEFORE20.
+expect_refusal20() {
+  if [ "$RC20" -ne 0 ] && echo "$OUT20" | grep -qF "$2" \
+    && [ "$(git -C "$B20" rev-parse HEAD)" = "$HEAD_BEFORE20" ]; then
+    ok "$1"
+  else
+    bad "$1" "exit=$RC20 expected=[$2] output=$OUT20"
+  fi
+}
+expect_pass20() {
+  if [ "$RC20" -eq 0 ]; then ok "$1"; else bad "$1" "exit=$RC20 output=$OUT20"; fi
+}
+
+new_branch20 new-name
+declare20 changed-files.md own-file.txt
+commit_all "$B20" "work"
+run20
+expect_pass20 "20a changed-files.md declaration commits"
+
+new_branch20 legacy-only
+declare20 files-modified.md own-file.txt
+commit_all "$B20" "work"
+run20
+expect_pass20 "20b legacy files-modified.md alone still commits"
+
+new_branch20 legacy-only-stray
+declare20 files-modified.md own-file.txt
+echo "stray" > "$B20/stray.txt"
+commit_all "$B20" "work"
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20c legacy declaration is still enforced" "exceeds the run's declared touched-file set"
+
+new_branch20 both-new-wins
+declare20 changed-files.md own-file.txt
+declare20 files-modified.md stray.txt
+commit_all "$B20" "work"
+run20
+expect_pass20 "20d both present: changed-files.md is parsed"
+
+new_branch20 both-no-merge
+declare20 changed-files.md own-file.txt
+declare20 files-modified.md stray.txt
+echo "stray" > "$B20/stray.txt"
+commit_all "$B20" "work"
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20e both present: the legacy file never widens the allowlist" "exceeds the run's declared touched-file set"
+
+new_branch20 unstaged
+commit_all "$B20" "work"
+declare20 changed-files.md own-file.txt
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20 --allow-empty-declaration
+expect_refusal20 "20f changed-files.md on disk but unstaged is refused" "git add ${CHANGE_DIR20}/changed-files.md"
+
+new_branch20 unstaged-beside-legacy
+declare20 files-modified.md own-file.txt
+commit_all "$B20" "work"
+declare20 changed-files.md own-file.txt
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20g unstaged changed-files.md does not fall back to a staged legacy file" "changed-files.md exists on disk"
+
+new_branch20 diverged
+declare20 changed-files.md own-file.txt
+commit_all "$B20" "work"
+declare20 changed-files.md other.txt
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20 --allow-empty-declaration
+expect_refusal20 "20h changed-files.md index/worktree divergence is refused" "changed-files.md differs between"
+
+new_branch20 unusable
+echo "nothing declared" > "$B20/$CHANGE_DIR20/changed-files.md"
+declare20 files-modified.md own-file.txt
+commit_all "$B20" "work"
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20i unusable changed-files.md is refused, no fallback" "no usable declaration in changed-files.md"
+
+new_branch20 index-only
+declare20 changed-files.md own-file.txt
+# The legacy file declares everything, so a fallback to it would commit.
+printf -- '- `own-file.txt` — work\n- `stray.txt` — work\n' > "$B20/$CHANGE_DIR20/files-modified.md"
+echo "stray" > "$B20/stray.txt"
+commit_all "$B20" "work"
+rm "$B20/$CHANGE_DIR20/changed-files.md"
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20j index-only changed-files.md is still chosen and enforced" "exceeds the run's declared touched-file set"
+
+new_branch20 neither
+commit_all "$B20" "work"
+HEAD_BEFORE20="$(git -C "$B20" rev-parse HEAD)"
+run20
+expect_refusal20 "20k neither file: the refusal names changed-files.md" "append the real paths to changed-files.md"
+
+# ---------------------------------------------------------------------
 echo ""
 echo "squash-branch.test.sh: ${PASS} passed, ${FAIL} failed"
 if [ "$FAIL" -gt 0 ]; then
