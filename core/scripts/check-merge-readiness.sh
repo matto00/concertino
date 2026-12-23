@@ -77,7 +77,11 @@ set -uo pipefail
 #      base (Decision 5). A complete no-op — no git calls, no output — when
 #      `protectedPaths` is empty or unset. A match refuses distinctly (exit
 #      5, one "PROTECTED <path>" line per match to stderr) rather than
-#      failing or passing; an unresolvable main checkout, an unreadable/
+#      failing or passing. (CON-222) A `protectedPaths` key that is present
+#      but not an array (string, object, number, boolean, null) refuses the
+#      same way, with one "PROTECTED agentMerge.protectedPaths is present but
+#      not an array (got: <JSON>) ..." line naming the value rather than a
+#      path, and no git diff. An unresolvable main checkout, an unreadable/
 #      unparseable config, or a pattern git reports as unusable all refuse
 #      as a hard FAIL instead of silently proceeding as though nothing were
 #      protected (Decision 3, fail-closed). A pattern containing an
@@ -121,7 +125,8 @@ set -uo pipefail
 # re-invoke" signal must never mask a failure no amount of re-review clears.
 #
 # CON-193: a protected-path match is reported as one "PROTECTED <path>" line
-# per matched path, exit code 5 — distinct from exit 1 (FAIL), exit 3
+# per matched path (or, CON-222, one line naming an unusable
+# `protectedPaths` value), exit code 5 — distinct from exit 1 (FAIL), exit 3
 # (PENDING), and exit 4 (STALE). It means "a human must perform this merge",
 # never "retry" or "do work and re-invoke" — the auditor escalates and does
 # not attempt the merge itself. Precedence: 1 > 5 > 4 (design.md Decision
@@ -437,7 +442,16 @@ else
         if (!fs.existsSync(cfgPath)) { process.stdout.write(JSON.stringify({ ok: true, patterns: [] })); process.exit(0); }
         const raw = fs.readFileSync(cfgPath, "utf8");
         const cfg = JSON.parse(raw);
-        const pp = (cfg.agentMerge && Array.isArray(cfg.agentMerge.protectedPaths)) ? cfg.agentMerge.protectedPaths : [];
+        // CON-222: only a missing key means "no protection requested". Any
+        // present non-array (null included) is exit 3 with the value, never an
+        // empty list. Decided before the require below, so it needs no lib/.
+        let pp = cfg.agentMerge ? cfg.agentMerge.protectedPaths : undefined;
+        if (pp === undefined) pp = [];
+        if (!Array.isArray(pp)) {
+          const got = JSON.stringify(pp);
+          process.stdout.write(got.length > 200 ? got.slice(0, 200) + "..." : got);
+          process.exit(3);
+        }
         // CON-193 (round 4, self-caught regression — the require below
         // used to run UNCONDITIONALLY, before this length check): only
         // resolve/require lib/config.js (and thus isPlainRelativeGlob)
@@ -473,7 +487,11 @@ else
       }
     ' "$ROOT" "$REPO_ROOT" 2>&1)"
     PP_RC=$?
-    if [ $PP_RC -ne 0 ]; then
+    if [ $PP_RC -eq 3 ]; then
+      # CON-222: protection was requested and cannot be read. A human merges.
+      PROTECTED_MATCH=1
+      echo "PROTECTED agentMerge.protectedPaths is present but not an array (got: $(printf '%s' "$PP_JSON" | tr '\n' ' ')) in ${ROOT}/concertino.config.json; this names a config value, not a path" >&2
+    elif [ $PP_RC -ne 0 ]; then
       # Decision 3, run-time fail-closed arm: an unreadable or unparseable
       # config, or an unresolvable/unrequirable lib/config.js, refuses
       # rather than proceeding as though nothing were protected.

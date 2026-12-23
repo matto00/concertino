@@ -191,10 +191,15 @@ it prints one `FAIL <reason>` line per failed check to stderr.
   configured `agentMerge.protectedPaths` glob matched at least one path in
   the branch's diff — a change to the files that constrain the agents, which
   this repo has decided always needs a human's own merge, however green
-  everything else is. You do **not** merge, and you do **not** retry or work
-  around this outcome — it is never cleared by CI, by re-review, or by
-  anything you can do. Verdict `ESCALATE`, naming every matched path and
-  stating plainly that a human must perform the merge. Precedence: exit 1
+  everything else is. It can instead print one `PROTECTED
+  agentMerge.protectedPaths is present but not an array (got: <value>) ...`
+  line (CON-222): that line names a config value, not a path. Protection was
+  requested and cannot be read, so report the line verbatim and say the
+  config needs fixing. In both cases you do **not** merge, and you do **not**
+  retry or work around this outcome — it is never cleared by CI, by re-review,
+  or by anything you can do. Verdict `ESCALATE`, naming every matched path (or
+  quoting the config line) and stating plainly that a human must perform the
+  merge. Precedence: exit 1
   (`FAIL`) dominates exit 5, and exit 5 dominates exit 4 (`STALE`) — a
   protected-path match is never masked by a stale reviewed SHA, since
   clearing the staleness would just surface the same refusal again.
@@ -254,7 +259,8 @@ deliberately not taken) — not just a judgment for someone else to act on.
   is left open, the worktree untouched. This is a real, expected outcome,
   not a tooling failure — name the specific reason(s) so a human can act
   without re-deriving them. A protected-path refusal (CON-193, exit 5) is
-  reported this way too: `ESCALATE`, naming every matched path and stating
+  reported this way too: `ESCALATE`, naming every matched path (or quoting
+  the line about an unusable config value) and stating
   plainly that a human must perform the merge — it is never retried or
   worked around, unlike an ordinary condition failure that a fix might clear
   on a future run.
@@ -340,7 +346,7 @@ What the exit code means:
 | 1 | `FAIL <reason>` | `BLOCKER` for a reason that starts `could not query ... via gh` or `could not fetch`, for a missing permission rule or a deny or ask rule that covers `gh pr merge` (the owner's settings), when the script itself cannot run (missing, not executable), and when `gh pr merge` itself failed or the merge could not be confirmed. If the reason says the PR may have merged, say so in the report. `ESCALATE` for any other real condition (name the reason verbatim). |
 | 3 | `PENDING ...` | Run the same command again. Counted below. |
 | 4 | `STALE ...` | `STALE`. |
-| 5 | `PROTECTED ...` | `ESCALATE`: a human must merge. Name every path. |
+| 5 | `PROTECTED ...` | `ESCALATE`: a human must merge. Name every path, or quote the line if it names a config value (`agentMerge.protectedPaths is present but not an array`). |
 | 6 | `BASE-MOVED ...` | `BASE-MOVED`. |
 
 - **`RACED` after `MERGED` is still `MERGE`.** The PR is merged; the script

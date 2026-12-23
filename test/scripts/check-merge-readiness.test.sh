@@ -1736,6 +1736,60 @@ assert_str_lacks "P20.2 PASS is not printed when the predicate cannot be reached
 has "P20.3 the failure names that protectedPaths could not be validated" "protectedPaths" "$ERR"
 rm -rf "$DEPLOY" "$REPO" "$GH_MOCK_DIR" "$ERR"
 
+# --- P21 (CON-222): a protectedPaths that is present but not an array is
+# protection that was asked for and cannot be read: exit 5, the value named,
+# never the no-op an absent key gets. The falsy values ("", 0, false, null) are
+# here so that a truthiness test cannot pass for a presence test.
+pp_case() {
+  # $1 = ticket, $2 = raw JSON value of agentMerge.protectedPaths
+  REPO="$(new_repo)"
+  HS="$(head_sha_of "$REPO")"
+  write_events "$REPO" "$1" "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+  printf '{"agentMerge":{"enabled":true,"protectedPaths":%s}}' "$2" > "$REPO/concertino.config.json"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+}
+
+n=0
+for spec in 'string:"secrets/**"' 'object:{"a":"secrets/**"}' 'number:42' \
+  'boolean:true' 'null:null' 'empty string:""' 'zero:0' 'false:false'; do
+  n=$((n+1)); shape="${spec%%:*}"; value="${spec#*:}"
+  pp_case "TEST-21$n" "$value"
+  run_check "$REPO" "branch-p21-$n" "TEST-21$n"
+  check "P21.$n.1 $shape protectedPaths: exit 5" "$RC" "5"
+  check "P21.$n.2 $shape protectedPaths: nothing on stdout, so no PASS" "$OUT" ""
+  has "P21.$n.3 $shape protectedPaths: the PROTECTED line names the value" \
+    "PROTECTED agentMerge.protectedPaths is present but not an array (got: ${value})" "$ERR"
+  rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
+done
+
+# A long value is cut, and the refusal stays on one line.
+pp_case TEST-P22 "\"$(printf 'x%.0s' {1..1000})\\nsecond\""
+run_check "$REPO" branch-p22 TEST-P22
+check "P22.1 long value: exit 5" "$RC" "5"
+check "P22.2 long value: one PROTECTED line" "$(al_grep_count "$ERR" -e '^PROTECTED ')" "1"
+check "P22.3 long value: that line is bounded" \
+  "$([ "$(al_grep_count "$ERR" -E -e '^PROTECTED .{400,}')" = "0" ] && echo yes || echo no)" "yes"
+rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
+
+# No diff is attempted: the merge-base count stays at the no-op baseline.
+pp_case TEST-P23 '"secrets/**"'
+run_check_spied "$REPO" branch-p23 TEST-P23
+check "P23.1 non-array protectedPaths adds no git merge-base call" "$MERGEBASE_CALLS" "5"
+rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
+
+# A consuming repo (no lib/config.js) refuses the same way.
+DEPLOY="$(deployed_script_dir)"
+pp_case TEST-P24 '"secrets/**"'
+run_check_deployed "$DEPLOY" "$REPO" branch-p24 TEST-P24
+check "P24.1 consuming repo, string protectedPaths: exit 5" "$RC" "5"
+check "P24.2 consuming repo, string protectedPaths: no PASS" "$OUT" ""
+has "P24.3 consuming repo, string protectedPaths: the value is named" \
+  'PROTECTED agentMerge.protectedPaths is present but not an array (got: "secrets/**")' "$ERR"
+rm -rf "$DEPLOY" "$REPO" "$GH_MOCK_DIR" "$ERR"
+
 # ===========================================================================
 # CON-207: a CI pass needs positive evidence (condition 1). Each case uses a
 # CLEAN mergeable state and valid verdicts, so only the check list decides.
