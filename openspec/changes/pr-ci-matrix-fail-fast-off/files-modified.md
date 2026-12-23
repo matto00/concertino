@@ -1,1 +1,0 @@
-- `.github/workflows/pr-ci.yml` — set `strategy.fail-fast: false` on the `test` matrix, with a comment saying why (CON-196)
