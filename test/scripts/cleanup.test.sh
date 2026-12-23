@@ -220,7 +220,7 @@ run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 check "exits 0 when already current"        "$?"   "0"
 has   "prints READY when already current"   "READY cleaned worktree=" "$OUT"
 hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-hasnt "no note when already current"        "note:" "$ERR"
+hasnt "no fast-forward note when already current" "note: local" "$ERR"
 rm -rf "$BASE"
 
 # --- not checked out anywhere: silent update-ref ----------------------------
@@ -864,39 +864,119 @@ check "the unmerged branch still exists" \
   "$(git -C "$BASE/primary" branch --list "bug/x/TICK-1313" | tr -d ' *+')" "bug/x/TICK-1313"
 rm -rf "$BASE"
 
-# --- 6.4: worktree already absent (removed out-of-band), branch resolved --
-# --- via the naming-convention fallback and still deleted.                --
-BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/primary/.concertino/wt-gone"
-new_worktree "$BASE/primary" "bug/x/TICK-1314" "$WT"
-squash_merge_into_main "$BASE/primary" "bug/x/TICK-1314"
-rm -rf "$WT"
-git -C "$BASE/primary" worktree prune 2>/dev/null || true
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1314
-check "exits 0 (worktree already absent, branch resolved by naming convention)" "$?" "0"
-has  "RESULT worktree=ok (already absent)" "worktree=ok" "$ERR"
-has  "RESULT branch_local=ok (naming-convention fallback)" "branch_local=ok" "$ERR"
-check "the branch resolved via naming convention is actually gone" \
-  "$(git -C "$BASE/primary" branch --list "bug/x/TICK-1314" | tr -d ' ')" ""
+# --- CON-205: worktree already absent. Only the exact branch recorded by the
+# --- run's run.start events may be deleted; anything else declines.       --
+
+record_start() {
+  # $1=repo $2=ticket $3=branch $4=worktree path: the run's own record,
+  # written by the real emitter, as setup-worktree.sh does.
+  ( cd "$1" && CONCERTINO_ROLE=script bash scripts/concertino/emit-event.sh \
+      run.start "ticket=$2" "branch=$3" "worktree=$4" >/dev/null )
+}
+
+drop_worktree() {
+  # Removes a worktree out-of-band, leaving its branch behind.
+  rm -rf "$2"
+  git -C "$1" worktree prune
+}
+
+branch_in() {
+  # $1=repository (checkout or bare remote) $2=branch: prints it if present.
+  # Full refname stripped here, so a same-named tag cannot lengthen it.
+  git -C "$1" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$2"
+}
+
+new_gone() {
+  # $1=base $2=ticket. A squash-merged, pushed branch bug/x/$2 whose worktree
+  # is gone. Sets P, WT, OUT, ERR.
+  new_pair "$1"
+  P="$1/primary"; WT="$P/.concertino/wt-$2"; OUT="$1/out.txt"; ERR="$1/err.txt"
+  new_worktree "$P" "bug/x/$2" "$WT"
+  git -C "$P" push -q origin "bug/x/$2"
+  squash_merge_into_main "$P" "bug/x/$2"
+  drop_worktree "$P" "$WT"
+}
+
+add_lookalike() {
+  # $1=repo $2=branch. Identical to main (passes the content guard), pushed.
+  git -C "$1" branch "$2" main
+  git -C "$1" push -q origin "$2"
+}
+
+declined() {
+  # $1=label $2=rc $3=reason. The look-alike task/b/$T must survive.
+  check "$1: exits 0" "$2" "0"
+  has "$1: branch skipped" "branch_local=skipped branch_remote=skipped" "$ERR"
+  has "$1: reason printed" "cleanup.sh: note: not deleting a branch for ${T}: $3" "$ERR"
+  check "$1: look-alike kept locally" "$(branch_in "$P" "task/b/$T")" "task/b/$T"
+  check "$1: look-alike kept on the remote" \
+    "$(branch_in "${P%/primary}/remote.git" "task/b/$T")" "task/b/$T"
+}
+
+# Recorded branch plus a similarly named one: only the recorded one goes. The
+# recorded path carries a trailing slash, which must still match.
+BASE="$(mktemp -d)"; T=TICK-1314; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT/"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+check "recorded branch: exits 0" "$?" "0"
+has  "recorded branch: worktree=ok (already absent)" "worktree=ok" "$ERR"
+has  "recorded branch: deleted locally and remotely" "branch_local=ok branch_remote=ok" "$ERR"
+check "recorded branch: gone locally" "$(branch_in "$P" "bug/x/$T")" ""
+check "recorded branch: gone on the remote" "$(branch_in "$BASE/remote.git" "bug/x/$T")" ""
+check "similar branch: kept locally" "$(branch_in "$P" "task/b/$T")" "task/b/$T"
+check "similar branch: kept on the remote" "$(branch_in "$BASE/remote.git" "task/b/$T")" "task/b/$T"
 rm -rf "$BASE"
 
-# --- 6.5: naming-convention fallback with MULTIPLE matches reports skipped-
-# --- and deletes neither branch (never guesses at an ambiguous match).    --
+# Recorded branch already gone, one look-alike left.
+BASE="$(mktemp -d)"; T=TICK-1315; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+git -C "$P" branch -q -D "bug/x/$T"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "recorded branch gone" "$?" "recorded branch does not exist locally: bug/x/$T"
+rm -rf "$BASE"
+
+# No run log at all.
+BASE="$(mktemp -d)"; T=TICK-1321; new_gone "$BASE" "$T"
+git -C "$P" branch -q -D "bug/x/$T"
+add_lookalike "$P" "task/b/$T"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "no run log" "$?" "no run log at"
+rm -rf "$BASE"
+
+# A run.start only for a different worktree path.
+BASE="$(mktemp -d)"; T=TICK-1322; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "task/b/$T" "$P/.concertino/elsewhere"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "record for another worktree" "$?" "no run.start in"
+check "record for another worktree: ticket branch kept" "$(branch_in "$P" "bug/x/$T")" "bug/x/$T"
+rm -rf "$BASE"
+
+# Two different branches recorded for this worktree.
+BASE="$(mktemp -d)"; T=TICK-1323; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+record_start "$P" "$T" "task/b/$T" "$WT"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "conflicting records" "$?" "$P/.concertino/runs/$T/events.jsonl records more than one branch"
+check "conflicting records: other recorded branch kept" "$(branch_in "$P" "bug/x/$T")" "bug/x/$T"
+rm -rf "$BASE"
+
+# The recorded branch still has unmerged content: the content guard holds. A
+# same-named tag on main must not be what gets compared.
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT1="$BASE/primary/.concertino/wt-amb1"
-new_worktree "$BASE/primary" "bug/a/TICK-1315" "$WT1"
-git -C "$BASE/primary" branch "task/b/TICK-1315" main >/dev/null 2>&1
-rm -rf "$WT1"
-git -C "$BASE/primary" worktree prune 2>/dev/null || true
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT1" "$OUT" "$ERR" TICK-1315
-check "exits 0 (ambiguous naming-convention match)" "$?" "0"
-has  "RESULT branch_local=skipped (ambiguous match)" "branch_local=skipped" "$ERR"
-check "neither ambiguously-matching branch is deleted (first)" \
-  "$(git -C "$BASE/primary" branch --list "bug/a/TICK-1315" | tr -d ' *+')" "bug/a/TICK-1315"
-check "neither ambiguously-matching branch is deleted (second)" \
-  "$(git -C "$BASE/primary" branch --list "task/b/TICK-1315" | tr -d ' *+')" "task/b/TICK-1315"
+P="$BASE/primary"; T=TICK-1324; WT="$P/.concertino/wt-$T"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+new_worktree "$P" "bug/x/$T" "$WT"
+drop_worktree "$P" "$WT"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+git -C "$P" tag "bug/x/$T" main
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+check "unmerged recorded branch: exits 0" "$?" "0"
+has  "unmerged recorded branch: skipped" "branch_local=skipped branch_remote=skipped" "$ERR"
+check "unmerged recorded branch: still exists" \
+  "$(git -C "$P" show-ref --verify --quiet "refs/heads/bug/x/$T" && echo present || echo absent)" "present"
 rm -rf "$BASE"
 
 # --- 6.6: local main diverged/dirty still exits 0 (the deliberately       --
