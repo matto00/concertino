@@ -6,7 +6,7 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/confi
 BRANCH: bug/configured-gates-emit-results/CON-234
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Delivery
 EXECUTOR_RUNS: 1
 EVAL_CYCLES: 0
 DEV_PORT: 5481
@@ -14,7 +14,7 @@ BACKEND_PORT: 8388
 LAST_EVAL_VERDICT: PASS
 LAST_EVAL_REPORT: evaluation-1.md
 SKEPTIC_CYCLE: 0
-LAST_SKEPTIC_VERDICT: —
+LAST_SKEPTIC_VERDICT: CONFIRM
 AGENT_MERGE: false
 BASE_UPDATES: 0
 TICKET_TYPE: feature
