@@ -33,12 +33,19 @@ with no resolution event yet SHALL have `resolved: false` and
 `decision: null`.
 
 `timedOut` SHALL be true only when the escalation's deadline passed and no
-answer was ever recorded for it. When an `escalation.timeout` and a later
-`escalation.answered` both reference the same `escalation_id`, the entry
-SHALL report the answer — `resolved: true`, the answer's `decision`, its
-`resolvedAt` and `resolutionChannel`, and `timedOut: false` — so an
-escalation that timed out on the dashboard but was answered in chat is not
-reported as having no answer.
+answer was ever recorded for it. When an `escalation.timeout` and an
+`escalation.answered` both reference the same `escalation_id`, in either
+order, the entry SHALL report the answer — `resolved: true`, the answer's
+`decision`, its `resolvedAt` and `resolutionChannel`, and `timedOut: false`.
+The precedence SHALL NOT depend on which of the two events was written last.
+
+#### Scenario: A timeout written after the answer does not overwrite it
+- **GIVEN** a run's events contain an `escalation.raised` for `escalation_id`
+  `X`, then an `escalation.answered` for `X` with
+  `resolution_channel: "chat"`, then an `escalation.timeout` for `X`
+- **WHEN** `metricsFor()` builds the history
+- **THEN** `X`'s entry has `timedOut: false`, the answer as its `decision`,
+  the answer's `resolvedAt`, and `resolutionChannel: "chat"`
 
 #### Scenario: A resolved single-question escalation is paired
 - **WHEN** a run's events contain an `escalation.raised` followed later by an

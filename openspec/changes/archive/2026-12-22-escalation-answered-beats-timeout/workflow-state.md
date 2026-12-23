@@ -6,7 +6,9 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/escal
 BRANCH: bug/escalation-answered-beats-timeout/CON-201
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Delivery
+LAST_EVAL_VERDICT: PASS
+LAST_SKEPTIC_VERDICT: CONFIRM
 EXECUTOR_RUNS: 1
 EVAL_CYCLES: 0
 DEV_PORT: 5448
@@ -26,5 +28,5 @@ EVALUATOR_CLEAN_WORKTREE: false
 SKEPTIC_CYCLE: 0
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 1
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 2
