@@ -435,6 +435,15 @@ unconditional). This is the contract for "done."
 | `when` | string | Glob matched against changed files, or `"always"`. |
 | `command` | string | Shell command; non-zero exit = gate failure. |
 
+The executor and evaluator run each gate through
+`scripts/concertino/run-gate.sh <TICKET_ID> <gate-id>`, which records one
+`gate.result` in the run's event log. `concertino sync` writes the id and
+command list it reads to `scripts/concertino/gates.json`. A gate's id is its
+`name`; a repeated name gets `-2`, `-3`, and so on, in config order. A change to
+`gates` takes effect at the next `concertino sync`. A `.gitignore` block written
+by an earlier `concertino init` does not list `gates.json`: ignore or commit it,
+or `setup-worktree.sh` fails naming it.
+
 ## `canonicalDocs`
 
 ```json
@@ -808,7 +817,7 @@ overwritten. Two setups are supported.
 `.gitignore` in either setup. It ignores working state (`/.concertino/*`,
 except the hand-written role overrides in `.concertino/roles/`),
 `concertino.config.json`, and the files under `scripts/concertino/` that are
-generated from that config (`.concertino.env`, `speeds.json`,
+generated from that config (`.concertino.env`, `speeds.json`, `gates.json`,
 `follow-up-policy.json`, `.instrumentation-manifest.json`). It ignores no
 rendered script, agent or command file. It only appends: a pattern your file
 already covers, or re-includes by name with `!`, is left out, and once the
