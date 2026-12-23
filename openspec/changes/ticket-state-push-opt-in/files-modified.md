@@ -1,0 +1,16 @@
+- `core/scripts/lib/ticket-state.sh` — new shared helper: lock, "clean", ticket-state commit test, replay
+- `core/scripts/set-ticket-state.sh` — commit gate, lock, opt-in push, skip note
+- `core/scripts/cleanup.sh` — reconcile a base that is ahead only by ticket-state commits
+- `core/scripts/README.md` — note on the shared helper
+- `scripts/concertino/lib/ticket-state.sh` — rendered copy
+- `scripts/concertino/set-ticket-state.sh` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `scripts/concertino/README.md` — rendered copy
+- `lib/cli/render.js` — renders `CONCERTINO_TICKET_STATE_PUSH`
+- `lib/config.js` — `validate` rejects a non-boolean `pushStateChanges`
+- `config/concertino.schema.json` — `ticketProvider.pushStateChanges`, default false
+- `docs/config-reference.md` — new key; write-back section rewritten
+- `test/config.test.js` — render, validate and schema tests
+- `test/scripts/set-ticket-state.test.sh` — opt-in push, commit gate, lock, concurrency; CON-102 assertions re-enabled
+- `test/scripts/cleanup.test.sh` — reconcile cases; fixture vendors the new helper
+- `test/scripts/ticket-pattern.test.sh` — guards the helper's copy of the ticket pattern

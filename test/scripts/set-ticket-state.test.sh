@@ -9,6 +9,8 @@ set -uo pipefail
 trap con181_cleanup_scratch EXIT
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/core/scripts/set-ticket-state.sh"
+# The defaults are under test, so an ambient setting must not reach the script.
+unset CONCERTINO_TICKET_STATE_PUSH CONCERTINO_BASE_BRANCH CONCERTINO_BASE_REMOTE CONCERTINO_TICKET_LOCK_WAIT_SEC
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -267,66 +269,263 @@ printf 'orig\n' > "$D/OTHER.md"
 git -C "$D" add -- OTHER.md
 git -C "$D" commit -q -m "seed OTHER"
 printf 'orig\nchanged\n' > "$D/OTHER.md"
-"$SCRIPT" "$D" CON-12 started >/dev/null
+"$SCRIPT" "$D" CON-12 started >/dev/null 2>&1
 check "unrelated file: still modified and uncommitted" \
   "$(git -C "$D" status --porcelain -- OTHER.md)" " M OTHER.md"
-check "unrelated file: ticket commit still landed" \
-  "$(git -C "$D" log -1 --format=%s)" "tickets: CON-12 -> started"
+check "unrelated file: no ticket commit on a dirty checkout (CON-232)" \
+  "$(git -C "$D" log -1 --format=%s)" "seed OTHER"
 rm -rf "$D"
 
-# --- push succeeds -----------------------------------------------------------
+# =============================================================================
+# CON-232: push is opt-in, the commit is conditional, writes are serialised.
+# Every remote below is a local bare repository.
+# =============================================================================
+
+contains() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "[$3] not in [$2]" ;; esac; }
+commits()  { git -C "$1" rev-list --count HEAD; }
+subject()  { git -C "$1" log -1 --format=%s; }
+touched()  { git -C "$1" show --name-only --format= -1 | tr '\n' ' '; }
+
+# Gives $D a local bare "origin" at $BARE holding the seed commit.
+seed_remote() {
+  BARE="$(mktemp -d)"
+  git init -q --bare -b main "$BARE"
+  git -C "$D" remote add origin "$BARE"
+  git -C "$D" push -q origin HEAD:main
+  SEED_TIP="$(git --git-dir="$BARE" rev-parse main)"
+}
+
+add_ticket() { # $1 = id; a second committed ticket in $D
+  write_ticket_file "$D/$1.md"
+  git -C "$D" add -- "$1.md"
+  git -C "$D" commit -q -m "seed $1"
+}
+
+# --- default: no push, and nothing said about it -----------------------------
+for setting in unset false TRUE 1; do
+  seed_git; seed_remote
+  if [ "$setting" = unset ]; then
+    ERR="$("$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"
+  else
+    ERR="$(CONCERTINO_TICKET_STATE_PUSH="$setting" "$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"
+  fi
+  check "push $setting: committed locally" "$(subject "$D")" "tickets: CON-12 -> started"
+  check "push $setting: the remote is unchanged" "$(git --git-dir="$BARE" rev-parse main)" "$SEED_TIP"
+  check "push $setting: nothing on stderr" "$ERR" ""
+  rm -rf "$D" "$BARE"
+done
+
 seed_git
-BARE="$(mktemp -d)"
-git init -q --bare "$BARE"
-git -C "$D" remote add origin "$BARE"
-git -C "$D" push -q origin HEAD:main
-"$SCRIPT" "$D" CON-12 started >/dev/null
+ERR="$("$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"
+check "no remote, default: nothing on stderr" "$ERR" ""
+rm -rf "$D"
+
+# --- opted in: push succeeds -------------------------------------------------
+seed_git; seed_remote
+ERR="$(CONCERTINO_TICKET_STATE_PUSH=true "$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"
 check "push succeeds: remote branch has the new commit" \
   "$(git --git-dir="$BARE" log -1 --format=%s main)" "tickets: CON-12 -> started"
+check "push succeeds: nothing on stderr" "$ERR" ""
 rm -rf "$D" "$BARE"
 
-# --- push is rejected (remote has diverged) ---------------------------------
+# The opt-in as sync renders it: from .concertino.env beside the script.
+seed_git; seed_remote
+INSTALL="$(mktemp -d)"
+mkdir -p "$INSTALL/lib"
+cp "$SCRIPT" "$INSTALL/"
+cp "$(dirname "$SCRIPT")/lib/ticket-state.sh" "$INSTALL/lib/"
+printf "CONCERTINO_TICKET_STATE_PUSH=true\n" > "$INSTALL/.concertino.env"
+"$INSTALL/set-ticket-state.sh" "$D" CON-12 started >/dev/null
+check "opt-in from the env file beside the script: pushed" \
+  "$(git --git-dir="$BARE" log -1 --format=%s main)" "tickets: CON-12 -> started"
+rm -rf "$D" "$BARE" "$INSTALL"
+
 seed_git
-BARE="$(mktemp -d)"
-git init -q --bare "$BARE"
-git -C "$D" remote add origin "$BARE"
-git -C "$D" push -q origin HEAD:main
+ERR="$(CONCERTINO_TICKET_STATE_PUSH=true "$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"; RC=$?
+check "opted in, no remote: exit 0" "$RC" "0"
+contains "opted in, no remote: one note" "$ERR" "no remote named origin"
+check "opted in, no remote: committed" "$(subject "$D")" "tickets: CON-12 -> started"
+rm -rf "$D"
+
+# --- opted in: push is rejected (remote has moved ahead) ----------------------
+seed_git; seed_remote
 CLONE="$(mktemp -d)"
-git clone -q "$BARE" "$CLONE"
+git clone -q -b main "$BARE" "$CLONE"
 git -C "$CLONE" config user.email "concertino-test@example.invalid"
 git -C "$CLONE" config user.name "Concertino Test"
 printf 'divergent\n' > "$CLONE/DIVERGE.md"
 git -C "$CLONE" add -- DIVERGE.md
 git -C "$CLONE" commit -q -m "divergent commit"
 git -C "$CLONE" push -q origin HEAD:main
+check "push rejected: fixture's remote really moved" \
+  "$(git --git-dir="$BARE" log -1 --format=%s main)" "divergent commit"
 ERRFILE="$(mktemp)"
-OUT="$("$SCRIPT" "$D" CON-12 started 2>"$ERRFILE")"; RC=$?
+OUT="$(CONCERTINO_TICKET_STATE_PUSH=true "$SCRIPT" "$D" CON-12 started 2>"$ERRFILE")"; RC=$?
 check "push rejected: exit 0" "$RC" "0"
 check "push rejected: still reports OK" "$OUT" "OK CON-12 started"
-check "push rejected: local commit still present" \
-  "$(git -C "$D" log -1 --format=%s)" "tickets: CON-12 -> started"
-# CON-102: disabled — false-fails in real CI, likely because this block's
-# $CLONE relies on ambient init.defaultBranch to land on "main" after
-# cloning $BARE, rather than checking it out explicitly; on a runner
-# where that default differs, the "divergent commit" this block sets up
-# never actually reaches $BARE's main, making $SCRIPT's push below a
-# legitimate fast-forward instead of the rejection this exercises. See
-# CON-102 for the full hypothesis (unconfirmed) and fix.
-# check "push rejected: remote NOT force-pushed over" \
-#   "$(git --git-dir="$BARE" log -1 --format=%s main)" "divergent commit"
-# check "push rejected: a stderr note was printed" \
-#   "$([ -s "$ERRFILE" ] && echo yes || echo no)" "yes"
+check "push rejected: local commit still present" "$(subject "$D")" "tickets: CON-12 -> started"
+check "push rejected: remote NOT force-pushed over" \
+  "$(git --git-dir="$BARE" log -1 --format=%s main)" "divergent commit"
+contains "push rejected: a stderr note was printed" "$(cat "$ERRFILE")" "did not land"
 rm -rf "$D" "$BARE" "$CLONE"
 rm -f "$ERRFILE"
 
-# --- detached HEAD: commit happens, push is skipped, no error --------------
+# --- detached HEAD / off base: no commit, no push, a usable note -------------
+for where in detached feature; do
+  seed_git; seed_remote
+  if [ "$where" = detached ]; then git -C "$D" checkout -q --detach
+  else git -C "$D" checkout -q -b feature; fi
+  OUT="$(CONCERTINO_TICKET_STATE_PUSH=true "$SCRIPT" "$D" CON-12 started 2>"$D.err")"; RC=$?
+  ERR="$(cat "$D.err")"; rm -f "$D.err"
+  check "$where: exit 0" "$RC" "0"
+  check "$where: still reports OK" "$OUT" "OK CON-12 started"
+  check "$where: file rewritten" "$(grep -c '^state: started$' "$D/CON-12.md")" "1"
+  check "$where: no commit" "$(commits "$D")" "1"
+  check "$where: the remote is unchanged" "$(git --git-dir="$BARE" rev-parse main)" "$SEED_TIP"
+  contains "$where: note names the reason" "$ERR" "base branch main"
+  # The printed command, run once back on the base branch, commits the write.
+  git -C "$D" checkout -q main
+  eval "${ERR##*on branch main: }" >/dev/null
+  check "$where: the recovery command works" "$(subject "$D")" "tickets: CON-12 -> started"
+  check "$where: recovery leaves a clean tree" "$(git -C "$D" status --porcelain)" ""
+  rm -rf "$D" "$BARE"
+done
+
+# A configured base branch other than main is the one that commits.
 seed_git
-git -C "$D" checkout -q --detach
-OUT="$("$SCRIPT" "$D" CON-12 started 2>&1)"; RC=$?
-check "detached HEAD: exit 0" "$RC" "0"
-check "detached HEAD: still reports OK" "$OUT" "OK CON-12 started"
-check "detached HEAD: commit still happened" \
-  "$(git -C "$D" log -1 --format=%s)" "tickets: CON-12 -> started"
+git -C "$D" checkout -q -b trunk
+CONCERTINO_BASE_BRANCH=trunk "$SCRIPT" "$D" CON-12 started >/dev/null
+check "base branch trunk: committed" "$(subject "$D")" "tickets: CON-12 -> started"
+rm -rf "$D"
+
+# --- another tracked change: no commit ----------------------------------------
+for how in modified staged; do
+  seed_git
+  printf 'orig\n' > "$D/OTHER.md"
+  git -C "$D" add -- OTHER.md
+  git -C "$D" commit -q -m "seed OTHER"
+  printf 'changed\n' > "$D/OTHER.md"
+  [ "$how" = staged ] && git -C "$D" add -- OTHER.md
+  BEFORE="$(git -C "$D" status --porcelain -- OTHER.md)"
+  ERR="$("$SCRIPT" "$D" CON-12 started 2>&1 >/dev/null)"; RC=$?
+  check "other file $how: exit 0" "$RC" "0"
+  check "other file $how: no commit" "$(commits "$D")" "2"
+  check "other file $how: it is left as it was" "$(git -C "$D" status --porcelain -- OTHER.md)" "$BEFORE"
+  check "other file $how: ticket rewritten" "$(grep -c '^state: started$' "$D/CON-12.md")" "1"
+  contains "other file $how: note names the reason" "$ERR" "other uncommitted changes"
+  rm -rf "$D"
+done
+
+# A ticket file edited beyond its state line is not a pending state write.
+seed_git; add_ticket CON-13
+printf 'a new paragraph\n' >> "$D/CON-13.md"
+"$SCRIPT" "$D" CON-12 started >/dev/null 2>&1
+check "another ticket's body edit: no commit" "$(subject "$D")" "seed CON-13"
+rm -rf "$D"
+
+# --- untracked files -----------------------------------------------------------
+seed_git
+printf 'x\n' > "$D/stray.txt"
+"$SCRIPT" "$D" CON-12 started >/dev/null
+check "unrelated untracked file: still commits" "$(subject "$D")" "tickets: CON-12 -> started"
+rm -rf "$D"
+
+seed_git
+write_ticket_file "$D/CON-99.md"
+ERR="$("$SCRIPT" "$D" CON-99 started 2>&1 >/dev/null)"; RC=$?
+check "untracked ticket: exit 0" "$RC" "0"
+check "untracked ticket: no commit" "$(commits "$D")" "1"
+contains "untracked ticket: note names the reason" "$ERR" "not tracked"
+eval "${ERR##*on branch main: }" >/dev/null
+check "untracked ticket: the recovery command works" "$(subject "$D")" "tickets: CON-99 -> started"
+rm -rf "$D"
+
+# --- a later write after a skipped one ----------------------------------------
+seed_git; add_ticket CON-13
+git -C "$D" checkout -q -b feature
+"$SCRIPT" "$D" CON-12 started >/dev/null 2>&1
+git -C "$D" checkout -q main
+"$SCRIPT" "$D" CON-13 started >/dev/null
+check "after a skip, another ticket: commits its own file only" "$(touched "$D")" "CON-13.md "
+check "after a skip, another ticket: the pending write stays pending" \
+  "$(git -C "$D" status --porcelain)" " M CON-12.md"
+"$SCRIPT" "$D" CON-12 completed >/dev/null
+check "after a skip, same ticket: committed" "$(subject "$D")" "tickets: CON-12 -> completed"
+check "after a skip, same ticket: tree clean" "$(git -C "$D" status --porcelain)" ""
+rm -rf "$D"
+
+# A staged pending write is ignored too, and stays staged.
+seed_git; add_ticket CON-13
+"$SCRIPT" "$D" CON-13 backlog >/dev/null
+git -C "$D" reset -q --soft HEAD~1
+"$SCRIPT" "$D" CON-12 started >/dev/null
+check "staged pending write: the other ticket commits alone" "$(touched "$D")" "CON-12.md "
+check "staged pending write: still staged" "$(git -C "$D" status --porcelain)" "M  CON-13.md"
+rm -rf "$D"
+
+# Nothing to commit, nothing to say.
+seed_git
+printf 'x\n' > "$D/OTHER.md"; git -C "$D" add -- OTHER.md
+ERR="$("$SCRIPT" "$D" CON-12 unstarted 2>&1 >/dev/null)"
+check "same state on a dirty checkout: no note" "$ERR" ""
+rm -rf "$D"
+
+# --- an inherited GIT_DIR (a git hook) does not redirect the write ------------
+seed_git; DECOY="$D"
+seed_git
+GIT_DIR="$DECOY/.git" "$SCRIPT" "$D" CON-12 started >/dev/null 2>&1
+check "inherited GIT_DIR: committed in the ticket's repository" "$(subject "$D")" "tickets: CON-12 -> started"
+check "inherited GIT_DIR: the other repository is untouched" "$(commits "$DECOY")" "1"
+rm -rf "$D" "$DECOY"
+
+# --- the lock ------------------------------------------------------------------
+seed_git
+mkdir "$D/.git/concertino-ticket-state.lock"
+OUT="$(CONCERTINO_TICKET_LOCK_WAIT_SEC=1 "$SCRIPT" "$D" CON-12 started 2>&1)"; RC=$?
+check "lock held: exit 1" "$RC" "1"
+contains "lock held: names the lock" "$OUT" "concertino-ticket-state.lock"
+check "lock held: ticket unchanged" "$(git -C "$D" status --porcelain)" ""
+check "lock held: not stolen" "$([ -d "$D/.git/concertino-ticket-state.lock" ] && echo yes)" "yes"
+rmdir "$D/.git/concertino-ticket-state.lock"
+"$SCRIPT" "$D" CON-12 started >/dev/null
+check "lock released after success" "$([ -e "$D/.git/concertino-ticket-state.lock" ] && echo held || echo free)" "free"
+printf '%s\n' '---' 'title: no state line' '---' > "$D/CON-13.md"
+"$SCRIPT" "$D" CON-13 started >/dev/null 2>&1
+check "lock released after a failure" "$([ -e "$D/.git/concertino-ticket-state.lock" ] && echo held || echo free)" "free"
+# One lock for every worktree of the repository.
+LINKED="$(mktemp -d)/wt"
+git -C "$D" worktree add -q -b linked "$LINKED" main
+mkdir "$D/.git/concertino-ticket-state.lock"
+CONCERTINO_TICKET_LOCK_WAIT_SEC=1 "$SCRIPT" "$LINKED" CON-12 completed >/dev/null 2>&1; RC=$?
+check "lock held: a linked worktree is blocked too" "$RC" "1"
+rm -rf "$D" "$(dirname "$LINKED")"
+
+# A writer waits for the holder rather than failing.
+seed_git
+mkdir "$D/.git/concertino-ticket-state.lock"
+CONCERTINO_TICKET_LOCK_WAIT_SEC=30 "$SCRIPT" "$D" CON-12 started >/dev/null 2>&1 &
+WRITER=$!
+sleep 1
+check "lock held: the writer has not written yet" "$(grep -c '^state: unstarted$' "$D/CON-12.md")" "1"
+rmdir "$D/.git/concertino-ticket-state.lock"
+wait "$WRITER"; RC=$?
+check "lock released: the waiting writer succeeds" "$RC/$(subject "$D")" "0/tickets: CON-12 -> started"
+rm -rf "$D"
+
+# Concurrent writers for different tickets.
+seed_git; add_ticket CON-13; add_ticket CON-14
+PIDS=""
+for t in CON-12 CON-13 CON-14; do
+  "$SCRIPT" "$D" "$t" started >/dev/null 2>&1 &
+  PIDS="$PIDS $!"
+done
+FAILED=0
+for p in $PIDS; do wait "$p" || FAILED=$((FAILED+1)); done
+check "concurrent writers: all succeed" "$FAILED" "0"
+check "concurrent writers: one commit each" "$(commits "$D")" "6"
+check "concurrent writers: each commit is one file" \
+  "$(git -C "$D" log -3 --name-only --format= | grep . | sort | tr '\n' ' ')" "CON-12.md CON-13.md CON-14.md "
+check "concurrent writers: tree clean" "$(git -C "$D" status --porcelain)" ""
 rm -rf "$D"
 
 # --- REQUIRED regression (design.md Decision 2): relative <tickets-dir> ----

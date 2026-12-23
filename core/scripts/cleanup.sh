@@ -163,6 +163,10 @@ source "${SCRIPT_DIR}/lib/git-child-env.sh"
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/run-end-status.sh"
+# CON-232: the ticket-state lock and replay; released on any exit.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-state.sh"
+trap ts_lock_release EXIT
 
 # ---------------------------------------------------------------------------
 # CON-211: the repository this script acts on is derived from WORKTREE_PATH,
@@ -671,8 +675,11 @@ fi
 # Sets, on return, FF_STATUS to one of:
 #   fetch-failed  - offline, or the remote/branch didn't resolve; skip silently
 #   no-local-base - refs/heads/<base> doesn't exist locally; skip silently
-#   current       - local <base> already equals the fetched remote tip
-#   updated       - local <base> was fast-forwarded (FF_WORKTREE says where)
+#   current       - local <base> already equals the fetched remote tip, or is
+#                   only ahead of it by ticket-state commits (CON-232)
+#   updated       - local <base> was fast-forwarded, or its ticket-state
+#                   commits were replayed onto the remote tip (FF_WORKTREE
+#                   says where)
 #   dirty         - <base> is checked out somewhere with uncommitted changes
 #   diverged      - local <base> carries commits the remote doesn't have
 #   failed        - the fast-forward attempt itself failed unexpectedly
@@ -680,6 +687,65 @@ fi
 # Never touches a ref or a file outside of what the "updated" outcome itself
 # performs — every other outcome leaves everything exactly as it found it.
 # ===========================================================================
+
+# base_checkout: print the worktree that has <base> checked out, if any.
+base_checkout() {
+  local wt="" found="" line
+  while IFS= read -r line; do
+    case "$line" in
+      "worktree "*) wt="${line#worktree }" ;;
+      "branch refs/heads/${BASE_BRANCH}") found="$wt" ;;
+    esac
+  done < <(git_child -C "$REPO_ROOT" worktree list --porcelain)
+  printf '%s' "$found"
+}
+
+# reconcile_ticket_state LOCAL_TIP REMOTE_TIP (CON-232): local <base> is not an
+# ancestor of the remote. Handles it only when every local-only commit is a
+# ticket-state commit (which set-ticket-state.sh leaves unpushed by default).
+# Returns 0 with FF_STATUS set, or 1 with nothing moved.
+reconcile_ticket_state() {
+  local rc=0
+  ts_range_is_state_only "$REPO_ROOT" "$2" "$1" || return 1
+  # Strictly ahead: nothing to bring forward, so nothing is rewritten.
+  if git_child -C "$REPO_ROOT" merge-base --is-ancestor "$2" "$1"; then
+    FF_STATUS="current"
+    return 0
+  fi
+  ts_lock_acquire "$REPO_ROOT" || return 1
+  replay_ticket_state "$2" || rc=1
+  ts_lock_release
+  return "$rc"
+}
+
+# replay_ticket_state REMOTE_TIP: runs under the ticket-state lock, so the local
+# tip and the local-only range are read again before anything moves.
+replay_ticket_state() {
+  local remote_tip="$1" tip new base_worktree
+  tip="$(git_child -C "$REPO_ROOT" rev-parse "refs/heads/${BASE_BRANCH}")" || return 1
+  ts_range_is_state_only "$REPO_ROOT" "$remote_tip" "$tip" || return 1
+  if git_child -C "$REPO_ROOT" merge-base --is-ancestor "$remote_tip" "$tip"; then
+    FF_STATUS="current"
+    return 0
+  fi
+  new="$(ts_replay "$REPO_ROOT" "$remote_tip" "$tip")" || return 1
+  base_worktree="$(base_checkout)"
+  if [ -z "$base_worktree" ]; then
+    git_child -C "$REPO_ROOT" update-ref "refs/heads/${BASE_BRANCH}" "$new" "$tip" || return 1
+    FF_WORKTREE="$REPO_ROOT"
+  else
+    if ! ts_is_clean "$base_worktree" "tickets/"; then
+      echo "note: not replaying local ticket-state commits: ${base_worktree} has uncommitted changes" >&2
+      return 1
+    fi
+    [ "$(git_child -C "$base_worktree" rev-parse HEAD)" = "$tip" ] || return 1
+    # --keep refuses to overwrite a local change or an untracked file.
+    git_child -C "$base_worktree" reset -q --keep "$new" >&2 || return 1
+    FF_WORKTREE="$base_worktree"
+  fi
+  FF_STATUS="updated"
+}
+
 attempt_fast_forward() {
   FF_STATUS="fetch-failed"
   FF_REASON=""
@@ -702,19 +768,17 @@ attempt_fast_forward() {
   fi
 
   if ! git_child -C "$REPO_ROOT" merge-base --is-ancestor "$local_tip" "$remote_tip"; then
+    if reconcile_ticket_state "$local_tip" "$remote_tip"; then
+      return 0
+    fi
     FF_STATUS="diverged"
     FF_REASON="local ${BASE_BRANCH} has commits ${BASE_REMOTE}/${BASE_BRANCH} does not (diverged)"
     return 0
   fi
 
   # Locate whether <base> is checked out anywhere, including REPO_ROOT itself.
-  local wt="" base_worktree=""
-  while IFS= read -r line; do
-    case "$line" in
-      "worktree "*) wt="${line#worktree }" ;;
-      "branch refs/heads/${BASE_BRANCH}") base_worktree="$wt" ;;
-    esac
-  done < <(git_child -C "$REPO_ROOT" worktree list --porcelain)
+  local base_worktree
+  base_worktree="$(base_checkout)"
 
   if [ -z "$base_worktree" ]; then
     # Not checked out anywhere — a pure ref update, no working tree at risk.

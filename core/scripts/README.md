@@ -87,6 +87,15 @@ file — so they stay generic and the config is the single source of truth.
   fingerprint and is reused after the rebuild. Changes to git-ignored inputs
   (env files, dependencies, build output) and uncommitted content inside
   submodules are not detected either.
+- `lib/ticket-state.sh` is shared by `set-ticket-state.sh` and `cleanup.sh`
+  (CON-232): the per-repository lock
+  (`<git common dir>/concertino-ticket-state.lock`, a directory, waited on for
+  up to `CONCERTINO_TICKET_LOCK_WAIT_SEC`, default 120, and never stolen),
+  what counts as a clean checkout, and what counts as a ticket-state commit.
+  `set-ticket-state.sh` commits only on a clean base branch and pushes only
+  with `ticketProvider.pushStateChanges: true`; `cleanup.sh` replays unpushed
+  ticket-state commits onto the fetched base. See
+  `docs/config-reference.md`, "Status write-back".
 - `persist-evidence.sh` copies an artifact into
   `<main checkout>/.concertino/runs/<TICKET>/evidence/` — unlike
   `emit-event.sh`, it can genuinely fail (missing source, unwritable

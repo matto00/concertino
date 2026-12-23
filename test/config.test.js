@@ -1352,3 +1352,30 @@ test('the schema declares ci with the same keys the validator accepts', () => {
   assert.deepEqual(Object.keys(schema.properties.ci.properties).sort(), ['hasChecks', 'requiredChecks']);
   assert.equal(schema.properties.ci.additionalProperties, false);
 });
+
+// CON-232: pushing ticket-state commits is opt-in.
+test('ticketProvider.pushStateChanges renders false unless it is exactly true', () => {
+  const rendered = (tp) => renderLib.renderEnv(configLib.withDefaults(baseConfig({
+    ticketProvider: Object.assign({ kind: 'local', idExample: 'ABC-123' }, tp),
+  })));
+  for (const tp of [{}, { pushStateChanges: false }, { pushStateChanges: 'true' }]) {
+    const env = rendered(tp);
+    assert.ok(env.includes('\nCONCERTINO_TICKET_STATE_PUSH=false\n'), JSON.stringify(tp));
+  }
+  assert.ok(rendered({ pushStateChanges: true }).includes('\nCONCERTINO_TICKET_STATE_PUSH=true\n'));
+});
+
+test('ticketProvider.pushStateChanges must be a boolean', () => {
+  const issues = (v) => configLib.collectConfigIssues(baseConfig({
+    ticketProvider: { kind: 'local', idExample: 'ABC-123', pushStateChanges: v },
+  }), { out: __dirname }).errors.filter((e) => e.path === 'ticketProvider.pushStateChanges');
+  for (const v of ['true', 'false', 1, 0, null]) assert.equal(issues(v).length, 1, JSON.stringify(v));
+  for (const v of [true, false, undefined]) assert.equal(issues(v).length, 0, String(v));
+});
+
+test('the schema declares ticketProvider.pushStateChanges as a boolean defaulting to false', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'concertino.schema.json'), 'utf8'));
+  const prop = schema.properties.ticketProvider.properties.pushStateChanges;
+  assert.equal(prop.type, 'boolean');
+  assert.equal(prop.default, false);
+});
