@@ -905,6 +905,22 @@ test('metricsFor.recentEscalations: a timeout followed by a late answer on the S
   assert.equal(entry.resolvedAt, 300);
 });
 
+test('metricsFor.recentEscalations: a timeout written after the answer on the SAME escalation_id does not overwrite it (CON-201)', () => {
+  const m = metricsFor([
+    run({ ticket: 'HEL-1', events: [
+      { kind: 'escalation.raised', t: 100, ticket: 'HEL-1', role: 'orchestrator', question: 'q', escalation_id: 'HEL-1-A' },
+      { kind: 'escalation.answered', t: 200, ticket: 'HEL-1', role: 'human', answer: 'chat-answer', escalation_id: 'HEL-1-A', resolution_channel: 'chat' },
+      { kind: 'escalation.timeout', t: 300, ticket: 'HEL-1', role: 'orchestrator', escalation_id: 'HEL-1-A' },
+    ] }),
+  ], 1000000);
+  const [entry] = m.recentEscalations;
+  assert.equal(entry.resolved, true);
+  assert.equal(entry.timedOut, false, 'a late timeout must not supersede the answer');
+  assert.equal(entry.decision, 'chat-answer');
+  assert.equal(entry.resolutionChannel, 'chat');
+  assert.equal(entry.resolvedAt, 200);
+});
+
 test('metricsFor.recentEscalations: a genuinely unanswered timeout stays timedOut: true with resolutionChannel null', () => {
   const m = metricsFor([
     run({ ticket: 'HEL-1', events: [
