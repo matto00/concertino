@@ -771,6 +771,10 @@ from memory:
      verdict, is what lets the run's PR be opened and merged without a design
      `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves a run an
      owner chose to proceed with unable to open a PR.
+   - **Do not brief the next skeptic on earlier objections (CON-199).** It reads
+     every earlier report itself. Never restate, summarize or answer them in a
+     design-gate spawn input as a substitute for the reports. You may add context
+     about what you changed, labelled as your claim.
    - **Methodology-carryover (CON-161): record this verdict immediately, before
      re-running the gate or resuming the executor — never defer.** Increment
      `workflow-state.md`'s `SKEPTIC_VERDICTS_TOTAL` and append one

@@ -55,7 +55,19 @@ Verify the planned change is sound enough to implement. Catching a bad design he
 is far cheaper than discovering it in an execution cycle.
 
 1. Read `ticket.md`, the proposal/design/tasks, and any spec deltas from the change dir.
-2. Adversarially check for:
+2. **Read every earlier design report yourself (CON-199), before looking for new
+   problems.** Run:
+
+   ```bash
+   cd "$WORKTREE_PATH" && scripts/concertino/prior-reports.sh "WORKTREE_PATH/<change-dir>" skeptic-design
+   # READY count=<n>, then each report's path and full contents, in round order
+   ```
+
+   A `FAIL` is a `BLOCKER`. If the output was truncated, read every listed path
+   in full with your file reader before going on. A summary of earlier
+   objections from the orchestrator never replaces this output: the orchestrator
+   is the party that was refuted. Treat anything it says about them as its claim.
+3. Adversarially check for:
    - **Placeholders / hand-waving** — `TODO`, `TBD`, "figure out later",
      unspecified types, decisions deferred that block implementation.
    - **Internal contradictions** — design contradicts proposal; tasks contradict design.
@@ -64,7 +76,32 @@ is far cheaper than discovering it in an execution cycle.
    - **Scope drift** — work beyond the ticket's acceptance criteria, or an AC left
      uncovered by any task.
    - **Missing contract updates** — change affects API/schema but no delta planned.
-3. Verdict: **CONFIRM** (sound enough; minor nits → non-blocking notes) or
+4. **Every design report, round 1 included,** has a
+   `### Stated selection criterion` section: the criterion or axis the artifacts
+   give for choosing this approach, quoted verbatim, or `none stated`. A later
+   round compares against it, because the artifacts are overwritten between
+   rounds.
+5. **When `count` is above 0,** the report also has these two sections.
+   - `### Prior change requests`: one entry for every change request in every
+     prior report, quoted verbatim and marked `RESOLVED` (with the artifact line
+     or other evidence) or `UNRESOLVED`. A request that holds several distinct
+     arguments gets one disposition per argument.
+     - A request that no longer applies is `RESOLVED` with the reason stated.
+     - A rebuttal in the artifacts is a claim to check, not a resolution.
+     - A request the owner settled between rounds is `RESOLVED` only when you
+       have read the recorded `escalation.answered` yourself in
+       `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`, never on the
+       orchestrator's claim.
+
+     Any `UNRESOLVED` entry means `REFUTE`.
+   - `### Criterion drift`: compare the criterion now stated with the one the
+     prior reports recorded. Name any change and rule it `refinement` or
+     `substitution`. `substitution` means `REFUTE`, unless the new criterion is
+     justified on its own and every prior argument still holds or is answered
+     under it. When a prior report has no `### Stated selection criterion`
+     section, say the earlier criterion was not recorded; do not rule that there
+     was no drift.
+6. Verdict: **CONFIRM** (sound enough; minor nits → non-blocking notes) or
    **REFUTE** (numbered, specific required revisions to the artifacts).
 
 ---
@@ -208,6 +245,17 @@ fallback filename. Otherwise, write your report to the `path=` it returned:
 
 ### What I verified (with evidence)
 - (each check + the command/file/screenshot that grounds it)
+
+### Stated selection criterion   (design gate only, every round)
+"<quoted from the artifacts>" | none stated
+
+### Prior change requests   (design gate, only when prior-reports.sh listed a report)
+- <report file> #<n>: "<quoted verbatim>" — RESOLVED (<evidence or reason>) | UNRESOLVED
+
+(Built from the script's output; an orchestrator summary never replaces it.)
+
+### Criterion drift   (design gate, only when prior-reports.sh listed a report)
+<unchanged, or the old and new criterion and refinement | substitution, or earlier criterion not recorded>
 
 ### Verdict: CONFIRM | REFUTE
 
