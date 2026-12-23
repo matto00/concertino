@@ -6,14 +6,16 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/task/run-
 BRANCH: task/run-fixture-ledger-teardown/CON-157
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
-CYCLE: 2
-LAST_EVAL_VERDICT: FAIL
-LAST_EVAL_REPORT: openspec/changes/run-fixture-ledger/evaluation-2.md
-LAST_SKEPTIC_VERDICT: CONFIRM (design, round 2)
+PHASE: Delivery
+EVAL_CYCLES: 1
+EXECUTOR_RUNS: 5
+RESUME_3: 2026-12-23, escalation CON-157-1798017037335-66abfc answered resume-delivery by the owner (cli). Merge origin/main 1f28b17 (no rebase, no force-push), evaluator, fresh final skeptic, push, green CI, then hand back PR 170 unmerged. No auditor, no Phase 4. Supersedes RESUME_2 and PENDING_ESCALATION below (resolved).
+LAST_EVAL_VERDICT: PASS (on 7a0e2d4, merge of 1f28b17)
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-22-run-fixture-ledger/evaluation-6.md
+LAST_SKEPTIC_VERDICT: CONFIRM (final, skeptic-final-4.md on 7a0e2d4)
 DEV_PORT: 5404
 BACKEND_PORT: 8311
-AGENT_MERGE: true
+AGENT_MERGE: false
 TICKET_TYPE: feature
 DESIGN_QUESTIONS: null
 SPEED: default
@@ -24,7 +26,8 @@ DEBUG_ATTEMPTS: 2
 MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
 SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
-PENDING_ESCALATION: null
+PENDING_ESCALATION: {"question":"PARKED at Delivery: PR 170 (head bfbad6f) conflicts with main after CON-211 (a7be188) merged; one conflict, test/scripts/cleanup.test.sh. How should it resume?","options":["executor merges origin/main and resolves, then evaluator and fresh final skeptic re-run, then auditor","halt"],"context_ref":"https://github.com/matto00/concertino/pull/170","raised_at":null,"kind":"blocker"}
+CURRENT_PHASE_NOTE: Delivery; PR 170 open and unmerged; PR CI run 51196678794 success on bfbad6f. The PR-link Linear comment is now due: "PR: https://github.com/matto00/concertino/pull/170". The OPEN_EVAL_FINDINGS list below is resolved (evaluation-4 PASS).
 RESUME_DECISION: option 1 (executor fixes package.json, fresh evaluator runs npm test as written; stalled PIDs are left alone)
 EVAL_PASS: cycle 3, evaluation-4.md, head 178a543
 SKEPTIC_CYCLE: 1
@@ -33,8 +36,8 @@ LAST_FINAL_GATE_VERDICT: CONFIRM
 LEFTOVER_PIDS (evaluator-started, stalled, not killed): 1587701 1587721 1607512 1607596 1607705 1607707
 EVAL_STATE: cycle 2 FAIL (evaluation-2.md); evaluation-3.md is ESCALATION on f7886a6, no PASS yet
 CONSTRAINTS: [{"id":"C1","text":"No Linear write tool may be called for the rest of this run; record intended changes under LINEAR_SKIPPED.","agreed_at":"planning","retired":false}]
-CONSTRAINT_REVIEWS: [{"gate":"planning","round":1,"verdict":"n/a","promoted":["C1"]},{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 3
+CONSTRAINT_REVIEWS: [{"gate":"planning","round":1,"verdict":"n/a","promoted":["C1"]},{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"final","round":4,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 5
 LINEAR_SKIPPED:
 - status Backlog -> In Progress (at Setup; refused by auto mode, then skipped on instruction)
 - comment with the PR link (at Delivery): not due, no PR yet
