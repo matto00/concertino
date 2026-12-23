@@ -1,0 +1,8 @@
+- `lib/cli/render.js` — new `longCommandRule` block: one source for the long-command rule, with Claude Code and neutral (Codex, OpenCode) wording
+- `core/roles/orchestrator.md` — "Long commands" section; `await-sentinel.sh` example bound changed from 900 to 540
+- `core/roles/executor.md` — "Long commands" section
+- `core/roles/evaluator.md` — "Long commands" section
+- `core/roles/skeptic.md` — "Long commands" section
+- `core/roles/auditor.md` — "Long commands" section; merge re-run text now waits on a running `merge-pr.sh` and re-runs only a killed or unreported one
+- `test/long-command-timeouts.test.js` — new test over synced consumers for all three harnesses
+- `test/scripts/auditor-render.test.sh` — d.25 ignores the "Long commands" section, which names `gh pr checks --watch`

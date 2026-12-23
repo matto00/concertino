@@ -28,6 +28,12 @@ All file edits, commands, and commits happen inside `WORKTREE_PATH`.
 
 ---
 
+## Long commands
+
+{{block:longCommandRule}}
+
+---
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}

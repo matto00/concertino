@@ -152,7 +152,10 @@ for pair in \
   hasnt "d.22 $H orchestrator no longer says the flag is for that path only" 'only on that path' "$O"
   hasnt "d.23 $H orchestrator no longer says the script only reads" 'the script only reads' "$O"
   has "d.24 $H orchestrator: RACED look is bounded to 3 rounds" 'at most 3 rounds' "$O"
-  hasnt "d.25 $H orchestrator: no gh pr checks for a base commit" 'gh pr checks' "$O"
+  # CON-184: the "Long commands" section names `gh pr checks --watch` in its
+  # command list; that is not a way to check a base commit, so leave it out.
+  awk '/^## /{skip = ($0 == "## Long commands")} !skip' "$O" > "$OUT/orchestrator-no-long.md"
+  hasnt "d.25 $H orchestrator: no gh pr checks for a base commit" 'gh pr checks' "$OUT/orchestrator-no-long.md"
   has "d.26 $H orchestrator: RACE-CHECK unknown has its own text" 'RACE-CHECK unknown' "$O"
   has "d.27 $H orchestrator: reports no CI on that commit as such" 'no CI on that commit' "$O"
   has "d.28 $H orchestrator: ESCALATE after a possible merge checks the PR first" "check the PR's state first" "$O"

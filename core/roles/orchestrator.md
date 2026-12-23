@@ -12,6 +12,12 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 
 ---
 
+## Long commands
+
+{{block:longCommandRule}}
+
+---
+
 ## Input
 
 - `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
@@ -94,8 +100,11 @@ Concrete invocation, bounded to this repo's own Execution-cycle budget
 rather than an arbitrarily large number:
 
 ```
-scripts/concertino/await-sentinel.sh /tmp/exec-cycle-2.sentinel 900
+scripts/concertino/await-sentinel.sh /tmp/exec-cycle-2.sentinel 540
 ```
+
+Give that call the long per-call timeout from "Long commands" above, and repeat
+it while it times out: a longer bound would outlast one foreground call.
 
 `await-sentinel.sh` itself hard-caps `TIMEOUT_SEC` at 1800s (30 minutes,
 `AWAIT_SENTINEL_MAX_TIMEOUT_SEC` overrides it) — pick a bound well under
