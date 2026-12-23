@@ -1521,7 +1521,7 @@ rm -rf "$REPO"
 # ===========================================================================
 echo "  (CON-215 cases run as uid $(id -u); the read-only and /dev/full cases are skipped as root)"
 
-log_lines() { find "$1/.concertino" -name events.jsonl -type f 2>/dev/null | xargs -r cat | wc -l | tr -d ' '; }
+log_lines() { al_or_absent "$1" "$1/.concertino" 0 al_tree_lines "$1/.concertino" events.jsonl; }
 
 # nw <description> <repo> <expected-added-lines> -- <command...>
 # Runs the command from inside the repo; asserts non-zero, empty stdout, a
@@ -1534,9 +1534,14 @@ nw() {
   rc=$?
   after="$(log_lines "$repo")"
   check "$desc: exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo no)" "yes"
-  check "$desc: stdout empty" "$(wc -c < "$repo/nw.out" | tr -d ' ')" "0"
+  check "$desc: stdout empty" "$(al_file_bytes "$repo/nw.out")" "0"
   check "$desc: stderr gives a reason" "$([ -s "$repo/nw.err" ] && echo yes || echo no)" "yes"
-  check "$desc: lines added" "$((after - before))" "$added"
+  # No arithmetic on an unread count (CON-217).
+  if al_counted "$before" && al_counted "$after"; then
+    check "$desc: lines added" "$((after - before))" "$added"
+  else
+    bad "$desc: lines added" "could not count the log: before=[$before] after=[$after]"
+  fi
 }
 
 REPO="$(new_repo)"

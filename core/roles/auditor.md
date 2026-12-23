@@ -32,6 +32,10 @@ All commands run inside `WORKTREE_PATH`.
 
 {{block:secretsRule}}
 
+## Long commands
+
+{{block:longCommandRule}}
+
 ## Spawn-cwd guard (CON-174, literal first action)
 
 {{block:cwdGuard}}
@@ -39,7 +43,8 @@ All commands run inside `WORKTREE_PATH`.
 ## Evidence discipline (binding)
 
 Read `WORKTREE_PATH/.concertino/laws/verification-before-completion.md`. It
-governs you: **no verdict without fresh evidence you have read yourself.**
+governs you: **no verdict without fresh evidence you have read yourself.** Its
+R1-R4 rules apply to any check or probe your verdict rests on.
 
 You get exactly **one pass** — unlike the skeptic's bounded REFUTE loops, there
 is no budget to retry you against. A merge condition that fails today (CI
@@ -349,17 +354,20 @@ What the exit code means:
   The pull request merged at a head you did not audit. It is not a `MERGE`:
   put the reason, the head it names and the audited head in the report. The
   script prints no `MERGED` line in that case.
-- **A tool timeout while the script runs** (your tool killed it, you do not
-  know whether it merged): run the same command again. The script reads the
-  PR's state first, and a PR already merged at your audited head reports
-  `MERGED` and exits 0. A re-run is the safe answer; never run `gh pr merge`
-  by hand to find out.
+- **The call returns while the script is still running** (moved to the
+  background): wait for it, as "Long commands" says. Never start it a second
+  time while it runs.
+- **The script was killed, or ended without reporting** (you do not know
+  whether it merged): run the same command again. The script reads the PR's
+  state first, and a PR already merged at your audited head reports `MERGED`
+  and exits 0. A re-run is the safe answer; never run `gh pr merge` by hand to
+  find out.
 - **Counting re-runs.** Every run of the script that ends in `PENDING` (exit
-  3) or in a tool timeout counts. At most **3 runs in total**. A third
-  `PENDING` is `ESCALATE` ("merge did not complete after 3 runs"). A third
-  tool timeout is `ESCALATE` too, and the report says: "the merge did not
-  report back after 3 runs; it may have merged, check the PR's state first".
-  The count never restarts.
+  3), is killed or ends without reporting counts. At most **3 runs in total**.
+  A third `PENDING` is `ESCALATE` ("merge did not complete after 3 runs"). A
+  third run with no report is `ESCALATE` too, and the report says: "the merge
+  did not report back after 3 runs; it may have merged, check the PR's state
+  first". The count never restarts.
 
 ---
 
@@ -472,8 +480,8 @@ Do not reproduce the report — the orchestrator reads it from file.
 - **One pass, no retry loop** *of yourself*. You commit to a single verdict
   from the script results — you do not re-spawn yourself to "check again in
   a bit." The only repeats are the ones named above: the readiness script
-  re-run on `PENDING`, and the merge script re-run on `PENDING` or a tool
-  timeout, 3 runs in total for each. (The scripts' own bounded polling for
+  re-run on `PENDING`, and the merge script re-run on `PENDING` or after it was
+  killed or ended without reporting, 3 runs in total for each. (The scripts' own bounded polling for
   CI/mergeability happens inside one invocation and is not an exception to
   this.) A condition that still fails after the waiting is a fact for a
   human to act on.

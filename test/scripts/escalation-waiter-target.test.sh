@@ -52,11 +52,11 @@ LEFTOVER() { # <repo> <ticket>
 }
 WAIT_DISCARDED() { wait_logged "$1" escalation.answer_discarded; }
 ANSWER() { node "$BIN" answer "$@" >/dev/null 2>&1; }
-ALIVE() { kill -0 "$1" 2>/dev/null && echo yes || echo no; }
+ALIVE() { al_alive "$1"; }
 _gone() { ! kill -0 "$1" 2>/dev/null; }
 # a waiter that does not end is killed, so the `wait` after this cannot hang
 WAIT_GONE() { wait_until "the waiter $1 ended" _gone "$1" || kill -KILL "$1" 2>/dev/null; }
-COUNT_KIND() { grep -c "\"kind\":\"$2\"" "$1" 2>/dev/null || true; }
+COUNT_KIND() { al_or_absent "${REPO:-}" "$1" 0 al_grep_count "$1" -e "\"kind\":\"$2\""; }
 
 echo "emit-event.sh --await takes only its own answer (CON-216)"
 

@@ -24,17 +24,28 @@ PASS=0; FAIL=0
 ok()    { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()   { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
+# lacks <label> <bullet> <needle>: absent from a bullet that was actually read. An
+# empty bullet or the library's token is a failure, not an absence (CON-217).
+lacks() {
+  al_found "$2" || { bad "$1" "could not search: no bullet was read: [$2]"; return; }
+  assert_str_lacks "$1" "$3" "$2"
+}
 
 echo "standalone triage rendering (CON-91 / CON-190)"
 
 extract_standalone_bullet() {
   # Prints the `standalone` bullet's lines (its own line through the line
   # immediately before the next top-level `- **` bullet).
-  awk '
+  # A file that cannot be read, or has no such bullet, gives the library's token.
+  local out
+  out="$(al_run awk '
     /- \*\*`standalone`\*\*/ { grab=1; print; next }
     grab && /^   - \*\*/ { exit }
     grab { print }
-  ' "$1"
+  ' "$1")" || { printf '%s\n' "$out"; return 2; }
+  [ -n "$out" ] || { _al_unknown "no standalone bullet in $1"; return; }
+  printf '%s\n' "$out"
 }
 
 # --- linear fixture ----------------------------------------------------------
@@ -104,7 +115,7 @@ RC=$?
 check "local: sync exits zero" "$RC" "0"
 ORCH="$OUT/.claude/agents/concertino-orchestrator.md"
 BULLET="$(extract_standalone_bullet "$ORCH")"
-[ -n "$BULLET" ] && ok "local: standalone bullet renders" || bad "local: standalone bullet renders" "empty extraction from $ORCH"
+al_found "$BULLET" && ok "local: standalone bullet renders" || bad "local: standalone bullet renders" "empty extraction from $ORCH"
 if printf '%s' "$BULLET" | grep -qF 'next-ticket-id.sh'; then
   ok "local: names the id-allocator script"
 else
@@ -120,11 +131,7 @@ if printf '%s' "$BULLET" | grep -qF 'state: backlog'; then
 else
   bad "local: names the backlog frontmatter state" "not found in: $BULLET"
 fi
-if printf '%s' "$BULLET" | grep -qF 'mcp__linear__save_issue'; then
-  bad "local: does not name the unexecutable Linear MCP call" "unexpectedly found mcp__linear__save_issue in: $BULLET"
-else
-  ok "local: does not name the unexecutable Linear MCP call"
-fi
+lacks "local: does not name the unexecutable Linear MCP call" "$BULLET" 'mcp__linear__save_issue'
 if printf '%s' "$BULLET" | grep -qF 'origin_kind: followup'; then
   ok "local: frontmatter carries origin_kind: followup (CON-190)"
 else
@@ -164,7 +171,7 @@ render_with_label() {
       gates: [{ name: "test", when: "always", command: "true" }],
     }, null, 2));
   ' _ "$1" "$2" "$cfg"
-  node "$ROOT/bin/concertino" sync --out="$out" --config="$cfg" > "$out/sync.txt" 2>&1 || { echo "SYNC-FAILED: $(cat "$out/sync.txt")"; rm -rf "$out"; return; }
+  node "$ROOT/bin/concertino" sync --out="$out" --config="$cfg" > "$out/sync.txt" 2>&1 || { _al_unknown "sync failed: $(< "$out/sync.txt")"; rm -rf "$out"; return 2; }
   extract_standalone_bullet "$out/.claude/agents/concertino-orchestrator.md"
   rm -rf "$out"
 }
@@ -188,16 +195,8 @@ else
 fi
 
 BULLET="$(render_with_label linear '')"
-if printf '%s' "$BULLET" | grep -qF 'addLabels'; then
-  bad "label: linear with no followUpLabel emits no label instruction" "unexpectedly found addLabels in: $BULLET"
-else
-  ok "label: linear with no followUpLabel emits no label instruction"
-fi
-if printf '%s' "$BULLET" | grep -qF 'relatedTo'; then
-  bad "label: linear with no followUpLabel emits no relatedTo instruction" "unexpectedly found relatedTo in: $BULLET"
-else
-  ok "label: linear with no followUpLabel emits no relatedTo instruction"
-fi
+lacks "label: linear with no followUpLabel emits no label instruction" "$BULLET" 'addLabels'
+lacks "label: linear with no followUpLabel emits no relatedTo instruction" "$BULLET" 'relatedTo'
 
 BULLET="$(render_with_label local 'Follow-up')"
 if printf '%s' "$BULLET" | grep -qF 'labels: ["Follow-up"]'; then
@@ -207,11 +206,7 @@ else
 fi
 
 BULLET="$(render_with_label local '')"
-if printf '%s' "$BULLET" | grep -qF 'labels:'; then
-  bad "label: local with no followUpLabel emits no label instruction" "unexpectedly found labels: in: $BULLET"
-else
-  ok "label: local with no followUpLabel emits no label instruction"
-fi
+lacks "label: local with no followUpLabel emits no label instruction" "$BULLET" 'labels:'
 
 echo "  ${PASS} passed, ${FAIL} failed"
 [ "$FAIL" -eq 0 ]

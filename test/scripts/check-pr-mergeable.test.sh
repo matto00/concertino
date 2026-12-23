@@ -24,7 +24,8 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if printf '%s' "$2" | grep -qF "$3"; then ok "$1"; else bad "$1" "expected to find [$3] in: $2"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_str_has "$1" "$3" "$2"; }
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/gate-run.sh"
 
@@ -333,7 +334,7 @@ has "UNKNOWN resolves to CLEAN across a real poll -> PASS" "$OUT12" "PASS"
 # list itself; the mergeable half is always CLEAN so only the CI gate decides.
 # ===========================================================================
 
-lacks() { if printf '%s' "$2" | grep -qF "$3"; then bad "$1" "did NOT expect to find [$3] in: $2"; else ok "$1"; fi; }
+lacks() { assert_str_lacks "$1" "$3" "$2"; }
 
 # ci_case <rollup-json> : fresh repo + mock dir, CLEAN mergeability.
 ci_case() {

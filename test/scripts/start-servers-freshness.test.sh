@@ -20,7 +20,8 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-alive(){ kill -0 "$1" 2>/dev/null && echo yes || echo no; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+alive(){ al_alive "$1"; }
 
 # new_env: a scratch repository with a linked worktree at $WT.
 new_env() {
@@ -49,10 +50,10 @@ run() {
     "$SCRIPT" "$WT" "${1:-0}" "${2:-0}" ) >"$REPO/out.txt" 2>"$REPO/err.txt"
   RC=$?
 }
-pid_of()  { tr -dc '0-9' <"$PIDS_DIR/$1.pid" 2>/dev/null; }
+pid_of()  { al_file_digits "${PIDS_DIR:-}/$1.pid"; }
 serves()  { curl -sf "$1" 2>/dev/null; }
-reused()  { grep -c "^note: $1 reusing .*launch record matches (code fingerprint [0-9a-f]\{12\}, listener pid [0-9]*)$" "$REPO/err.txt"; }
-errs()    { grep -c -- "$1" "$REPO/err.txt"; }
+reused()  { al_grep_count "${REPO:-}/err.txt" -e "^note: $1 reusing .*launch record matches (code fingerprint [0-9a-f]\{12\}, listener pid [0-9]*)$"; }
+errs()    { al_grep_count "${REPO:-}/err.txt" -e "$1"; }
 last_status() {
   tail -n 1 "$REPO/.concertino/runs/HEL-1/events.jsonl" \
     | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).status)'

@@ -12,6 +12,12 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 
 ---
 
+## Long commands
+
+{{block:longCommandRule}}
+
+---
+
 ## Input
 
 - `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
@@ -94,8 +100,11 @@ Concrete invocation, bounded to this repo's own Execution-cycle budget
 rather than an arbitrarily large number:
 
 ```
-scripts/concertino/await-sentinel.sh /tmp/exec-cycle-2.sentinel 900
+scripts/concertino/await-sentinel.sh /tmp/exec-cycle-2.sentinel 540
 ```
+
+Give that call the long per-call timeout from "Long commands" above, and repeat
+it while it times out: a longer bound would outlast one foreground call.
 
 `await-sentinel.sh` itself hard-caps `TIMEOUT_SEC` at 1800s (30 minutes,
 `AWAIT_SENTINEL_MAX_TIMEOUT_SEC` overrides it) — pick a bound well under
@@ -762,6 +771,10 @@ from memory:
      verdict, is what lets the run's PR be opened and merged without a design
      `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves a run an
      owner chose to proceed with unable to open a PR.
+   - **Do not brief the next skeptic on earlier objections (CON-199).** It reads
+     every earlier report itself. Never restate, summarize or answer them in a
+     design-gate spawn input as a substitute for the reports. You may add context
+     about what you changed, labelled as your claim.
    - **Methodology-carryover (CON-161): record this verdict immediately, before
      re-running the gate or resuming the executor — never defer.** Increment
      `workflow-state.md`'s `SKEPTIC_VERDICTS_TOTAL` and append one

@@ -16,12 +16,19 @@ export NO_COLOR=1
 unset FORCE_COLOR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 PASS=0; FAIL=0
 ok()    { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()   { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 has()   { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "[$3] not in: ${2:0:300}" ;; esac; }
-hasnt() { case "$2" in *"$3"*) bad "$1" "[$3] found in: ${2:0:300}" ;; *) ok "$1" ;; esac; }
+# An absent needle proves nothing in text that was never read: an empty string or
+# the library's token is a failure. Read files through `al_run cat`, which
+# yields the token when any of them cannot be read (CON-217).
+hasnt() {
+  al_found "$2" || { bad "$1" "could not search: the text was not read: [${2:0:300}]"; return; }
+  case "$2" in *"$3"*) bad "$1" "[$3] found in: ${2:0:300}" ;; *) ok "$1" ;; esac
+}
 
 echo "follow-up-policy-render.test.sh (CON-295)"
 
@@ -44,7 +51,8 @@ sync_to() {
   cp "$1" "$2/concertino.config.json"
   node "$ROOT/bin/concertino" sync --out="$2" --config="$2/concertino.config.json" ${3:+--core="$3"} >"$2/.sync.log" 2>&1
 }
-manifest_has() { node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.exit(m.rendered.includes(process.argv[2])?0:1)' "$1/scripts/concertino/.instrumentation-manifest.json" "$2"; }
+# Prints yes or no; a manifest that cannot be read is neither (CON-217).
+manifest_has() { al_run node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(m.rendered.includes(process.argv[2])?"yes":"no")' "$1/scripts/concertino/.instrumentation-manifest.json" "$2"; }
 
 # A core with the three follow-up blocks cut out of the orchestrator text.
 STRIPPED="$(mktemp -d)/core"
@@ -83,8 +91,8 @@ for provider in linear github local; do
     check "1.$provider.$label unset: no rendered file names the policy" \
       "$(grep -l "follow-up-policy" "$A"/.claude/agents/*.md "$A"/.codex/roles/*.md "$A"/.opencode/agents/*.md "$A/.claude/settings.json" "$A/scripts/concertino/speeds.json" 2>/dev/null | wc -l | tr -d ' ')" "0"
     check "1.$provider.$label unset: the env file does not name the policy" "$(grep -q "follow-up-policy" "$A/scripts/concertino/.concertino.env" && echo yes || echo no)" "no"
-    hasnt "1.$provider.$label unset: no save_issue in the hook matcher" "$(cat "$A/.claude/settings.json")" "save_issue"
-    check "1.$provider.$label unset: the manifest does not list a policy file" "$(manifest_has "$A" scripts/concertino/follow-up-policy.json && echo yes || echo no)" "no"
+    hasnt "1.$provider.$label unset: no save_issue in the hook matcher" "$(al_run cat "$A/.claude/settings.json")" "save_issue"
+    check "1.$provider.$label unset: the manifest does not list a policy file" "$(manifest_has "$A" scripts/concertino/follow-up-policy.json)" "no"
     # The shared script is copied either way, and runs with nothing to apply.
     check "1.$provider.$label unset: the script is copied and dispatch passes" \
       "$(cd "$A" && node scripts/concertino/follow-up-policy.cjs dispatch CON-5 2>&1)" "PASS no follow-up policy is configured"
@@ -105,7 +113,7 @@ for provider in linear github; do
   check "2.$provider the policy file has the provider kind" "$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).kind)' "$P")" "$provider"
   check "2.$provider the policy file has the marker and the labels" \
     "$(node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log([d.generatedBy,d.followUpLabel,d.parkedLabel,d.parkPriorities.join("+"),d.neverParkLabels.join("+")].join("|"))' "$P")" "concertino sync|Follow-up|parked|none+low|Bug"
-  check "2.$provider the manifest lists the policy file (so worktrees get it)" "$(manifest_has "$S" scripts/concertino/follow-up-policy.json && echo yes || echo no)" "yes"
+  check "2.$provider the manifest lists the policy file (so worktrees get it)" "$(manifest_has "$S" scripts/concertino/follow-up-policy.json)" "yes"
   DIFF2="$(node "$ROOT/bin/concertino" diff --out="$S" --config="$S/concertino.config.json" 2>&1)"
   hasnt "2.$provider diff after the sync shows nothing new or changed" "$DIFF2" "(new file)"
   check "2.$provider diff after the sync: 0 changed 0 new" "$(printf '%s' "$DIFF2" | grep -c '0 changed.*0 new')" "1"
@@ -154,9 +162,9 @@ for provider in linear github; do
     "$(awk '/Dispatch check \(follow-up policy\)/{d=NR} /Check for a per-ticket harness override/{h=NR} END{print (d>0 && h>d) ? "before" : "after"}' "$S/.claude/agents/concertino-orchestrator.md")" "before"
   has "2.$provider codex role carries it too" "$(cat "$S/.codex/roles/concertino-orchestrator.md")" 'follow-up-policy.cjs dispatch "$TICKET_ID"'
   has "2.$provider opencode agent carries it too" "$(cat "$S/.opencode/agents/concertino-orchestrator.md")" 'follow-up-policy.cjs dispatch "$TICKET_ID"'
-  hasnt "2.$provider no block token is left in any rendered file" "$(cat "$S"/.claude/agents/*.md "$S"/.codex/roles/*.md "$S"/.opencode/agents/*.md)" "{{block:"
+  hasnt "2.$provider no block token is left in any rendered file" "$(al_run cat "$S"/.claude/agents/*.md "$S"/.codex/roles/*.md "$S"/.opencode/agents/*.md)" "{{block:"
 
-  SETTINGS="$(cat "$S/.claude/settings.json")"
+  SETTINGS="$(al_run cat "$S/.claude/settings.json")"
   if [ "$provider" = linear ]; then
     has "2.$provider matcher holds both save_issue names" "$SETTINGS" '|mcp__linear__save_issue|mcp__claude_ai_Linear__save_issue"'
   else
@@ -176,9 +184,9 @@ for provider in linear github; do
   has "2.$provider diff after removing the policy says sync would remove the file" "$DIFF3" "would remove it"
   node "$ROOT/bin/concertino" sync --out="$S" --config="$S/concertino.config.json" >"$S/.sync.log" 2>&1
   check "2.$provider policy removed: the policy file is gone" "$([ -e "$P" ] && echo yes || echo no)" "no"
-  check "2.$provider policy removed: the manifest no longer lists it" "$(manifest_has "$S" scripts/concertino/follow-up-policy.json && echo yes || echo no)" "no"
-  hasnt "2.$provider policy removed: the matcher is back" "$(cat "$S/.claude/settings.json")" "save_issue"
-  hasnt "2.$provider policy removed: the orchestrator no longer names the policy" "$(cat "$S/.claude/agents/concertino-orchestrator.md")" "follow-up-policy"
+  check "2.$provider policy removed: the manifest no longer lists it" "$(manifest_has "$S" scripts/concertino/follow-up-policy.json)" "no"
+  hasnt "2.$provider policy removed: the matcher is back" "$(al_run cat "$S/.claude/settings.json")" "save_issue"
+  hasnt "2.$provider policy removed: the orchestrator no longer names the policy" "$(al_run cat "$S/.claude/agents/concertino-orchestrator.md")" "follow-up-policy"
   check "2.$provider policy removed: dispatch is no longer restricted" "$(cd "$S" && node scripts/concertino/follow-up-policy.cjs dispatch CON-5 2>&1)" "PASS no follow-up policy is configured"
 
   # a file at that path that is not ours is never removed

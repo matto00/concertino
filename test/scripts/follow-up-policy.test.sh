@@ -16,6 +16,7 @@ unset FORCE_COLOR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT/test/scripts/lib/follow-up-fixture.sh"
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 PASS=0; FAIL=0
 ok()    { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()   { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -26,8 +27,8 @@ echo "follow-up-policy: setup-worktree.sh (CON-295)"
 
 # --- nothing is left behind, and the other ways a lookup can end ----------------
 nothing_left() { # <label> <repo> <ticket>
-  check "$1: no branch" "$(git -C "$2" branch --list 'feature/*' | wc -l | tr -d ' ')" "0"
-  check "$1: no worktree" "$(git -C "$2" worktree list | wc -l | tr -d ' ')" "1"
+  check "$1: no branch" "$(al_output_lines git -C "$2" branch --list 'feature/*')" "0"
+  check "$1: no worktree" "$(al_output_lines git -C "$2" worktree list)" "1"
   check "$1: no event log" "$([ -e "$2/.concertino/runs/$3" ] && echo yes || echo no)" "no"
 }
 

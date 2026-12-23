@@ -24,8 +24,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-lacks(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "did NOT expect [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+lacks(){ assert_lacks "$@"; }
 
 echo "check-agent-merge-permission.sh (CON-88 agent-merge-permission-preflight, CON-236 merge script rule and deny check)"
 
@@ -214,7 +215,7 @@ for loc in local user cfgdir; do
   check "10.$loc an unparseable $loc settings file refuses" "$(failed)" "nonzero"
   has "10.$loc.a says it cannot be parsed" "cannot be parsed as JSON" "$ERR"
   has "10.$loc.b says the owner decides, not sync" "the owner decides" "$ERR"
-  lacks_sync() { if grep -qF 'run `concertino sync`' "$ERR"; then bad "$1" "advised concertino sync"; else ok "$1"; fi; }
+  lacks_sync() { assert_lacks "$1" 'run `concertino sync`' "$ERR"; }
   lacks_sync "10.$loc.c does not advise running sync"
   rm -rf "$REPO" "$ERR"; clear_places
 done

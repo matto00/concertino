@@ -7,7 +7,9 @@ test suite via a real GitHub Actions check, across the declared
 `core/scripts/check-merge-readiness.sh`'s "CI green" condition reflects a
 genuine result instead of passing vacuously on an empty status-check
 rollup.
+
 ## Requirements
+
 ### Requirement: Test suite runs on pull requests and pushes to main
 The system SHALL run a GitHub Actions workflow that executes `npm test` on
 every `pull_request` event targeting `main` and on every `push` to `main`,
@@ -47,3 +49,12 @@ rather than only asserted.
 - **THEN** one matrix job runs `npm test` under the same Node version
   `publish.yml` uses (22)
 
+### Requirement: Each matrix leg reports its own result
+The workflow's test matrix SHALL set `fail-fast: false`, so that a failing leg
+does not cancel the other leg and a `cancelled` check is never produced merely
+because a sibling Node version failed.
+
+#### Scenario: One leg fails
+- **WHEN** `npm test` fails under one Node version of the matrix
+- **THEN** the other version's job runs to completion and reports its own
+  `success` or `failure` conclusion

@@ -22,8 +22,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF -- "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-hasnt(){ if grep -qF -- "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 
 echo "auditor rendering (CON-24 agent-merge-role)"
 
@@ -152,7 +153,10 @@ for pair in \
   hasnt "d.22 $H orchestrator no longer says the flag is for that path only" 'only on that path' "$O"
   hasnt "d.23 $H orchestrator no longer says the script only reads" 'the script only reads' "$O"
   has "d.24 $H orchestrator: RACED look is bounded to 3 rounds" 'at most 3 rounds' "$O"
-  hasnt "d.25 $H orchestrator: no gh pr checks for a base commit" 'gh pr checks' "$O"
+  # CON-184: the "Long commands" section names `gh pr checks --watch` in its
+  # command list; that is not a way to check a base commit, so leave it out.
+  awk '/^## /{skip = ($0 == "## Long commands")} !skip' "$O" > "$OUT/orchestrator-no-long.md"
+  hasnt "d.25 $H orchestrator: no gh pr checks for a base commit" 'gh pr checks' "$OUT/orchestrator-no-long.md"
   has "d.26 $H orchestrator: RACE-CHECK unknown has its own text" 'RACE-CHECK unknown' "$O"
   has "d.27 $H orchestrator: reports no CI on that commit as such" 'no CI on that commit' "$O"
   has "d.28 $H orchestrator: ESCALATE after a possible merge checks the PR first" "check the PR's state first" "$O"

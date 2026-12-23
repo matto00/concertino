@@ -2,30 +2,8 @@
 
 ## Purpose
 cleanup.sh --phase4 deletes the ticket's merged local and remote branch by content-equality against the fetched base, never by merge-ancestry, and only after the worktree using it has been removed.
+
 ## Requirements
-### Requirement: cleanup.sh resolves the ticket branch to delete even when the worktree is already gone
-`core/scripts/cleanup.sh --phase4` SHALL resolve which branch to delete via, in order: (1) when
-`$WORKTREE_PATH` exists, the branch that worktree has checked out, captured before it is removed;
-(2) when `$WORKTREE_PATH` does not exist (an idempotent re-run after a prior partial cleanup left
-the branch behind), a search of local branches by the project's own naming convention (any local
-branch ending in `/<TICKET_ID>`). If step 2 finds zero or more than one matching branch, it SHALL
-NOT guess — it SHALL leave the branch unresolved (`branch_local=skipped`) rather than deleting an
-ambiguous or unconfirmed branch.
-
-#### Scenario: A worktree still present resolves its own checked-out branch
-- **WHEN** `cleanup.sh --phase4` runs and `$WORKTREE_PATH` exists
-- **THEN** the branch to delete is the one that worktree has checked out, captured before removal
-
-#### Scenario: A worktree already gone still resolves the branch by naming convention
-- **WHEN** `cleanup.sh --phase4` runs on a re-run where `$WORKTREE_PATH` no longer exists but a
-  local branch named `.../<TICKET_ID>` still exists
-- **THEN** `cleanup.sh --phase4` resolves that branch and proceeds to the content-equality check,
-  rather than leaving the branch unresolved just because no worktree exists to read it from
-
-#### Scenario: An ambiguous branch match is never guessed at
-- **WHEN** `$WORKTREE_PATH` does not exist and zero, or more than one, local branch matches
-  `.../<TICKET_ID>`
-- **THEN** `cleanup.sh --phase4` reports `branch_local=skipped` and does not attempt any deletion
 
 ### Requirement: cleanup.sh deletes the ticket branch by content-equality, not merge-ancestry
 `core/scripts/cleanup.sh --phase4` SHALL determine whether the ticket branch is safe to delete
@@ -78,3 +56,33 @@ NOT cause the script to exit non-zero.
 - **THEN** the remote-delete attempt fails harmlessly, `branch_remote=fail_or_absent` is reported
   in the `RESULT` line, and the script's exit code is unaffected
 
+### Requirement: cleanup.sh deletes only an exactly identified ticket branch
+`core/scripts/cleanup.sh --phase4` SHALL resolve which branch to delete via, in order: (1) when
+`$WORKTREE_PATH` exists, the branch that worktree has checked out, captured before it is removed;
+(2) when `$WORKTREE_PATH` does not exist, the exact branch recorded for the run: the `branch` of the
+`run.start` events in the ticket's run log whose `worktree` is `$WORKTREE_PATH`. It SHALL NOT
+select a branch by glob, suffix or any other pattern match. Step 2 SHALL resolve only when those
+events name exactly one distinct branch and `refs/heads/<branch>` exists; otherwise it SHALL delete
+no branch, print the reason on stderr, report `branch_local=skipped branch_remote=skipped`, and not
+change its exit status for that reason.
+
+#### Scenario: A worktree still present resolves its own checked-out branch
+- **WHEN** `cleanup.sh --phase4` runs and `$WORKTREE_PATH` exists
+- **THEN** the branch to delete is the one that worktree has checked out, captured before removal
+
+#### Scenario: A worktree already gone resolves the recorded branch only
+- **WHEN** `$WORKTREE_PATH` does not exist, the run log records one branch for it, and another
+  local branch with a similar name also exists
+- **THEN** only the recorded branch proceeds to the content-equality check and the other branch is
+  untouched
+
+#### Scenario: The recorded branch is gone and a look-alike exists
+- **WHEN** `$WORKTREE_PATH` does not exist, the recorded branch no longer exists locally, and one
+  other local branch ends in `/<TICKET_ID>`
+- **THEN** no branch is deleted and the reason is printed
+
+#### Scenario: No record, or conflicting records
+- **WHEN** `$WORKTREE_PATH` does not exist and the run log is missing, has no matching `run.start`,
+  or names more than one distinct branch for that worktree
+- **THEN** `cleanup.sh --phase4` reports `branch_local=skipped`, prints the reason, and does not
+  attempt any deletion

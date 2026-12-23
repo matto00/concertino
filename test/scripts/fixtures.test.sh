@@ -20,8 +20,11 @@ SRC="${FIXTURES_SRC:-$ROOT/core/scripts}"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { case "$OUT" in *"$2"*) ok "$1" ;; *) bad "$1" "expected [$2] in: $OUT" ;; esac; }
-hasnt(){ case "$OUT" in *"$2"*) bad "$1" "unexpected [$2] in: $OUT" ;; *) ok "$1" ;; esac; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+# CON-217: both search the output run() saved (or the file given as $3).
+OUTF="$(mktemp)"
+has()  { assert_has "$1" "$2" "${3:-$OUTF}"; }
+hasnt(){ assert_lacks "$1" "$2" "${3:-$OUTF}"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 there(){ if [ -e "$STORE/$2/$3" ]; then ok "$1"; else bad "$1" "missing from datastore: $2 $3"; fi; }
 gone() { if [ -e "$STORE/$2/$3" ]; then bad "$1" "still in datastore: $2 $3"; else ok "$1"; fi; }
@@ -87,8 +90,9 @@ attribute() { printf '%s\t%s\n' "$2" "$3" >> "$BASE/attributed-$1"; }
 run() {
   local dir="$1"; shift
   OUT="$(cd "$dir" && ./scripts/concertino/fixtures.sh "$@" 2>&1)"; RC=$?
+  printf '%s\n' "$OUT" > "$OUTF"
 }
-ledger() { cat "$MAIN/.concertino/runs/$1/fixtures.tsv" 2>/dev/null; }
+ledger() { al_run cat "$MAIN/.concertino/runs/$1/fixtures.tsv"; }
 
 # --- red arm first: a sweep that has never found residue proves nothing ------
 new_project
@@ -244,6 +248,7 @@ has "that is pass, not none" "RESULT fixtures=pass"
 make_row user u1; attribute CON-1 user u1
 run "$WT1" record CON-1 created user u1
 run "$WT1" check CON-1
+has "check ran to its result" "RESULT fixtures=fail"
 hasnt "a claimed probed id is not unrecorded in check" "UNRECORDED"
 run "$WT1" teardown CON-1
 check "a claimed probed id is removed" "$RC" 0
@@ -318,7 +323,7 @@ make_row user u1
 run "$WT1" record CON-1 created user u1
 OUT="$(cd "$WT1" && echo leaked | ./scripts/concertino/fixtures.sh teardown CON-1 2>&1)"; RC=$?
 check "teardown with piped stdin passes" "$RC" 0
-check "project commands get closed stdin" "$(cat "$BASE/stdin")" ""
+check "project commands get closed stdin" "$(al_run cat "$BASE/stdin")" ""
 
 write_env "CONCERTINO_DEVDATA_DELETE=true" "CONCERTINO_DEVDATA_EXISTS=sleep 60" "CONCERTINO_DEVDATA_TIMEOUT=1"
 make_row user u2

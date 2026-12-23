@@ -26,6 +26,7 @@ ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 skip() { echo "  skip $1"; }
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 
 echo "now-ms"
 
@@ -90,7 +91,7 @@ export STUB_COUNTER="$STUBS/counter" STUB_INSTANTS="$STUBS/instants" STUB_NODE_L
 
 # set_instants <instant>...  (resets the counter and the node log)
 set_instants() { printf '%s\n' "$@" > "$STUB_INSTANTS"; rm -f "$STUB_COUNTER" "$STUB_NODE_LOG"; }
-node_calls() { [ -f "$STUB_NODE_LOG" ] && wc -l < "$STUB_NODE_LOG" | tr -d ' ' || echo 0; }
+node_calls() { al_or_absent "${STUBS:-}" "${STUB_NODE_LOG:-}" 0 al_file_lines "${STUB_NODE_LOG:-}"; }
 
 # clock <mode> [extra env...] : run the shared helper in a fresh bash that has
 # no EPOCHREALTIME, with the stub date (and counting node) first on PATH.

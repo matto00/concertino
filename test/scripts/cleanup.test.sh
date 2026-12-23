@@ -36,8 +36,9 @@ source "$ROOT/core/scripts/lib/now-ms.sh"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()  { grep -qF "$2" "$3" && ok "$1" || bad "$1" "expected to find [$2] in $3"; }
-hasnt(){ grep -qF "$2" "$3" && bad "$1" "unexpectedly found [$2] in $3" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 
 echo "cleanup.sh (fast-forward local main)"
@@ -214,13 +215,13 @@ EOF
 
 # --- already current: silent no-op ------------------------------------------
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/TICK-1"
+WT="$BASE/primary/.concertino/TICK-1"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 check "exits 0 when already current"        "$?"   "0"
 has   "prints READY when already current"   "READY cleaned worktree=" "$OUT"
 hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-hasnt "no note when already current"        "note:" "$ERR"
+hasnt "no fast-forward note when already current" "note: local" "$ERR"
 rm -rf "$BASE"
 
 # --- not checked out anywhere: silent update-ref ----------------------------
@@ -228,7 +229,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"
 git -C "$BASE/primary" checkout -q -b scratch
 advance_remote "$BASE/remote.git"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse refs/heads/main)"
-WT="$BASE/TICK-2"
+WT="$BASE/primary/.concertino/TICK-2"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 RC=$?
@@ -246,7 +247,7 @@ rm -rf "$BASE"
 # --- checked out and clean: silent merge --ff-only --------------------------
 BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
-WT="$BASE/TICK-3"
+WT="$BASE/primary/.concertino/TICK-3"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 RC=$?
@@ -265,7 +266,7 @@ simulate_tui_attached "$BASE/primary"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/TICK-4"
+WT="$BASE/primary/.concertino/TICK-4"
 LOG="$BASE/primary/.concertino/runs/TICK-4/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
@@ -289,7 +290,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"
 simulate_tui_attached "$BASE/primary"
 git -C "$BASE/primary" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m "a local commit origin doesn't have"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/TICK-5"
+WT="$BASE/primary/.concertino/TICK-5"
 LOG="$BASE/primary/.concertino/runs/TICK-5/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
@@ -311,7 +312,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"
 simulate_tui_attached "$BASE/primary"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/TICK-6"
+WT="$BASE/primary/.concertino/TICK-6"
 LOG="$BASE/primary/.concertino/runs/TICK-6/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
@@ -339,7 +340,7 @@ simulate_tui_attached "$BASE/primary"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/TICK-7"
+WT="$BASE/primary/.concertino/TICK-7"
 LOG="$BASE/primary/.concertino/runs/TICK-7/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
@@ -380,7 +381,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"
 simulate_tui_attached "$BASE/primary"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/TICK-8"
+WT="$BASE/primary/.concertino/TICK-8"
 LOG="$BASE/primary/.concertino/runs/TICK-8/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
@@ -428,7 +429,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/TICK-9"
+WT="$BASE/primary/.concertino/TICK-9"
 LOG="$BASE/primary/.concertino/runs/TICK-9/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-9
@@ -461,7 +462,7 @@ rm -rf "$BASE"
 BASE="$(mktemp -d)"; new_pair "$BASE"
 git -C "$BASE/primary" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m "a local commit origin doesn't have"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/TICK-10"
+WT="$BASE/primary/.concertino/TICK-10"
 LOG="$BASE/primary/.concertino/runs/TICK-10/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-10
@@ -484,7 +485,7 @@ rm -rf "$BASE"
 BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/TICK-11"
+WT="$BASE/primary/.concertino/TICK-11"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 START_MS=$(now_ms)
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-11
@@ -506,7 +507,7 @@ rm -rf "$BASE"
 BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/TICK-12"
+WT="$BASE/primary/.concertino/TICK-12"
 LOG="$BASE/primary/.concertino/runs/TICK-12/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 simulate_tui_attached "$BASE/primary"
@@ -562,7 +563,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"; new_fakebin "$BASE"
 git -C "$BASE/primary" checkout -q -b scratch
 advance_remote "$BASE/remote.git"
 fake_event "$BASE/primary" TICK-88 run.start
-WT="$BASE/TICK-30"
+WT="$BASE/primary/.concertino/TICK-30"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-30 "$BASE/fakebin"
 check "exits 0 (sync skipped for a live run)" "$?" "0"
@@ -585,7 +586,7 @@ fake_event "$BASE/primary" TICK-88 run.end
 # (cleanup.sh is what writes its run.end, later) — it must never count itself
 # as "another live run" and self-block the render.
 fake_event "$BASE/primary" TICK-31 run.start
-WT="$BASE/TICK-31"
+WT="$BASE/primary/.concertino/TICK-31"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-31 "$BASE/fakebin"
 check "exits 0 (sync proceeds)" "$?" "0"
@@ -612,7 +613,7 @@ git -C "$BASE/primary" checkout -q -b scratch
 advance_remote "$BASE/remote.git"
 STALE_TS=$(( ($(date +%s) - 7 * 3600) * 1000 ))  # 7h old > default 6h window
 fake_event "$BASE/primary" TICK-88 run.start "$STALE_TS"
-WT="$BASE/TICK-32"
+WT="$BASE/primary/.concertino/TICK-32"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-32 "$BASE/fakebin"
 check "exits 0 (stale run, sync proceeds)" "$?" "0"
@@ -628,7 +629,7 @@ git -C "$BASE/primary" checkout -q -b scratch
 advance_remote "$BASE/remote.git"
 RECENT_TS=$(( ($(date +%s) - 5 * 3600) * 1000 ))  # 5h old < default 6h window
 fake_event "$BASE/primary" TICK-88 run.start "$RECENT_TS"
-WT="$BASE/TICK-33"
+WT="$BASE/primary/.concertino/TICK-33"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-33 "$BASE/fakebin"
 check "exits 0 (recent run, sync skipped)" "$?" "0"
@@ -646,7 +647,7 @@ advance_remote "$BASE/remote.git"
 OLD_TS=$(( ($(date +%s) - 100 * 3600) * 1000 ))  # far in the past
 fake_event "$BASE/primary" TICK-88 run.start "$OLD_TS"
 fake_event "$BASE/primary" TICK-88 run.end "$OLD_TS"
-WT="$BASE/TICK-34"
+WT="$BASE/primary/.concertino/TICK-34"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-34 "$BASE/fakebin"
 check "exits 0 (completed run with old t, sync proceeds)" "$?" "0"
@@ -673,7 +674,7 @@ fake_event "$BASE/primary" TICK-88 run.start
 mkdir -p "$BASE/primary/.concertino/runs/TICK-88"
 printf '{"t":%s,"kind":"run.end","project":"p","ticket":"TICK-88","role":"orchestrator","status":"escalated"}\n' \
   "$(($(date +%s) * 1000))" >> "$BASE/primary/.concertino/runs/TICK-88/events.jsonl"
-WT="$BASE/TICK-36"
+WT="$BASE/primary/.concertino/TICK-36"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-36 "$BASE/fakebin"
 check "exits 0 (escalated-but-live run, sync still skipped)" "$?" "0"
@@ -693,7 +694,7 @@ printf '{"t":%s,"kind":"run.end","project":"p","ticket":"TICK-89","role":"orches
   "$(($(date +%s) * 1000))" >> "$BASE/primary/.concertino/runs/TICK-89/events.jsonl"
 printf '{"t":%s,"kind":"run.end","project":"p","ticket":"TICK-89","role":"script","status":"delivered"}\n' \
   "$(($(date +%s) * 1000 + 1))" >> "$BASE/primary/.concertino/runs/TICK-89/events.jsonl"
-WT="$BASE/TICK-37"
+WT="$BASE/primary/.concertino/TICK-37"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-37 "$BASE/fakebin"
 check "exits 0 (resumed run later delivered, sync proceeds)" "$?" "0"
@@ -713,7 +714,7 @@ advance_remote "$BASE/remote.git"
 fake_event "$BASE/primary" TICK-90 run.start
 fake_event "$BASE/primary" TICK-90 run.end
 fake_event "$BASE/primary" TICK-90 run.start
-WT="$BASE/TICK-38"
+WT="$BASE/primary/.concertino/TICK-38"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-38 "$BASE/fakebin"
 check "exits 0 (re-run of an already-delivered ticket, sync still skipped)" "$?" "0"
@@ -729,7 +730,7 @@ git -C "$BASE/primary" checkout -q -b scratch
 advance_remote "$BASE/remote.git"
 JUST_OUTSIDE_1H_TS=$(( ($(date +%s) - 90 * 60) * 1000 ))  # 1.5h old
 fake_event "$BASE/primary" TICK-88 run.start "$JUST_OUTSIDE_1H_TS"
-WT="$BASE/TICK-35"
+WT="$BASE/primary/.concertino/TICK-35"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 ( cd "$BASE/primary" && PATH="$BASE/fakebin:$PATH" CONCERTINO_LIVE_RUN_STALE_HOURS=1 \
   bash scripts/concertino/cleanup.sh --phase4 "$WT" "" "" TICK-35 ) > "$OUT" 2> "$ERR"
@@ -752,7 +753,7 @@ printf '{"kind":"run.start","project":"p","ticket":"TICK-88","role":"script"}\n'
   >> "$BASE/primary/.concertino/runs/TICK-88/events.jsonl"
 printf '{"kind":"run.progress","project":"p","ticket":"TICK-88"\n' \
   >> "$BASE/primary/.concertino/runs/TICK-88/events.jsonl"  # torn/unparsable trailing line, no "t"
-WT="$BASE/TICK-36"
+WT="$BASE/primary/.concertino/TICK-36"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-36 "$BASE/fakebin"
 check "exits 0 (unparsable last t, fails closed to live)" "$?" "0"
@@ -771,7 +772,7 @@ rm -rf "$BASE"
 
 # --- explicit ticket + non-ticket basename: run.end lands, correctly tagged -
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/local-llm-harnesses"
+WT="$BASE/primary/.concertino/local-llm-harnesses"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-9
 check "exits 0 (explicit ticket, non-ticket basename)" "$?" "0"
@@ -783,7 +784,7 @@ rm -rf "$BASE"
 
 # --- no explicit ticket, ticket-shaped basename: inference fallback holds ---
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/TICK-10"
+WT="$BASE/primary/.concertino/TICK-10"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 check "exits 0 (basename-inference fallback)" "$?" "0"
@@ -793,7 +794,7 @@ rm -rf "$BASE"
 
 # --- no explicit ticket, non-ticket basename: no silent drop — loud warning -
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/local-llm-harnesses"
+WT="$BASE/primary/.concertino/local-llm-harnesses"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
 check "still exits 0 when run.end cannot be tagged" "$?" "0"
@@ -818,12 +819,13 @@ echo "cleanup.sh (CON-131: failure visibility + branch deletion)"
 # --- puts RESULT on stderr specifically (never stdout).                   --
 BASE="$(mktemp -d)"; new_pair "$BASE"
 git -C "$BASE/primary" config core.bare true
-WT="$BASE/nonexistent-worktree"
+WT="$BASE/primary/.concertino/nonexistent-worktree"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_streams "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1311
 RC=$?
 [ "$RC" -ne 0 ] && ok "forced git failure exits non-zero" || bad "forced git failure exits non-zero" "got exit 0"
-has   "names the failing command" "FAILED resolve repo root" "$ERR"
+has   "names the failing step" "cannot derive the repository root from" "$ERR"
+has   "names the failing command" "rev-parse --show-toplevel" "$ERR"
 has   "isolates the git stderr" "this operation must be run in a work tree" "$ERR"
 hasnt "never prints READY on a forced git failure" "READY cleaned worktree=" "$OUT"
 hasnt "RESULT never leaks onto stdout" "RESULT " "$OUT"
@@ -863,39 +865,119 @@ check "the unmerged branch still exists" \
   "$(git -C "$BASE/primary" branch --list "bug/x/TICK-1313" | tr -d ' *+')" "bug/x/TICK-1313"
 rm -rf "$BASE"
 
-# --- 6.4: worktree already absent (removed out-of-band), branch resolved --
-# --- via the naming-convention fallback and still deleted.                --
-BASE="$(mktemp -d)"; new_pair "$BASE"
-WT="$BASE/wt-gone"
-new_worktree "$BASE/primary" "bug/x/TICK-1314" "$WT"
-squash_merge_into_main "$BASE/primary" "bug/x/TICK-1314"
-rm -rf "$WT"
-git -C "$BASE/primary" worktree prune 2>/dev/null || true
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1314
-check "exits 0 (worktree already absent, branch resolved by naming convention)" "$?" "0"
-has  "RESULT worktree=ok (already absent)" "worktree=ok" "$ERR"
-has  "RESULT branch_local=ok (naming-convention fallback)" "branch_local=ok" "$ERR"
-check "the branch resolved via naming convention is actually gone" \
-  "$(git -C "$BASE/primary" branch --list "bug/x/TICK-1314" | tr -d ' ')" ""
+# --- CON-205: worktree already absent. Only the exact branch recorded by the
+# --- run's run.start events may be deleted; anything else declines.       --
+
+record_start() {
+  # $1=repo $2=ticket $3=branch $4=worktree path: the run's own record,
+  # written by the real emitter, as setup-worktree.sh does.
+  ( cd "$1" && CONCERTINO_ROLE=script bash scripts/concertino/emit-event.sh \
+      run.start "ticket=$2" "branch=$3" "worktree=$4" >/dev/null )
+}
+
+drop_worktree() {
+  # Removes a worktree out-of-band, leaving its branch behind.
+  rm -rf "$2"
+  git -C "$1" worktree prune
+}
+
+branch_in() {
+  # $1=repository (checkout or bare remote) $2=branch: prints it if present.
+  # Full refname stripped here, so a same-named tag cannot lengthen it.
+  al_run git -C "$1" for-each-ref --format='%(refname:lstrip=2)' "refs/heads/$2"
+}
+
+new_gone() {
+  # $1=base $2=ticket. A squash-merged, pushed branch bug/x/$2 whose worktree
+  # is gone. Sets P, WT, OUT, ERR.
+  new_pair "$1"
+  P="$1/primary"; WT="$P/.concertino/wt-$2"; OUT="$1/out.txt"; ERR="$1/err.txt"
+  new_worktree "$P" "bug/x/$2" "$WT"
+  git -C "$P" push -q origin "bug/x/$2"
+  squash_merge_into_main "$P" "bug/x/$2"
+  drop_worktree "$P" "$WT"
+}
+
+add_lookalike() {
+  # $1=repo $2=branch. Identical to main (passes the content guard), pushed.
+  git -C "$1" branch "$2" main
+  git -C "$1" push -q origin "$2"
+}
+
+declined() {
+  # $1=label $2=rc $3=reason. The look-alike task/b/$T must survive.
+  check "$1: exits 0" "$2" "0"
+  has "$1: branch skipped" "branch_local=skipped branch_remote=skipped" "$ERR"
+  has "$1: reason printed" "cleanup.sh: note: not deleting a branch for ${T}: $3" "$ERR"
+  check "$1: look-alike kept locally" "$(branch_in "$P" "task/b/$T")" "task/b/$T"
+  check "$1: look-alike kept on the remote" \
+    "$(branch_in "${P%/primary}/remote.git" "task/b/$T")" "task/b/$T"
+}
+
+# Recorded branch plus a similarly named one: only the recorded one goes. The
+# recorded path carries a trailing slash, which must still match.
+BASE="$(mktemp -d)"; T=TICK-1314; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT/"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+check "recorded branch: exits 0" "$?" "0"
+has  "recorded branch: worktree=ok (already absent)" "worktree=ok" "$ERR"
+has  "recorded branch: deleted locally and remotely" "branch_local=ok branch_remote=ok" "$ERR"
+check "recorded branch: gone locally" "$(branch_in "$P" "bug/x/$T")" ""
+check "recorded branch: gone on the remote" "$(branch_in "$BASE/remote.git" "bug/x/$T")" ""
+check "similar branch: kept locally" "$(branch_in "$P" "task/b/$T")" "task/b/$T"
+check "similar branch: kept on the remote" "$(branch_in "$BASE/remote.git" "task/b/$T")" "task/b/$T"
 rm -rf "$BASE"
 
-# --- 6.5: naming-convention fallback with MULTIPLE matches reports skipped-
-# --- and deletes neither branch (never guesses at an ambiguous match).    --
+# Recorded branch already gone, one look-alike left.
+BASE="$(mktemp -d)"; T=TICK-1315; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+git -C "$P" branch -q -D "bug/x/$T"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "recorded branch gone" "$?" "recorded branch does not exist locally: bug/x/$T"
+rm -rf "$BASE"
+
+# No run log at all.
+BASE="$(mktemp -d)"; T=TICK-1321; new_gone "$BASE" "$T"
+git -C "$P" branch -q -D "bug/x/$T"
+add_lookalike "$P" "task/b/$T"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "no run log" "$?" "no run log at"
+rm -rf "$BASE"
+
+# A run.start only for a different worktree path.
+BASE="$(mktemp -d)"; T=TICK-1322; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "task/b/$T" "$P/.concertino/elsewhere"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "record for another worktree" "$?" "no run.start in"
+check "record for another worktree: ticket branch kept" "$(branch_in "$P" "bug/x/$T")" "bug/x/$T"
+rm -rf "$BASE"
+
+# Two different branches recorded for this worktree.
+BASE="$(mktemp -d)"; T=TICK-1323; new_gone "$BASE" "$T"
+add_lookalike "$P" "task/b/$T"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+record_start "$P" "$T" "task/b/$T" "$WT"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+declined "conflicting records" "$?" "$P/.concertino/runs/$T/events.jsonl records more than one branch"
+check "conflicting records: other recorded branch kept" "$(branch_in "$P" "bug/x/$T")" "bug/x/$T"
+rm -rf "$BASE"
+
+# The recorded branch still has unmerged content: the content guard holds. A
+# same-named tag on main must not be what gets compared.
 BASE="$(mktemp -d)"; new_pair "$BASE"
-WT1="$BASE/wt-amb1"
-new_worktree "$BASE/primary" "bug/a/TICK-1315" "$WT1"
-git -C "$BASE/primary" branch "task/b/TICK-1315" main >/dev/null 2>&1
-rm -rf "$WT1"
-git -C "$BASE/primary" worktree prune 2>/dev/null || true
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT1" "$OUT" "$ERR" TICK-1315
-check "exits 0 (ambiguous naming-convention match)" "$?" "0"
-has  "RESULT branch_local=skipped (ambiguous match)" "branch_local=skipped" "$ERR"
-check "neither ambiguously-matching branch is deleted (first)" \
-  "$(git -C "$BASE/primary" branch --list "bug/a/TICK-1315" | tr -d ' *+')" "bug/a/TICK-1315"
-check "neither ambiguously-matching branch is deleted (second)" \
-  "$(git -C "$BASE/primary" branch --list "task/b/TICK-1315" | tr -d ' *+')" "task/b/TICK-1315"
+P="$BASE/primary"; T=TICK-1324; WT="$P/.concertino/wt-$T"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+new_worktree "$P" "bug/x/$T" "$WT"
+drop_worktree "$P" "$WT"
+record_start "$P" "$T" "bug/x/$T" "$WT"
+git -C "$P" tag "bug/x/$T" main
+run_cleanup "$P" "$WT" "$OUT" "$ERR" "$T"
+check "unmerged recorded branch: exits 0" "$?" "0"
+has  "unmerged recorded branch: skipped" "branch_local=skipped branch_remote=skipped" "$ERR"
+check "unmerged recorded branch: still exists" \
+  "$(git -C "$P" show-ref --verify --quiet "refs/heads/bug/x/$T" && echo present || echo absent)" "present"
 rm -rf "$BASE"
 
 # --- 6.6: local main diverged/dirty still exits 0 (the deliberately       --
@@ -1020,7 +1102,7 @@ BASE="$(mktemp -d)"; new_pair "$BASE"; new_fakebin "$BASE"
 # taken when base is not checked out moves the ref only, leaving the file
 # unchanged — that shape cannot exercise this bug at all.
 advance_remote_adding_env "$BASE/remote.git" "CONCERTINO_CLEANUP_SKIP_SYNC=1"
-WT="$BASE/TICK-40"
+WT="$BASE/primary/.concertino/TICK-40"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-40 "$BASE/fakebin"
 check "exits 0 (gate arrived via the fast-forward)" "$?" "0"
@@ -1038,7 +1120,7 @@ rm -rf "$BASE"
 # invoked at all in this fixture shape).
 BASE="$(mktemp -d)"; new_pair "$BASE"; new_fakebin "$BASE"
 advance_remote_adding_env "$BASE/remote.git" "CONCERTINO_BASE_BRANCH='main'"
-WT="$BASE/TICK-41"
+WT="$BASE/primary/.concertino/TICK-41"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup_fakebin "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-41 "$BASE/fakebin"
 check "control: sync IS invoked when the landed env carries no gate" \
@@ -1077,7 +1159,7 @@ run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1571
 check "the worktree is not removed" "$([ -d "$WT" ] && echo kept || echo removed)" "kept"
 has   "RESULT reports fixtures=fail" "fixtures=fail" "$ERR"
 has   "the left id is printed" "fixtures: REMAINING user u1" "$ERR"
-check "exactly one line starts with RESULT" "$(grep -c '^RESULT ' "$ERR")" "1"
+check "exactly one line starts with RESULT" "$(al_grep_count "$ERR" -e '^RESULT ')" "1"
 hasnt "no READY" "READY cleaned worktree=" "$OUT"
 
 ( cd "$BASE/primary" && bash scripts/concertino/cleanup.sh --phase4 --force-teardown "$WT" "" "" TICK-1571 ) > "$OUT" 2> "$ERR"
@@ -1118,6 +1200,202 @@ OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1574
 [ "$?" -ne 0 ] && ok "a ledger with no fixtures.sh refuses" || bad "a ledger with no fixtures.sh refuses" "got exit 0"
 check "and keeps the worktree" "$([ -d "$WT" ] && echo kept || echo removed)" "kept"
+rm -rf "$BASE"
+
+# ===========================================================================
+# CON-211 — the repository is derived from the WORKTREE_PATH argument, never
+# from the caller's cwd. Every repository below is a throwaway in the scratch
+# TMPDIR.
+# ===========================================================================
+
+echo "cleanup.sh (CON-211: target resolution)"
+
+new_two_repos() {
+  # $1 = base. Creates $1/a and $1/b, each a new_pair(); sets A and B.
+  mkdir -p "$1/a" "$1/b"
+  new_pair "$1/a"; new_pair "$1/b"
+  A="$(cd "$1/a/primary" && pwd -P)"; B="$(cd "$1/b/primary" && pwd -P)"
+}
+
+run_from() {
+  # $1=cwd $2=script $3=worktree $4=ticket $5=out $6=err
+  ( cd "$1" && bash "$2" --phase4 "$3" "" "" "$4" ) > "$5" 2> "$6"
+}
+
+repo_state() {
+  # Everything cleanup could change in a repository.
+  # A failed read prints a new token each time, so before never equals after.
+  al_run git -C "$1" for-each-ref
+  al_run git -C "$1" worktree list --porcelain
+  al_run git -C "$1" status --porcelain
+  [ ! -e "$1/.concertino/runs" ] || al_run ls "$1/.concertino/runs"
+}
+
+hold_lease() {
+  # $1=repo $2=ticket $3=worktree path
+  mkdir -p "$1/.concertino/runs/$2/locks"
+  printf 'script=check-merge-readiness.sh\nticket=%s\nworktree=%s\npid=1\nts=2026-01-01T00:00:00Z\n' "$2" "$3" \
+    > "$1/.concertino/runs/$2/locks/auditor.lease"
+}
+
+refused_untouched() {
+  # $1=label $2=rc $3=out $4=err
+  [ "$2" -ne 0 ] && ok "$1: exits non-zero" || bad "$1: exits non-zero" "got exit 0"
+  has "$1: clear message" "cannot derive the repository root from" "$4"
+  has "$1: every RESULT field not-attempted" \
+    "RESULT worktree=not-attempted branch_local=not-attempted branch_remote=not-attempted base=not-attempted" "$4"
+  hasnt "$1: no READY" "READY cleaned worktree=" "$3"
+}
+
+# --- 2.1: cwd in repo A, worktree of repo B ---------------------------------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+WT="$B/.concertino/wt-cross"
+new_worktree "$B" "bug/x/TICK-2111" "$WT"
+squash_merge_into_main "$B" "bug/x/TICK-2111"
+advance_remote "$BASE/b/remote.git"
+# Same branch name in A: a run that targets A would be able to delete it.
+git -C "$A" branch "bug/x/TICK-2111" main
+advance_remote "$BASE/a/remote.git"
+A_BEFORE="$(repo_state "$A")"
+run_from "$A" "$B/scripts/concertino/cleanup.sh" "$WT" TICK-2111 "$OUT" "$ERR"
+check "cross-repo: exits 0" "$?" "0"
+check "cross-repo: B's worktree is gone" "$([ -e "$WT" ] && echo present || echo absent)" "absent"
+check "cross-repo: B's branch is gone" "$(git -C "$B" branch --list "bug/x/TICK-2111" | tr -d ' ')" ""
+check "cross-repo: run.end lands under B" \
+  "$(run_end_ticket "$B/.concertino/runs/TICK-2111/events.jsonl")" "TICK-2111/delivered"
+check "cross-repo: B's main is fast-forwarded" \
+  "$(git -C "$B" rev-parse main)" "$(git -C "$BASE/b/remote.git" rev-parse main)"
+check "cross-repo: A is unchanged" "$(repo_state "$A")" "$A_BEFORE"
+rm -rf "$BASE"
+
+# --- 2.2: cwd outside any repository; relative path; absent worktree --------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+mkdir -p "$BASE/outside"
+WT="$B/.concertino/wt-out"
+new_worktree "$B" "bug/x/TICK-2112" "$WT"
+run_from "$BASE/outside" "$B/scripts/concertino/cleanup.sh" "$WT" TICK-2112 "$OUT" "$ERR"
+check "cwd outside any repo: exits 0" "$?" "0"
+check "cwd outside any repo: worktree is gone" "$([ -e "$WT" ] && echo present || echo absent)" "absent"
+run_from "$A" "$B/scripts/concertino/cleanup.sh" "$WT" TICK-2112 "$OUT" "$ERR"
+check "absent worktree, cwd elsewhere: exits 0" "$?" "0"
+has "absent worktree, cwd elsewhere: worktree=ok" "worktree=ok" "$ERR"
+check "absent worktree, cwd elsewhere: nothing written to A" \
+  "$([ -e "$A/.concertino/runs/TICK-2112" ] && echo present || echo absent)" "absent"
+new_worktree "$B" "bug/x/TICK-2113" "$B/.concertino/wt-rel"
+run_from "$B/.concertino" "$B/scripts/concertino/cleanup.sh" "wt-rel/" TICK-2113 "$OUT" "$ERR"
+check "relative path with trailing slash: exits 0" "$?" "0"
+check "relative path with trailing slash: worktree is gone" \
+  "$([ -e "$B/.concertino/wt-rel" ] && echo present || echo absent)" "absent"
+rm -rf "$BASE"
+
+# --- 2.3: underivable root, non-top-level and main-checkout arguments -------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+mkdir -p "$BASE/outside/plain-dir" "$B/subdir"
+new_worktree "$B" "bug/x/TICK-2114" "$B/.concertino/wt-keep"
+A_BEFORE="$(repo_state "$A")"; B_BEFORE="$(repo_state "$B")"
+for case_ in \
+  "plain directory|$BASE/outside/plain-dir" \
+  "absent path outside any repo|$BASE/outside/nope" \
+  "subdirectory of a checkout|$B/subdir" \
+  "main checkout|$B" \
+  "absent path with ..|$B/.concertino/nope/../wt-keep"; do
+  label="${case_%%|*}"; arg="${case_#*|}"
+  run_from "$A" "$A/scripts/concertino/cleanup.sh" "$arg" TICK-2114 "$OUT" "$ERR"
+  refused_untouched "$label" "$?" "$OUT" "$ERR"
+done
+check "refusals: the cwd repository is unchanged (no run.end either)" "$(repo_state "$A")" "$A_BEFORE"
+check "refusals: the other repository is unchanged" "$(repo_state "$B")" "$B_BEFORE"
+rm -rf "$BASE"
+
+# --- 2.4: B's lease is honoured from A; B's helpers and config apply --------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+for pair in "$A|repo-a" "$B|repo-b"; do
+  repo="${pair%%|*}"; name="${pair#*|}"
+  printf "CONCERTINO_PROJECT='%s'\n" "$name" > "$repo/scripts/concertino/.concertino.env"
+  git -C "$repo" add -A
+  git -C "$repo" -c user.email=t@t.com -c user.name=t commit -q -m "project name"
+  git -C "$repo" push -q origin main
+done
+WT="$B/.concertino/wt-lease"
+new_worktree "$B" "bug/x/TICK-2115" "$WT"
+hold_lease "$B" TICK-2115 "$WT"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2115 "$OUT" "$ERR"
+[ "$?" -ne 0 ] && ok "lease in B, cwd A: refuses" || bad "lease in B, cwd A: refuses" "got exit 0"
+has "lease in B, cwd A: names the lease" "auditor lease held" "$ERR"
+check "lease in B, cwd A: worktree remains" "$([ -d "$WT" ] && echo present || echo absent)" "present"
+rm "$B/.concertino/runs/TICK-2115/locks/auditor.lease"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2115 "$OUT" "$ERR"
+check "A's script against B: exits 0" "$?" "0"
+check "A's script against B: run.end carries B's project" \
+  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="run.end");console.log(l.project)' "$B/.concertino/runs/TICK-2115/events.jsonl" 2>/dev/null)" \
+  "repo-b"
+rm -rf "$BASE"
+
+# --- 2.5: GIT_DIR / GIT_COMMON_DIR naming A must not redirect anything ------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+WT="$B/.concertino/wt-poison"
+new_worktree "$B" "bug/x/TICK-2116" "$WT"
+hold_lease "$B" TICK-2116 "$WT"
+A_BEFORE="$(repo_state "$A")"
+( export GIT_DIR="$A/.git" GIT_COMMON_DIR="$A/.git"
+  run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2116 "$OUT" "$ERR" )
+[ "$?" -ne 0 ] && ok "poisoned GIT_*: B's lease still honoured" || bad "poisoned GIT_*: B's lease still honoured" "got exit 0"
+has "poisoned GIT_*: names the lease" "auditor lease held" "$ERR"
+rm "$B/.concertino/runs/TICK-2116/locks/auditor.lease"
+( export GIT_DIR="$A/.git" GIT_COMMON_DIR="$A/.git"
+  run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2116 "$OUT" "$ERR" )
+check "poisoned GIT_*: exits 0" "$?" "0"
+check "poisoned GIT_*: run.end lands under B" \
+  "$(run_end_ticket "$B/.concertino/runs/TICK-2116/events.jsonl")" "TICK-2116/delivered"
+check "poisoned GIT_*: A is unchanged" "$(repo_state "$A")" "$A_BEFORE"
+rm -rf "$BASE"
+
+# --- 2.6: submodule and --separate-git-dir arguments ------------------------
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+git -C "$B" -c protocol.file.allow=always submodule add -q "$BASE/a/remote.git" sub >/dev/null 2>&1
+git -C "$B" -c user.email=t@t.com -c user.name=t commit -q -m "add submodule"
+mkdir -p "$B/.concertino"
+git init -q --separate-git-dir="$B/.concertino/sepgit" "$BASE/separate"
+check "fixture: separate-git-dir checkout exists" "$([ -f "$BASE/separate/.git" ] && echo present || echo absent)" "present"
+B_BEFORE="$(repo_state "$B")"
+for case_ in "submodule|$B/sub" "separate git dir|$BASE/separate"; do
+  label="${case_%%|*}"; arg="${case_#*|}"
+  run_from "$B" "$B/scripts/concertino/cleanup.sh" "$arg" TICK-2117 "$OUT" "$ERR"
+  refused_untouched "$label" "$?" "$OUT" "$ERR"
+  check "$label: the argument remains" "$([ -e "$arg/.git" ] && echo present || echo absent)" "present"
+done
+check "submodule / separate git dir: the enclosing repository is unchanged" "$(repo_state "$B")" "$B_BEFORE"
+rm -rf "$BASE"
+
+# ===========================================================================
+# CON-157 with CON-211: the fixture teardown follows the target repository too,
+# whichever repository's cleanup.sh is run.
+# ===========================================================================
+
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+# A's delete command does nothing; only B's removes B's row.
+fixture_project "$BASE/a" TICK-2121 true
+fixture_project "$BASE/b" TICK-2121 "rm -f '$BASE/b/row'"
+WT="$B/.concertino/wt-fixtures"
+new_worktree "$B" "bug/x/TICK-2121" "$WT"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2121 "$OUT" "$ERR"
+check "cross-repo fixtures: exits 0" "$?" "0"
+has   "cross-repo fixtures: RESULT reports fixtures=pass" "fixtures=pass" "$ERR"
+check "cross-repo fixtures: B's row is removed" "$([ -e "$BASE/b/row" ] && echo there || echo gone)" "gone"
+check "cross-repo fixtures: A's row is untouched" "$([ -e "$BASE/a/row" ] && echo there || echo gone)" "there"
+rm -rf "$BASE"
+
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+fixture_project "$BASE/a" TICK-2122 true
+mkdir -p "$B/.concertino/runs/TICK-2122"
+printf 'created\tuser\tu1\tx\tx\t\n' > "$B/.concertino/runs/TICK-2122/fixtures.tsv"
+WT="$B/.concertino/wt-no-fixtures-sh"
+new_worktree "$B" "bug/x/TICK-2122" "$WT"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2122 "$OUT" "$ERR"
+[ "$?" -ne 0 ] && ok "target without fixtures.sh: another repository's is not used" \
+  || bad "target without fixtures.sh: another repository's is not used" "got exit 0"
+has   "target without fixtures.sh: says it is missing" "has a fixture ledger but $B/scripts/concertino/fixtures.sh is missing" "$ERR"
+check "target without fixtures.sh: the worktree remains" "$([ -d "$WT" ] && echo present || echo absent)" "present"
 rm -rf "$BASE"
 
 echo "  $PASS passed, $FAIL failed"

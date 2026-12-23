@@ -24,8 +24,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-lacks(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "did NOT expect to find [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+lacks(){ assert_lacks "$@"; }
 
 echo "check-merge-readiness.sh (CON-24 agent-merge-role + CI-wait/BEHIND-reconcile hotfix + CON-166 verdict-SHA binding)"
 
@@ -1491,7 +1492,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p10 TEST-P10
 check "P10.1 a malformed (unclosed '[') glob does not silently pass" "$RC" "1"
-lacks "P10.2 PASS is not printed for a malformed glob" "PASS" "$OUT"
+assert_str_lacks "P10.2 PASS is not printed for a malformed glob" "PASS" "$OUT"
 has "P10.3 the malformed pattern is surfaced" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1518,7 +1519,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p11 TEST-P11
 check "P11.1 a leading-'!' (exclude-magic) glob does not silently pass" "$RC" "1"
-lacks "P11.2 PASS is not printed for an exclude-magic glob" "PASS" "$OUT"
+assert_str_lacks "P11.2 PASS is not printed for an exclude-magic glob" "PASS" "$OUT"
 has "P11.3 the pathspec-magic pattern is surfaced as malformed" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1538,7 +1539,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p12 TEST-P12
 check "P12.1 a leading-':' (:(exclude) magic) glob does not silently pass" "$RC" "1"
-lacks "P12.2 PASS is not printed for a :(exclude)-magic glob" "PASS" "$OUT"
+assert_str_lacks "P12.2 PASS is not printed for a :(exclude)-magic glob" "PASS" "$OUT"
 has "P12.3 the pathspec-magic pattern is surfaced as malformed" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1586,7 +1587,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p14 TEST-P14
 check "P14.1 a leading-space (exclude-magic) glob does not silently pass" "$RC" "1"
-lacks "P14.2 PASS is not printed for a leading-space exclude-magic glob" "PASS" "$OUT"
+assert_str_lacks "P14.2 PASS is not printed for a leading-space exclude-magic glob" "PASS" "$OUT"
 has "P14.3 the malformed pattern is surfaced" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1627,7 +1628,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p16 TEST-P16
 check "P16.1 a '..'-containing pattern does not silently pass" "$RC" "1"
-lacks "P16.2 PASS is not printed for a '..'-containing pattern" "PASS" "$OUT"
+assert_str_lacks "P16.2 PASS is not printed for a '..'-containing pattern" "PASS" "$OUT"
 has "P16.3 the malformed pattern is surfaced" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1661,7 +1662,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check "$REPO" branch-p17 TEST-P17
 check "P17.1 a diacritic ('récord/**') glob does not silently pass" "$RC" "1"
-lacks "P17.2 PASS is not printed for a diacritic glob" "PASS" "$OUT"
+assert_str_lacks "P17.2 PASS is not printed for a diacritic glob" "PASS" "$OUT"
 has "P17.3 the malformed pattern is surfaced" "malformed" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1731,7 +1732,7 @@ merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
 export GH_MOCK_DIR
 run_check_deployed "$DEPLOY" "$REPO" branch-p20 TEST-P20
 check "P20.1 consuming repo (no lib/config.js), protectedPaths configured: fails closed, not a silent pass" "$RC" "1"
-lacks "P20.2 PASS is not printed when the predicate cannot be reached" "PASS" "$OUT"
+assert_str_lacks "P20.2 PASS is not printed when the predicate cannot be reached" "PASS" "$OUT"
 has "P20.3 the failure names that protectedPaths could not be validated" "protectedPaths" "$ERR"
 rm -rf "$DEPLOY" "$REPO" "$GH_MOCK_DIR" "$ERR"
 
@@ -1752,7 +1753,7 @@ rd_case() {
   export GH_MOCK_DIR
 }
 rd_done() { rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"; }
-lacks_in() { if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "did NOT expect to find [$2] in $3"; else ok "$1"; fi; }
+lacks_in() { assert_lacks "$@"; }
 
 rd_case TEST-C1 '{"statusCheckRollup":[]}'
 run_check "$REPO" branch-c1 TEST-C1
@@ -1919,7 +1920,7 @@ bm_case() {
   export GH_MOCK_DIR
 }
 bm_done() { rm -rf "$REPO" "$BM_ORIGIN" "$BM_SEED" "$GH_MOCK_DIR" "$ERR"; }
-merge_calls() { grep -c '^pr merge' "$GH_MOCK_DIR/calls.log" 2>/dev/null || true; }
+merge_calls() { al_or_absent "${GH_MOCK_DIR:-}" "${GH_MOCK_DIR:-}/calls.log" 0 al_grep_count "${GH_MOCK_DIR:-}/calls.log" -e '^pr merge'; }
 
 # B5: the base moved past the head, GitHub still says CLEAN
 bm_case TEST-M1 yes

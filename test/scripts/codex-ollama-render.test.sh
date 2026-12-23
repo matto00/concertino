@@ -19,8 +19,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PASS=0; FAIL=0
 ok()    { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()   { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
-has()   { grep -qF "$2" "$3" 2>/dev/null && ok "$1" || bad "$1" "expected to find [$2] in $3"; }
-hasnt() { grep -qF "$2" "$3" 2>/dev/null && bad "$1" "unexpectedly found [$2] in $3" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()   { assert_has "$@"; }
+hasnt() { assert_lacks "$@"; }
 
 echo "codex Ollama provider rendering (CON-63)"
 
@@ -53,7 +54,7 @@ TOML="$OUT/.codex/config.toml"
 # managed region must NOT define one — pairing it with `-c
 # model_provider=ollama` killed runs with `unknown input item type:
 # "additional_tools"`. Local routing goes through `--oss` flags instead.
-lacks() { if grep -qF "$2" "$3"; then bad "$1" "did NOT expect [$2] in $3"; else ok "$1"; fi; }
+lacks() { assert_lacks "$@"; }
 lacks "config.toml does NOT define model_providers (codex ignores it project-local)" "[model_providers.ollama]" "$TOML"
 has "config.toml documents the endpoint for a human reading it" "http://localhost:11434" "$TOML"
 has "config.toml points at the supported --oss route" "codex --oss --local-provider ollama" "$TOML"

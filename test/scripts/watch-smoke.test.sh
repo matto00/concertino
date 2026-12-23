@@ -32,7 +32,8 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]
 # newline in between (exactly what an alternate-buffer enter/exit pair looks
 # like when written back-to-back around a fast-failing attach). `grep -o`
 # emits one line per match instead, so `wc -l` gives the real count.
-esc_count() { grep -o "$1" "$2" 2>/dev/null | wc -l | tr -d ' '; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+esc_count() { al_grep_occurrences "$2" -e "$1"; }
 # CON-27: emits the captured output with one LINE per written terminal row.
 # The differential writer positions every row it writes with its own
 # `\x1b[<row>;1H` and no line feed at all (only the over-tall fallback still

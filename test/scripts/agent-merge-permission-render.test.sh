@@ -20,12 +20,13 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-hasnt(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 # Counts literal occurrences of $1 within $2 — used to catch a doubled
 # instruction/prefix, which `has`/`hasnt` (presence-only) can't distinguish
 # from a single correct occurrence.
-count_substr() { grep -o -F "$1" "$2" 2>/dev/null | wc -l | tr -d ' '; }
+count_substr() { al_grep_occurrences "$2" -F -e "$1"; }
 # Extracts just the Agent-merge section's own line(s) from a doctor/validate
 # output file — the header plus everything up to the next blank line or
 # section divider — so a doubling/newline assertion isn't confused by an

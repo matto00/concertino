@@ -29,8 +29,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
-has()  { if grep -qF "$2" "$3" 2>/dev/null; then ok "$1"; else bad "$1" "expected to find [$2] in $3"; fi; }
-hasnt(){ if grep -qF "$2" "$3" 2>/dev/null; then bad "$1" "unexpectedly found [$2] in $3"; else ok "$1"; fi; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 
 echo "phase4-teardown-guard.test.sh (CON-171)"
 
@@ -234,12 +235,12 @@ run_emit "$REPO" verdict ticket=CONT-50 role=auditor verdict=MERGE
 cleanup_fixture
 
 # --- an unresolvable run root fails CLOSED, not open ------------------------
-# A cwd outside any git repo at all fails even earlier, at cleanup.sh's
-# pre-existing REPO_ROOT (`--show-toplevel`) resolution — the guard's own
-# `lease_resolve_root` never gets a chance to run. That is still a
-# fail-closed outcome (worktree untouched), just attributed to the
-# pre-existing mechanism rather than the new one; assert generically rather
-# than pinning to either message.
+# A path from which no repository can be derived fails even earlier, at
+# cleanup.sh's REPO_ROOT resolution from the WORKTREE_PATH argument (CON-211)
+# — the guard's own `lease_resolve_root` never gets a chance to run. That is
+# still a fail-closed outcome (worktree untouched), just attributed to the
+# resolution step rather than the guard; assert generically rather than
+# pinning to either message.
 OUTSIDE="$(mktemp -d)"
 run_cleanup "$OUTSIDE" nofoce "$OUTSIDE/nonexistent-worktree" ""
 check "9.5 an unresolvable root refuses (fails closed)" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"

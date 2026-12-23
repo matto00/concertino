@@ -284,8 +284,9 @@ check "gate.result ticket field is the inferred basename" \
   "HEL-20"
 rm -rf "$REPO"
 
-has()  { grep -qF "$2" "$3" && ok "$1" || bad "$1" "expected to find [$2] in $3"; }
-hasnt(){ grep -qF "$2" "$3" && bad "$1" "unexpectedly found [$2] in $3" || ok "$1"; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/assert.sh" || exit 1
+has()  { assert_has "$@"; }
+hasnt(){ assert_lacks "$@"; }
 
 # =============================================================================
 # CON-31: delivery-gate stale-base warning — best-effort, non-blocking.

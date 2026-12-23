@@ -30,6 +30,10 @@ in `WORKTREE_PATH` as before).
 
 {{block:fixtureLedger}}
 
+## Long commands
+
+{{block:longCommandRule}}
+
 ---
 
 ## Spawn-cwd guard (CON-174, literal first action)
@@ -108,7 +112,8 @@ note the issue:
 
 **Run the project's verification gates yourself first — never trust the
 executor's own gate-run report** (`verification-before-completion.md`: a
-sub-agent's report of success is not evidence; only your own fresh run is):
+sub-agent's report of success is not evidence; only your own fresh run is).
+That law's R1-R4 rules apply to any check or probe your verdict rests on:
 
 {{block:gates}}
 
@@ -142,7 +147,7 @@ Then review modified code via diff + targeted full-file reads. Check:
 - [ ] **Type safety** — no untyped escape hatches without documented justification
 - [ ] **Security** — input validation, injection/XSS at system boundaries
 - [ ] **Error handling** — errors handled at boundaries; no silent failures
-- [ ] **Tests meaningful** — new code paths exercised; tests would catch a real regression
+- [ ] **Tests meaningful** — new code paths exercised; tests would catch a real regression (R1-R4 of `verification-before-completion.md`)
 - [ ] **No dead code** — no unused imports, leftover TODO/FIXME
 - [ ] **No over-engineering** — no premature abstractions
 - [ ] **Behavior-preserving when expected** — for structural refactors, verify the
@@ -448,7 +453,8 @@ to resolve for a pass, plus a recommendation for the human.
   leave **[judgment]** visual calls to the skeptic — do not pass/fail on subjective
   "looks off" impressions.
 - **Verdict requires fresh evidence** (`verification-before-completion.md`):
-  independently re-run the gates rather than trusting the executor's report.
+  independently re-run the gates rather than trusting the executor's report, and
+  apply its R1-R4 rules to what you rely on.
 - Change requests must be **specific and actionable** — name the file:line and the
   exact change, not "improve readability".
 - Phase 3 is mandatory when its triggers match — not optional.

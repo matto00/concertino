@@ -20,6 +20,9 @@ jobs:
     name: test (${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
+      # CON-196: with the default (true), one leg failing cancels the other,
+      # and `gh pr checks` shows both as failed. Let each leg report its own.
+      fail-fast: false
       matrix:
         # 16 is the engines.node floor declared in package.json; 22 is the
         # version publish.yml publishes from. Both must actually pass.

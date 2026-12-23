@@ -14,6 +14,7 @@ export NO_COLOR=1
 unset FORCE_COLOR
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$ROOT/test/scripts/lib/assert.sh" || exit 1
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
@@ -106,25 +107,25 @@ run_setup() {
 }
 
 events_of() {
-  # $1 = repo, $2 = ticket, $3 = kind -> prints all matching lines
-  node -e '
+  # $1 = repo, $2 = ticket, $3 = kind -> prints all matching lines. Empty only
+  # for "no such event", or a repo that exists and has no log yet (CON-217).
+  al_or_absent "$1" "$1/.concertino/runs/$2/events.jsonl" "" al_run node -e '
     const fs = require("fs");
-    let raw;
-    try { raw = fs.readFileSync(process.argv[1], "utf8"); } catch (e) { process.exit(0); }
+    const raw = fs.readFileSync(process.argv[1], "utf8");
     for (const line of raw.trim().split("\n")) {
       if (!line) continue;
       let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
       if (ev.kind === process.argv[2]) console.log(JSON.stringify(ev));
     }
-  ' "$1/.concertino/runs/$2/events.jsonl" "$3" 2>/dev/null
+  ' "$1/.concertino/runs/$2/events.jsonl" "$3"
 }
 
 field_of() {
-  # $1 = one JSON event line, $2 = field name
-  printf '%s' "$1" | node -e '
-    let s = ""; process.stdin.on("data", d => s += d);
-    process.stdin.on("end", () => { try { console.log(JSON.parse(s)[process.argv[1]] ?? ""); } catch (e) { console.log(""); } });
-  ' "$2"
+  # $1 = one JSON event line, $2 = field name. Empty only for an absent field;
+  # no event, or not JSON, is not an answer (CON-217).
+  al_run node -e '
+    console.log(JSON.parse(process.argv[1])[process.argv[2]] ?? "");
+  ' "$1" "$2"
 }
 
 # --- 1. run.start carries the digest, even with no baseline present --------
@@ -133,7 +134,7 @@ REPO="$(new_repo)"
 run_setup "$SCRIPTS" "$REPO" TEST-401 feat/401
 RUNSTART="$(events_of "$REPO" TEST-401 run.start)"
 DIGEST="$(field_of "$RUNSTART" instrumentation_digest)"
-if [ -n "$DIGEST" ]; then ok "1.1 run.start carries a non-empty instrumentation_digest"; else bad "1.1 run.start carries a non-empty instrumentation_digest" "got empty"; fi
+if al_found "$DIGEST"; then ok "1.1 run.start carries a non-empty instrumentation_digest"; else bad "1.1 run.start carries a non-empty instrumentation_digest" "got empty"; fi
 check "1.2 no baseline present -> no schema.change emitted" "$(events_of "$REPO" TEST-401 schema.change)" ""
 check "1.3 setup still exits 0 with no baseline" "$?" "0"
 rm -rf "$SCRIPTS" "$REPO"
@@ -195,7 +196,7 @@ REPO="$(new_repo)"
 run_setup "$SCRIPTS" "$REPO" TEST-404 feat/404
 check "3.1 baseline matches live -> no schema.change" "$(events_of "$REPO" TEST-404 schema.change)" ""
 RUNSTART="$(events_of "$REPO" TEST-404 run.start)"
-if [ -n "$(field_of "$RUNSTART" instrumentation_digest)" ]; then
+if al_found "$(field_of "$RUNSTART" instrumentation_digest)"; then
   ok "3.2 run.start still carries the digest"
 else
   bad "3.2 run.start still carries the digest" "empty"
@@ -210,7 +211,7 @@ printf '\n# a locally patched line, never through concertino sync\n' >> "$SCRIPT
 REPO="$(new_repo)"
 run_setup "$SCRIPTS" "$REPO" TEST-405 feat/405
 CHANGE_EVENT="$(events_of "$REPO" TEST-405 schema.change)"
-if [ -n "$CHANGE_EVENT" ]; then ok "4.1 a locally patched rendered script emits schema.change"; else bad "4.1 a locally patched rendered script emits schema.change" "no schema.change event found"; fi
+if al_found "$CHANGE_EVENT"; then ok "4.1 a locally patched rendered script emits schema.change"; else bad "4.1 a locally patched rendered script emits schema.change" "no schema.change event found"; fi
 AFFECTED="$(field_of "$CHANGE_EVENT" affected_scripts)"
 case "$AFFECTED" in
   *emit-event.sh*) ok "4.2 schema.change names the affected script (emit-event.sh)" ;;
@@ -240,7 +241,7 @@ printf '\n# a locally patched line under lib/, never through concertino sync\n' 
 REPO="$(new_repo)"
 run_setup "$SCRIPTS" "$REPO" TEST-407 feat/407
 CHANGE_EVENT="$(events_of "$REPO" TEST-407 schema.change)"
-if [ -n "$CHANGE_EVENT" ]; then
+if al_found "$CHANGE_EVENT"; then
   ok "4b.1 a locally patched NESTED lib/*.sh file emits schema.change"
 else
   bad "4b.1 a locally patched NESTED lib/*.sh file emits schema.change" "no schema.change event found — this is the exact skeptic-final-1 regression if it recurs"
@@ -278,7 +279,7 @@ chmod 755 "$SCRIPTS/zzz-unreadable-fixture.sh" 2>/dev/null || true
 # which is caught (`|| INSTRUMENTATION_MANIFEST=""`) rather than propagated.
 check "5.1 setup still exits 0 when the digest cannot be computed" "$RC" "0"
 RUNSTART="$(events_of "$REPO" TEST-406 run.start)"
-if [ -n "$RUNSTART" ]; then ok "5.2 run.start is still emitted"; else bad "5.2 run.start is still emitted" "no run.start event found"; fi
+if al_found "$RUNSTART"; then ok "5.2 run.start is still emitted"; else bad "5.2 run.start is still emitted" "no run.start event found"; fi
 if [ -z "$(field_of "$RUNSTART" instrumentation_digest)" ]; then
   ok "5.3 run.start carries no instrumentation_digest field when it could not be computed"
 else
@@ -300,8 +301,8 @@ check "6.1 setup stdout has no RECORDED line" "$(printf '%s\n' "$SETUP_OUT" | gr
 check "6.2 setup stdout still carries its READY lines" "$(printf '%s\n' "$SETUP_OUT" | grep -c '^READY worktree=')" "1"
 check "6.2b every setup stdout line is READY or git's own worktree output (no stray line)" \
   "$(printf '%s\n' "$SETUP_OUT" | grep -vcE '^(READY |HEAD is now at |Preparing worktree)')" "0"
-check "6.3 run.start was written" "$([ -n "$(events_of "$REPO" TEST-411 run.start)" ] && echo yes || echo no)" "yes"
-check "6.4 schema.change was written" "$([ -n "$(events_of "$REPO" TEST-411 schema.change)" ] && echo yes || echo no)" "yes"
+check "6.3 run.start was written" "$(al_found "$(events_of "$REPO" TEST-411 run.start)" && echo yes || echo no)" "yes"
+check "6.4 schema.change was written" "$(al_found "$(events_of "$REPO" TEST-411 schema.change)" && echo yes || echo no)" "yes"
 rm -rf "$SCRIPTS" "$REPO"
 
 echo "  $PASS passed, $FAIL failed"

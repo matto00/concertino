@@ -43,6 +43,13 @@ set -euo pipefail
 # distinct, reportable, non-fatal outcome and does NOT affect the exit code
 # — a stale base is a risk for the NEXT run, never a reason to leave THIS
 # already-merged ticket's worktree/branch teardown incomplete.
+#
+# CON-211: the repository acted on is derived from WORKTREE_PATH, never from
+# the caller's cwd, and verified before any side effect; an underivable root
+# fails with every RESULT field `not-attempted` and nothing touched. GIT_* is
+# stripped from this process, the script cd's into the target repository, and
+# the helpers it runs (stop-servers.sh, emit-event.sh, tui-attached.sh) and
+# its .concertino.env come from the target's scripts/concertino/ when present.
 # ===========================================================================
 
 # Phase-4 guard: proceed with the destructive steps only on explicit opt-in.
@@ -158,10 +165,163 @@ source "${SCRIPT_DIR}/lib/git-child-env.sh"
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/run-end-status.sh"
-# shellcheck disable=SC1091
-[ -f "${SCRIPT_DIR}/.concertino.env" ] && source "${SCRIPT_DIR}/.concertino.env"
 
-REPO_ROOT="$(run_git "resolve repo root" -- git_child rev-parse --show-toplevel)"
+# ---------------------------------------------------------------------------
+# CON-211: the repository this script acts on is derived from WORKTREE_PATH,
+# never from the caller's cwd (design.md decisions 1-3). Everything below
+# happens before any side effect: no server is stopped, no lease or holder is
+# probed and no event is emitted until REPO_ROOT is known and verified.
+# ---------------------------------------------------------------------------
+
+# Decision 2: strip every GIT_* variable from THIS process (the same prefix
+# strip git_child applies per call). lease_resolve_root, emit-event.sh and
+# tui-attached.sh call bare `git`, and an inherited GIT_DIR/GIT_COMMON_DIR
+# would beat cwd and point the lease check at another repository, where it
+# would find no lease and fail open.
+# shellcheck disable=SC2046
+unset -v $(compgen -v GIT_ 2>/dev/null) 2>/dev/null || true
+
+# root_fail: the underivable-root failure. Nothing has been touched yet, so
+# every RESULT field is still `not-attempted`.
+root_fail() {
+  echo "cleanup.sh: FAILED: cannot derive the repository root from ${WORKTREE_PATH}: $1" >&2
+  print_result
+  exit 1
+}
+
+# _canon_dir DIR: canonical absolute path of an existing directory.
+_canon_dir() ( cd -P "$1" 2>/dev/null && pwd -P )
+
+# _rp DIR ARG...: `git -C DIR rev-parse ARG...` with GIT_* stripped. On
+# failure it names the command and isolates git's own stderr (on stderr,
+# never stdout, so a $(...) capture cannot swallow it), then returns 1.
+_rp() {
+  local d="$1" errf
+  shift
+  errf="$(mktemp)"
+  if git_child -C "$d" rev-parse "$@" 2>"$errf"; then
+    rm -f "$errf"
+    return 0
+  fi
+  echo "cleanup.sh: git -C ${d} rev-parse $* failed:" >&2
+  sed 's/^/  /' "$errf" >&2
+  rm -f "$errf"
+  return 1
+}
+
+# _common_dir DIR: canonical absolute git common dir for an existing DIR.
+_common_dir() {
+  local c
+  c="$(_rp "$1" --path-format=absolute --git-common-dir)" || return 1
+  [ -n "$c" ] || return 1
+  _canon_dir "$c"
+}
+
+# A relative argument is what the caller typed: resolve it against their cwd.
+case "$WORKTREE_PATH" in
+  /*) ;;
+  *) WORKTREE_PATH="$(pwd -P)/${WORKTREE_PATH}" ;;
+esac
+WORKTREE_PATH="${WORKTREE_PATH%/}"
+
+if [ -d "$WORKTREE_PATH" ]; then
+  WT_PRESENT=1
+  WORKTREE_PATH="$(_canon_dir "$WORKTREE_PATH")" || root_fail "the path cannot be entered"
+  _top="$(_rp "$WORKTREE_PATH" --show-toplevel)" \
+    || root_fail "it is not inside a git work tree"
+  _top="$(_canon_dir "$_top")" || root_fail "its work-tree top level cannot be entered"
+  [ "$_top" = "$WORKTREE_PATH" ] \
+    || root_fail "it is not the top level of a git work tree (the top level is ${_top})"
+  _COMMON="$(_common_dir "$WORKTREE_PATH")" || root_fail "its git common dir cannot be read"
+else
+  # Absent (idempotent re-run, or "branch left behind"): derive from the
+  # nearest existing ancestor, then require the path to lie inside the
+  # verified main checkout below.
+  WT_PRESENT=0
+  _anc="$WORKTREE_PATH"
+  _rest=""
+  while [ ! -d "$_anc" ]; do
+    _rest="/${_anc##*/}${_rest}"
+    _anc="${_anc%/*}"
+    [ -n "$_anc" ] || _anc="/"
+  done
+  # The missing part cannot be canonicalised, so `.`/`..` there could walk
+  # the path out of the repository after the containment check: refuse it.
+  case "${_rest}/" in
+    */./*|*/../*) root_fail "the absent part of the path contains '.' or '..'" ;;
+  esac
+  _anc="$(_canon_dir "$_anc")" || root_fail "its nearest existing ancestor cannot be entered"
+  WORKTREE_PATH="${_anc%/}${_rest}"
+  _COMMON="$(_common_dir "$_anc")" \
+    || root_fail "its nearest existing ancestor (${_anc}) is not inside a git repository"
+fi
+
+# Decision 1: the parent of the common dir is only a CANDIDATE main checkout.
+# Accept it only if it is itself a work-tree top level whose own common dir is
+# the one derived above. Submodules and --separate-git-dir repositories fail
+# here, where the parent can lie inside an unrelated repository.
+_CANDIDATE="$(_canon_dir "${_COMMON%/*}")" \
+  || root_fail "the candidate main checkout (parent of ${_COMMON}) cannot be entered"
+_ctop="$(_rp "$_CANDIDATE" --show-toplevel)" \
+  || root_fail "the candidate main checkout ${_CANDIDATE} is not a git work tree (submodule or separate git dir?)"
+_ctop="$(_canon_dir "$_ctop")" || root_fail "the candidate main checkout's top level cannot be entered"
+_ccommon="$(_common_dir "$_CANDIDATE")" || _ccommon=""
+if [ "$_ctop" != "$_CANDIDATE" ] || [ "$_ccommon" != "$_COMMON" ]; then
+  root_fail "the candidate main checkout ${_CANDIDATE} does not own ${_COMMON} (submodule or separate git dir?)"
+fi
+if [ "$WT_PRESENT" -eq 1 ]; then
+  [ "$WORKTREE_PATH" != "$_CANDIDATE" ] \
+    || root_fail "it is the main checkout itself, not a linked worktree"
+else
+  case "$WORKTREE_PATH" in
+    "$_CANDIDATE"/*) ;;
+    *) root_fail "the absent path does not lie inside the repository ${_CANDIDATE}" ;;
+  esac
+fi
+REPO_ROOT="$_CANDIDATE"
+
+# Decision 2: operate from the target repository from here on. This also keeps
+# the script's own subshells out of the worktree during the cwd-holder probe.
+cd "$REPO_ROOT"
+
+# Decision 3: helpers and configuration follow the target repository. The
+# programs this script executes come from the target's scripts/concertino/
+# when present there, else from beside this script; sourced lib/*.sh stay
+# this script's own.
+_helper() {
+  if [ -x "${REPO_ROOT}/scripts/concertino/$1" ]; then
+    printf '%s' "${REPO_ROOT}/scripts/concertino/$1"
+  else
+    printf '%s' "${SCRIPT_DIR}/$1"
+  fi
+}
+STOP_SERVERS="$(_helper stop-servers.sh)"
+EMIT_EVENT="$(_helper emit-event.sh)"
+TUI_ATTACHED="$(_helper tui-attached.sh)"
+
+# _env_file: the target's own env file; else the one beside this script only
+# when this script lives inside the target; else none (built-in defaults).
+# Re-evaluated at each use, so a file delivered by the fast-forward is found.
+_SCRIPT_DIR_CANON="$(_canon_dir "$SCRIPT_DIR")" || _SCRIPT_DIR_CANON="$SCRIPT_DIR"
+_env_file() {
+  if [ -f "${REPO_ROOT}/scripts/concertino/.concertino.env" ]; then
+    printf '%s' "${REPO_ROOT}/scripts/concertino/.concertino.env"
+    return 0
+  fi
+  case "${_SCRIPT_DIR_CANON}/" in
+    "${REPO_ROOT}"/*)
+      if [ -f "${SCRIPT_DIR}/.concertino.env" ]; then
+        printf '%s' "${SCRIPT_DIR}/.concertino.env"
+        return 0
+      fi
+      ;;
+  esac
+  return 1
+}
+if ENV_FILE="$(_env_file)"; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
 
 # `concertino sync`'s renderEnv writes both CONCERTINO_BASE_BRANCH and
 # CONCERTINO_BASE_REMOTE (see bin/concertino), the latter from
@@ -179,14 +339,14 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # the <type>/<desc>/<TICKET-ID> suffix makes the basename a non-ticket, and
 # the run.end at the bottom of this script would then never be tagged, leaving
 # the run permanently non-terminal on the dashboard. Resolved up front (moved
-# ahead of the worktree-removal step) because branch resolution's
-# naming-convention fallback (Decision 3a) also needs it.
+# ahead of the worktree-removal step) because branch resolution on the
+# worktree-absent path reads this ticket's run log (CON-205).
 T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
 
 # Stop dev servers on this ticket's ports (no-op if already down).
 # stop-servers.sh takes recorded server process groups down first; fuser
 # stays as the backstop for anything still listening.
-"${SCRIPT_DIR}/stop-servers.sh" "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" >/dev/null 2>&1 || true
+"$STOP_SERVERS" "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" >/dev/null 2>&1 || true
 [ -n "$DEV_PORT" ]     && fuser -k "${DEV_PORT}/tcp"     2>/dev/null || true
 [ -n "$BACKEND_PORT" ] && fuser -k "${BACKEND_PORT}/tcp" 2>/dev/null || true
 
@@ -376,10 +536,21 @@ fixtures_failed() {
   fi
 }
 
-if [ -f "${SCRIPT_DIR}/fixtures.sh" ]; then
+# CON-211: the target repository's fixtures.sh; the one beside this script only
+# when this script lives inside the target. fixtures.sh loads the config beside
+# itself, so another repository's copy would run that repository's datastore
+# commands against this one's ledger (the same rule as _env_file).
+FIXTURES="${REPO_ROOT}/scripts/concertino/fixtures.sh"
+if [ ! -f "$FIXTURES" ]; then
+  case "${_SCRIPT_DIR_CANON}/" in
+    "${REPO_ROOT}"/*) FIXTURES="${SCRIPT_DIR}/fixtures.sh" ;;
+  esac
+fi
+
+if [ -f "$FIXTURES" ]; then
   FIXTURES_TMP="$(mktemp)"
   FIXTURES_RC=0
-  (cd "$REPO_ROOT" && CONCERTINO_WORKTREE_PATH="$WORKTREE_PATH" bash "${SCRIPT_DIR}/fixtures.sh" teardown "$T") \
+  (cd "$REPO_ROOT" && CONCERTINO_WORKTREE_PATH="$WORKTREE_PATH" bash "$FIXTURES" teardown "$T") \
     > "$FIXTURES_TMP" 2>&1 || FIXTURES_RC=$?
   sed 's/^/  fixtures: /' "$FIXTURES_TMP" >&2
   FIXTURES_STATUS="$(sed -n 's/^RESULT fixtures=\([a-z]*\).*/\1/p' "$FIXTURES_TMP" | tail -n 1)"
@@ -393,7 +564,7 @@ if [ -f "${SCRIPT_DIR}/fixtures.sh" ]; then
     fixtures_failed "fixture teardown failed for ${T}"
   fi
 elif [ -f "${REPO_ROOT}/.concertino/runs/$(printf '%s' "$T" | tr '[:lower:]' '[:upper:]')/fixtures.tsv" ]; then
-  fixtures_failed "${T} has a fixture ledger but ${SCRIPT_DIR}/fixtures.sh is missing (run \`concertino sync\`)"
+  fixtures_failed "${T} has a fixture ledger but ${FIXTURES} is missing (run \`concertino sync\`)"
 else
   # A render from before the ledger existed, with nothing recorded.
   FIXTURES_STATUS=unchecked
@@ -408,10 +579,40 @@ fi
 #   (a) worktree still present — parse `git worktree list --porcelain` for
 #       the branch it has checked out, captured BEFORE removal.
 #   (b) worktree already absent (the idempotent-re-run / "branch left
-#       behind" case — the ticket's own most-cited real scenario) — search
-#       local branches by this project's own naming convention
-#       (`.../<TICKET_ID>`); use it only if exactly one branch matches.
+#       behind" case — the ticket's own most-cited real scenario) — take the
+#       exact branch recorded for this run (recorded_branch, below). CON-205:
+#       never a glob or any other pattern match; if no single existing ref can
+#       be named, delete nothing and say why.
 # ---------------------------------------------------------------------------
+
+# recorded_branch LOG TICKET WORKTREE: prints the one branch that LOG's
+# run.start events for TICKET at WORKTREE name. Exit 2: none. Exit 3: more
+# than one. Any other non-zero: the log could not be read or parsed.
+recorded_branch() {
+  node -e '
+    const fs = require("fs");
+    const path = require("path");
+    const [log, ticket, worktree] = process.argv.slice(1);
+    const want = path.resolve(worktree);
+    const branches = new Set();
+    for (const line of fs.readFileSync(log, "utf8").split("\n")) {
+      let e;
+      try { e = JSON.parse(line); } catch { continue; }
+      if (!e || e.kind !== "run.start" || e.ticket !== ticket) continue;
+      if (typeof e.worktree !== "string" || !e.worktree) continue;
+      if (path.resolve(e.worktree) !== want) continue;
+      if (typeof e.branch === "string" && e.branch) branches.add(e.branch);
+    }
+    if (branches.size !== 1) process.exit(branches.size ? 3 : 2);
+    process.stdout.write([...branches][0]);
+  ' "$1" "$2" "$3" 2>/dev/null
+}
+
+# keep_branch REASON: the non-fatal decline on the worktree-absent path.
+keep_branch() {
+  echo "cleanup.sh: note: not deleting a branch for ${T}: $1" >&2
+}
+
 if [ -d "$WORKTREE_PATH" ]; then
   _wt=""
   while IFS= read -r line; do
@@ -437,11 +638,25 @@ if [ -d "$WORKTREE_PATH" ]; then
 else
   # Already absent — the postcondition this field tracks is already true.
   WT_OK=ok
-  if [ -n "$T" ]; then
-    MATCHES="$(git_child -C "$REPO_ROOT" branch --list "*/${T}" --format='%(refname:short)' 2>/dev/null || true)"
-    if [ "$(printf '%s\n' "$MATCHES" | grep -c .)" -eq 1 ]; then
-      BRANCH="$MATCHES"
-    fi
+  _id="$(lease_canonicalize "$T")"
+  _log="${REPO_ROOT}/.concertino/runs/${_id}/events.jsonl"
+  if [ ! -f "$_log" ]; then
+    keep_branch "no run log at ${_log}"
+  else
+    _rc=0
+    _recorded="$(recorded_branch "$_log" "$_id" "$WORKTREE_PATH")" || _rc=$?
+    case "$_rc" in
+      0)
+        if git_child -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${_recorded}" 2>/dev/null; then
+          BRANCH="$_recorded"
+        else
+          keep_branch "recorded branch does not exist locally: ${_recorded}"
+        fi
+        ;;
+      2) keep_branch "no run.start in ${_log} records a branch for ${WORKTREE_PATH}" ;;
+      3) keep_branch "${_log} records more than one branch for ${WORKTREE_PATH}" ;;
+      *) keep_branch "could not read the recorded branch from ${_log} (node exit ${_rc})" ;;
+    esac
   fi
 fi
 git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged from today
@@ -459,7 +674,9 @@ git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged
 # ---------------------------------------------------------------------------
 if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
   git_child -C "$REPO_ROOT" fetch --quiet "$BASE_REMOTE" "$BASE_BRANCH" 2>/dev/null || true
-  if DIFF="$(git_child -C "$REPO_ROOT" diff "${BASE_REMOTE}/${BASE_BRANCH}" "${BRANCH}" 2>/dev/null)"; then
+  # refs/heads/ so that a tag sharing the name is never what gets compared
+  # here, or deleted on the remote below (CON-205).
+  if DIFF="$(git_child -C "$REPO_ROOT" diff "${BASE_REMOTE}/${BASE_BRANCH}" "refs/heads/${BRANCH}" 2>/dev/null)"; then
     DIFF_OK=1
   else
     DIFF_OK=0
@@ -479,7 +696,7 @@ if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
     # commonly already gone by Phase 4 (host "delete branch on merge"
     # defaults), and re-attempting a delete against an already-gone ref is
     # not itself a defect worth failing the whole teardown over.
-    if git_child -C "$REPO_ROOT" push "$BASE_REMOTE" --delete "$BRANCH" 2>/dev/null; then
+    if git_child -C "$REPO_ROOT" push "$BASE_REMOTE" --delete "refs/heads/${BRANCH}" 2>/dev/null; then
       BRANCH_REMOTE=ok
     else
       BRANCH_REMOTE=fail_or_absent
@@ -595,11 +812,11 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
   # resumable agent state to fall back on — unlike orchestrator.md's
   # no-TUI branch, there is no live caller left to hand a "resolve me
   # later" token to by the time this runs (this is the last thing Phase 4
-  # does). $SCRIPT_DIR-relative, NOT cwd-relative (see design.md Decision
-  # 1): cleanup.sh runs against an arbitrary worktree cwd, so the
-  # cwd-relative form orchestrator.md uses would fail closed here.
-  if "${SCRIPT_DIR}/tui-attached.sh"; then
-    ANSWER="$("${SCRIPT_DIR}/emit-event.sh" escalation --await \
+  # does). Taken from the target repository's scripts/concertino/ when
+  # present there, else from beside this script (CON-211 decision 3) —
+  # never cwd-relative.
+  if "$TUI_ATTACHED"; then
+    ANSWER="$("$EMIT_EVENT" escalation --await \
       ticket="$T" \
       question="can't fast-forward local ${BASE_BRANCH} (${REASON})" \
       options=retry,skip || true)"
@@ -613,7 +830,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
     # CON-121).
     NO_TUI_NOTE="skipped fast-forward escalation: no TUI attached (${FF_STATUS}: ${REASON})"
     echo "note: ${NO_TUI_NOTE}" >&2
-    CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
+    CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
       ticket="$T" gate=phase:cleanup resolved=false "reason=${NO_TUI_NOTE}" >/dev/null || true
     ANSWER=""
   fi
@@ -635,7 +852,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
       # gate.warning telemetry `assert-phase.sh delivery`'s stale-base
       # warning already established (CON-80), so the dashboard's event
       # log/timeline can surface it without a human watching a terminal.
-      CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
+      CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
         ticket="$T" gate=phase:cleanup resolved=false "reason=${UNKNOWN_NOTE}" >/dev/null || true
     elif [ "$FF_STATUS" != "updated" ] && [ "$FF_STATUS" != "current" ]; then
       NOTE="local ${BASE_BRANCH} remains behind ${BASE_REMOTE}/${BASE_BRANCH} after retry"
@@ -643,7 +860,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
       echo "note: ${NOTE} — resolve manually" >&2
       # CON-99: same as above — a retry that completed its comparison and
       # still didn't resolve must be dashboard-visible, not stderr-only.
-      CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" gate.warning \
+      CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
         ticket="$T" gate=phase:cleanup resolved=false "reason=${NOTE}" >/dev/null || true
     fi
   fi
@@ -758,7 +975,7 @@ other_runs_live() {
 # env var itself, same pattern as CONCERTINO_CLEANUP_SKIP_SYNC.
 # CON-150: re-read the env file when the fast-forward moved the base.
 #
-# `.concertino.env` is sourced once at startup (line ~127), which is BEFORE
+# `.concertino.env` is sourced once at startup (after root resolution), which is BEFORE
 # the fast-forward above. So on the very run whose fast-forward introduces or
 # changes an env-derived gate, the gate is evaluated against the pre-merge
 # snapshot and the new value is invisible for exactly one run.
@@ -775,9 +992,11 @@ other_runs_live() {
 # env-derived gate below (CONCERTINO_LIVE_RUN_STALE_HOURS too), not just the
 # skip-sync one, and preserves the existing precedence: the file wins over the
 # process environment, exactly as the startup source already established.
-if [ "$FF_STATUS" = "updated" ] && [ -f "${SCRIPT_DIR}/.concertino.env" ]; then
-  # shellcheck disable=SC1091
-  source "${SCRIPT_DIR}/.concertino.env"
+# CON-211: re-test the target's candidate env file now (not the startup
+# choice), so a file the fast-forward just delivered is picked up.
+if [ "$FF_STATUS" = "updated" ] && ENV_FILE="$(_env_file)"; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
 fi
 
 CLEANUP_SKIP_SYNC="${CONCERTINO_CLEANUP_SKIP_SYNC:-}"
@@ -819,7 +1038,7 @@ fi
 # ATTEMPTED, never pre-gated here on a ticket-shape regex whose silent failure
 # is indistinguishable from success (CON-64). emit-event.sh owns ticket
 # validation and warns loudly on stderr when it cannot tag a terminal event.
-CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" run.end \
+CONCERTINO_ROLE=script "$EMIT_EVENT" run.end \
   "ticket=${T}" "status=delivered" >/dev/null || true
 
 print_result
