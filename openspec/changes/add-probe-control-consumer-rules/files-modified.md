@@ -1,5 +1,0 @@
-- `core/laws/verification-before-completion.md` — new section with rules R1-R4 and the table of what they cover and do not cover
-- `core/roles/executor.md` — R1-R4 pointer at the verification gate step
-- `core/roles/evaluator.md` — R1-R4 pointers at the gate re-run, the "Tests meaningful" item and the fresh-evidence guardrail
-- `core/roles/skeptic.md` — R1-R4 pointers at evidence discipline and the "Iron Laws actually followed" item
-- `core/roles/auditor.md` — R1-R4 pointer at evidence discipline
