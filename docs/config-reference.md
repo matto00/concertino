@@ -214,43 +214,70 @@ checks above, is skipped rather than crashing the whole launch pad. The
 dashboard reports the count above the list — `N ticket file(s) unreadable —
 check frontmatter (title, state, matching id)` — and keeps showing the rest.
 
-### Status write-back commits (and best-effort pushes) each transition
+### Status write-back: local commits, push only if you ask
 
 `tickets/` is tracked in git (above), and status write-back edits those files
 in place. At the start of a run, setup calls
 `set-ticket-state.sh tickets "$TICKET_ID" started` **against the main
 checkout**, not the worktree; cleanup makes the matching `completed` call
-after the worktree has already been removed. Both call sites run against a
-real git working tree in the ordinary local-provider case, so
-`set-ticket-state.sh` now makes each transition durable itself:
+after the worktree has already been removed.
 
-1. After rewriting the ticket file's `state:` line, it commits **only that
-   file** (a pathspec-limited `git commit`, never a whole-tree commit) —
-   the main checkout is never left dirty because of its own write.
-2. It then makes exactly one best-effort, non-forced push of that commit to
-   the checked-out branch's remote (`project.baseRemote` /
-   `CONCERTINO_BASE_REMOTE`, defaulting to `origin` — the same resolution
-   `cleanup.sh` uses). Nothing is retried, rebased, or forced.
+| Field | Type | Default | Purpose |
+| ----- | ---- | ------- | ------- |
+| `ticketProvider.pushStateChanges` | boolean | `false` | Push the base branch after a ticket-state commit. `concertino sync` renders it as `CONCERTINO_TICKET_STATE_PUSH`; the script pushes only when that is exactly `true`, so a project that has not re-synced does not push. `validate` rejects a non-boolean. |
 
-In the common case — an unprotected remote you can push to directly — this
-means a local-provider delivery run completes with local `<base>` already in
-lockstep with its remote, so Phase 4 cleanup's fast-forward check finds a
-clean, non-diverged tree and never escalates. The tracked backlog also now
-actually records `started` / `completed` in git history, on both this
-checkout and the remote, without you having to commit it yourself.
+**When it commits.** After rewriting the `state:` line, the script commits
+**only that file**, and only when the checkout holding it was, before the
+write:
 
-**Residual case: a push-protected base branch.** If the configured remote
-branch rejects direct pushes (e.g. it requires PRs, or you simply have no
-push access), the best-effort push above never lands. The commit still
-happens locally — the write is durable in your checkout's history — but
-local `<base>` is now durably ahead of its remote by these ticket-state
-commits. The next `cleanup.sh --phase4` run's fast-forward check finds that
-divergence and raises the existing (unmodified) `diverged` escalation,
-offering `retry`/`skip`. This is not a bug: it is the direct, harder-to-avoid
-consequence of a protected branch, not the old bug's spurious every-run
-dirty-tree escalation. When it happens, `skip` and push the pending
-ticket-state commits to the remote manually (or grant push access and
-`retry`).
+- on the base branch (`project.baseBranch`, default `main`; a detached `HEAD`
+  is not it);
+- clean: no uncommitted change in any tracked file, ignoring pending state
+  writes (a ticket file whose only change is its `state:` line). Untracked
+  files never count;
+- tracking the ticket file. A new, untracked ticket file is **not** added by a
+  state write.
+
+Otherwise the file is still rewritten, nothing is committed or pushed, the
+script exits 0, and a note on stderr gives the reason and the command that
+commits the write.
+
+**Residual: a skipped write stays uncommitted** until that ticket is written
+again on a clean base branch, or you commit it. While it does, and the remote
+base has moved, Phase 4 cleanup's plain fast-forward can raise a `dirty`
+escalation for it (that path ignores nothing). Commit the file with the command
+from the note (or discard it with `git restore -- tickets/<ID>.md`), then
+answer `retry`. This only follows a checkout that was already dirty or off the
+base branch.
+
+**One writer at a time.** The check, write, commit and push run under a lock
+shared by every worktree of the repository
+(`<git common dir>/concertino-ticket-state.lock`). A writer waits up to 120
+seconds, then changes nothing and exits 1, naming the lock. A lock left behind
+by a killed process is never stolen: remove that file by hand.
+
+**Push.** With `pushStateChanges: true`, one non-forced push of the base branch
+to `project.baseRemote` (default `origin`) follows each commit. It is never
+retried, rebased or forced; a failure is a note on stderr. It pushes the base
+branch, so it also carries any other unpushed commits on it. A missing remote
+is one short note.
+
+**Unpushed state commits and cleanup.** With the push off (the default), state
+commits accumulate on your local base branch until you push them.
+`cleanup.sh --phase4` does not treat them as a divergence, as long as **every**
+local-only commit is a ticket-state commit (subject `tickets: <ID> -> <state>`,
+changing only the `state:` line of `tickets/<ID>.md`):
+
+- remote base unmoved: nothing happens, and the base is reported current;
+- remote base moved: the commits are replayed on top of it, under the same
+  lock, without a merge commit and without pushing.
+
+It escalates `diverged` as before, leaving every ref and file as it was, when
+any other local-only commit is present, when the remote changed the same ticket
+file, when the checkout of the base branch is not clean (or has an untracked
+file the replay would overwrite), or when the lock stays held. A
+push-protected base branch is therefore no longer a problem in itself; push the
+state commits through whatever route the branch allows.
 
 ### Follow-up policy
 
@@ -578,6 +605,13 @@ a `PROTECTED <path>` line per matched path; the auditor reports this as
 Unset or empty is a byte-for-byte no-op — the check makes no additional git
 calls and produces no additional output.
 
+A `protectedPaths` key that is present but not an array (a string such as
+`"secrets/**"`, an object, a number, a boolean or `null`) is not treated as
+unset. The check refuses with the same exit code (5) and one
+`PROTECTED agentMerge.protectedPaths is present but not an array (got: <value>)`
+line, which names the config value (cut at 200 characters) rather than a
+path. Fix the config, or remove the key if no protection is wanted.
+
 Each configured pattern is schema- and `collectConfigIssues`-validated: it
 must be a non-empty string that is also recognizably a **plain relative
 glob**, decided by exactly ONE predicate (`isPlainRelativeGlob`,
@@ -832,8 +866,32 @@ into the new worktree, it copies the main checkout's file in with `cp -p`.
 A file git did check out (tracked on the lane's branch) is never
 overwritten. Two setups are supported.
 
-**(a) Track the rendered output.** Commit everything sync renders. Lanes get
-it from git like any other file, and setup behaves as it always has. Each
+`concertino init` appends a block, marked `# >>> concertino >>>`, to your
+`.gitignore` in either setup. It ignores working state (`/.concertino/*`,
+except the hand-written role overrides in `.concertino/roles/`),
+`concertino.config.json`, and the files under `scripts/concertino/` that are
+generated from that config (`.concertino.env`, `speeds.json`,
+`follow-up-policy.json`, `.instrumentation-manifest.json`). It ignores no
+rendered script, agent or command file. It only appends: a pattern your file
+already covers, or re-includes by name with `!`, is left out, and once the
+marker is there `init` changes nothing, so a line you delete from the block
+stays deleted. To track the config, delete its line. `concertino doctor` warns
+when git does not ignore `.concertino/cache/`, `runs/` or `worktrees/`.
+
+**(a) Track the rendered output.** Commit everything sync renders and git does
+not ignore. The files `init` ignores, `.concertino/laws/` and the
+workflow-state template among them, stay untracked: lanes get copies, as in
+(b). Lanes get the tracked files from git like any other file.
+
+A fresh clone has no `concertino.config.json`, because `init` ignores it, so
+`concertino sync` alone fails there. In this setup it is recommended to track
+the config: delete its line from the block and commit the file. A clone then
+needs only `concertino sync`, for the files that are still ignored. If you keep
+the config ignored, copy it into the clone before you run `concertino sync`.
+Do not run `concertino init` on a clone that lacks the config: it writes a new
+config and renders it over your tracked files.
+
+Each
 re-render shows up as a diff you commit on its own, so set
 [`cleanup.skipSync`](#cleanup) to `true`, or `cleanup.sh`'s end-of-run sync
 leaves that diff for the next ticket's `git add -A` to sweep up. The render
@@ -845,7 +903,8 @@ The ignore block (keep it exactly to these patterns):
 
 ```gitignore
 # Concertino rendered output (`concertino sync`); setup-worktree.sh copies it into each worktree.
-/.concertino/
+/.concertino/*
+!/.concertino/roles/
 /scripts/concertino/
 /.claude/agents/concertino-*.md
 /.claude/commands/concertino-*.md

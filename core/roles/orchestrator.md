@@ -1337,6 +1337,52 @@ repeating its steps.
 
 Run directly (no subagent).
 
+### The commit wait (every Delivery commit, CON-225)
+
+A commit hook can outlast a tool call. Every commit in this phase (the squash in
+step 2, the archive commit in step 3, and any report commit made after a gate
+runs again) goes through this wait, whether or not you expect the hook to be
+slow. Stage first, in a separate call: the redirect below covers one command.
+
+1. Record HEAD, once per commit:
+
+   ```bash
+   scripts/concertino/await-commit.sh start "$WORKTREE_PATH"
+   ```
+
+   It prints `READY state=<dir>`. Use that path literally as `<STATE_DIR>`.
+2. Launch the commit in one call, with the long per-call timeout from "Long
+   commands", the command itself written out:
+
+   ```bash
+   <commit command> > <STATE_DIR>/log 2>&1; echo $? > <STATE_DIR>/status
+   ```
+
+   If the call is moved to the background, the line keeps running and writes the
+   status when the commit ends. If your harness kills a command at its per-call
+   limit instead, start this line in the background.
+3. Wait, with the same long per-call timeout:
+
+   ```bash
+   scripts/concertino/await-commit.sh wait <STATE_DIR> 540
+   ```
+
+   - **`READY`** (exit 0): the command exited 0 and HEAD moved. Proceed.
+   - **`PENDING`** (exit 3): no exit status yet. Call the same `wait` again, in
+     this turn.
+   - **`FAIL`** (exit 1 or 2): a `BLOCKER`. Report the reason and the command's
+     output, which `wait` prints from `<STATE_DIR>/log`.
+
+**Ending your turn while a commit or a CI poll is outstanding is a stall**:
+nothing wakes the run. For a commit, call `wait` until it reports `READY` or
+`FAIL`. For CI, re-invoke `check-pr-mergeable.sh` (step 7) while it returns
+`PENDING`.
+
+**Never run a Delivery commit again as a recovery**: a second commit races a
+live hook on the same index. For Delivery commits this overrides the "Long
+commands" bullet that allows running a killed or result-less command again,
+including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
+
 0. **Methodology-carryover divergence check (CON-161).** Run, before design.md's
    re-persist and before the squash/archive — the change dir still lives at
    its pre-archive path at this point, and this run's own constraint record
@@ -1394,7 +1440,7 @@ Run directly (no subagent).
    reviewer the **archived** change directory as its change directory, so
    `next-report-number.sh` finds it and numbers the report after the earlier
    ones. When it returns, commit its report file under the archive directory
-   and push, then repeat the refused call. The reviewed code is unchanged by
+   (through "The commit wait" above) and push, then repeat the refused call. The reviewed code is unchanged by
    that commit (it is under the planning prefix, which the comparison ignores),
    so the new verdict stays valid.
 0b. **Fixture teardown (CON-157).** The final gate is done, so nothing needs
@@ -1426,7 +1472,8 @@ Run directly (no subagent).
    persist.
 2. **Squash all branch commits**, via the canonical guarded script (CON-129 —
    never an improvised `git reset --soft <base-ref>`, which stages a revert
-   of any sibling run that merged to the base ref mid-run):
+   of any sibling run that merged to the base ref mid-run). The script
+   commits, so it is the `<commit command>` of "The commit wait" above:
 
    ```bash
    scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> \
@@ -1435,13 +1482,16 @@ Run directly (no subagent).
    {{var:commitTrailer}}" "<change-dir>"
    ```
 
-   A non-zero exit is a `BLOCKER`: treat it per the existing escalation
-   table, surfacing the script's printed unexpected-file list (and, for an
+   A non-zero exit (the wait reports `FAIL`) is a `BLOCKER`: treat it per the
+   existing escalation table, surfacing the script's printed unexpected-file
+   list, which is in `<STATE_DIR>/log` (and, for an
    unparseable/missing `files-modified.md`, its raw content) to the human
    rather than retrying with `--allow-empty-declaration` unilaterally.
 3. **Archive the planned change** (clean up the executor's handoff first so it
    doesn't trip hygiene checks):
    {{block:specArchive}}
+
+   Make that commit through "The commit wait" above.
 4. **Push the branch:** `git push -u origin <branch>`, then gate:
    `scripts/concertino/assert-phase.sh delivery "$WORKTREE_PATH" "<branch>" "$TICKET_ID"`. Do not
    create the PR until this passes. (CON-185: it also fails when the run lacks a

@@ -97,6 +97,7 @@ new_pair() {
   cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$primary/scripts/concertino/lib/auditor-lease.sh"
   cp "$ROOT/core/scripts/lib/run-end-status.sh" "$primary/scripts/concertino/lib/run-end-status.sh"
   cp "$ROOT/core/scripts/lib/now-ms.sh" "$primary/scripts/concertino/lib/now-ms.sh"
+  cp "$ROOT/core/scripts/lib/ticket-state.sh" "$primary/scripts/concertino/lib/ticket-state.sh"
   chmod +x "$primary/scripts/concertino/"*.sh
   # .concertino/ (the run log emit-event.sh --await writes to) must be
   # gitignored here exactly as it is in the real project — otherwise the
@@ -1396,6 +1397,199 @@ run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2122 "$OUT" "$ERR"
   || bad "target without fixtures.sh: another repository's is not used" "got exit 0"
 has   "target without fixtures.sh: says it is missing" "has a fixture ledger but $B/scripts/concertino/fixtures.sh is missing" "$ERR"
 check "target without fixtures.sh: the worktree remains" "$([ -d "$WT" ] && echo present || echo absent)" "present"
+rm -rf "$BASE"
+
+# ===========================================================================
+# CON-232: unpushed ticket-state commits on <base> are not a divergence. No
+# TUI is attached here, so anything that still diverges returns at once.
+# ===========================================================================
+echo "cleanup.sh (CON-232: local ticket-state commits)"
+
+SET_STATE="$ROOT/core/scripts/set-ticket-state.sh"
+
+# A new_pair() with two committed, pushed tickets and an identity of its own.
+new_ticket_pair() {
+  new_pair "$1"
+  local primary="$1/primary" id
+  git -C "$primary" config user.email t@t.com
+  git -C "$primary" config user.name t
+  mkdir -p "$primary/tickets"
+  for id in TK-1 TK-2; do
+    printf '%s\n' '---' "title: $id" 'state: unstarted' 'priority: 2' '---' '' 'body' > "$primary/tickets/$id.md"
+  done
+  git -C "$primary" add -- tickets
+  git -C "$primary" commit -q -m "add tickets"
+  git -C "$primary" push -q origin main
+}
+
+# The real script makes the local-only commits.
+set_state() {
+  ( cd "$1" && env -u CONCERTINO_TICKET_STATE_PUSH -u CONCERTINO_BASE_BRANCH bash "$SET_STATE" tickets "$2" "$3" >/dev/null )
+}
+
+# $1 = base dir, $2 = run ticket. Sets RC, OUT, ERR, LOG.
+ticket_cleanup() {
+  OUT="$1/out.txt"; ERR="$1/err.txt"
+  LOG="$1/primary/.concertino/runs/$2/events.jsonl"
+  CONCERTINO_CLEANUP_SKIP_SYNC=1 run_cleanup "$1/primary" "$1/primary/.concertino/$2" "$OUT" "$ERR" "$2"
+  RC=$?
+}
+
+remote_tip() { git --git-dir="$1/remote.git" rev-parse main; }
+
+# --- strictly ahead: current, nothing rewritten, even with a dirty tree ------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+set_state "$P" TK-1 completed
+echo "uncommitted" >> "$P/file.txt"
+BEFORE="$(git -C "$P" rev-parse main)"
+check "strictly ahead: fixture holds two unpushed state commits" "$(git -C "$P" rev-list --count origin/main..main)" "2"
+: > "$P/.git/concertino-ticket-state.lock"   # no lock is needed here
+ticket_cleanup "$BASE" TK-1
+check "strictly ahead: exit 0" "$RC" "0"
+has "strictly ahead: base reported current" "base=current" "$ERR"
+check "strictly ahead: local tip unchanged" "$(git -C "$P" rev-parse main)" "$BEFORE"
+grep -q uncommitted "$P/file.txt" && ok "strictly ahead: the uncommitted edit stays" || bad "strictly ahead: the uncommitted edit stays" "gone"
+hasnt "strictly ahead: no warning" "gate.warning" "$LOG"
+rm -rf "$BASE"
+
+# --- both moved: replayed onto the remote tip --------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+set_state "$P" TK-2 started
+AUTHOR="$(git -C "$P" log -1 --format='%an|%ae|%ad|%s')"
+advance_remote "$BASE/remote.git"
+REMOTE="$(remote_tip "$BASE")"
+printf 'mine\n' > "$P/untracked.txt"
+ticket_cleanup "$BASE" TK-1
+check "both moved: exit 0" "$RC" "0"
+has "both moved: base reported updated" "base=updated" "$ERR"
+check "both moved: two commits on top of the remote tip" "$(git -C "$P" rev-parse main~2)" "$REMOTE"
+check "both moved: author and message kept" "$(git -C "$P" log -1 --format='%an|%ae|%ad|%s')" "$AUTHOR"
+check "both moved: states kept" "$(cat "$P"/tickets/TK-*.md | grep -c '^state: started$')" "2"
+check "both moved: the tree is clean but for the untracked file" "$(git -C "$P" status --porcelain)" "?? untracked.txt"
+check "both moved: the untracked file is untouched" "$(cat "$P/untracked.txt")" "mine"
+check "both moved: the remote is unchanged" "$(remote_tip "$BASE")" "$REMOTE"
+hasnt "both moved: no warning" "gate.warning" "$LOG"
+[ -e "$P/.git/concertino-ticket-state.lock" ] && bad "both moved: lock released" "still held" || ok "both moved: lock released"
+rm -rf "$BASE"
+
+# --- both moved, a pending (skipped) state write is carried across ------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+git -C "$P" checkout -q -b elsewhere
+set_state "$P" TK-2 started 2>/dev/null
+git -C "$P" checkout -q main
+advance_remote "$BASE/remote.git"
+ticket_cleanup "$BASE" TK-1
+has "pending write: base reported updated" "base=updated" "$ERR"
+check "pending write: still pending" "$(git -C "$P" status --porcelain)" " M tickets/TK-2.md"
+rm -rf "$BASE"
+
+# --- already upstream: the commit is dropped ---------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+OTHER="$BASE/other"; git clone -q "$BASE/remote.git" "$OTHER" 2>/dev/null
+git -C "$OTHER" checkout -q main
+sed 's/^state: unstarted$/state: started/' "$OTHER/tickets/TK-1.md" > "$OTHER/t" && mv "$OTHER/t" "$OTHER/tickets/TK-1.md"
+git -C "$OTHER" -c user.email=t@t.com -c user.name=t commit -q -am "started upstream"
+git -C "$OTHER" push -q origin main
+set_state "$P" TK-1 started
+ticket_cleanup "$BASE" TK-1
+has "already upstream: base reported updated" "base=updated" "$ERR"
+check "already upstream: local equals the remote" "$(git -C "$P" rev-parse main)" "$(remote_tip "$BASE")"
+rm -rf "$BASE"
+
+# --- base checked out nowhere: the ref moves ----------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+git -C "$P" checkout -q -b scratch
+echo "uncommitted" >> "$P/file.txt"
+advance_remote "$BASE/remote.git"
+ticket_cleanup "$BASE" TK-1
+has "base not checked out: base reported updated" "base=updated" "$ERR"
+check "base not checked out: one commit on the remote tip" "$(git -C "$P" rev-parse main~1)" "$(remote_tip "$BASE")"
+check "base not checked out: the state commit is there" "$(git -C "$P" log -1 --format=%s main)" "tickets: TK-1 -> started"
+check "base not checked out: the checkout is untouched" \
+  "$(git -C "$P" symbolic-ref --short HEAD)/$(git -C "$P" status --porcelain)" "scratch/ M file.txt"
+rm -rf "$BASE"
+
+# Each case below must change nothing and report diverged as before.
+# $1 = label; the fixture is in $BASE, both sides already moved.
+expect_diverged() {
+  local before status
+  before="$(git -C "$P" rev-parse main)"
+  status="$(git -C "$P" status --porcelain)"
+  ticket_cleanup "$BASE" TK-1
+  check "$1: exit 0" "$RC" "0"
+  has "$1: base reported diverged" "base=diverged" "$ERR"
+  check "$1: local tip unchanged" "$(git -C "$P" rev-parse main)" "$before"
+  check "$1: files unchanged" "$(git -C "$P" status --porcelain)" "$status"
+}
+
+# --- a non-ticket commit is also local ----------------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+echo "work" >> "$P/file.txt"; git -C "$P" commit -q -am "real work"
+advance_remote "$BASE/remote.git"
+expect_diverged "mixed commits"
+rm -rf "$BASE"
+
+# Also when the remote has not moved.
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+git -C "$P" commit -q --allow-empty -m "real work"
+expect_diverged "mixed commits, strictly ahead"
+rm -rf "$BASE"
+
+# The subject alone does not make a ticket-state commit.
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+printf 'more body\n' >> "$P/tickets/TK-1.md"
+git -C "$P" commit -q -am "tickets: TK-1 -> started"
+advance_remote "$BASE/remote.git"
+expect_diverged "ticket subject, body change"
+rm -rf "$BASE"
+
+# --- replay conflicts ---------------------------------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+OTHER="$BASE/other"; git clone -q "$BASE/remote.git" "$OTHER" 2>/dev/null
+git -C "$OTHER" checkout -q main
+sed 's/^state: unstarted$/state: canceled/' "$OTHER/tickets/TK-1.md" > "$OTHER/t" && mv "$OTHER/t" "$OTHER/tickets/TK-1.md"
+git -C "$OTHER" -c user.email=t@t.com -c user.name=t commit -q -am "canceled upstream"
+git -C "$OTHER" push -q origin main
+set_state "$P" TK-1 started
+expect_diverged "replay conflict"
+has "replay conflict: says why" "replay conflicts at tickets/TK-1.md" "$ERR"
+rm -rf "$BASE"
+
+# --- an unclean base worktree --------------------------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+echo "uncommitted" >> "$P/file.txt"
+advance_remote "$BASE/remote.git"
+expect_diverged "dirty base"
+rm -rf "$BASE"
+
+# --- an untracked file the replay would overwrite ------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+OTHER="$BASE/other"; git clone -q "$BASE/remote.git" "$OTHER" 2>/dev/null
+git -C "$OTHER" checkout -q main
+echo "upstream" > "$OTHER/new.txt"; git -C "$OTHER" add new.txt
+git -C "$OTHER" -c user.email=t@t.com -c user.name=t commit -q -m "add new.txt"
+git -C "$OTHER" push -q origin main
+echo "mine" > "$P/new.txt"
+expect_diverged "untracked file in the way"
+check "untracked file in the way: kept" "$(cat "$P/new.txt")" "mine"
+rm -rf "$BASE"
+
+# --- the lock stays held -------------------------------------------------------
+BASE="$(mktemp -d)"; new_ticket_pair "$BASE"; P="$BASE/primary"
+set_state "$P" TK-1 started
+advance_remote "$BASE/remote.git"
+: > "$P/.git/concertino-ticket-state.lock"
+CONCERTINO_TICKET_LOCK_WAIT_SEC=1 expect_diverged "lock held"
+has "lock held: names the lock" "concertino-ticket-state.lock" "$ERR"
+[ -e "$P/.git/concertino-ticket-state.lock" ] && ok "lock held: not stolen" || bad "lock held: not stolen" "removed"
 rm -rf "$BASE"
 
 echo "  $PASS passed, $FAIL failed"

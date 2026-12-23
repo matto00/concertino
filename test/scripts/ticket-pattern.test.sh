@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The ticket-shape pattern is carried in six places that must never drift
+# The ticket-shape pattern is carried in seven places that must never drift
 # apart: lib/ui/ticket.js's TICKET_RE, and the looks_like_ticket regex
 # inlined into core/scripts/assert-phase.sh, start-servers.sh, emit-event.sh,
-# persist-evidence.sh and set-ticket-state.sh (see ticket.js's header comment
+# persist-evidence.sh, set-ticket-state.sh and lib/ticket-state.sh (see ticket.js's header comment
 # for why there is one definition, not two). cleanup.sh no longer carries its
 # own copy — CON-64 removed its pre-gate on the run.end emission precisely
 # because a silent regex failure there was indistinguishable from success; it
@@ -52,6 +52,14 @@ if grep -qF 'A-Za-z0-9._-' "$ROOT/core/scripts/set-ticket-state.sh"; then
   bad "set-ticket-state.sh has regrown its dot-accepting variant"
 else
   ok "set-ticket-state.sh carries no dot-accepting variant"
+fi
+
+# CON-232: the shared ticket-state helper decides which commits cleanup.sh may
+# rewrite, so its copy must not drift either.
+if [ "$(extract "$ROOT/core/scripts/lib/ticket-state.sh")" = "$P_SETSTATE" ]; then
+  ok "lib/ticket-state.sh carries the identical pattern"
+else
+  bad "lib/ticket-state.sh: pattern missing or drifted"
 fi
 
 # CON-64: cleanup.sh must NOT regrow an inline pre-gate on the ticket shape —

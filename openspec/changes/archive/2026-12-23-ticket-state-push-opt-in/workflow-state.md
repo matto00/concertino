@@ -1,0 +1,32 @@
+# Workflow State — CON-232
+
+TICKET_ID: CON-232
+CHANGE_NAME: ticket-state-push-opt-in
+WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/ticket-state-push-opt-in/CON-232
+BRANCH: bug/ticket-state-push-opt-in/CON-232
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+EXECUTOR_RUNS: 2
+EVAL_CYCLES: 0
+DEV_PORT: 5479
+BACKEND_PORT: 8386
+LAST_EVAL_VERDICT: PASS
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-23-ticket-state-push-opt-in/evaluation-2.md
+SKEPTIC_CYCLE: 0
+LAST_SKEPTIC_VERDICT: CONFIRM
+AGENT_MERGE: true
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+BASE_UPDATES: 0
+SKEPTIC_VERDICTS_TOTAL: 4
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
