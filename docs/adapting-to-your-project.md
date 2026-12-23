@@ -36,7 +36,14 @@ Edit `concertino.config.json`. The schema is `config/concertino.schema.json`
 (point your editor's JSON schema at it for completion). The file is per-checkout
 state, not tracked in git (`.gitignore` covers it) — `init` writes it, and the
 profiles under `config/examples/` are the shareable starting points, including
-`concertino.json`, the config this repo runs on itself. The fields that matter most:
+`concertino.json`, the config this repo runs on itself.
+
+`init` also appends a marked block to your `.gitignore` for that file,
+`.concertino/` working state (worktrees, run logs, cached ticket text) and the
+other config-derived files. See
+[Rendered output](config-reference.md#rendered-output-track-it-or-gitignore-it).
+
+The fields that matter most:
 
 | Field | What it controls |
 | ----- | ---------------- |

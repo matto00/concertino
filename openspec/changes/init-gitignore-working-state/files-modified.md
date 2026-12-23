@@ -1,0 +1,7 @@
+- `lib/cli/gitignore.js` — new: the ignore patterns, the append-only marked block, and the `git check-ignore` probe for doctor
+- `lib/cli/init.js` — apply the block after the config is in place, before rendering
+- `lib/cli/doctor.js` — warn when git does not ignore `.concertino/` working state
+- `docs/config-reference.md` — what `init` ignores, setup (a) consequence, setup (b) block uses `/.concertino/*` + `!/.concertino/roles/`
+- `docs/adapting-to-your-project.md` — `init` appends the block
+- `test/init-gitignore.test.js` — new: scratch-repo tests, including the lane setup end-to-end
+- `test/scripts/rendered-copy.test.sh` — `IGNORE_BLOCK` mirrors the changed docs block
