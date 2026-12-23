@@ -33,7 +33,7 @@ set -uo pipefail
 #                     for specProvider.kind: 'none'). Mirrors
 #                     next-report-number.sh's caller-passes-the-path
 #                     convention.
-#   --allow-empty-declaration   opt-in required when files-modified.md is
+#   --allow-empty-declaration   opt-in required when the declaration is
 #                     missing, or parses to zero declared paths, while staged
 #                     files outside the change-dir allowlist remain. Without
 #                     it, that case is a loud stop, not a silent pass.
@@ -63,7 +63,10 @@ set -uo pipefail
 #      (`git diff --cached --name-only <merge-base>`) is compared against the
 #      union of:
 #        (a) the fixed allowlist glob `<CHANGE_DIR>/**`
-#        (b) paths parsed from `<CHANGE_DIR>/files-modified.md`, extracting
+#        (b) paths parsed from the declaration, `<CHANGE_DIR>/changed-files.md`
+#            (CON-226: the legacy `<CHANGE_DIR>/files-modified.md` is read only
+#            when it exists and changed-files.md is neither on disk nor in the
+#            index; the two are never merged), extracting
 #            ONLY lines matching `^\s*[-*]\s*` followed by a backtick-quoted
 #            path (D2a) — lines carrying no leading bullet are never scanned,
 #            so a continuation line declares nothing. On a qualifying bullet
@@ -73,7 +76,7 @@ set -uo pipefail
 #            inline code spans on a bullet are therefore never treated as
 #            paths.
 #      Any staged path outside that union is a loud stop, no commit.
-#      A missing/unparseable files-modified.md while staged files remain
+#      A missing/unparseable declaration while staged files remain
 #      outside the allowlist is ALSO a loud stop, unless
 #      --allow-empty-declaration was passed.
 #   4. The staged file count + full list is ALWAYS printed before any commit,
@@ -142,21 +145,34 @@ if [ -n "$STAGED_FILES" ]; then
   STAGED_COUNT="$(printf '%s\n' "$STAGED_FILES" | grep -c .)"
 fi
 
-# --- D2: build allowlist = <CHANGE_DIR>/** union files-modified.md paths ---
+# --- D2: build allowlist = <CHANGE_DIR>/** union declared paths ---
 # Normalize CHANGE_DIR: strip any trailing slash for consistent prefix match.
 CHANGE_DIR_NORM="${CHANGE_DIR%/}"
 
-FILES_MODIFIED_PATH="${WORKTREE_PATH%/}/${CHANGE_DIR_NORM}/files-modified.md"
-DECLARATION_INDEX_PATH="${CHANGE_DIR_NORM}/files-modified.md"
+# CON-226: the declaration is changed-files.md. The legacy name is chosen only
+# when it exists (on disk or in the index) and changed-files.md does not (a run
+# started before the rename). Exactly one of the two is ever read, and every
+# check below applies unchanged to whichever was chosen.
+declaration_exists() {
+  [ -e "${WORKTREE_PATH%/}/${CHANGE_DIR_NORM}/$1" ] \
+    || git_wt cat-file -e ":${CHANGE_DIR_NORM}/$1" 2>/dev/null
+}
+DECLARATION_NAME="changed-files.md"
+if ! declaration_exists "$DECLARATION_NAME" && declaration_exists files-modified.md; then
+  DECLARATION_NAME="files-modified.md"
+fi
+
+DECLARATION_PATH="${WORKTREE_PATH%/}/${CHANGE_DIR_NORM}/${DECLARATION_NAME}"
+DECLARATION_INDEX_PATH="${CHANGE_DIR_NORM}/${DECLARATION_NAME}"
 
 # --- CON-162 D1/D2/D4/D4a: read the declaration from the STAGED BLOB, not the
 # worktree copy, so the bytes the guard validates are the bytes the prospective
 # commit will capture. The single on-disk-presence test below is the ONLY
-# `[ -f "$FILES_MODIFIED_PATH" ]` branch-routing control in this script (per
+# `[ -f "$DECLARATION_PATH" ]` branch-routing control in this script (per
 # design.md D2/D7 -- on-disk presence is evaluated first and routes control;
 # everything downstream reuses this one boolean rather than re-testing).
 FILE_ON_DISK=0
-if [ -f "$FILES_MODIFIED_PATH" ]; then
+if [ -f "$DECLARATION_PATH" ]; then
   FILE_ON_DISK=1
 fi
 
@@ -171,7 +187,7 @@ if [ "$FILE_ON_DISK" -eq 1 ] && [ "$STAGED_BLOB_PRESENT" -eq 0 ]; then
   # contents as the declaration is the same defect in a different costume.
   # This refusal is unconditional: neither ALLOW_EMPTY_DECLARATION nor any
   # other flag suppresses it (D5).
-  echo "FAIL files-modified.md exists on disk at ${FILES_MODIFIED_PATH} but has no staged blob in the index (untracked, or staged for deletion)." >&2
+  echo "FAIL ${DECLARATION_NAME} exists on disk at ${DECLARATION_PATH} but has no staged blob in the index (untracked, or staged for deletion)." >&2
   echo "It will not be part of the prospective commit, so its on-disk content cannot be validated as the declaration." >&2
   echo "Remedy: git add ${DECLARATION_INDEX_PATH}" >&2
   echo "        then re-run." >&2
@@ -184,7 +200,7 @@ if [ "$FILE_ON_DISK" -eq 1 ] && [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
   # ungated would misfire on the D4a shape below). This refusal is also
   # unconditional: ALLOW_EMPTY_DECLARATION does not suppress it (D5).
   if ! git_wt diff --quiet -- "$DECLARATION_INDEX_PATH"; then
-    echo "FAIL files-modified.md differs between the staged index and the worktree copy." >&2
+    echo "FAIL ${DECLARATION_NAME} differs between the staged index and the worktree copy." >&2
     echo "The guard must validate the same bytes the commit will capture, and cannot silently pick a side (index or worktree) when they disagree." >&2
     echo "Remedy: stage the corrected declaration (git add ${DECLARATION_INDEX_PATH}), or revert the worktree copy to match what is staged, then re-run." >&2
     exit 1
@@ -195,7 +211,7 @@ if [ "$FILE_ON_DISK" -eq 0 ] && [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
   # D4a: staged blob present, no worktree copy. Not a divergence -- parse and
   # enforce the blob, exactly as D1 requires. Noted here (not silently) so the
   # one exemption in this design is visible in a transcript.
-  echo "INFO files-modified.md declaration read from the index; no worktree copy is present."
+  echo "INFO ${DECLARATION_NAME} declaration read from the index; no worktree copy is present."
 fi
 
 DECLARED_PATHS=""
@@ -483,7 +499,7 @@ is_allowed() {
   case "$f" in
     "${CHANGE_DIR_NORM}"/*|"${CHANGE_DIR_NORM}") return 0 ;;
   esac
-  # (b) declared in files-modified.md
+  # (b) declared in the declaration
   if [ -n "$DECLARED_PATHS" ]; then
     while IFS= read -r d; do
       [ -z "$d" ] && continue
@@ -545,7 +561,7 @@ describe_unexpected_span_issue() {
       continue
     fi
     if [ "$scan" -eq 0 ]; then
-      echo "found \`${raw}\` (the exact same path) elsewhere in files-modified.md, but on a line this parser does not treat as a declaration position -- prose, or a line that neither opens a bulleted item nor continues one chained by a trailing comma."
+      echo "found \`${raw}\` (the exact same path) elsewhere in ${DECLARATION_NAME}, but on a line this parser does not treat as a declaration position -- prose, or a line that neither opens a bulleted item nor continues one chained by a trailing comma."
       return 0
     fi
     if [ "$eligible" -eq 0 ]; then
@@ -611,9 +627,9 @@ describe_unexpected_span_issue() {
 # --- D2a/D2b: unparseable/missing declaration while unexpected files remain ---
 if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
   if [ "$ALLOW_EMPTY_DECLARATION" -ne 1 ]; then
-    echo "FAIL no usable declaration in files-modified.md while staged files remain outside the allowlist (${CHANGE_DIR_NORM}/**)." >&2
+    echo "FAIL no usable declaration in ${DECLARATION_NAME} while staged files remain outside the allowlist (${CHANGE_DIR_NORM}/**)." >&2
     if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
-      echo "--- raw files-modified.md content (staged) ---" >&2
+      echo "--- raw ${DECLARATION_NAME} content (staged) ---" >&2
       printf '%s\n' "$STAGED_BLOB" >&2
       echo "------------------------------------------------" >&2
       if [ -n "$DIAG_RECORDS" ]; then
@@ -627,7 +643,7 @@ if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
     fi
     echo "Staged paths outside the allowlist:" >&2
     printf '%s' "$UNEXPECTED" | sed 's/^/  /' >&2
-    echo "Pass --allow-empty-declaration to proceed anyway, or append the real paths to files-modified.md and re-run." >&2
+    echo "Pass --allow-empty-declaration to proceed anyway, or append the real paths to ${DECLARATION_NAME} and re-run." >&2
     exit 1
   fi
   # --allow-empty-declaration explicitly opts in for this case: proceed to
@@ -645,7 +661,7 @@ else
       if [ -n "$REASON" ]; then
         echo "    ${REASON}" >&2
       else
-        echo "    no span matching basename '${UBASE}' found anywhere in files-modified.md." >&2
+        echo "    no span matching basename '${UBASE}' found anywhere in ${DECLARATION_NAME}." >&2
       fi
     done <<< "$UNEXPECTED"
     echo "(allowed: ${CHANGE_DIR_NORM}/** plus paths declared in the staged declaration at ${DECLARATION_INDEX_PATH})" >&2

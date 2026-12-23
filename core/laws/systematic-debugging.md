@@ -41,7 +41,7 @@ symptom.** A guess is not a root cause. A symptom patch is a failure, not a fix.
 
 ## Required evidence (record in your handoff)
 
-For every bug you fix, your handoff (e.g. `files-modified.md`) or return summary
+For every bug you fix, your handoff (e.g. `changed-files.md`) or return summary
 must include:
 
 - **Root cause:** one sentence, naming the failing layer.

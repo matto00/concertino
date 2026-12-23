@@ -135,7 +135,8 @@ actually **ships**. Independently verify — do not trust the PASS.
   from `workflow-state.md`; the script falls back to its own config
   defaults when they're absent.) — the actual change. Read full files
   where needed.
-- Read `files-modified.md` and the latest `evaluation-*.md` as **claims**.
+- Read `changed-files.md` (or the legacy `files-modified.md` when there is no
+  `changed-files.md`) and the latest `evaluation-*.md` as **claims**.
 
 ### 2. Acceptance criteria — trace each one
 
