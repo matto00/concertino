@@ -1,6 +1,0 @@
-- `core/scripts/await-commit.sh` — new: Delivery's commit wait (HEAD moved and status 0)
-- `scripts/concertino/await-commit.sh` — rendered copy of the new script
-- `core/scripts/README.md` — row for the script
-- `scripts/concertino/README.md` — rendered copy of that row
-- `core/roles/orchestrator.md` — commit-wait subsection in Phase 3, referenced from the squash, archive and report-commit steps
-- `test/await-commit.test.js` — new: behaviour and render tests
