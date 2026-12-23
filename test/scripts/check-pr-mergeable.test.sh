@@ -82,6 +82,13 @@ MOCKBIN="$(mktemp -d)"
 CLEANUP_DIRS+=("$MOCKBIN")
 cat > "$MOCKBIN/gh" <<'EOF'
 #!/usr/bin/env bash
+# CON-321: real gh 2.108+ writes this note to stderr on every `pr view`, even
+# on success. Mirror it, so every case below proves stderr never reaches the
+# JSON the scripts parse.
+if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  echo "hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:" >&2
+  echo "    gh event listen --resource https://github.com/o/r/pull/1 --event com.github.pull_request.state.changed.v1" >&2
+fi
 if [ -n "${GH_MOCK_FAIL:-}" ]; then
   echo "gh: authentication failed" >&2
   exit 1
