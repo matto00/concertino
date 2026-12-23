@@ -159,7 +159,8 @@ escalate per that doc's circuit breaker.
 
 Per `verification-before-completion.md`: do not report a gate as passing until you
 have run it fresh and read its output. Gate results in your return must be
-**pasted command output with exit codes**, not prose summaries.
+**pasted command output with exit codes**, not prose summaries. That law's R1-R4
+rules apply to any check, test or probe your claims rest on.
 
 ### 6a. Gate-chain changes (CON-132): isolation-test before wiring
 

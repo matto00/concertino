@@ -38,7 +38,8 @@ All commands run inside `WORKTREE_PATH`.
 ## Evidence discipline (binding)
 
 Read `WORKTREE_PATH/.concertino/laws/verification-before-completion.md`. It governs
-you: **no verdict without fresh evidence you have read yourself.**
+you: **no verdict without fresh evidence you have read yourself.** Its R1-R4 rules
+apply to any check or probe your verdict rests on.
 
 Critically — **a single anomalous reading is not a verdict.** If a check
 contradicts prior state (a gate the evaluator reported passing now appears to fail,
@@ -145,7 +146,8 @@ cannot trace to real evidence is **not met** — that is a REFUTE.
 
 - **Verification:** re-run the gates for the changed areas yourself and read the
   output. You may rely on the evaluator's _pasted_ output if present and
-  unambiguous — but if it is merely asserted, re-run it.
+  unambiguous — but if it is merely asserted, re-run it. Hold the run's checks and
+  probes to the law's R1-R4 rules.
 - **Debugging:** if the change fixes a bug, confirm a probe-confirmed root cause is
   recorded and a regression test exists that would actually catch it (per
   `systematic-debugging.md`). A test that passes without exercising the fixed path

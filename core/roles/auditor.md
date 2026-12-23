@@ -43,7 +43,8 @@ All commands run inside `WORKTREE_PATH`.
 ## Evidence discipline (binding)
 
 Read `WORKTREE_PATH/.concertino/laws/verification-before-completion.md`. It
-governs you: **no verdict without fresh evidence you have read yourself.**
+governs you: **no verdict without fresh evidence you have read yourself.** Its
+R1-R4 rules apply to any check or probe your verdict rests on.
 
 You get exactly **one pass** — unlike the skeptic's bounded REFUTE loops, there
 is no budget to retry you against. A merge condition that fails today (CI
