@@ -577,6 +577,13 @@ a `PROTECTED <path>` line per matched path; the auditor reports this as
 Unset or empty is a byte-for-byte no-op — the check makes no additional git
 calls and produces no additional output.
 
+A `protectedPaths` key that is present but not an array (a string such as
+`"secrets/**"`, an object, a number, a boolean or `null`) is not treated as
+unset. The check refuses with the same exit code (5) and one
+`PROTECTED agentMerge.protectedPaths is present but not an array (got: <value>)`
+line, which names the config value (cut at 200 characters) rather than a
+path. Fix the config, or remove the key if no protection is wanted.
+
 Each configured pattern is schema- and `collectConfigIssues`-validated: it
 must be a non-empty string that is also recognizably a **plain relative
 glob**, decided by exactly ONE predicate (`isPlainRelativeGlob`,
