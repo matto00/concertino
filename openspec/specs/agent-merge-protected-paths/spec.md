@@ -127,3 +127,18 @@ The configured glob list SHALL be read from the project configuration in the mai
 #### Scenario: A consuming repo with protectedPaths genuinely configured still fails closed when the one predicate is unreachable
 - **WHEN** the check runs as a copy deployed into a repository whose own tree has no copy of concertino's `lib/config.js`, and that repository's `concertino.config.json` DOES set a non-empty `protectedPaths`
 - **THEN** the check refuses (it does not print `PASS`) rather than silently treating "the predicate could not be resolved" as "nothing is protected", since there genuinely is something configured that cannot be validated
+
+### Requirement: A present but non-array protectedPaths refuses the merge
+The pre-merge readiness check SHALL treat an `agentMerge.protectedPaths` key that is present but whose value is not an array as protection that was requested and cannot be read. It SHALL refuse with the protected-path exit code (5), SHALL print a `PROTECTED` line naming the offending value, and SHALL NOT print `PASS`. It SHALL do so without needing `lib/config.js`. An absent key or an empty array SHALL remain a no-op. An ordinary failed condition (exit 1) still dominates.
+
+#### Scenario: A string, object, number, boolean or null value refuses
+- **WHEN** `agentMerge.protectedPaths` is a string, object, number, boolean or `null` and all other merge conditions hold
+- **THEN** the check exits 5, does not print `PASS`, and its `PROTECTED` line contains the offending value
+
+#### Scenario: An absent key or empty array is unchanged
+- **WHEN** the key is absent or is `[]`
+- **THEN** the check passes as before with no protected-path output
+
+#### Scenario: A consuming repo without lib/config.js still refuses
+- **WHEN** the check runs in a repository with no `lib/config.js` and `protectedPaths` is a string
+- **THEN** the check exits 5
