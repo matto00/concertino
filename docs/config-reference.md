@@ -797,8 +797,32 @@ into the new worktree, it copies the main checkout's file in with `cp -p`.
 A file git did check out (tracked on the lane's branch) is never
 overwritten. Two setups are supported.
 
-**(a) Track the rendered output.** Commit everything sync renders. Lanes get
-it from git like any other file, and setup behaves as it always has. Each
+`concertino init` appends a block, marked `# >>> concertino >>>`, to your
+`.gitignore` in either setup. It ignores working state (`/.concertino/*`,
+except the hand-written role overrides in `.concertino/roles/`),
+`concertino.config.json`, and the files under `scripts/concertino/` that are
+generated from that config (`.concertino.env`, `speeds.json`,
+`follow-up-policy.json`, `.instrumentation-manifest.json`). It ignores no
+rendered script, agent or command file. It only appends: a pattern your file
+already covers, or re-includes by name with `!`, is left out, and once the
+marker is there `init` changes nothing, so a line you delete from the block
+stays deleted. To track the config, delete its line. `concertino doctor` warns
+when git does not ignore `.concertino/cache/`, `runs/` or `worktrees/`.
+
+**(a) Track the rendered output.** Commit everything sync renders and git does
+not ignore. The files `init` ignores, `.concertino/laws/` and the
+workflow-state template among them, stay untracked: lanes get copies, as in
+(b). Lanes get the tracked files from git like any other file.
+
+A fresh clone has no `concertino.config.json`, because `init` ignores it, so
+`concertino sync` alone fails there. In this setup it is recommended to track
+the config: delete its line from the block and commit the file. A clone then
+needs only `concertino sync`, for the files that are still ignored. If you keep
+the config ignored, copy it into the clone before you run `concertino sync`.
+Do not run `concertino init` on a clone that lacks the config: it writes a new
+config and renders it over your tracked files.
+
+Each
 re-render shows up as a diff you commit on its own, so set
 [`cleanup.skipSync`](#cleanup) to `true`, or `cleanup.sh`'s end-of-run sync
 leaves that diff for the next ticket's `git add -A` to sweep up. The render
@@ -810,7 +834,8 @@ The ignore block (keep it exactly to these patterns):
 
 ```gitignore
 # Concertino rendered output (`concertino sync`); setup-worktree.sh copies it into each worktree.
-/.concertino/
+/.concertino/*
+!/.concertino/roles/
 /scripts/concertino/
 /.claude/agents/concertino-*.md
 /.claude/commands/concertino-*.md

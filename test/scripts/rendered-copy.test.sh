@@ -35,7 +35,8 @@ echo "rendered-copy.test.sh (CON-253: untracked rendered output reaches worktree
 # ("Rendered output"). Kept literally identical to the docs; case 0 checks
 # that, so the documented block is the one actually exercised here.
 IGNORE_BLOCK='# Concertino rendered output (`concertino sync`); setup-worktree.sh copies it into each worktree.
-/.concertino/
+/.concertino/*
+!/.concertino/roles/
 /scripts/concertino/
 /.claude/agents/concertino-*.md
 /.claude/commands/concertino-*.md
