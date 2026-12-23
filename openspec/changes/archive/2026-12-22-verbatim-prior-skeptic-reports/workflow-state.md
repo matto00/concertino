@@ -6,7 +6,7 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/verba
 BRANCH: bug/verbatim-prior-skeptic-reports/CON-199
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Delivery
 EXECUTOR_RUNS: 1
 EVAL_CYCLES: 0
 DEV_PORT: 5446
@@ -26,5 +26,5 @@ SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 1
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 2

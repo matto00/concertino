@@ -1,9 +1,0 @@
-- `core/scripts/prior-reports.sh` — new; prints every earlier design-gate report verbatim, in round order
-- `scripts/concertino/prior-reports.sh` — rendered copy of the above
-- `core/roles/skeptic.md` — design gate runs the script, dispositions every prior change request, rules on criterion drift
-- `core/roles/orchestrator.md` — Phase 1 step 5: do not brief the next skeptic on earlier objections
-- `core/scripts/README.md` — script table row
-- `scripts/concertino/README.md` — rendered copy of the row
-- `test/scripts/prior-reports.test.sh` — new; script behaviour and failure cases
-- `test/design-gate-prior-reports.test.js` — new; rendered role text in all three harnesses, and the script ships executable
-- `package.json` — adds the new shell test to `test`
