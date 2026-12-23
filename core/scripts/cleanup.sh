@@ -337,8 +337,8 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # the <type>/<desc>/<TICKET-ID> suffix makes the basename a non-ticket, and
 # the run.end at the bottom of this script would then never be tagged, leaving
 # the run permanently non-terminal on the dashboard. Resolved up front (moved
-# ahead of the worktree-removal step) because branch resolution's
-# naming-convention fallback (Decision 3a) also needs it.
+# ahead of the worktree-removal step) because branch resolution on the
+# worktree-absent path reads this ticket's run log (CON-205).
 T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
 
 # Stop dev servers on this ticket's ports (no-op if already down).
@@ -526,10 +526,40 @@ fi
 #   (a) worktree still present — parse `git worktree list --porcelain` for
 #       the branch it has checked out, captured BEFORE removal.
 #   (b) worktree already absent (the idempotent-re-run / "branch left
-#       behind" case — the ticket's own most-cited real scenario) — search
-#       local branches by this project's own naming convention
-#       (`.../<TICKET_ID>`); use it only if exactly one branch matches.
+#       behind" case — the ticket's own most-cited real scenario) — take the
+#       exact branch recorded for this run (recorded_branch, below). CON-205:
+#       never a glob or any other pattern match; if no single existing ref can
+#       be named, delete nothing and say why.
 # ---------------------------------------------------------------------------
+
+# recorded_branch LOG TICKET WORKTREE: prints the one branch that LOG's
+# run.start events for TICKET at WORKTREE name. Exit 2: none. Exit 3: more
+# than one. Any other non-zero: the log could not be read or parsed.
+recorded_branch() {
+  node -e '
+    const fs = require("fs");
+    const path = require("path");
+    const [log, ticket, worktree] = process.argv.slice(1);
+    const want = path.resolve(worktree);
+    const branches = new Set();
+    for (const line of fs.readFileSync(log, "utf8").split("\n")) {
+      let e;
+      try { e = JSON.parse(line); } catch { continue; }
+      if (!e || e.kind !== "run.start" || e.ticket !== ticket) continue;
+      if (typeof e.worktree !== "string" || !e.worktree) continue;
+      if (path.resolve(e.worktree) !== want) continue;
+      if (typeof e.branch === "string" && e.branch) branches.add(e.branch);
+    }
+    if (branches.size !== 1) process.exit(branches.size ? 3 : 2);
+    process.stdout.write([...branches][0]);
+  ' "$1" "$2" "$3" 2>/dev/null
+}
+
+# keep_branch REASON: the non-fatal decline on the worktree-absent path.
+keep_branch() {
+  echo "cleanup.sh: note: not deleting a branch for ${T}: $1" >&2
+}
+
 if [ -d "$WORKTREE_PATH" ]; then
   _wt=""
   while IFS= read -r line; do
@@ -555,11 +585,25 @@ if [ -d "$WORKTREE_PATH" ]; then
 else
   # Already absent — the postcondition this field tracks is already true.
   WT_OK=ok
-  if [ -n "$T" ]; then
-    MATCHES="$(git_child -C "$REPO_ROOT" branch --list "*/${T}" --format='%(refname:short)' 2>/dev/null || true)"
-    if [ "$(printf '%s\n' "$MATCHES" | grep -c .)" -eq 1 ]; then
-      BRANCH="$MATCHES"
-    fi
+  _id="$(lease_canonicalize "$T")"
+  _log="${REPO_ROOT}/.concertino/runs/${_id}/events.jsonl"
+  if [ ! -f "$_log" ]; then
+    keep_branch "no run log at ${_log}"
+  else
+    _rc=0
+    _recorded="$(recorded_branch "$_log" "$_id" "$WORKTREE_PATH")" || _rc=$?
+    case "$_rc" in
+      0)
+        if git_child -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/${_recorded}" 2>/dev/null; then
+          BRANCH="$_recorded"
+        else
+          keep_branch "recorded branch does not exist locally: ${_recorded}"
+        fi
+        ;;
+      2) keep_branch "no run.start in ${_log} records a branch for ${WORKTREE_PATH}" ;;
+      3) keep_branch "${_log} records more than one branch for ${WORKTREE_PATH}" ;;
+      *) keep_branch "could not read the recorded branch from ${_log} (node exit ${_rc})" ;;
+    esac
   fi
 fi
 git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged from today
@@ -577,7 +621,9 @@ git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged
 # ---------------------------------------------------------------------------
 if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
   git_child -C "$REPO_ROOT" fetch --quiet "$BASE_REMOTE" "$BASE_BRANCH" 2>/dev/null || true
-  if DIFF="$(git_child -C "$REPO_ROOT" diff "${BASE_REMOTE}/${BASE_BRANCH}" "${BRANCH}" 2>/dev/null)"; then
+  # refs/heads/ so that a tag sharing the name is never what gets compared
+  # here, or deleted on the remote below (CON-205).
+  if DIFF="$(git_child -C "$REPO_ROOT" diff "${BASE_REMOTE}/${BASE_BRANCH}" "refs/heads/${BRANCH}" 2>/dev/null)"; then
     DIFF_OK=1
   else
     DIFF_OK=0
@@ -597,7 +643,7 @@ if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
     # commonly already gone by Phase 4 (host "delete branch on merge"
     # defaults), and re-attempting a delete against an already-gone ref is
     # not itself a defect worth failing the whole teardown over.
-    if git_child -C "$REPO_ROOT" push "$BASE_REMOTE" --delete "$BRANCH" 2>/dev/null; then
+    if git_child -C "$REPO_ROOT" push "$BASE_REMOTE" --delete "refs/heads/${BRANCH}" 2>/dev/null; then
       BRANCH_REMOTE=ok
     else
       BRANCH_REMOTE=fail_or_absent

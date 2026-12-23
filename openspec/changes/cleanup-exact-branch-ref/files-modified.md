@@ -1,0 +1,3 @@
+- `core/scripts/cleanup.sh` — worktree-absent path takes the exact branch from the run's `run.start` events instead of the `*/<TICKET_ID>` glob, declines with a reason otherwise; diff and remote delete use `refs/heads/<branch>`
+- `scripts/concertino/cleanup.sh` — rendered copy, same change (differs only by the sync marker line)
+- `test/scripts/cleanup.test.sh` — replaces the naming-convention cases (6.4, 6.5) with exact-ref cases; narrows the "already current" no-note assertion to the fast-forward note
