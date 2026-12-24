@@ -280,6 +280,7 @@ file — so they stay generic and the config is the single source of truth.
 | `start-servers.sh`  | Start backend/frontend dev servers, health-wait            | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]`     |
 | `stop-servers.sh`   | Stop this run's dev servers by recorded process group, then by port listener — never a parent pid (a detached server's parent is the user's `systemd --user` manager; SIGTERM to it logs the desktop session out) | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>` |
 | `assert-phase.sh`   | Postcondition gate per phase                               | `<setup\|servers\|delivery\|cleanup> <WORKTREE_PATH> [...] [TICKET_ID]` |
+| `run-gate.sh`       | Run one configured gate by id and record one `gate.result` (CON-234): the command comes from the synced `gates.json`, never from the caller; exits with the command's status (2 when nothing was run) | `<TICKET_ID> <gate-id>` |
 | `check-merge-readiness.sh` | Deterministic pre-merge gate for the auditor (agent-merge): CI green on evidence (CON-207: an empty check list is not green; polling through running checks), PR mergeable, base contained in the branch (exit 6, CON-236), this run's gates passed, reviewed source not stale (CON-166) | `<WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>` |
 | `check-pr-mergeable.sh` | Pre-present mergeable check for the orchestrator's Delivery phase (CON-122): merges the base in once when GitHub says BEHIND, or, with `--update-base`, whenever the head lacks the base (shared `lib/pr-reconcile.sh`), judges CI on evidence (shared `lib/ci-gate.sh` and `lib/ci-rollup.cjs`, CON-207: an empty check list is not green, `ci.requiredChecks` must be present, a list for another commit is not judged), then requires `mergeable != CONFLICTING` and `mergeStateStatus == CLEAN` before a PR is ever presented as "ready" — human-merge path had no equivalent to `check-merge-readiness.sh`'s conditions 1-2 | `<WORKTREE_PATH> <BRANCH> [--update-base]` |
 | `merge-pr.sh` | The auditor's one merge command (CON-236): re-checks everything, then `gh pr merge --match-head-commit`; reports `MERGED`/`RACED` | `<TICKET_ID> <AUDITED_HEAD>` |
@@ -307,6 +308,15 @@ file — so they stay generic and the config is the single source of truth.
 defaulting/merge logic itself, only the final (speed, harness) lookup. See
 its own header comment for the full contract, and `docs/config-reference.md`
 for the config shape.
+
+`run-gate.sh` reads `gates.json` (written by `concertino sync` from the same
+config as the role text) in the main checkout's `scripts/concertino/`, or beside
+itself when that file is absent; it never reads `concertino.config.json`. The
+command runs through `bash -c` in the caller's cwd, its output is printed when
+it ends, and a failed emit is reported on stderr without changing the exit
+status. `first_error` is the first output line that looks like an error, else
+the last non-empty line, else `exit <n>`; it is redacted, then cut to 300
+characters.
 
 `.instrumentation-manifest.json` is the render manifest, written by
 `concertino sync` beside these scripts. `files`/`digest` are the CON-191

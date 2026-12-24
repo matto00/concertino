@@ -62,6 +62,7 @@ const CONFIG_DERIVED = [
   'concertino.config.json',
   'scripts/concertino/.concertino.env',
   'scripts/concertino/speeds.json',
+  'scripts/concertino/gates.json',
   'scripts/concertino/follow-up-policy.json',
   'scripts/concertino/.instrumentation-manifest.json',
 ];
@@ -234,7 +235,7 @@ test('a committed render still sets up lanes, with the ignored files copied in',
   assert.ok(copied.some((p) => p.startsWith('.concertino/laws/')), 'some rendered files are ignored');
   for (const p of copied) assert.ok(fs.existsSync(path.join(wt, p)), p + ' missing from the worktree');
   // Existence only: these are config-derived files.
-  for (const p of ['scripts/concertino/.concertino.env', 'scripts/concertino/speeds.json']) {
+  for (const p of ['scripts/concertino/.concertino.env', 'scripts/concertino/speeds.json', 'scripts/concertino/gates.json']) {
     assert.ok(fs.existsSync(path.join(wt, p)), p + ' missing from the worktree');
   }
   assert.strictEqual(git(wt, 'status', '--porcelain'), '');

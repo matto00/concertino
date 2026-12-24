@@ -73,6 +73,7 @@ test('every file a full sync owns carries the marker and a source that exists', 
   const rendered = manifest(dir).rendered;
   for (const rel of [
     'scripts/concertino/follow-up-policy.json', 'scripts/concertino/speeds.json',
+    'scripts/concertino/gates.json',
     'scripts/concertino/.concertino.env', 'scripts/concertino/.instrumentation-manifest.json',
     '.codex/prompts/concertino-deliver.md', PLUGIN,
   ]) assert.ok(rendered.includes(rel), 'the render has ' + rel);
