@@ -271,6 +271,30 @@
         "maxWaitMinutes": { "type": "integer", "minimum": 1, "default": 240, "description": "How long the guard keeps blocking for one child, counted from that child's latest launch or resume. After it, the orchestrator may end its turn." }
       }
     },
+    "devData": {
+      "type": "object",
+      "description": "How to remove the dev-datastore items a delivery run creates (users, accounts, database roles). Roles record each one with scripts/concertino/fixtures.sh and the run's teardown removes them through these commands. Each command is one line of shell that gets CONCERTINO_FIXTURE_KIND, CONCERTINO_FIXTURE_ID and CONCERTINO_TICKET_ID in its environment, runs from the ticket's worktree with closed stdin, and must not depend on the dev servers. delete and exists go together.",
+      "additionalProperties": false,
+      "properties": {
+        "delete": { "type": "string", "description": "Removes the one item named by the kind and id variables." },
+        "exists": { "type": "string", "description": "Exits 0 and prints exactly present or absent for that item. Anything else fails the teardown." },
+        "probe": { "type": "string", "description": "Optional. Exits 0 and prints one kind<TAB>id line per item the project can attribute to CONCERTINO_TICKET_ID. Its output is reported, never deleted." },
+        "timeoutSec": { "type": "integer", "minimum": 1, "description": "Time limit for each command; 60 when unset." },
+        "exempt": {
+          "type": "array",
+          "description": "Kinds the teardown leaves in place, each with the reason why.",
+          "items": {
+            "type": "object",
+            "required": ["kind", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "commitTrailer": { "type": "string", "description": "Trailer appended to commits.", "default": "" }
   },
   "$defs": {

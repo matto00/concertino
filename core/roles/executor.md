@@ -28,6 +28,10 @@ All file edits, commands, and commits happen inside `WORKTREE_PATH`.
 
 ---
 
+## Fixtures you create (CON-157)
+
+{{block:fixtureLedger}}
+
 ## Long commands
 
 {{block:longCommandRule}}

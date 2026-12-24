@@ -64,6 +64,27 @@ test('isEligible: a run.spawn-only log is never eligible, regardless of mtime ag
   assert.equal(eligible, false);
 });
 
+// CON-157: the fixture ledger is the only list of a run's leftover items.
+test('isEligible: a run with a live or unreadable fixture claim is kept, however old', () => {
+  const root = tmpRoot();
+  const line = (op) => `${op}\tuser\tu1\texecutor\t2026-01-01T00:00:00Z\t\n`;
+  const ledger = (ticket, text) =>
+    fs.writeFileSync(path.join(writeRun(root, ticket, RUN_END, 9999), 'fixtures.tsv'), text);
+  ledger('HEL-4', line('created'));
+  ledger('HEL-5', line('created') + line('removed'));
+  ledger('HEL-6', line('created') + line('released'));
+  ledger('HEL-7', line('modified'));
+  ledger('HEL-8', 'not a record\n');
+  ledger('HEL-9', line('created') + line('removed') + line('created'));
+  const eligible = (t) => retention.isEligible(root, t, { retentionDays: 30, now: NOW });
+  assert.equal(eligible('HEL-4'), false);
+  assert.equal(eligible('HEL-5'), true);
+  assert.equal(eligible('HEL-6'), true);
+  assert.equal(eligible('HEL-7'), true);
+  assert.equal(eligible('HEL-8'), false);
+  assert.equal(eligible('HEL-9'), false);
+});
+
 // --- prune() ------------------------------------------------------------------
 
 test('prune() removes the whole run directory for eligible tickets, leaves ineligible ones untouched', () => {

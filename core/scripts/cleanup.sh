@@ -25,8 +25,9 @@ set -euo pipefail
 # (Signal A) the auditor's script-owned lease is held, or (Signal B) a live
 # process holds the worktree as its cwd (after a bounded 250ms/3s settle
 # window, to tolerate a process this script has just killed). Signal A
-# refuses immediately — a held lease is not a race. `--force-teardown`
-# overrides both, loudly, and must be passed AFTER `--phase4`/instead of
+# refuses immediately — a held lease is not a race. CON-157: it also refuses
+# while `fixtures.sh teardown` fails for this ticket. `--force-teardown`
+# overrides all three, loudly, and must be passed AFTER `--phase4`/instead of
 # nothing before the opt-in sentinel — see the parsing block below.
 #
 # Prints "READY cleaned worktree=<path>" and, on every exit path past the
@@ -100,6 +101,7 @@ BRANCH=""
 BRANCH_LOCAL="not-attempted"
 BRANCH_REMOTE="not-attempted"
 FF_STATUS="not-attempted"
+FIXTURES_STATUS="not-attempted"
 
 # print_result: the machine-parseable summary line, printed to STDERR
 # deliberately (never stdout) — several call sites below invoke run_git via
@@ -112,7 +114,7 @@ FF_STATUS="not-attempted"
 # fail()-driven hard failure (at whatever point it fires), and the existing
 # tolerant fast-forward outcome.
 print_result() {
-  echo "RESULT worktree=${WT_OK} branch_local=${BRANCH_LOCAL} branch_remote=${BRANCH_REMOTE} base=${FF_STATUS}" >&2
+  echo "RESULT worktree=${WT_OK} branch_local=${BRANCH_LOCAL} branch_remote=${BRANCH_REMOTE} base=${FF_STATUS} fixtures=${FIXTURES_STATUS}" >&2
 }
 
 # fail: the one exit path for every hard-failing git operation below.
@@ -519,6 +521,57 @@ if [ "$FORCE_TEARDOWN" -eq 1 ]; then
     echo "cleanup.sh: --force-teardown overriding live worktree holder(s):" >&2
     printf '%s' "$_FT_HOLDERS" | sed 's/^/  pid /' >&2
   fi
+fi
+
+# ===========================================================================
+# CON-157: remove what this run created in the project's dev datastore, before
+# the worktree (the project's commands run from it) is destroyed. Idempotent:
+# the orchestrator has usually already run it at Delivery. A failure refuses,
+# so the run stays retryable; --force-teardown overrides it, loudly. The
+# script's own output is prefixed so that this script's RESULT line stays the
+# only one on stderr that starts with "RESULT".
+# ===========================================================================
+fixtures_failed() {
+  FIXTURES_STATUS=fail
+  if [ "$FORCE_TEARDOWN" -eq 1 ]; then
+    echo "cleanup.sh: --force-teardown overriding a failed fixture teardown: $1" >&2
+  else
+    fail "refusing to remove worktree — $1 (fix it and re-run, or use --force-teardown to leave the items behind)"
+  fi
+}
+
+# CON-211: the target repository's fixtures.sh; the one beside this script only
+# when this script lives inside the target. fixtures.sh loads the config beside
+# itself, so another repository's copy would run that repository's datastore
+# commands against this one's ledger (the same rule as _env_file).
+FIXTURES="${REPO_ROOT}/scripts/concertino/fixtures.sh"
+if [ ! -f "$FIXTURES" ]; then
+  case "${_SCRIPT_DIR_CANON}/" in
+    "${REPO_ROOT}"/*) FIXTURES="${SCRIPT_DIR}/fixtures.sh" ;;
+  esac
+fi
+
+if [ -f "$FIXTURES" ]; then
+  FIXTURES_TMP="$(mktemp)"
+  FIXTURES_RC=0
+  (cd "$REPO_ROOT" && CONCERTINO_WORKTREE_PATH="$WORKTREE_PATH" bash "$FIXTURES" teardown "$T") \
+    > "$FIXTURES_TMP" 2>&1 || FIXTURES_RC=$?
+  sed 's/^/  fixtures: /' "$FIXTURES_TMP" >&2
+  FIXTURES_STATUS="$(sed -n 's/^RESULT fixtures=\([a-z]*\).*/\1/p' "$FIXTURES_TMP" | tail -n 1)"
+  rm -f "$FIXTURES_TMP"
+  # Exit 3 is fixtures.sh saying `T` is not a ticket id, so there is no ledger
+  # it could name. It judges the shape; this script does not (CON-64).
+  if [ "$FIXTURES_RC" -eq 3 ]; then
+    FIXTURES_STATUS=unchecked
+    echo "cleanup.sh: note: '${T}' is not a ticket id — no fixture ledger was checked (pass TICKET_ID)" >&2
+  elif [ "$FIXTURES_RC" -ne 0 ]; then
+    fixtures_failed "fixture teardown failed for ${T}"
+  fi
+elif [ -f "${REPO_ROOT}/.concertino/runs/$(printf '%s' "$T" | tr '[:lower:]' '[:upper:]')/fixtures.tsv" ]; then
+  fixtures_failed "${T} has a fixture ledger but ${FIXTURES} is missing (run \`concertino sync\`)"
+else
+  # A render from before the ledger existed, with nothing recorded.
+  FIXTURES_STATUS=unchecked
 fi
 
 # ---------------------------------------------------------------------------

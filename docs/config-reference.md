@@ -31,6 +31,7 @@ After any edit, run `concertino sync` to re-render.
 | `providers` | object | `{}` | Provider-aware model configuration (currently just `ollama`) — see below. |
 | `ci` | object | `{requiredChecks:[],hasChecks:true}` | Which CI checks the merge gates require — see [`ci`](#ci). |
 | `yieldGuard` | object | `{enabled:false}` | Stops an orchestrator ending its turn with a child running — see [`yieldGuard`](#yieldguard). |
+| `devData` | object | none | How to remove the dev-datastore rows a run creates — see [`devData`](#devdata). |
 | `commitTrailer` | string | `""` | Trailer appended to commits. |
 
 `harnesses` also drives the `CONCERTINO_HARNESS` value `sync` writes into
@@ -767,6 +768,67 @@ Hooks that stop an orchestrator sub-agent from ending its turn while an agent it
 | ----- | ---- | ------- | ------- |
 | `enabled` | boolean | `false` | Wires a `PostToolUse` and a `SubagentStop` hook into `.claude/settings.json`. `false` removes Concertino's entries and leaves the rest of the file. |
 | `maxWaitMinutes` | integer, 1 or more | `240` | How long the guard keeps blocking for one child, counted from that child's latest launch or resume. |
+
+## `devData`
+
+How a delivery run removes the rows it creates in your dev datastore. Without
+it, concertino has no way to reach your data.
+
+```json
+"devData": {
+  "delete": "./scripts/dev-data.sh delete",
+  "exists": "./scripts/dev-data.sh exists",
+  "probe":  "./scripts/dev-data.sh probe",
+  "exempt": [{ "kind": "audit-log", "reason": "append-only by design" }]
+}
+```
+
+| Field | Type | Default | Purpose |
+| ----- | ---- | ------- | ------- |
+| `delete` | string | none | Removes the one item named by `CONCERTINO_FIXTURE_KIND` and `CONCERTINO_FIXTURE_ID`. |
+| `exists` | string | none | Exits 0 and prints exactly `present` or `absent` for that item. Anything else is an error. Required with `delete`, and the reverse. |
+| `probe` | string | none | Prints one `kind<TAB>id` line per row your project can attribute to `CONCERTINO_TICKET_ID`. Reported, never deleted. |
+| `timeoutSec` | integer, 1 or more | `60` | Time limit for each command. |
+| `exempt` | list of `{kind, reason}` | `[]` | Kinds left in place. Each item is printed with its reason. |
+
+Each command is one line of shell. It runs from the ticket's worktree (from the
+main checkout once the worktree is gone), with closed stdin, and must not depend
+on the dev servers. The id arrives only in the environment: quote it, and pass
+it to your datastore as a parameter, never spliced into a statement. Database
+roles are rows too: record and delete them like any other kind.
+
+**How it works.** The executor, evaluator and skeptic record each item with
+`scripts/concertino/fixtures.sh record <TICKET> created|modified <kind> <id>`,
+into `.concertino/runs/<TICKET>/fixtures.tsv` in the main checkout.
+`fixtures.sh teardown <TICKET>` removes what was recorded as created, newest
+first, retrying while anything still comes away (so a foreign key that refuses
+a delete is handled by a later pass), and confirms each removal with `exists`.
+The orchestrator runs it at Delivery and when a run is halted or parked;
+`cleanup.sh --phase4` runs it again and refuses to remove the worktree while it
+fails (`--force-teardown` overrides). `fixtures.sh check <TICKET>` reports
+without deleting.
+
+Items recorded as `modified` are listed, never reverted. An item another run's
+ledger still claims is never deleted: both runs fail until you decide whose it
+is and run `fixtures.sh release <TICKET> <kind> <id> <reason>` on the other.
+
+**Limits.**
+
+- A row nobody recorded is found only by `probe`. Without one it stays, and
+  nothing reports it.
+- A row recorded only as `modified` that `probe` also returns counts as
+  unrecorded and fails the teardown, since the run does not claim it. `release`
+  refuses it (there is no claim to drop), so only `--force-teardown` gets
+  `cleanup.sh` past it. Have `probe` list rows the ticket created, not rows it
+  touched.
+- An orchestrator that dies without halting runs no teardown. Run
+  `scripts/concertino/fixtures.sh teardown <TICKET>` by hand.
+- With no `delete` and `exists`, a run that recorded a created item fails its
+  teardown unless the item's kind is exempt. It never passes silently.
+- `delete` is yours: if it cascades onto shared rows, concertino cannot tell.
+- A run directory with an item still claimed (exempt ones included) is never
+  pruned: its ledger is the only list of those ids.
+- Run `concertino sync` after changing this block.
 
 ## Rendered output: track it or gitignore it
 

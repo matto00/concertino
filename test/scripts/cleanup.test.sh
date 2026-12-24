@@ -1130,6 +1130,80 @@ hasnt "control: no skip note" "CONCERTINO_CLEANUP_SKIP_SYNC set" "$ERR"
 rm -rf "$BASE"
 
 # ===========================================================================
+# CON-157: the fixture teardown runs before anything destructive, refuses while
+# it fails, and reports itself in the RESULT line. The "datastore" is a file.
+# ===========================================================================
+
+# $1 = base, $2 = ticket, $3 = the devData delete command
+fixture_project() {
+  local primary="$1/primary"
+  cp "$ROOT/core/scripts/fixtures.sh" "$primary/scripts/concertino/fixtures.sh"
+  cp "$ROOT/core/scripts/lib/fixtures-ledger.cjs" "$primary/scripts/concertino/lib/fixtures-ledger.cjs"
+  git -C "$primary" add -A
+  git -C "$primary" -c user.email=t@t.com -c user.name=t commit -q -m fixtures
+  git -C "$primary" push -q origin main
+  echo "scripts/concertino/.concertino.env" >> "$primary/.git/info/exclude"
+  ROW="$1/row"; : > "$ROW"
+  {
+    printf 'CONCERTINO_DEVDATA_DELETE=%q\n' "$3"
+    printf 'CONCERTINO_DEVDATA_EXISTS=%q\n' "if [ -e '$ROW' ]; then echo present; else echo absent; fi"
+  } > "$primary/scripts/concertino/.concertino.env"
+  (cd "$primary" && bash scripts/concertino/fixtures.sh record "$2" created user u1)
+}
+
+BASE="$(mktemp -d)"; new_pair "$BASE"; fixture_project "$BASE" TICK-1571 true
+WT="$BASE/TICK-1571"
+new_worktree "$BASE/primary" "bug/x/TICK-1571" "$WT"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1571
+[ "$?" -ne 0 ] && ok "a failed fixture teardown refuses" || bad "a failed fixture teardown refuses" "got exit 0"
+check "the worktree is not removed" "$([ -d "$WT" ] && echo kept || echo removed)" "kept"
+has   "RESULT reports fixtures=fail" "fixtures=fail" "$ERR"
+has   "the left id is printed" "fixtures: REMAINING user u1" "$ERR"
+check "exactly one line starts with RESULT" "$(al_grep_count "$ERR" -e '^RESULT ')" "1"
+hasnt "no READY" "READY cleaned worktree=" "$OUT"
+
+( cd "$BASE/primary" && bash scripts/concertino/cleanup.sh --phase4 --force-teardown "$WT" "" "" TICK-1571 ) > "$OUT" 2> "$ERR"
+check "--force-teardown proceeds" "$?" "0"
+has   "and says what it overrode" "force-teardown overriding a failed fixture teardown" "$ERR"
+has   "and still reports fixtures=fail" "fixtures=fail" "$ERR"
+check "the row was never removed" "$([ -e "$ROW" ] && echo there || echo gone)" "there"
+rm -rf "$BASE"
+
+BASE="$(mktemp -d)"; new_pair "$BASE"; fixture_project "$BASE" TICK-1572 "rm -f '$BASE/row'"
+WT="$BASE/TICK-1572"
+new_worktree "$BASE/primary" "bug/x/TICK-1572" "$WT"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+# No TICKET_ID argument: the worktree basename is ticket-shaped.
+run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
+check "a clean fixture teardown lets cleanup succeed" "$?" "0"
+has   "RESULT reports fixtures=pass" "fixtures=pass" "$ERR"
+check "the row is removed" "$([ -e "$ROW" ] && echo there || echo gone)" "gone"
+check "the worktree is removed" "$([ -d "$WT" ] && echo kept || echo removed)" "removed"
+rm -rf "$BASE"
+
+BASE="$(mktemp -d)"; new_pair "$BASE"; fixture_project "$BASE" TICK-1573 true
+WT="$BASE/not-a-ticket-dir"
+new_worktree "$BASE/primary" "bug/x/odd" "$WT"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR"
+check "no TICKET_ID and a non-ticket basename still cleans up" "$?" "0"
+has   "and says no ledger was checked" "no fixture ledger was checked" "$ERR"
+has   "RESULT reports fixtures=unchecked" "fixtures=unchecked" "$ERR"
+rm -rf "$BASE"
+
+BASE="$(mktemp -d)"; new_pair "$BASE"
+mkdir -p "$BASE/primary/.concertino/runs/TICK-1574"
+printf 'created\tuser\tu1\tx\tx\t\n' > "$BASE/primary/.concertino/runs/TICK-1574/fixtures.tsv"
+WT="$BASE/TICK-1574"
+new_worktree "$BASE/primary" "bug/x/TICK-1574" "$WT"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1574
+[ "$?" -ne 0 ] && ok "a ledger with no fixtures.sh refuses" || bad "a ledger with no fixtures.sh refuses" "got exit 0"
+check "and keeps the worktree" "$([ -d "$WT" ] && echo kept || echo removed)" "kept"
+rm -rf "$BASE"
+
+# ===========================================================================
 # CON-211 — the repository is derived from the WORKTREE_PATH argument, never
 # from the caller's cwd. Every repository below is a throwaway in the scratch
 # TMPDIR.
@@ -1292,6 +1366,37 @@ for case_ in "submodule|$B/sub" "separate git dir|$BASE/separate"; do
   check "$label: the argument remains" "$([ -e "$arg/.git" ] && echo present || echo absent)" "present"
 done
 check "submodule / separate git dir: the enclosing repository is unchanged" "$(repo_state "$B")" "$B_BEFORE"
+rm -rf "$BASE"
+
+# ===========================================================================
+# CON-157 with CON-211: the fixture teardown follows the target repository too,
+# whichever repository's cleanup.sh is run.
+# ===========================================================================
+
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+# A's delete command does nothing; only B's removes B's row.
+fixture_project "$BASE/a" TICK-2121 true
+fixture_project "$BASE/b" TICK-2121 "rm -f '$BASE/b/row'"
+WT="$B/.concertino/wt-fixtures"
+new_worktree "$B" "bug/x/TICK-2121" "$WT"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2121 "$OUT" "$ERR"
+check "cross-repo fixtures: exits 0" "$?" "0"
+has   "cross-repo fixtures: RESULT reports fixtures=pass" "fixtures=pass" "$ERR"
+check "cross-repo fixtures: B's row is removed" "$([ -e "$BASE/b/row" ] && echo there || echo gone)" "gone"
+check "cross-repo fixtures: A's row is untouched" "$([ -e "$BASE/a/row" ] && echo there || echo gone)" "there"
+rm -rf "$BASE"
+
+BASE="$(mktemp -d)"; new_two_repos "$BASE"; OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+fixture_project "$BASE/a" TICK-2122 true
+mkdir -p "$B/.concertino/runs/TICK-2122"
+printf 'created\tuser\tu1\tx\tx\t\n' > "$B/.concertino/runs/TICK-2122/fixtures.tsv"
+WT="$B/.concertino/wt-no-fixtures-sh"
+new_worktree "$B" "bug/x/TICK-2122" "$WT"
+run_from "$A" "$A/scripts/concertino/cleanup.sh" "$WT" TICK-2122 "$OUT" "$ERR"
+[ "$?" -ne 0 ] && ok "target without fixtures.sh: another repository's is not used" \
+  || bad "target without fixtures.sh: another repository's is not used" "got exit 0"
+has   "target without fixtures.sh: says it is missing" "has a fixture ledger but $B/scripts/concertino/fixtures.sh is missing" "$ERR"
+check "target without fixtures.sh: the worktree remains" "$([ -d "$WT" ] && echo present || echo absent)" "present"
 rm -rf "$BASE"
 
 # ===========================================================================

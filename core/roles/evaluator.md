@@ -26,6 +26,10 @@ in `WORKTREE_PATH` as before).
 
 ---
 
+## Fixtures you create (CON-157)
+
+{{block:fixtureLedger}}
+
 ## Long commands
 
 {{block:longCommandRule}}
