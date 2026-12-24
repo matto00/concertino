@@ -4,11 +4,13 @@
 .concertino/
 concertino.config.json
 # Config-derived renders (the .sh files beside them come from core/ and stay
-# tracked; these two are generated from concertino.config.json, so they carry
+# tracked; these are generated from concertino.config.json, so they carry
 # whatever this checkout happens to be configured for — local model ids and
 # endpoints included).
 scripts/concertino/.concertino.env
 scripts/concertino/speeds.json
+# CON-234: the gate list run-gate.sh reads.
+scripts/concertino/gates.json
 # CON-295: the follow-up policy, when a config sets one (also config-derived).
 scripts/concertino/follow-up-policy.json
 # Render-time digest of the scripts above, written by `concertino sync`;

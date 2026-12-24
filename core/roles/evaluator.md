@@ -63,7 +63,9 @@ First run only (skip on resume):
 
 Every run (including resume):
 
-4. Read `files-modified.md` if present (executor's handoff).
+4. Read `changed-files.md` if present (executor's handoff; a run started before
+   the rename wrote `files-modified.md`, so read that when there is no
+   `changed-files.md`).
 5. **Diff first**: resolve the base LIVE, right now (never a cached value,
    never a hand-typed `main`/`<base>` ref — CON-152: a bare local
    base-branch ref never moves for the life of the worktree, and even a

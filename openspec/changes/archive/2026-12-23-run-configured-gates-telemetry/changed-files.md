@@ -1,0 +1,14 @@
+- `core/scripts/run-gate.sh` — new: runs one configured gate by id and emits `gate.result`
+- `scripts/concertino/run-gate.sh` — rendered copy
+- `core/scripts/README.md` — documents `run-gate.sh`
+- `scripts/concertino/README.md` — rendered copy
+- `lib/cli/render.js` — `gateList` ids, `gates` block calls the script, `renderGatesJson`
+- `lib/cli/sync.js` — writes `scripts/concertino/gates.json`
+- `lib/cli/diff.js` — compares `gates.json`
+- `lib/cli/gitignore.js` — `init` ignores `gates.json`
+- `.gitignore` — ignores this repo's `gates.json`
+- `docs/config-reference.md` — gate ids, the wrapper, the ignore note for existing projects
+- `package.json` — `run-gate.test.sh` added to the `test` chain
+- `test/scripts/run-gate.test.sh` — new suite
+- `test/init-gitignore.test.js` — `gates.json` is config-derived and ignored
+- `test/render-markers.test.js` — `gates.json` is in the marked render

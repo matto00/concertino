@@ -306,7 +306,7 @@ if [ "$FAILED" -eq 0 ] && [ "$CI_PENDING" -eq 0 ]; then
   while :; do
     # CON-166 (design.md Decision 5): `headRefOid` is read here, in the
     # condition-2 query, and compared with local HEAD in 2b below.
-    MERGE_RAW="$(cd "$WORKTREE_PATH" && gh pr view "$BRANCH" --json mergeable,mergeStateStatus,reviewDecision,headRefOid 2>&1)"
+    MERGE_RAW="$(cd "$WORKTREE_PATH" && gh_json pr view "$BRANCH" --json mergeable,mergeStateStatus,reviewDecision,headRefOid)"
     MERGE_RC=$?
     if [ $MERGE_RC -ne 0 ]; then
       fail "could not query PR mergeability via gh: $(printf '%s' "$MERGE_RAW" | tr '\n' ' ' | cut -c1-200)"

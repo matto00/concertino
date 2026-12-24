@@ -99,9 +99,9 @@ If it is a genuine non-environmental decision outside your own authority
 (rather than something you can just implement conservatively and note), raise
 it per "Escalation raise" below instead of merely stopping.
 
-### 4. Write the files-modified handoff
+### 4. Write the changed-files handoff
 
-Write `WORKTREE_PATH/<change-dir>/files-modified.md` with one line per modified
+Write `WORKTREE_PATH/<change-dir>/changed-files.md` with one line per modified
 source file:
 
 ```

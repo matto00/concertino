@@ -1485,10 +1485,10 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    A non-zero exit (the wait reports `FAIL`) is a `BLOCKER`: treat it per the
    existing escalation table, surfacing the script's printed unexpected-file
    list, which is in `<STATE_DIR>/log` (and, for an
-   unparseable/missing `files-modified.md`, its raw content) to the human
+   unparseable/missing `changed-files.md`, its raw content) to the human
    rather than retrying with `--allow-empty-declaration` unilaterally.
-3. **Archive the planned change** (clean up the executor's handoff first so it
-   doesn't trip hygiene checks):
+3. **Archive the planned change.** Keep every file in the change directory, the
+   executor's handoff included:
    {{block:specArchive}}
 
    Make that commit through "The commit wait" above.
