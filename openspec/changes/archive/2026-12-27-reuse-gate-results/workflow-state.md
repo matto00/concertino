@@ -6,7 +6,7 @@ WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/feature/r
 BRANCH: feature/reuse-gate-results/CON-264
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Evaluation
 EXECUTOR_RUNS: 4
 EVAL_CYCLES: 1
 DEV_PORT: 5511
