@@ -14,7 +14,7 @@ BACKEND_PORT: 8418
 EXECUTOR_AGENT_ID: a3547c92bf9c2c604
 EVALUATOR_AGENT_ID: aa00258375e4aa8d1
 LAST_EVAL_VERDICT: PASS
-LAST_EVAL_REPORT: openspec/changes/reuse-gate-results/evaluation-3.md
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-27-reuse-gate-results/evaluation-4.md
 SKEPTIC_CYCLE: 1
 LAST_SKEPTIC_VERDICT: CONFIRM
 AGENT_MERGE: true
