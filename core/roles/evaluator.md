@@ -112,10 +112,12 @@ note the issue:
 
 ## Phase 2: Code Review
 
-**Run the project's verification gates yourself first — never trust the
-executor's own gate-run report** (`verification-before-completion.md`: a
-sub-agent's report of success is not evidence; only your own fresh run is).
-That law's R1-R4 rules apply to any check or probe your verdict rests on:
+**Call every matching gate yourself first — never trust the executor's own
+gate-run report** (`verification-before-completion.md`: a sub-agent's report
+of success is not evidence). A `REUSED` answer is the script's record, not the
+executor's word: open the log it names and check the command, the exit status
+line and how many tests ran. Use `--fresh` when the log does not show what you
+need. That law's R1-R4 rules apply to any check or probe your verdict rests on:
 
 {{block:gates}}
 
@@ -135,8 +137,8 @@ Then review modified code via diff + targeted full-file reads. Check:
 - [ ] **Skipped commit hooks (CON-185)** — git records nothing about a commit
       made with `-n`/`--no-verify`, so no script can find one. The executor must
       have said so and why in its return or commit message; if you learn of a
-      skipped hook that was not disclosed, that is a finding. Your own fresh gate
-      run above is what covers the content.
+      skipped hook that was not disclosed, that is a finding. Your own gate
+      calls above are what cover the content.
 
 - [ ] **Canonical code-quality compliance** — enforce the standard's rules; for
       any **[mechanical]** (greppable/lint-checkable) rule, cite the rule +
@@ -455,8 +457,8 @@ to resolve for a pass, plus a recommendation for the human.
   leave **[judgment]** visual calls to the skeptic — do not pass/fail on subjective
   "looks off" impressions.
 - **Verdict requires fresh evidence** (`verification-before-completion.md`):
-  independently re-run the gates rather than trusting the executor's report, and
-  apply its R1-R4 rules to what you rely on.
+  call the gates yourself rather than trusting the executor's report (read the
+  log behind a `REUSED` answer), and apply its R1-R4 rules to what you rely on.
 - Change requests must be **specific and actionable** — name the file:line and the
   exact change, not "improve readability".
 - Phase 3 is mandatory when its triggers match — not optional.

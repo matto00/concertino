@@ -279,7 +279,7 @@ file — so they stay generic and the config is the single source of truth.
 | `start-servers.sh`  | Start backend/frontend dev servers, health-wait            | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]`     |
 | `stop-servers.sh`   | Stop this run's dev servers by recorded process group, then by port listener — never a parent pid (a detached server's parent is the user's `systemd --user` manager; SIGTERM to it logs the desktop session out) | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>` |
 | `assert-phase.sh`   | Postcondition gate per phase                               | `<setup\|servers\|delivery\|cleanup> <WORKTREE_PATH> [...] [TICKET_ID]` |
-| `run-gate.sh`       | Run one configured gate by id and record one `gate.result` (CON-234): the command comes from the synced `gates.json`, never from the caller; exits with the command's status (2 when nothing was run) | `<TICKET_ID> <gate-id>` |
+| `run-gate.sh`       | Run one configured gate by id and record one `gate.result` (CON-234), or answer `REUSED` from a stored pass on the same code (CON-264): the command comes from the synced `gates.json`, never from the caller; exits with the command's status (2 when nothing was run) | `[--fresh] <TICKET_ID> <gate-id>` \| `--spot-check <TICKET_ID>` \| `--status <TICKET_ID>` |
 | `check-merge-readiness.sh` | Deterministic pre-merge gate for the auditor (agent-merge): CI green on evidence (CON-207: an empty check list is not green; polling through running checks), PR mergeable, base contained in the branch (exit 6, CON-236), this run's gates passed, reviewed source not stale (CON-166) | `<WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>` |
 | `check-pr-mergeable.sh` | Pre-present mergeable check for the orchestrator's Delivery phase (CON-122): merges the base in once when GitHub says BEHIND, or, with `--update-base`, whenever the head lacks the base (shared `lib/pr-reconcile.sh`), judges CI on evidence (shared `lib/ci-gate.sh` and `lib/ci-rollup.cjs`, CON-207: an empty check list is not green, `ci.requiredChecks` must be present, a list for another commit is not judged), then requires `mergeable != CONFLICTING` and `mergeStateStatus == CLEAN` before a PR is ever presented as "ready" — human-merge path had no equivalent to `check-merge-readiness.sh`'s conditions 1-2 | `<WORKTREE_PATH> <BRANCH> [--update-base]` |
 | `merge-pr.sh` | The auditor's one merge command (CON-236): re-checks everything, then `gh pr merge --match-head-commit`; reports `MERGED`/`RACED` | `<TICKET_ID> <AUDITED_HEAD>` |
@@ -317,6 +317,13 @@ it ends, and a failed emit is reported on stderr without changing the exit
 status. `first_error` is the first output line that looks like an error, else
 the last non-empty line, else `exit <n>`; it is redacted, then cut to 300
 characters.
+
+CON-264: the `gate.result` event is the record a later call reuses. It carries
+the code `key`, the command, `exit_code`, `commit`, `worktree` and the redacted
+log in `.concertino/runs/<TICKET>/gate-logs/` with its hash. All judgement is in
+`lib/gate-records.cjs`; see "`gateReuse`" in `docs/config-reference.md`.
+`--spot-check` ends with `SPOT-CHECK PASS|FAIL <id>`, `NONE` or `SKIPPED`;
+callers act on that line, not the exit status.
 
 `.instrumentation-manifest.json` is the render manifest, written by
 `concertino sync` beside these scripts. `files`/`digest` are the CON-191

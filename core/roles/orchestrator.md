@@ -944,7 +944,7 @@ turn on a resume is exactly as fatal as on a
 spawn — you receive no notification when suspended, and the resumed agent
 does not survive you either. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
 first): *Executor run N. Address change requests in
-`EVALUATION_REPORT_PATH=<path>`, then re-run gates and commit.* After it returns,
+`EVALUATION_REPORT_PATH=<path>`, then commit and run the gates.* After it returns,
 resume the **evaluator**: *`EVAL_CYCLES=<n>`. Re-evaluate — the executor
 addressed your change requests.* (Resuming a warm agent
 carries no per-spawn `model` parameter to (re)set — the model was already
@@ -1505,7 +1505,11 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    evidence comes from.)
 5. **Create the PR** (`gh pr create` targeting the base branch): title
    `{{var:_ticketPrefixExample}} <brief description>`; body links the ticket and
-   summarizes behavioral changes, test plan, risks/follow-ups.
+   summarizes behavioral changes, test plan, risks/follow-ups. Before creating
+   it, run
+   `cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --status "$TICKET_ID"`
+   and put its table and totals in the PR body and in your final summary (add
+   the auditor's spot-check result to the summary when it runs).
 6. **Emit a `pr` telemetry event** for the run's PR, now that `PR_URL` is known
    and durable (CON-55 — this is the one place in the whole workflow the URL
    becomes a fact; nothing needs to be inferred or fetched later):

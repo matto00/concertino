@@ -61,7 +61,10 @@ error.
   codes**, not prose summaries. "Tests pass" is not evidence; the runner's
   summary line is.
 - Never rely on a sub-agent's _report_ of success — verify independently. (This is
-  why the evaluator re-runs the gates rather than trusting the executor.)
+  why the evaluator calls the gates itself rather than trusting the executor.)
+- A `REUSED` answer from `run-gate.sh` counts as fresh evidence once you have
+  read the log it names: a script recorded that pass on this exact code. An
+  agent's statement that something passed never does.
 
 ## Rules for trusting a check (R1-R4)
 

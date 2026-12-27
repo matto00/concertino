@@ -1,0 +1,24 @@
+# Changed files
+
+- `core/scripts/lib/gate-records.cjs` — new: key, lookup, record, spot-check pick, status, config rules
+- `core/scripts/run-gate.sh` — reuse or run; `--fresh`, `--spot-check`, `--status`
+- `core/scripts/README.md` — script table and record description
+- `scripts/concertino/run-gate.sh`, `scripts/concertino/lib/gate-records.cjs`, `scripts/concertino/README.md` — re-rendered copies
+- `config/concertino.schema.json` — `gateReuse` block and per-gate `reuse`
+- `lib/config.js` — defaults and validation
+- `lib/cli/render.js` — `gates.json` carries the reuse settings; gate block text mentions `REUSED` and `--fresh`
+- `core/roles/executor.md` — commit first, then run the gates
+- `core/roles/evaluator.md` — read the log behind a `REUSED` answer
+- `core/roles/skeptic.md` — gate list and spot check at the final gate
+- `core/roles/auditor.md` — spot check before merging
+- `core/roles/orchestrator.md` — `--status` table in the PR body and summary
+- `core/laws/verification-before-completion.md` — when a `REUSED` answer is evidence
+- `adapters/codex/prompt.md`, `adapters/claude-code/agents.json`, `lib/cli/emit.js`, `docs/harness-capabilities.md`, `README.md` — wording: the evaluator calls the gates
+- Review round 1: a run told to stop is never reused when it exits 0 (and its spot check reports no PASS); the command is handed to `plan` and `record`; the second spot-check FAIL wording is `no reusable pass on this code`; design decisions 6 and 11, the spec and `docs/config-reference.md` follow
+- `lib/ui/screens/drilldown.js` — `gate.reused` timeline label
+- `docs/config-reference.md` — `gates`, `gateReuse`, limits
+- `package.json` — new suite in `npm test`
+- `test/scripts/gate-reuse.test.sh`, `test/gate-records.test.js` — new tests
+- `test/scripts/emit-event.test.sh` — no longer depends on the caller's `CONCERTINO_ROLE`
+- `test/scripts/check-merge-readiness.test.sh` — P22.3 no longer counts the length of the fixture path
+- `test/config.test.js`, `test/drilldown.test.js` — schema order, sandbox file list, timeline label

@@ -22,6 +22,8 @@ trap con181_cleanup_scratch EXIT
 # — disable it so numeric assertions compare raw values.
 export NO_COLOR=1
 unset FORCE_COLOR
+# The default-role assertions must not depend on the caller's role.
+unset CONCERTINO_ROLE
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/core/scripts/emit-event.sh"
 PASS=0; FAIL=0

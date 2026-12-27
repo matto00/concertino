@@ -426,7 +426,7 @@ Omit a side that doesn't exist (frontend-only and backend-only are both fine).
 ]
 ```
 
-The verification gates the executor runs and the evaluator/skeptic re-run. Each
+The verification gates the executor, evaluator and skeptic call. Each
 runs **only when changed files match its `when` glob** (`"always"` for
 unconditional). This is the contract for "done."
 
@@ -435,8 +435,9 @@ unconditional). This is the contract for "done."
 | `name` | string | Label in reports. |
 | `when` | string | Glob matched against changed files, or `"always"`. |
 | `command` | string | Shell command; non-zero exit = gate failure. |
+| `reuse` | boolean | Optional. `false`: always run this gate (see [`gateReuse`](#gatereuse)). |
 
-The executor and evaluator run each gate through
+The executor, evaluator and skeptic run each gate through
 `scripts/concertino/run-gate.sh <TICKET_ID> <gate-id>`, which records one
 `gate.result` in the run's event log. `concertino sync` writes the id and
 command list it reads to `scripts/concertino/gates.json`. A gate's id is its
@@ -444,6 +445,72 @@ command list it reads to `scripts/concertino/gates.json`. A gate's id is its
 `gates` takes effect at the next `concertino sync`. A `.gitignore` block written
 by an earlier `concertino init` does not list `gates.json`: ignore or commit it,
 or `setup-worktree.sh` fails naming it.
+
+## `gateReuse`
+
+```json
+"gateReuse": { "env": ["VITE_*"], "maxAgeHours": 12 }
+```
+
+A gate that already passed on the same code in the same run is not run again:
+`run-gate.sh` answers `REUSED <id>` with the stored log instead. Only a whole
+configured command is ever recorded, and only a pass is reused.
+
+| Field | Default | Purpose |
+| ----- | ------- | ------- |
+| `enabled` | `true` | `false` runs every gate every time. |
+| `ignorePaths` | fixed part of `specProvider.changeDir` | Folders left out of the code key, so committing a review report keeps results. Plain relative folders; `[]` ignores nothing. |
+| `env` | `[]` | Environment variables added to the key: exact names or a prefix ending in `*`. |
+| `versionCommand` | none | Command whose output (tool versions) is added to the key. If it fails there is no key. |
+| `maxAgeHours` | `24` | How long a stored pass can be reused. |
+
+**What the key holds:** every committed file outside `ignorePaths` (its content
+and mode, not the commit id), the gate id, command and folder, the platform,
+architecture and Node version, `CI`, `NODE_OPTIONS`, every variable whose name
+holds `SHARD` (upper case) or matches `env`, and the output of
+`versionCommand`. There is no key while anything outside `ignorePaths` is
+uncommitted, untracked, or marked skip-worktree or assume-unchanged. A variable
+whose name holds TOKEN, SECRET, PASSW, CREDENTIAL or KEY is never read, so
+`SHARD_KEY` is not part of the key.
+
+**What it leaves out:** git history (commit messages, other branches such as
+`main`, a merge base), git-ignored files (`node_modules`, `.env`, build
+output), other tool versions, the database, the network and the clock. A record
+counts only in the same worktree, in the same ticket's current run and within
+`maxAgeHours`. These limits cover most gates. Give a gate `"reuse": false` when
+its result can change within one run without a code change: a shared database,
+a remote service, git history or a comparison with the base branch.
+
+**When a pass is not reused:** the gate has failed on the same key at any time
+(a flaky gate is therefore always run again; a failure of a run that was told
+to stop by TERM or INT does not count), the pass came from a run that was told
+to stop (it may not have finished, even with exit status 0; such a spot check
+prints no `SPOT-CHECK` line), the stored log is missing, altered, linked or
+elsewhere, or the run's speed is `slow`.
+
+**Spot check:** `run-gate.sh --spot-check <TICKET_ID>` runs one recorded gate
+again, cheap gates more likely. The final-gate skeptic and the auditor call it.
+**Report:** `run-gate.sh --status <TICKET_ID>` lists runs, reuses and time per
+gate; the orchestrator puts it in the pull request. A reuse followed by
+`--fresh` counts as two calls.
+
+**Limits.** A reviewer now relies on a script's record instead of its own run.
+A missing or altered log, or a record from other code, is caught; an agent that
+writes a matching log and event by hand is not, because it is the same user
+with the same files. The spot check, the reviewer reading the log and CI (which
+never uses these records) cover that.
+
+**Before the first `concertino sync`,** check: that no gate reads files under
+`ignorePaths` (set `ignorePaths: []` or `"reuse": false` if one does), which
+variables change what your gates run (`env`), which gates read git history or
+compare with the base branch, and which depend on something outside the
+repository (`"reuse": false` for both).
+
+**Shards and long gates.** A shard run typed by hand is never recorded. To
+reuse shard results, configure each shard as its own gate. A gate that writes
+untracked, unignored files into the repository is never reusable. In a project
+with one long gate, the spot checks repeat that gate, so the total may not fall
+until it is split; the `--status` table shows this.
 
 ## `canonicalDocs`
 

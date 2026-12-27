@@ -1,0 +1,35 @@
+# Workflow State — CON-264
+
+TICKET_ID: CON-264
+CHANGE_NAME: reuse-gate-results
+WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/feature/reuse-gate-results/CON-264
+BRANCH: feature/reuse-gate-results/CON-264
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+EXECUTOR_RUNS: 4
+EVAL_CYCLES: 1
+DEV_PORT: 5511
+BACKEND_PORT: 8418
+EXECUTOR_AGENT_ID: a3547c92bf9c2c604
+EVALUATOR_AGENT_ID: aa00258375e4aa8d1
+LAST_EVAL_VERDICT: PASS
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-27-reuse-gate-results/evaluation-4.md
+SKEPTIC_CYCLE: 1
+LAST_SKEPTIC_VERDICT: CONFIRM
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"opus","executor":"sonnet","evaluator":"opus","skeptic":"opus","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 5

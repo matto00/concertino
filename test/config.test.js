@@ -134,7 +134,7 @@ test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level 
   const order = configLib.schemaSectionOrder(schema);
   assert.deepEqual(order, [
     'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
-    'gates', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
+    'gates', 'gateReuse', 'canonicalDocs', 'ui', 'dashboard', 'budgets', 'models', 'modelTiers',
     'providers', 'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'yieldGuard', 'devData', 'commitTrailer',
   ]);
 });
@@ -1175,6 +1175,7 @@ function repoSubsetCopy() {
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(root, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(root, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
   fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'), path.join(root, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'));
+  fs.copyFileSync(path.join(src, 'core', 'scripts', 'lib', 'gate-records.cjs'), path.join(root, 'core', 'scripts', 'lib', 'gate-records.cjs'));
   return { root, lib: require(path.join(root, 'lib', 'config.js')) };
 }
 
@@ -1288,6 +1289,7 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'follow-up-rules.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'gate-records.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'gate-records.cjs'));
   const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
   fs.writeFileSync(renderPath, original.split(caseLine).join(''));
   const probeScriptPath = path.join(copyRoot, 'probe.js');
