@@ -477,8 +477,9 @@ whose name holds TOKEN, SECRET, PASSW, CREDENTIAL or KEY is never read, so
 `main`, a merge base), git-ignored files (`node_modules`, `.env`, build
 output), other tool versions, the database, the network and the clock. A record
 counts only in the same worktree, in the same ticket's current run and within
-`maxAgeHours`. Give a gate that depends on any of these `"reuse": false`, also
-one that reads git history or compares with the base branch.
+`maxAgeHours`. These limits cover most gates. Give a gate `"reuse": false` when
+its result can change within one run without a code change: a shared database,
+a remote service, git history or a comparison with the base branch.
 
 **When a pass is not reused:** the gate has failed on the same key at any time
 (a flaky gate is therefore always run again; a failure of a run that was told

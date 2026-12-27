@@ -11,6 +11,8 @@ trap con181_cleanup_scratch EXIT
 
 export NO_COLOR=1
 unset FORCE_COLOR CONCERTINO_ROLE CONCERTINO_PROJECT
+# Adds a field to every event; CI has none, so no run here has one either.
+unset CLAUDE_CODE_SESSION_ID
 unset -v $(compgen -v GIT_) $(compgen -e | grep SHARD) MY_VAR 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -554,9 +556,15 @@ for args in "--nope T-1 unit" "--fresh T-1" "--spot-check" "--status T-1 unit"; 
 done
 
 # --- an event too long for its fields ------------------------------------------------------
+# The record holds the worktree and the log path, so a repository path of a set
+# length puts the event over 4000 bytes whatever TMPDIR is (1200 bytes of
+# command + 2 x 1600 is over on its own).
+TARGET=1600
 DEEP="$(mktemp -d)"
-for _ in 1 2 3 4 5 6; do DEEP="$DEEP/$(printf 'd%.0s' $(seq 180))"; done
-project "$DEEP/proj"
+while [ $((TARGET - ${#DEEP})) -gt 210 ]; do DEEP="$DEEP/$(printf 'd%.0s' $(seq 200))"; done
+DEEP="$DEEP/$(printf 'd%.0s' $(seq $((TARGET - ${#DEEP} - 1))))"
+project "$DEEP"
+check "control: the repository path has the set length" "${#P}" "$TARGET"
 ticket; : > "$CTL/fail"
 expect "over-long event: the gate still fails as itself" long ran/1
 assert_str_has "over-long event: the fields were lost once" "written WITHOUT its fields" "$ERR"
