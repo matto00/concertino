@@ -39,7 +39,7 @@ that completes and one that dies mid-stream when the context fills.
    `workflow-state.md`.
 2. **Skeptic (design gate)** (`.codex/roles/concertino-skeptic.md`) — re-read the plan from scratch; CONFIRM or list required revisions.
 3. **Executor** (`.codex/roles/concertino-executor.md`) — implement; run the verification gates; commit.
-4. **Evaluator** (`.codex/roles/concertino-evaluator.md`) — re-run the gates yourself; three-phase review; PASS or change requests.
+4. **Evaluator** (`.codex/roles/concertino-evaluator.md`) — call the gates yourself; three-phase review; PASS or change requests.
 5. **Skeptic (final gate)** (same file as step 2) — re-establish ground truth, trace each AC, run the app,
    judge the UI; CONFIRM or change requests (bounded loop back to Executor).
 6. **Orchestrator** (same file as step 1) — squash, archive, push, open PR, comment on the ticket. The PR is

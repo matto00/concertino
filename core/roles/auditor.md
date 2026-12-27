@@ -245,6 +245,25 @@ gate:
   the diff that satisfies it. An AC you cannot trace to real evidence is
   **not met** — that is an `ESCALATE`, naming which criterion and why.
 
+### 5. Spot-check one gate — once, before merging
+
+Earlier roles may have reused a stored gate result. The script chooses one
+recorded gate and runs it again:
+
+```bash
+cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --spot-check "$TICKET_ID"
+```
+
+Pass `timeout: 600000`. Act on the last output line, never on the exit status;
+with no `SPOT-CHECK` line the check is not done, and you do not merge.
+
+- `SPOT-CHECK PASS <id>` or `SPOT-CHECK SKIPPED` — carry on.
+- `SPOT-CHECK FAIL <id> ...` — run that gate once more with
+  `scripts/concertino/run-gate.sh --fresh "$TICKET_ID" <id>`. If it fails again,
+  `ESCALATE` with the output. If it passes, report the gate as unstable on this
+  code; that finding alone does not block.
+- `SPOT-CHECK NONE` — nothing is recorded: note it and rely on CI.
+
 ---
 
 ## Verdict vocabulary
@@ -391,6 +410,9 @@ Write to `WORKTREE_PATH/<change-dir>/auditor-report.md`:
 
 ### Condition 4 (acceptance criteria, traced cold)
 - (each AC + the specific code/behavior that satisfies it, or "not traceable: ...")
+
+### Spot check (step 5)
+- (the `SPOT-CHECK` line, and the `--fresh` result after a FAIL)
 
 ### Verdict: MERGE | ESCALATE | BLOCKER | STALE | BASE-MOVED | ESCALATION-RAISE
 

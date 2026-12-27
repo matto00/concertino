@@ -24,7 +24,7 @@ Three structural properties — none requiring a human — make the loop self-co
 | ----- | ------- | ---- |
 | **Orchestrator** | coordinator | Fetches the ticket, sets up an isolated worktree, drives Planning → Execution → Evaluation, delivers, cleans up — including fast-forwarding local `main` after the merge, escalating rather than touching it if that isn't safe. Never writes code. Holds only IDs/paths/counters in `workflow-state.md`. |
 | **Executor** | builder (warm) | Implements the planned change, runs the configured verification gates, commits. Bound to the Iron Laws and the project's canonical docs. |
-| **Evaluator** | reviewer (warm) | Three-phase review (spec / code / UI). Re-runs gates independently. Files specific, actionable change requests. Owns the *mechanical* checklist. |
+| **Evaluator** | reviewer (warm) | Three-phase review (spec / code / UI). Calls the gates itself. Files specific, actionable change requests. Owns the *mechanical* checklist. |
 | **Skeptic** | adversary (cold) | Spawned fresh at two gates — design-soundness (post-planning) and final (post-evaluator-PASS). Tries to *refute*. Owns subjective design judgment and the final sign-off. |
 | **Auditor** | agent-merge (cold, opt-in) | Spawned fresh, once, after PR creation — only when agent-merge is enabled for the run. Verifies CI is green, the PR is mergeable, the base branch is already contained in the branch, this run's own evaluator/skeptic gates passed, and the diff satisfies the ticket's acceptance criteria, then merges (through one script, pinned to the head it audited) or escalates with the specific reason. |
 

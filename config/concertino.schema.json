@@ -98,8 +98,21 @@
         "properties": {
           "name": { "type": "string" },
           "when": { "type": "string", "description": "Glob matched against changed files, or 'always'." },
-          "command": { "type": "string" }
+          "command": { "type": "string" },
+          "reuse": { "type": "boolean", "description": "false: always run this gate, never reuse a stored pass.", "default": true }
         }
+      }
+    },
+    "gateReuse": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Reuse of a gate's stored pass when the code has not changed (run-gate.sh).",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Reuse a stored pass. false runs every gate every time.", "default": true },
+        "ignorePaths": { "type": "array", "items": { "type": "string" }, "description": "Folders left out of the code key. Defaults to the fixed part of specProvider.changeDir." },
+        "env": { "type": "array", "items": { "type": "string" }, "description": "Environment variables added to the code key: exact names, or a prefix ending in *.", "default": [] },
+        "versionCommand": { "type": "string", "description": "Command whose output (tool versions) is added to the code key." },
+        "maxAgeHours": { "type": "integer", "minimum": 1, "description": "How long a stored pass can be reused.", "default": 24 }
       }
     },
     "canonicalDocs": {

@@ -149,14 +149,37 @@ cannot trace to real evidence is **not met** — that is a REFUTE.
 
 ### 3. Iron Laws actually followed (not just claimed)
 
-- **Verification:** re-run the gates for the changed areas yourself and read the
-  output. You may rely on the evaluator's _pasted_ output if present and
-  unambiguous — but if it is merely asserted, re-run it. Hold the run's checks and
-  probes to the law's R1-R4 rules.
+- **Verification:** call the gates for the changed areas yourself (below) and
+  read the output. Do not rely on the evaluator's pasted output. A `REUSED`
+  answer is the script's record: open the log it names and check the command,
+  the exit status line and how many tests ran; use `--fresh` when the log does
+  not show what you need. Hold the run's checks and probes to the law's R1-R4
+  rules.
 - **Debugging:** if the change fixes a bug, confirm a probe-confirmed root cause is
   recorded and a regression test exists that would actually catch it (per
   `systematic-debugging.md`). A test that passes without exercising the fixed path
   proves nothing.
+
+#### The gates, and the spot check (final gate)
+
+{{block:gates}}
+
+Then spot-check one recorded gate, once. The script chooses it:
+
+```bash
+cd "$WORKTREE_PATH" && "$WORKTREE_PATH/scripts/concertino/run-gate.sh" --spot-check "$TICKET_ID"
+```
+
+Pass `timeout: 600000`. Skip it only if you ran at least one gate yourself and
+no call answered `REUSED`. Act on the last output line, never on the exit
+status; with no `SPOT-CHECK` line the check is not done.
+
+- `SPOT-CHECK PASS <id>` or `SPOT-CHECK SKIPPED` — carry on.
+- `SPOT-CHECK FAIL <id> ...` — run that gate once more with `--fresh`. If it
+  fails again, REFUTE with the output. If it passes, report the gate as
+  unstable on this code; that finding alone does not block.
+- `SPOT-CHECK NONE` — nothing is recorded: run the gates that match the changed
+  files.
 
 ### 4. UI / design judgment — YOUR domain {{var:_skepticUiCondition}}
 

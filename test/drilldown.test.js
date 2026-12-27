@@ -259,6 +259,17 @@ test('a failed run\'s drill-down header status is coloured the same red the flee
 
 // --- gates: duration and first_error ------------------------------------
 
+test('CON-264: a reused gate is labelled in the timeline, unlike a run one', () => {
+  const events = [
+    { t: 1000, kind: 'gate.result', gate: 'lint', status: 'pass' },
+    { t: 2000, kind: 'gate.reused', gate: 'unit' },
+  ];
+  const out = plain(renderDrillDown(run({ events }), OPTS));
+  assert.match(out, /gate lint\s.*pass/);
+  assert.match(out, /gate unit\s.*reused/);
+  assert.doesNotMatch(out, /gate\.reused/);
+});
+
 test('gates render their duration', () => {
   const out = plain(renderDrillDown(run({}), OPTS));
   assert.match(out, /typecheck\s+4s/);

@@ -41,7 +41,7 @@
     "evaluator": {
       "model": "sonnet",
       "color": "purple",
-      "description": "Code-review agent for the {{project}} ticket-delivery workflow. Three-phase review (spec/code/UI), re-runs gates, writes a structured report. Resumable across cycles. Invoked only by the orchestrator.",
+      "description": "Code-review agent for the {{project}} ticket-delivery workflow. Three-phase review (spec/code/UI), calls the gates itself, writes a structured report. Resumable across cycles. Invoked only by the orchestrator.",
       "baseTools": ["Read", "Write", "Bash", "Grep", "Glob", "SendMessage"],
       "usesUi": true,
       "mcpTools": {

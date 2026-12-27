@@ -135,7 +135,13 @@ Overwrite on re-runs to reflect the current state.
 
 Determine which areas changed (`git diff --name-only "$BASE_SHA"...HEAD`,
 re-resolved live via the same call as above) and run the
-gates whose `when` matches:
+gates whose `when` matches.
+
+**Commit first, then run the gates:** make step 7's commit before the first
+gate call. Uncommitted or untracked code has no key, so its result cannot be
+reused by a later role. After a failure, fix, commit and run again. A
+gate-chain script is still isolation-tested (6a) before the commit that wires
+it in.
 
 {{block:gates}}
 
@@ -162,9 +168,10 @@ same symptom (read the current value from `WORKTREE_PATH/<change-dir>/workflow-s
 escalate per that doc's circuit breaker.
 
 Per `verification-before-completion.md`: do not report a gate as passing until you
-have run it fresh and read its output. Gate results in your return must be
-**pasted command output with exit codes**, not prose summaries. That law's R1-R4
-rules apply to any check, test or probe your claims rest on.
+have run it fresh and read its output, or read the log a `REUSED` answer
+names. Gate results in your return must be **pasted command output with exit
+codes**, not prose summaries. That law's R1-R4 rules apply to any check, test
+or probe your claims rest on.
 
 ### 6a. Gate-chain changes (CON-132): isolation-test before wiring
 
@@ -223,7 +230,7 @@ Commit all changes from `WORKTREE_PATH`:
 - If you skip the commit hooks (`git commit -n` or `--no-verify`), say so and
   say why, in the commit message and in your return (CON-185). Git records
   nothing about a skipped hook, so no script can find one later; the evaluator
-  and the final skeptic run the gates themselves on the shipped content, and
+  and the final skeptic check the gates themselves on the shipped content, and
   an undisclosed skip they learn of is a finding. A skipped hook does not
   replace running the verification gates in step 6.
 

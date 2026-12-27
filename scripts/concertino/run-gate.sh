@@ -6,7 +6,10 @@ set -uo pipefail
 # run-gate.sh — run one configured verification gate and record its result.
 #
 # Usage:
-#   run-gate.sh <TICKET_ID> <gate-id>
+#   run-gate.sh <TICKET_ID> <gate-id>           reuse a stored pass, else run
+#   run-gate.sh --fresh <TICKET_ID> <gate-id>   always run
+#   run-gate.sh --spot-check <TICKET_ID>        run one recorded gate again
+#   run-gate.sh --status <TICKET_ID>            runs and reuses of this run
 #
 # CON-234: the gates of concertino.config.json (lint, test, ...) used to be run
 # bare by the executor and evaluator, so a failing suite logged nothing. This
@@ -23,8 +26,16 @@ set -uo pipefail
 # when the command ends. The exit status is the command's. A telemetry failure
 # is reported on stderr and never changes it.
 #
-# Exit: the gate command's status; 2 when nothing was run (usage, unknown id,
-# missing or unreadable gate list, no temporary file).
+# CON-264: a gate that already passed on the same code in this run is not run
+# again: the answer starts `REUSED <id>` and names the stored log. Every
+# judgement (key, lookup, spot-check pick, report) is in lib/gate-records.cjs.
+#
+# --spot-check ends with one stdout line, and the caller acts on that line, not
+# on the exit status: SPOT-CHECK PASS <id> | FAIL <id> ... | NONE | SKIPPED.
+#
+# Exit: the gate command's status (0 for a reused pass); 2 when nothing was run
+# (usage, unknown id, missing or unreadable gate list, no temporary file, or a
+# spot check with nothing recorded); 0 for a skipped spot check and --status.
 # ===========================================================================
 
 refuse() {
@@ -32,9 +43,20 @@ refuse() {
   exit 2
 }
 
-[ "$#" -eq 2 ] || refuse "usage: run-gate.sh <TICKET_ID> <gate-id>"
+USAGE="usage: run-gate.sh [--fresh] <TICKET_ID> <gate-id> | --spot-check <TICKET_ID> | --status <TICKET_ID>"
+MODE=run
+case "${1:-}" in
+  --fresh) MODE=fresh; shift ;;
+  --spot-check) MODE=spot; shift ;;
+  --status) MODE=status; shift ;;
+  -*) refuse "$USAGE" ;;
+esac
+case "$MODE" in
+  run|fresh) [ "$#" -eq 2 ] || refuse "$USAGE" ;;
+  *) [ "$#" -eq 1 ] || refuse "$USAGE" ;;
+esac
 TICKET="$1"
-GATE_ID="$2"
+GATE_ID="${2:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/now-ms.sh
@@ -53,6 +75,31 @@ if [ -n "$COMMON" ]; then
   fi
 fi
 [ -e "$LIST" ] || refuse "no gate list at ${LIST} (run: concertino sync)"
+RECORDS="${SCRIPT_DIR}/lib/gate-records.cjs"
+
+if [ "$MODE" = status ]; then
+  exec node "$RECORDS" status "$LIST" "$TICKET"
+fi
+
+OUT=""; CAND=""; MASKED=""; STATE=""
+cleanup_files() { rm -f ${OUT:+"$OUT"} ${CAND:+"$CAND"} ${MASKED:+"$MASKED"} ${STATE:+"$STATE"}; }
+trap cleanup_files EXIT
+STATE="$(mktemp)" || refuse "cannot create a temporary file"
+
+# --- spot check: the script chooses the gate --------------------------------
+SPOT=0; SPOT_KIND=""
+if [ "$MODE" = spot ]; then
+  SPOT=1; SPOT_RC=0
+  node "$RECORDS" spot "$LIST" "$TICKET" "$STATE" || SPOT_RC=$?
+  case "$SPOT_RC" in
+    0) ;;
+    10) echo "SPOT-CHECK SKIPPED"; exit 0 ;;
+    11) echo "SPOT-CHECK NONE"; exit 2 ;;
+    *) refuse "cannot choose a gate to spot-check" ;;
+  esac
+  { IFS= read -r SPOT_KIND; IFS= read -r GATE_ID || [ -n "$GATE_ID" ]; } < "$STATE"
+  MODE=fresh
+fi
 
 LOOKUP_RC=0
 COMMAND="$(node -e '
@@ -70,13 +117,19 @@ case "$LOOKUP_RC" in
   *) refuse "cannot read the gate list ${LIST}" ;;
 esac
 
-# --- run --------------------------------------------------------------------
-OUT=""; CAND=""; MASKED=""
-cleanup_files() { rm -f ${OUT:+"$OUT"} ${CAND:+"$CAND"} ${MASKED:+"$MASKED"}; }
-trap cleanup_files EXIT
+# --- reuse, or run ----------------------------------------------------------
+FRESH=0
+[ "$MODE" = fresh ] && FRESH=1
+PLAN_RC=0
+# The command read above is handed on, so a sync between two reads of the list
+# cannot file one command's result under another's key.
+node "$RECORDS" plan "$LIST" "$TICKET" "$GATE_ID" "$FRESH" "$STATE" "$COMMAND" || PLAN_RC=$?
+[ "$PLAN_RC" -eq 10 ] && exit 0
+
 # Only so this script survives long enough to report: bash runs the trap after
 # the foreground child returns, and the child's status alone is the verdict.
-trap ':' TERM INT
+INTERRUPTED=0
+trap 'INTERRUPTED=1' TERM INT
 OUT="$(mktemp)" || refuse "cannot create a temporary file"
 
 printf 'run-gate: %s: %s\n' "$GATE_ID" "$COMMAND"
@@ -113,20 +166,33 @@ first_error() { # uses $CAND and $MASKED, made by the caller so the trap sees th
   printf '%s' "$text"
 }
 
-FIELDS=("ticket=${TICKET}" "gate=${GATE_ID}")
-if [ "$RC" -eq 0 ]; then
-  FIELDS+=("status=pass" "duration_ms=${DURATION_MS}")
-else
-  FIRST_ERROR=""
+FIRST_ERROR=""
+if [ "$RC" -ne 0 ]; then
   CAND="$(mktemp)" && MASKED="$(mktemp)" && FIRST_ERROR="$(first_error)"
-  FIELDS+=("status=fail" "duration_ms=${DURATION_MS}" "first_error=${FIRST_ERROR:-exit ${RC}}")
+  FIRST_ERROR="${FIRST_ERROR:-exit ${RC}}"
 fi
 
 # Recorded before the output is printed: a caller that closes the pipe early
 # must not cost the event.
-if ! "${SCRIPT_DIR}/emit-event.sh" gate.result "${FIELDS[@]}" >/dev/null; then
-  echo "run-gate.sh: gate.result for '${GATE_ID}' was not recorded; the gate's status is unchanged" >&2
-fi
+NOTE="$(node "$RECORDS" record "$LIST" "$TICKET" "$GATE_ID" "$RC" "$DURATION_MS" "$OUT" "$STATE" \
+  "$FIRST_ERROR" "$INTERRUPTED" "$SPOT" "$COMMAND")" \
+  || echo "run-gate.sh: gate.result for '${GATE_ID}' was not recorded; the gate's status is unchanged" >&2
 
 cat "$OUT"
+[ -z "$NOTE" ] || printf '%s\n' "$NOTE" >&2
+
+if [ "$SPOT" -eq 1 ]; then
+  # On its own line even when the output does not end with one.
+  [ -z "$(tail -c 1 "$OUT")" ] || echo
+  if [ "$RC" -eq 0 ] && [ "$INTERRUPTED" -eq 1 ]; then
+    # No SPOT-CHECK line: the roles read that as "not done".
+    echo "run-gate: spot check not done: the run was told to stop" >&2
+  elif [ "$RC" -eq 0 ]; then
+    echo "SPOT-CHECK PASS ${GATE_ID}"
+  elif [ "$SPOT_KIND" = reusable ]; then
+    echo "SPOT-CHECK FAIL ${GATE_ID} contradicts the pass recorded on this code"
+  else
+    echo "SPOT-CHECK FAIL ${GATE_ID} no reusable pass on this code"
+  fi
+fi
 exit "$RC"

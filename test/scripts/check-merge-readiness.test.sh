@@ -1777,8 +1777,10 @@ pp_case TEST-P22 "\"$(printf 'x%.0s' {1..1000})\\nsecond\""
 run_check "$REPO" branch-p22 TEST-P22
 check "P22.1 long value: exit 5" "$RC" "5"
 check "P22.2 long value: one PROTECTED line" "$(al_grep_count "$ERR" -e '^PROTECTED ')" "1"
+# Measured without the fixture's own path, whose length follows TMPDIR.
+P22_LINE="$(grep '^PROTECTED ' "$ERR")"; P22_LINE="${P22_LINE//"$REPO"/}"
 check "P22.3 long value: that line is bounded" \
-  "$([ "$(al_grep_count "$ERR" -E -e '^PROTECTED .{400,}')" = "0" ] && echo yes || echo no)" "yes"
+  "$([ "${#P22_LINE}" -lt 400 ] && echo yes || echo "${#P22_LINE}")" "yes"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
 # No diff is attempted: the merge-base count stays at the no-op baseline.

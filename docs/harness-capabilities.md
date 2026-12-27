@@ -80,7 +80,7 @@ playing each role in turn:
 1. Orchestrator: setup (scripts) → plan → persist `workflow-state.md`.
 2. Skeptic (design gate): re-read the plan from scratch; CONFIRM / required revisions.
 3. Executor: implement → run gates → commit.
-4. Evaluator: re-run gates → three-phase review → PASS / change requests.
+4. Evaluator: call the gates itself → three-phase review → PASS / change requests.
 5. Skeptic (final gate): re-establish ground truth, trace ACs, run the app, judge UI.
 6. Orchestrator: squash → archive → push → PR → comment. The PR needs a recorded
    design-gate CONFIRM, evaluator PASS and final-gate CONFIRM, each with a report
@@ -95,9 +95,9 @@ playing each role in turn:
 when agent-merge is enabled, the auditor) is a genuinely fresh process with no
 shared context. On Codex the same thread plays both, so it's asked to
 **deliberately re-derive every conclusion from ground truth** (the diff, the
-files, the running app, fresh gate runs, the event log) and *ignore its own
+files, the running app, its own gate calls, the event log) and *ignore its own
 earlier narrative*. That's a behavioral discipline, not a structural guarantee — it
-catches less than a truly cold reviewer, but the evidence gates (re-run the gates,
+catches less than a truly cold reviewer, but the evidence gates (call the gates itself,
 trace each AC to real code, screenshot the UI, re-check `check-merge-readiness.sh`)
 still hold because they're grounded in artifacts, not memory.
 
