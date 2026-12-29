@@ -62,6 +62,8 @@ function reportProblem(ref, dirs) {
 // writer stores the JSON array as a string). It counts only as exactly the token.
 function answersWith(e, token) {
   if (e.kind !== 'escalation.answered') return false;
+  // CON-335: the form hook's record is not the owner's answer to the gate.
+  if (e.answer_source === 'form-hook') return false;
   if (e.answer === token) return true;
   let subs = e.sub_answers;
   if (typeof subs === 'string') {

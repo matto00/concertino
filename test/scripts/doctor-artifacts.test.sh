@@ -19,6 +19,8 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# CON-335: doctor reads this fixture, never the real Claude Code config.
+export CLAUDE_CONFIG_DIR="$(node "$ROOT/test/support/claude-config.js" "$CON181_SCRATCH_TMPDIR")"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
