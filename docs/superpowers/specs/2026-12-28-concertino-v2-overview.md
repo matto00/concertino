@@ -8,15 +8,17 @@ much process a change gets (by what it touches).
 
 ## Designs
 
-| # | Design | In one line |
-| - | ------ | ----------- |
-| 1 | [Verified answers](2026-12-28-verified-answers-design.md) | The owner answers one form in the driver session. A hook records it, and any agent can check it with one command. |
-| 2 | [Blocking rule](2026-12-28-blocking-rule-design.md) | Only defects block. Paperwork gets fixed without another review round. |
-| 3 | [Claude Code only, no dashboard](2026-12-28-claude-code-only-design.md) | Remove the terminal dashboard, Codex, OpenCode and Ollama. The CLI serves agents. |
-| 4 | [Next action](2026-12-28-next-action-design.md) | `concertino next` works out the state of a run and returns the one thing to do now. |
-| 5 | [Scaled delivery](2026-12-28-scaled-delivery-design.md) | Three delivery profiles, chosen from the plan and re-checked against the diff. |
-| 6 | [Ticket format](2026-12-28-ticket-format-design.md) | Outcome first, decisions settled before pickup, perishable facts quarantined. |
-| 7 | [Queue](2026-12-28-queue-design.md) | One descriptive queue per project in the CLI, read by the fleet pane and Project Desk. |
+| # | Design | In one line | Tickets |
+| - | ------ | ----------- | ------- |
+| 1 | [Verified answers](2026-12-28-verified-answers-design.md) | The owner answers one form in the driver session. A hook records it, and any agent can check it with one command. | CON-327, 335, 339, 340, 342 |
+| 2 | [Blocking rule](2026-12-28-blocking-rule-design.md) | Only defects block. Paperwork gets fixed without another review round. | CON-328, 329 |
+| 3 | [Claude Code only, no dashboard](2026-12-28-claude-code-only-design.md) | Remove the terminal dashboard, Codex, OpenCode and Ollama. The CLI serves agents. | CON-330, 345, 349 |
+| 4 | [Next action](2026-12-28-next-action-design.md) | `concertino next` works out the state of a run and returns the one thing to do now. | CON-331, 341, 343, 344, 347 |
+| 5 | [Scaled delivery](2026-12-28-scaled-delivery-design.md) | Three delivery profiles, chosen from the plan and re-checked against the diff. | CON-346, 348, 350 |
+| 6 | [Ticket format](2026-12-28-ticket-format-design.md) | Outcome first, decisions settled before pickup, perishable facts quarantined. | CON-332, 336, HEL-2325 |
+| 7 | [Queue](2026-12-28-queue-design.md) | One descriptive queue per project in the CLI, read by the fleet pane and Project Desk. | CON-333, 337, 338 |
+
+Filed on 2026-12-29 under epic CON-326. Testing prompt removals is CON-334.
 
 ## Owner decisions, 2026-12-28 (by form)
 
@@ -24,7 +26,7 @@ much process a change gets (by what it touches).
 - Drop Codex, OpenCode and the Ollama routing.
 - The driver may grant one extra review round per gate and triage follow-ups. Everything else goes to the owner.
 - Only behaviour-preserving work with a check that proves it may merge without all three reviews.
-- Close CON-83 (local-first delivery). Not yet done in Linear.
+- Close CON-83 (local-first delivery). Done.
 
 ## What the logs say
 
@@ -90,7 +92,7 @@ Twenty tickets at roughly two to five hours each is real spend. Start with five 
 | Issue | What happens to it |
 | ----- | ------------------ |
 | CON-263 split the orchestrator prompt | Absorbed by design 4: phase text arrives with each action |
-| CON-267 scale ceremony | Becomes design 5, with a different trigger (see there) |
+| CON-267 scale ceremony | Replaced by CON-346, with a different trigger (see design 5) |
 | CON-266 adaptive model tiers | Unchanged. Do after 5, as a profile setting |
 | CON-265, CON-268 measurement | Unchanged. Do first |
 | CON-306, 293, 310, 314, 284, 255, 311 answer bugs | Design 1 must meet their acceptance criteria |
@@ -101,7 +103,7 @@ Twenty tickets at roughly two to five hours each is real spend. Start with five 
 | CON-123 shared numbers such as migrations | Stays separate. Could later hang off a queue entry |
 | CON-208 state file committed | Closed by design 4 |
 | CON-223 verdict has no round | Needed by design 2, do with it |
-| CON-83, 74, 135, 296, 89, 116, 117 | Moot under design 3. The owner has decided to close CON-83 |
+| CON-83, 74, 135, 296, 89, 116, 117 | Moot under design 3. CON-83 is closed |
 | CON-82 helio as the hub | Still open as an idea, but answering from helio would need its own verified path |
 | CON-323 PR stacks, HEL-2062 CI reuse | Not designed here. They target the largest single block of time, waiting after the PR |
 
