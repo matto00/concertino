@@ -15,13 +15,18 @@ function write(file, value) {
   fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
 }
 
+// The example config declares claude-code, so doctor exits 1 without a `claude`
+// on PATH. A stub, so that the exit status here depends on the hook alone.
+const STUBS = mkTmpDir('con335-stubs-');
+fs.writeFileSync(path.join(STUBS, 'claude'), '#!/bin/sh\necho "0.0.0 (stub)"\n', { mode: 0o755 });
+
 function doctor(configDir, project) {
   const out = project || mkTmpDir('con335-doc-');
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'examples', 'generic.json'), 'utf8'));
   cfg.harnesses = ['claude-code'];
   cfg.ui = { enabled: false }; // no `npx playwright` lookup from a temp HOME
   write(path.join(out, 'concertino.config.json'), cfg);
-  const env = { PATH: process.env.PATH, HOME: mkTmpDir('con335-home-'), CLAUDE_CONFIG_DIR: configDir, NO_COLOR: '1' };
+  const env = { PATH: STUBS + path.delimiter + process.env.PATH, HOME: mkTmpDir('con335-home-'), CLAUDE_CONFIG_DIR: configDir, NO_COLOR: '1' };
   const r = spawnSync(process.execPath, [BIN, 'doctor', '--out=' + out], { env, encoding: 'utf8', cwd: out });
   const all = r.stdout + r.stderr;
   const section = all.slice(all.indexOf('Form answers'));
