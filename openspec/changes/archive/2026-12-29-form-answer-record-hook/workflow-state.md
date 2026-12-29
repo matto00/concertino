@@ -11,7 +11,7 @@ REVIEW_BASE_REMOTE: origin
 AGENT_MERGE: true
 TICKET_TYPE: feature
 DESIGN_QUESTIONS: null
-EXECUTOR_RUNS: 2
+EXECUTOR_RUNS: 3
 EVAL_CYCLES: 0
 SKEPTIC_CYCLE: 0
 SPEED: default
@@ -23,6 +23,6 @@ MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skept
 SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 BASE_UPDATES: 0
-SKEPTIC_VERDICTS_TOTAL: 3
+SKEPTIC_VERDICTS_TOTAL: 4
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
