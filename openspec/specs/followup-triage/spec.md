@@ -189,8 +189,8 @@ new ticket's identifier in its summary to the human. No re-planning or scope cha
 run follows from a `standalone` verdict.
 
 Under `ticketProvider.kind: "linear"` or `"github"`, this SHALL be filing a new remote ticket via
-that provider's MCP tool (`mcp__linear__save_issue` with no `id`, or the GitHub equivalent),
-unchanged from before this requirement's rename.
+that provider's create action (the Linear create tool named in `core/scripts/lib/linear-tools.cjs` (`CreateIssue`) on Linear, or `gh issue create` on GitHub),
+and a GitHub project SHALL name no Linear tool.
 
 Under `ticketProvider.kind: "local"`, the orchestrator SHALL instead:
 1. Derive `<prefix>` from `$TICKET_ID` by stripping its trailing `-<digits>` (e.g. `CON-91` →

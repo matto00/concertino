@@ -501,7 +501,8 @@ test('final gate: disabling the guard still removes an empty hooks object after 
 });
 
 // ---------- CON-295: the follow-up filing rules widen the Claude Code matcher -------------
-const FILING_NAMES = ['mcp__linear__save_issue', 'mcp__claude_ai_Linear__save_issue'];
+const L = require('../core/scripts/lib/linear-tools.cjs');
+const FILING_MATCHER = '^(Bash|Monitor|Read|Grep)$|^' + L.FILING_MATCHER_SOURCE + '$';
 const withPolicy = (kind) => (cfg) => {
   cfg.ticketProvider = { kind: kind || 'linear', idExample: 'CON-1', followUpLabel: 'Follow-up', followUpPolicy: { parkedLabel: 'parked', neverParkLabels: ['Bug'] } };
 };
@@ -512,10 +513,13 @@ test('policy off: the matcher is Bash|Monitor|Read|Grep', () => {
   assert.equal(sync(dir).status, 0);
   assert.equal(matcherOf(dir), 'Bash|Monitor|Read|Grep');
 });
-test('policy on with Linear: the matcher also holds the save-issue names, the guard appears once, a second sync changes nothing', () => {
+test('policy on with Linear: the matcher also matches the filing calls, the guard appears once, a second sync changes nothing', () => {
   const dir = project(withPolicy('linear'));
   assert.equal(sync(dir).status, 0);
-  assert.equal(matcherOf(dir), ['Bash|Monitor|Read|Grep'].concat(FILING_NAMES).join('|'));
+  assert.equal(matcherOf(dir), FILING_MATCHER);
+  const re = new RegExp(matcherOf(dir)); // unanchored search, as Claude Code does it
+  for (const name of ['Bash', 'Monitor', 'Read', 'Grep'].concat(L.SAMPLE_FILING_NAMES)) assert.ok(re.test(name), name);
+  for (const name of ['BashOutput', 'ReadFile', 'mcp__github__CreateIssue', 'mcp__linear__RetrieveEntities', 'mcp__linear__CreateIssueLabel', 'xmcp__linear__CreateIssue']) assert.ok(!re.test(name), name);
   assert.equal(countOurs(JSON.parse(rd(dir, '.claude/settings.json'))), 1);
   const before = rd(dir, '.claude/settings.json');
   assert.equal(sync(dir).status, 0);
@@ -560,7 +564,8 @@ test('a handler in a group the project owns keeps that group\'s matcher, and doc
   assert.equal(sync(dir).status, 0);
   assert.equal(groups(JSON.parse(rd(dir, '.claude/settings.json')), 'PreToolUse')[0].matcher, 'Bash|Edit');
   const d = run(['doctor', '--out=' + dir]);
-  assert.match(d.out, /lacks mcp__linear__save_issue and mcp__claude_ai_Linear__save_issue/);
+  assert.match(d.out, /lacks mcp__linear__CreateIssue, mcp__linear__UpdateIssue, /);
+  assert.match(d.out, /mcp__claude_ai_Linear__CreateIssue/);
   assert.match(d.out, /ticket-filing calls are not checked/);
 });
 test('doctor does not warn when the matcher covers the names, or when the policy is off', () => {

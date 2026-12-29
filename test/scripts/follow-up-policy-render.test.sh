@@ -92,6 +92,7 @@ for provider in linear github local; do
       "$(grep -l "follow-up-policy" "$A"/.claude/agents/*.md "$A"/.codex/roles/*.md "$A"/.opencode/agents/*.md "$A/.claude/settings.json" "$A/scripts/concertino/speeds.json" 2>/dev/null | wc -l | tr -d ' ')" "0"
     check "1.$provider.$label unset: the env file does not name the policy" "$(grep -q "follow-up-policy" "$A/scripts/concertino/.concertino.env" && echo yes || echo no)" "no"
     hasnt "1.$provider.$label unset: no save_issue in the hook matcher" "$(al_run cat "$A/.claude/settings.json")" "save_issue"
+    hasnt "1.$provider.$label unset: no CreateIssue in the hook matcher" "$(al_run cat "$A/.claude/settings.json")" "CreateIssue"
     check "1.$provider.$label unset: the manifest does not list a policy file" "$(manifest_has "$A" scripts/concertino/follow-up-policy.json)" "no"
     # The shared script is copied either way, and runs with nothing to apply.
     check "1.$provider.$label unset: the script is copied and dispatch passes" \
@@ -144,14 +145,17 @@ for provider in linear github; do
       has "7.$provider$HDIR keeps the origin lines" "$STEP" 'origin_kind: followup'
       has "7.$provider$HDIR keeps the ticket.filed step" "$STEP" 'emit-event.sh ticket.filed'
       has "7.$provider$HDIR ticket.filed records the issue as #<number>" "$STEP" 'ticket_id="#<number>"'
-      has "7.$provider$HDIR title and body: escape backtick, dollar and double quote" "$STEP" 'escape any backtick, `$` or double quote in them'
+      has "7.$provider$HDIR the body goes in a file" "$STEP" '--body-file <path>'
+      has "7.$provider$HDIR the title is single-quoted" "$STEP" "--title '<short title>'"
+      has "7.$provider$HDIR says how to write a single quote in the title" "$STEP" "as \`'\\''\`"
+      hasnt "7.$provider$HDIR no body on the command line" "$STEP" '--body "'
       has "7.$provider$HDIR a label name with a comma needs CSV quotes" "$STEP" "--label '\"a,b\"'"
       hasnt "7.$provider$HDIR the create command has no backtick inside its quotes" "$STEP" '--title "<short title drawn'
       for WORD in 'mcp__linear__' 'save_issue' 'Linear' 'relatedTo' 'addLabels'; do
         hasnt "7.$provider$HDIR the standalone step has no $WORD" "$STEP" "$WORD"
       done
     else
-      has "7.$provider$HDIR still files with save_issue" "$STEP" 'mcp__linear__save_issue'
+      has "7.$provider$HDIR files with CreateIssue" "$STEP" 'mcp__linear__CreateIssue'
       hasnt "7.$provider$HDIR no gh issue create" "$STEP" 'gh issue create'
     fi
   done
@@ -166,9 +170,9 @@ for provider in linear github; do
 
   SETTINGS="$(al_run cat "$S/.claude/settings.json")"
   if [ "$provider" = linear ]; then
-    has "2.$provider matcher holds both save_issue names" "$SETTINGS" '|mcp__linear__save_issue|mcp__claude_ai_Linear__save_issue"'
+    has "2.$provider matcher holds the filing tools" "$SETTINGS" '__(CreateIssue|UpdateIssue|BulkUpdateIssue|save_issue)$"'
   else
-    hasnt "2.$provider matcher is unchanged (the filing rules are Linear only)" "$SETTINGS" "save_issue"
+    hasnt "2.$provider matcher is unchanged (the filing rules are Linear only)" "$SETTINGS" "CreateIssue"
   fi
   check "2.$provider the guard appears once" "$(grep -c 'scripts/concertino/agent-guard.cjs' "$S/.claude/settings.json")" "1"
 
@@ -185,7 +189,7 @@ for provider in linear github; do
   node "$ROOT/bin/concertino" sync --out="$S" --config="$S/concertino.config.json" >"$S/.sync.log" 2>&1
   check "2.$provider policy removed: the policy file is gone" "$([ -e "$P" ] && echo yes || echo no)" "no"
   check "2.$provider policy removed: the manifest no longer lists it" "$(manifest_has "$S" scripts/concertino/follow-up-policy.json)" "no"
-  hasnt "2.$provider policy removed: the matcher is back" "$(al_run cat "$S/.claude/settings.json")" "save_issue"
+  hasnt "2.$provider policy removed: the matcher is back" "$(al_run cat "$S/.claude/settings.json")" "CreateIssue"
   hasnt "2.$provider policy removed: the orchestrator no longer names the policy" "$(al_run cat "$S/.claude/agents/concertino-orchestrator.md")" "follow-up-policy"
   check "2.$provider policy removed: dispatch is no longer restricted" "$(cd "$S" && node scripts/concertino/follow-up-policy.cjs dispatch CON-5 2>&1)" "PASS no follow-up policy is configured"
 

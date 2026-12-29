@@ -1,5 +1,5 @@
 {
-  "_comment": "Per-role frontmatter for the Claude Code adapter. `concertino sync` composes `tools` = base ++ (uiTools[ui.tool] if ui.enabled & role uses UI) ++ (mcpTools[ticketProvider.kind] if present), then prepends the rendered role body. Agents are emitted as .claude/agents/concertino-<role>.md.",
+  "_comment": "Per-role frontmatter for the Claude Code adapter. `concertino sync` composes `tools` = base ++ (uiTools[ui.tool] if ui.enabled & role uses UI) ++ (mcpTools[ticketProvider.kind] if present; the Linear tools come from core/scripts/lib/linear-tools.cjs), then prepends the rendered role body. Agents are emitted as .claude/agents/concertino-<role>.md.",
   "playwrightTools": [
     "mcp__playwright__browser_navigate",
     "mcp__playwright__browser_navigate_back",
@@ -26,7 +26,6 @@
       "baseTools": ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "Agent", "SendMessage", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"],
       "usesUi": false,
       "mcpTools": {
-        "linear": ["mcp__linear__get_issue", "mcp__linear__save_issue", "mcp__linear__save_comment", "mcp__linear__list_issue_statuses"],
         "github": ["mcp__github__get_issue", "mcp__github__create_issue_comment", "mcp__github__update_issue", "mcp__github__list_issues"]
       }
     },
@@ -45,7 +44,6 @@
       "baseTools": ["Read", "Write", "Bash", "Grep", "Glob", "SendMessage"],
       "usesUi": true,
       "mcpTools": {
-        "linear": ["mcp__linear__get_issue"],
         "github": ["mcp__github__get_issue"]
       }
     },
@@ -56,7 +54,6 @@
       "baseTools": ["Read", "Write", "Bash", "Grep", "Glob", "SendMessage"],
       "usesUi": true,
       "mcpTools": {
-        "linear": ["mcp__linear__get_issue"],
         "github": ["mcp__github__get_issue"]
       }
     },
@@ -67,7 +64,6 @@
       "baseTools": ["Read", "Write", "Bash", "Grep", "Glob", "SendMessage"],
       "usesUi": false,
       "mcpTools": {
-        "linear": ["mcp__linear__get_issue"],
         "github": ["mcp__github__get_issue"]
       }
     }

@@ -368,9 +368,10 @@ for status in 0 1; do
   printf '#!/bin/sh\nexit %s\n' "$status" > "$STUB/node"; chmod +x "$STUB/node"
   suite="$(PATH="$STUB:$PATH" bash "$SRC/standalone-triage-render.test.sh" 2>&1)"
   for label in "label: linear with no followUpLabel emits no label instruction" \
-               "label: linear with no followUpLabel emits no relatedTo instruction" \
+               "label: linear with no followUpLabel emits no relation instruction" \
                "label: local with no followUpLabel emits no label instruction" \
                "local: does not name the unexecutable Linear MCP call" \
+               "github: names no Linear MCP tool" \
                "local: standalone bullet renders"; do
     if [[ "$suite" == *"FAIL $label"* && "$suite" != *"ok   $label"* ]]; then
       ok "standalone, node exits $status: '$label' fails"

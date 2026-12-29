@@ -110,6 +110,10 @@ const CASES = {
   'follow-up-detect': [save({ priority: 4, labels: ['infra'] }), true, FU_OPTS],
   'follow-up-case': [save({ priority: 4, labels: ['Follow-up', 'parked', 'bug'] }), false, FU_OPTS],
   'follow-up-parent': [save({ priority: 4, labels: ['Follow-up', 'parked'], parentId: 'CON-9' }), false, FU_OPTS],
+  'follow-up-label-ids': [{ tool_name: 'mcp__linear__CreateIssue', tool_input: { title: 't', priority: 4, description: 'origin_kind: followup', labels: [{ name: 'Follow-up' }, { name: 'parked' }, { id: 'x' }] }, cwd: P }, false, FU_OPTS],
+  'label-op-type': [{ tool_name: 'mcp__linear__UpdateIssue', tool_input: { labels: [{ type: 'set', labels: [{ name: 'infra' }] }] }, cwd: P }, false, FU_OPTS],
+  'remove-by-id': [{ tool_name: 'mcp__linear__UpdateIssue', tool_input: { labels: [{ type: 'remove', labels: [{ name: 'infra', id: 'x' }] }] }, cwd: P }, false, FU_OPTS],
+  'parked-removal-op': [{ tool_name: 'mcp__linear__UpdateIssue', tool_input: { labels: [{ type: 'remove', labels: [{ name: 'parked' }] }] }, cwd: P }, false, FU_OPTS],
   'follow-up-labels': [save({ priority: 4, labels: ['Follow-up'] }), false, FU_OPTS],
   'policy-state': [save({ priority: 4, labels: ['Follow-up'] }), true, { refuseInPlaceEdits: true, scriptDir: FU_OFF.dir }],
 };
