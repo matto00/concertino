@@ -147,6 +147,10 @@ concertino migrate    [--config=PATH] [--out=DIR] [--dry-run]
 concertino answer     <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
                       Answer a pending escalation from outside the dashboard TUI.
 
+concertino queue      [--json] | add | set | move | drop | next | plan
+                      The project's one queue of planned tickets: what is running,
+                      what comes next and why each ticket waits. See docs/queue.md.
+
 concertino completion [fish|zsh|bash]
                       Print a shell completion script (defaults to fish).
 

@@ -25,15 +25,24 @@ This is not theoretical hardening; it is what actually broke.
 
 ## 1. Concurrency: hold a target count, never force a slot
 
-Default to 2 concurrent orchestrator runs unless the user specifies otherwise.
-When one finishes, dispatch the next queued ticket to refill the slot — but
-**do not dispatch just to keep the count full** if every remaining candidate
-has a concrete reason to wait (a migration-number claim it would collide with,
-a file it would conflict with on a still-open sibling PR). Holding at N-1 for
-a while is cheaper than resolving an avoidable merge conflict later. When a
-user explicitly overrides this ("launch it anyway, in parallel"), follow the
-instruction, but brief the new orchestrator on the specific collision risk
-before it starts (see §4) rather than launching it blind.
+**The order of work lives in `concertino queue`, not in notes.** `queue` shows
+what runs, what comes next and why each ticket waits. Record a new ticket with
+`queue add`, a reason to wait (a migration-number claim, a file shared with a
+still-open sibling PR) with `--after` or `--gate`, and the lane count with
+`queue plan --lanes N` (2 unless the user says otherwise).
+
+When a lane is free, fetch the base branch, run `queue next` from the main
+checkout and dispatch the ticket it prints straight away (the claim lapses
+after 15 minutes). Exit 3 means there is nothing to start: it says why, so do
+not fill the lane by hand. Set a hold (`queue set <ID> --hold "why"`) on a
+ticket that should not be retried after a failed run, or it reads `ready`
+again. You may add waits, gates and holds, and pass over an entry that is not
+ready. **Ask the owner before you drop or reorder anything the owner placed**
+(`by: owner`). Lanes only read the queue.
+
+When a user explicitly overrides a wait ("launch it anyway, in parallel"),
+follow the instruction, but brief the new orchestrator on the specific
+collision risk before it starts (see §4) rather than launching it blind.
 
 ## 2. Relay pattern: sub-agents without SendMessage need you as the wire
 
@@ -319,8 +328,9 @@ Three further reasons, each observed:
   by reading `events.jsonl` — and did it for a quarter of the long-lived lane's
   token cost.
 
-**So: you hold the queue.** Dispatch the next ticket on each merge notification.
-That is the loop, and it costs you one `Agent` call per ticket.
+**So: `concertino queue` holds the order, not a lane and not your memory.** On
+each merge notification run `queue next` (§1) and dispatch what it prints. That
+is the loop, and it costs you one `Agent` call per ticket.
 
 ### The dispatch call, verbatim
 
