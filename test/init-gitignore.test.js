@@ -205,7 +205,7 @@ test('doctor warns on exposed working state, with an unchanged exit status', () 
 test('doctor names only the exposed directories', () => {
   const dir = scratch('.concertino/cache/\n');
   const r = cli(dir, 'doctor');
-  assert.match(r.stdout, /git does not ignore \.concertino\/runs\/, \.concertino\/worktrees\/ /);
+  assert.match(r.stdout, /git does not ignore \.concertino\/runs\/, \.concertino\/worktrees\/, \.concertino\/queue\.json, \.concertino\/queue-log\.jsonl /);
 });
 
 test('doctor says nothing outside a git repository', () => {
