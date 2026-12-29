@@ -234,3 +234,96 @@ test('an update that removes the parked label with a space around it is refused'
   }
   assert.equal(verdict({ tool_name: TOOL, tool_input: { id: 'CON-9', removeLabels: ['parked it'] }, cwd: ON.root }).allow, true);
 });
+
+// ---------- CON-324: the renamed tools and their shapes ----------------------------------
+const UUID_SERVER = 'mcp__00000000-1111-2222-3333-444444444444__';
+const call = (tool, input) => ({ tool_name: tool.startsWith('mcp__') ? tool : 'mcp__linear__' + tool, tool_input: input, cwd: ON.root });
+const names = (...l) => l.map((name) => ({ name }));
+const newIssue = (input, tool) => call(tool || 'CreateIssue', Object.assign({ title: 't', team: { key: 'CON' } }, input));
+const FOLLOW = 'origin_kind: followup';
+
+test('CreateIssue: the legacy rules hold on the new shapes, in all three priority forms', () => {
+  for (const priority of [4, { value: 4 }, { type: 'Low' }, { type: 'No priority' }, undefined, null]) {
+    assert.equal(verdict(newIssue({ priority, labels: names('Follow-up', 'parked') })).allow, true, JSON.stringify(priority));
+    assert.equal(verdict(newIssue({ priority, labels: names('Follow-up') })).allow, false, JSON.stringify(priority));
+  }
+  for (const priority of [2, { value: 2 }, { type: 'High' }]) {
+    assert.equal(verdict(newIssue({ priority, labels: names('Follow-up') })).allow, true, JSON.stringify(priority));
+    assert.equal(verdict(newIssue({ priority, labels: names('Follow-up', 'parked') })).allow, false, JSON.stringify(priority));
+  }
+  for (const priority of [{}, { type: 'soon' }, { value: 9 }, { type: 4 }]) {
+    assert.equal(verdict(newIssue({ priority, labels: names('Follow-up', 'parked') })).allow, false, JSON.stringify(priority));
+  }
+});
+
+test('CreateIssue: parent, spelling and the description marker', () => {
+  const p = newIssue({ priority: 4, labels: names('Follow-up', 'parked'), parent: { id: 'CON-9' } });
+  assert.equal(verdict(p).allow, false);
+  assert.match(verdict(p).detail, /Remove parent;/);
+  assert.equal(verdict(newIssue({ priority: 4, labels: names('Follow-up', 'parked'), parent: null })).allow, true);
+  assert.match(text(newIssue({ priority: 4, labels: names('follow-up', 'parked') })), /"Follow-up"/);
+  assert.equal(verdict(newIssue({ description: FOLLOW })).allow, false);
+  assert.equal(verdict(newIssue({ labels: names('infra'), parent: { id: 'CON-9' } })).allow, true);
+});
+
+test('CreateIssue: any label by id is refused, origin line or not, and only with a policy', () => {
+  for (const labels of [[{ id: 'x' }], [{ id: 'a' }, { id: 'b' }], [{ name: 'Follow-up', id: 'x' }], [{ name: 'infra' }, { id: 'x' }]]) {
+    const p = newIssue({ priority: 4, labels });
+    const v = verdict(p);
+    assert.equal(v.allow, false, JSON.stringify(labels));
+    assert.equal(v.rule, 'follow-up-filing');
+    assert.match(text(p), /by name[\s\S]*not a retry/);
+    assert.equal(verdict(p, { scriptDir: OFF.dir }).allow, true, 'no policy: ' + JSON.stringify(labels));
+  }
+  assert.equal(verdict(newIssue({ labels: names('infra') })).allow, true);
+  assert.equal(verdict(newIssue({ labels: [] })).allow, true);
+  // the older save_issue path takes label names and is unchanged
+  assert.equal(verdict({ tool_name: TOOL, tool_input: { title: 't', labels: ['infra'] }, cwd: ON.root }).allow, true);
+});
+
+test('CreateIssue: a follow-up with labels by id is refused with the route "by name"', () => {
+  const p = newIssue({ priority: 4, description: FOLLOW, labels: [{ id: 'a' }, { id: 'b' }] });
+  assert.equal(verdict(p).allow, false);
+  assert.match(text(p), /by name/);
+  assert.match(text(p), /not a retry/);
+  assert.equal(verdict(newIssue({ labels: ['Follow-up'] })).allow, false, 'labels that are not objects cannot be judged');
+});
+
+test('UpdateIssue and BulkUpdateIssue: removing the parked label, by id or unreadably, is refused', () => {
+  for (const tool of ['UpdateIssue', 'BulkUpdateIssue']) {
+    const upd = (labels) => call(tool, { issue: { id: 'u' }, issues: [{ id: 'u' }], labels });
+    for (const bad of [
+      [{ type: 'remove', labels: names('parked') }],
+      [{ type: 'remove', labels: names(' Parked ') }],
+      [{ type: 'add', labels: names('infra') }, { type: 'remove', labels: names('parked') }],
+      [{ type: 'remove', ids: ['x'] }],
+      [{ type: 'remove', labels: [{ id: 'x' }] }],
+      [{ type: 'remove', labels: [{ name: 'infra', id: 'x' }] }],
+      [{ type: 'remove', labels: ['parked'] }],
+      [{ type: 'remove' }],
+      [{ type: 'replace', labels: names('infra') }],
+      [null],
+      { type: 'remove' },
+    ]) {
+      const v = verdict(upd(bad));
+      assert.equal(v.allow, false, tool + ' ' + JSON.stringify(bad));
+      assert.equal(v.rule, 'parked-label-removal');
+    }
+    for (const good of [undefined, null, [], [{ type: 'remove', labels: names('infra') }], [{ type: 'add', ids: ['x'] }], [{ type: 'add', labels: names('parked') }]]) {
+      assert.equal(verdict(upd(good)).allow, true, tool + ' ' + JSON.stringify(good));
+    }
+  }
+  assert.doesNotMatch(text(call('UpdateIssue', { labels: [{ type: 'remove', labels: names('parked') }] })), /not a retry/);
+  assert.match(text(call('UpdateIssue', { labels: [{ type: 'remove', ids: ['x'] }] })), /by name[\s\S]*not a retry/);
+});
+
+test('the filing calls are judged under any Linear server prefix, and on no other server', () => {
+  const input = { priority: 4, labels: names('Follow-up') };
+  for (const prefix of ['mcp__linear__', 'mcp__claude_ai_Linear__', 'mcp__my-LINEAR-eu__', UUID_SERVER]) {
+    assert.equal(verdict(newIssue(input, prefix + 'CreateIssue')).allow, false, prefix);
+    assert.equal(verdict(call(prefix + 'BulkUpdateIssue', { labels: [{ type: 'remove', ids: ['x'] }] })).allow, false, prefix);
+  }
+  assert.equal(verdict(newIssue(input, 'mcp__github__CreateIssue')).allow, true);
+  assert.equal(verdict(newIssue(input, 'mcp__linear__CreateIssueLabel')).allow, true);
+  assert.equal(verdict(newIssue(input), { scriptDir: OFF.dir }).allow, true, 'no policy, no judgement');
+});

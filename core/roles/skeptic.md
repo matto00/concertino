@@ -118,7 +118,7 @@ actually **ships**. Independently verify — do not trust the PASS.
 
 ### 1. Re-establish ground truth
 
-- Read the ticket acceptance criteria (`ticket.md` or the ticket provider).
+- Read the ticket acceptance criteria (`ticket.md` or the ticket provider).{{block:ticketRead}}
 - Resolve the base LIVE, right now, and diff against it — never a
   hand-computed `main`/`<base>` ref, and never a value cached earlier in the
   run (CON-152: a bare local base-branch ref never moves for the life of

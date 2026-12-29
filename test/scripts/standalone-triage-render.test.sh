@@ -2,9 +2,8 @@
 # CON-91: the `standalone` triage branch of the "Triaging a suggested
 # follow-up" sub-procedure (core/roles/orchestrator.md) is now rendered via a
 # provider-conditional `{{block:standaloneTicket}}` seam. This asserts:
-#   - `linear` and `github` rendered output is byte-identical to the wording
-#     that existed before this change (unconditional, "file a new Linear
-#     ticket").
+#   - `linear` files with `CreateIssue`; `github` files with `gh issue create`
+#     and names no Linear tool (CON-324).
 #   - `local` rendered output names an action the orchestrator can actually
 #     perform under that provider (allocate an id via next-ticket-id.sh and
 #     write tickets/<id>.md), never the unexecutable Linear MCP call.
@@ -55,10 +54,10 @@ RC=$?
 check "linear: sync exits zero" "$RC" "0"
 ORCH="$OUT/.claude/agents/concertino-orchestrator.md"
 BULLET="$(extract_standalone_bullet "$ORCH")"
-if printf '%s' "$BULLET" | grep -qF 'mcp__linear__save_issue'; then
-  ok "linear: still names the Linear MCP call"
+if printf '%s' "$BULLET" | grep -qF 'mcp__linear__CreateIssue'; then
+  ok "linear: names the Linear MCP create call"
 else
-  bad "linear: still names the Linear MCP call" "not found in: $BULLET"
+  bad "linear: names the Linear MCP create call" "not found in: $BULLET"
 fi
 if printf '%s' "$BULLET" | grep -qF 'origin_kind: followup'; then
   ok "linear: ticket description carries origin_kind: followup (CON-190)"
@@ -84,11 +83,20 @@ RC=$?
 check "github: sync exits zero" "$RC" "0"
 ORCH="$OUT/.claude/agents/concertino-orchestrator.md"
 BULLET="$(extract_standalone_bullet "$ORCH")"
-if printf '%s' "$BULLET" | grep -qF 'mcp__linear__save_issue'; then
-  ok "github: still names the Linear MCP call (github wording is identical to linear's)"
+if printf '%s' "$BULLET" | grep -qF 'gh issue create'; then
+  ok "github: files with gh issue create"
 else
-  bad "github: still names the Linear MCP call (github wording is identical to linear's)" "not found in: $BULLET"
+  bad "github: files with gh issue create" "not found in: $BULLET"
 fi
+lacks "github: names no Linear MCP tool" "$BULLET" 'mcp__linear__'
+for needle in '--body-file <path>' "--title '<short title>'" "as \`'\\''\`" "--label '\"a,b\"'"; do
+  if printf '%s' "$BULLET" | grep -qF -- "$needle"; then
+    ok "github: quoting rule holds $needle"
+  else
+    bad "github: quoting rule holds $needle" "not found in: $BULLET"
+  fi
+done
+lacks "github: no body on the command line" "$BULLET" '--body "'
 if printf '%s' "$BULLET" | grep -qF 'ticket.filed'; then
   ok "github: emits ticket.filed (CON-190)"
 else
@@ -131,7 +139,7 @@ if printf '%s' "$BULLET" | grep -qF 'state: backlog'; then
 else
   bad "local: names the backlog frontmatter state" "not found in: $BULLET"
 fi
-lacks "local: does not name the unexecutable Linear MCP call" "$BULLET" 'mcp__linear__save_issue'
+lacks "local: does not name the unexecutable Linear MCP call" "$BULLET" 'mcp__linear__'
 if printf '%s' "$BULLET" | grep -qF 'origin_kind: followup'; then
   ok "local: frontmatter carries origin_kind: followup (CON-190)"
 else
@@ -177,10 +185,10 @@ render_with_label() {
 }
 
 BULLET="$(render_with_label linear 'Follow-up')"
-if printf '%s' "$BULLET" | grep -qF 'addLabels: ["Follow-up"]'; then
-  ok "label: linear names addLabels with the configured label"
+if printf '%s' "$BULLET" | grep -qF 'labels: [{"name": "Follow-up"}]'; then
+  ok "label: linear names labels with the configured label"
 else
-  bad "label: linear names addLabels with the configured label" "not found in: $BULLET"
+  bad "label: linear names labels with the configured label" "not found in: $BULLET"
 fi
 if printf '%s' "$BULLET" | grep -qF 'origin_kind: followup'; then
   ok "label: linear still carries the origin_kind description fallback"
@@ -188,15 +196,22 @@ else
   bad "label: linear still carries the origin_kind description fallback" "not found in: $BULLET"
 fi
 
-if printf '%s' "$BULLET" | grep -qF 'relatedTo: ["$TICKET_ID"]'; then
-  ok "label: linear links the filed follow-up to its origin via relatedTo"
+if printf '%s' "$BULLET" | grep -qF 'isRelatedTo'; then
+  ok "label: linear links the filed follow-up to its origin via isRelatedTo"
 else
-  bad "label: linear links the filed follow-up to its origin via relatedTo" "not found in: $BULLET"
+  bad "label: linear links the filed follow-up to its origin via isRelatedTo" "not found in: $BULLET"
 fi
 
 BULLET="$(render_with_label linear '')"
-lacks "label: linear with no followUpLabel emits no label instruction" "$BULLET" 'addLabels'
-lacks "label: linear with no followUpLabel emits no relatedTo instruction" "$BULLET" 'relatedTo'
+lacks "label: linear with no followUpLabel emits no label instruction" "$BULLET" 'labels:'
+lacks "label: linear with no followUpLabel emits no relation instruction" "$BULLET" 'isRelatedTo'
+
+BULLET="$(render_with_label github 'Follow-up')"
+if printf '%s' "$BULLET" | grep -qF -- "--label 'Follow-up'"; then
+  ok "label: github names --label with the configured label"
+else
+  bad "label: github names --label with the configured label" "not found in: $BULLET"
+fi
 
 BULLET="$(render_with_label local 'Follow-up')"
 if printf '%s' "$BULLET" | grep -qF 'labels: ["Follow-up"]'; then

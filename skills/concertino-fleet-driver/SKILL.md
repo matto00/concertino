@@ -645,13 +645,13 @@ direction. There was no label, so the only way to separate follow-ups from
 original scope was `createdAt` — which cannot distinguish a spinoff from a
 blocker discovered mid-batch.
 
-When you file a `standalone` follow-up yourself, on the **same** `save_issue`
-call (not a step you can forget afterwards):
+When you file a `standalone` follow-up yourself, on the **same** create call
+(Linear: `CreateIssue`; not a step you can forget afterwards):
 
 - put `origin_kind: followup` and `origin_ticket: <ID>` in the description — the
   same two lines the orchestrator writes; the legal `origin_kind` values are the
   ones `emit-event.sh` enforces for `ticket.filed`, do not invent one;
-- link the origin ticket with `relatedTo`;
+- link the origin ticket (`CreateIssue`: `relationships: [{"isRelatedTo": "<its UUID>"}]`);
 - apply the project's follow-up label — `ticketProvider.followUpLabel` in
   `concertino.config.json` (helio: `Follow-up`). Unset means the project has not
   opted in; then say so in your summary rather than inventing a label.

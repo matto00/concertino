@@ -220,7 +220,7 @@ The script cannot judge this; you do, exactly as the skeptic does at the final
 gate:
 
 - Read the ticket's acceptance criteria (`ticket.md` in the change dir, or
-  re-fetch from the ticket provider if that file looks stale).
+  re-fetch from the ticket provider if that file looks stale).{{block:ticketRead}}
 - Resolve the base LIVE, right now:
 
   ```bash

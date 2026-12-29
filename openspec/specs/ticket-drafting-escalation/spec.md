@@ -35,7 +35,7 @@ format.
 ### Requirement: The orchestrator applies the law when composing Phase 4 step 4's follow-up-suggestion question
 `core/roles/orchestrator.md`'s Phase 4 step 4 SHALL state that composing that step's
 `question=`/`options=` text (the one-shot follow-up-ticket suggestion — the only ticket-adjacent
-text this step produces; there is no downstream ticket-drafting-then-`mcp__linear__save_issue`
+text this step produces; there is no downstream ticket-drafting-then-filing
 step in this role today) is governed by `ticket-drafting-escalation.md`. If composing that text
 trips either trigger from that law, the orchestrator SHALL surface the fork within that same
 one-shot escalation (using the multi-part `sub_questions=` form when more than one genuinely

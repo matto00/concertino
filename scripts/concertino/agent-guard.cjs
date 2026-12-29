@@ -26,14 +26,13 @@ const P = require('./lib/guard-paths.cjs');
 const { judgeShell, fallbackText, ENV_ROUTE, SETTINGS_ROUTE, GLOB_ROUTE, PROC_ROUTE } = require('./lib/guard-shell.cjs');
 const { braceExpand } = require('./lib/shell-words.cjs');
 const F = require('./lib/follow-up-rules.cjs');
+const L = require('./lib/linear-tools.cjs');
 
 const PARK = 'Park this step and report it to your caller. Do not retry it in another shape, with another tool, or through another agent.';
 
 // The rules whose refusal names a route (env-keys, git grep, Write/Edit, a config endpoint, the right labels).
-const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit', 'follow-up-filing']);
-
-// CON-295: the two Linear tool names that file or change a ticket.
-const SAVE_ISSUE_TOOLS = new Set(['mcp__linear__save_issue', 'mcp__claude_ai_Linear__save_issue']);
+// The two filing rules name one only in some refusals, which say so with `route`.
+const ROUTED = new Set(['env-file-read', 'proc-environ', 'env-dump', 'in-place-edit']);
 
 function refuse(rule, name, detail) { return { allow: false, rule, name, detail }; }
 // A refusal that names the right way to do it (the labels to send): only these say "not a retry".
@@ -45,7 +44,7 @@ function refusalText(r) {
   const lines = ['Agent guard refused this call.', 'Rule: ' + r.rule];
   if (r.name) lines.push('Matched: ' + r.name);
   if (r.detail) lines.push(r.detail);
-  if (ROUTED.has(r.rule) && (r.rule !== 'follow-up-filing' || r.route)) lines.push('Using that route is not a retry.');
+  if (ROUTED.has(r.rule) || r.route) lines.push('Using that route is not a retry.');
   lines.push(PARK);
   return lines.join('\n') + '\n';
 }
@@ -106,15 +105,23 @@ function judgeUpdate(input, policy) {
 function judgeCreate(input, policy) {
   const lists = [input.labels, input.addLabels].filter((v) => v !== undefined && v !== null);
   if (!lists.every(isNames)) return refuse('follow-up-filing', null, 'The labels of this call are not a list of strings, so it cannot be judged.');
-  const labels = [].concat(...lists);
+  const priority = input.priority === undefined || input.priority === null ? 'none' : F.priorityWord(input.priority);
+  return judgeFollowUp(input, policy, [].concat(...lists), { unnamed: false, parent: ['parentId', input.parentId], priority });
+}
+
+// The follow-up rules, on what a create call was read to say.
+function judgeFollowUp(input, policy, labels, call) {
   const own = [policy.followUpLabel, policy.parkedLabel];
   const named = labels.some((l) => own.includes(l) || F.nearMiss(l, own));
   const described = typeof input.description === 'string' && F.ORIGIN_NEEDLE.test(input.description);
+  // CON-324: before the detection below, because an id may be a policy label.
+  if (call.unnamed) return withRoute(refuse('follow-up-filing', 'labels', 'A label given by id cannot be compared with the policy labels. Send the labels by name, as [{"name": "<label>"}].')); // guard-mutation:follow-up-label-ids
   if (!named && !described) return null; // guard-mutation:follow-up-detect
   const misses = F.nearMisses(policy, labels);
   if (misses.length) return withRoute(refuse('follow-up-filing', misses[0].given, 'Label names match exactly: case and white space around a name count. ' + misses.map((m) => '"' + m.given + '" is spelled "' + m.right + '"').join('; ') + '.')); // guard-mutation:follow-up-case
-  if (present(input.parentId)) return withRoute(refuse('follow-up-filing', 'parentId', 'A follow-up is a standalone ticket and has no parent. Remove parentId; the filer picks the project by the placement ladder of the project.')); // guard-mutation:follow-up-parent
-  const priority = input.priority === undefined || input.priority === null ? 'none' : F.priorityWord(input.priority);
+  const [parentField, parent] = call.parent;
+  if (present(parent)) return withRoute(refuse('follow-up-filing', parentField, 'A follow-up is a standalone ticket and has no parent. Remove ' + parentField + '; the filer picks the project by the placement ladder of the project.')); // guard-mutation:follow-up-parent
+  const priority = call.priority;
   if (priority === null) return withRoute(refuse('follow-up-filing', 'priority', 'The priority is not one of 0 to 4 (or none, low, medium, high, urgent), so the labels cannot be worked out.'));
   const want = F.labelsFor(policy, priority, labels).labels;
   const have = own.filter((l) => labels.includes(l));
@@ -122,9 +129,50 @@ function judgeCreate(input, policy) {
   return null;
 }
 
-function judgeFiling(input, opts) {
+// ---------- CON-324: the call shapes of the renamed tools ----------------------------
+// A label is {name} or {id}. An id cannot be compared with a policy label.
+const isRef = (x) => isObject(x) && (typeof x.name === 'string' || typeof x.id === 'string');
+const byName = (x) => x.id === undefined && typeof x.name === 'string';
+
+// {type:"add"|"remove", labels:[{name}|{id}]} or {type, ids:[...]}, for one issue or many.
+function judgeLabelOps(input, policy) {
+  if (input.labels === undefined || input.labels === null) return null;
+  const unread = (detail) => withRoute(refuse('parked-label-removal', null, detail + ' Add and remove labels by name, as labels: [{"type": "add" or "remove", "labels": [{"name": "<label>"}]}].'));
+  if (!Array.isArray(input.labels)) return unread('labels is not a list of label operations, so the call cannot be judged.');
+  for (const op of input.labels) {
+    if (!isObject(op) || (op.type !== 'add' && op.type !== 'remove')) return unread('A label operation is neither "add" nor "remove", so the call cannot be judged.'); // guard-mutation:label-op-type
+    if (op.type === 'add') continue;
+    if (op.ids !== undefined || !Array.isArray(op.labels) || !op.labels.every((x) => isRef(x) && byName(x))) return unread('This remove operation does not name its labels, so the call cannot be judged.'); // guard-mutation:remove-by-id
+    if (op.labels.some((x) => x.name === policy.parkedLabel || F.nearMiss(x.name, [policy.parkedLabel]))) return refuse('parked-label-removal', policy.parkedLabel, 'Only the owner takes the label "' + policy.parkedLabel + '" off a ticket, in the tracker.'); // guard-mutation:parked-removal-op
+  }
+  return null;
+}
+
+// The priority word of the create call: 0 to 4, {value} or {type}. null is unreadable.
+function createPriority(given) {
+  if (given === undefined || given === null) return 'none';
+  if (!isObject(given)) return F.priorityWord(given);
+  if (given.value !== undefined) return F.priorityWord(given.value);
+  if (typeof given.type !== 'string') return null;
+  return F.priorityWord(given.type === 'No priority' ? 'none' : given.type.toLowerCase());
+}
+
+function judgeNewIssue(input, policy) {
+  const given = input.labels === undefined || input.labels === null ? [] : input.labels;
+  if (!Array.isArray(given) || !given.every(isRef)) return refuse('follow-up-filing', null, 'The labels of this call are not a list of {"name"} or {"id"}, so it cannot be judged.');
+  const names = given.filter((x) => typeof x.name === 'string').map((x) => x.name);
+  return judgeFollowUp(input, policy, names, {
+    unnamed: !given.every(byName),
+    parent: ['parent', input.parent],
+    priority: createPriority(input.priority),
+  });
+}
+
+function judgeFiling(tool, input, opts) {
   const loaded = F.loadPolicy(opts.scriptDir || __dirname);
   if (loaded.state !== 'on') return loaded.state === 'off' ? null : refuse('follow-up-filing', null, 'The follow-up policy is wired but cannot be read (' + loaded.reason + '), so a ticket-filing call cannot be judged. Run `concertino sync`.'); // guard-mutation:policy-state
+  if (tool === L.TOOLS.create) return judgeNewIssue(input, loaded.policy);
+  if (tool !== 'save_issue') return judgeLabelOps(input, loaded.policy);
   return present(input.id) ? judgeUpdate(input, loaded.policy) : judgeCreate(input, loaded.policy);
 }
 
@@ -153,7 +201,8 @@ function evaluateInner(payload, opts) {
     if (d) return d;
     return { allow: true };
   }
-  if (SAVE_ISSUE_TOOLS.has(tool)) return judgeFiling(input, opts) || { allow: true };
+  const filing = L.filingTool(tool);
+  if (filing) return judgeFiling(filing, input, opts) || { allow: true };
   return { allow: true };
 }
 

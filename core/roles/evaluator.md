@@ -57,7 +57,7 @@ needed, since `workflow-state.md` is already read every cycle (CON-161).
 First run only (skip on resume):
 
 1. Read `WORKTREE_PATH/<change-dir>/ticket.md` (fall back to the ticket provider
-   only if the file is missing).
+   only if the file is missing).{{block:ticketRead}}
 2. Read the planning artifacts (proposal/design/tasks) from the change dir.
 3. Read spec deltas only if the change touched them.
 

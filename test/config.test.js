@@ -1289,6 +1289,7 @@ test('render coverage is load-bearing (mutation-proven): removing the docsAudito
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'ci-rollup.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'ci-rollup.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'merge-settings.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'merge-settings.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'follow-up-rules.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'follow-up-rules.cjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'linear-tools.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'linear-tools.cjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'core', 'scripts', 'lib', 'gate-records.cjs'), path.join(copyRoot, 'core', 'scripts', 'lib', 'gate-records.cjs'));
   const renderPath = path.join(copyRoot, 'lib', 'cli', 'render.js');
   fs.writeFileSync(renderPath, original.split(caseLine).join(''));

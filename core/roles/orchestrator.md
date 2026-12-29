@@ -212,7 +212,7 @@ Maintain `WORKTREE_PATH/<change-dir>/workflow-state.md` so a compacted or resume
 session can recover. Write it on each phase transition (see the template in
 `.concertino/workflow-state.template.md`). On startup, if it exists for the
 requested ticket, read it and resume from the recorded phase. Overwrite after every
-transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:followUpResume}}
+transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:ticketToolCheckResume}}{{block:followUpResume}}
 
 ### The two execution counters (CON-221)
 
@@ -338,8 +338,7 @@ Never let telemetry block delivery: if a call fails, continue.
    {{block:ticketProvider}}
 
    **Check for a per-ticket harness override (CON-62).** Immediately after the
-   fetch, inspect the ticket's `labels` (Linear's `get_issue`/`mcp__linear__get_issue`
-   already returns these — no additional call) for labels matching `^harness:(.+)$`.
+   fetch, inspect the ticket's `labels` ({{block:ticketLabels}} — no additional call) for labels matching `^harness:(.+)$`.
    - **No match** → proceed unchanged; no override for this run.
    - **Exactly one match, value in the implemented set** (see
      `CONCERTINO_IMPLEMENTED_HARNESSES` in `.concertino.env` for the current
@@ -381,9 +380,7 @@ Never let telemetry block delivery: if a call fails, continue.
      files, paths, symbols, or counts, confirm they exist as described.
    - Check for already-done scope: which acceptance-criteria bullets, if
      any, are already satisfied on the base branch.
-   - Check for sibling collisions, scoped to the ticket's own Linear
-     parent/epic relation (`includeRelations` on the `get_issue` call
-     already made in step 1 — no new tool call), cross-checked against
+   - Check for sibling collisions, {{block:siblingScope}}, cross-checked against
      recent merge history (`git log --oneline -20 <base>` is enough to
      catch a same-epic sibling merged in the preceding days). No broader
      search — collisions with tickets outside the current epic/parent are
