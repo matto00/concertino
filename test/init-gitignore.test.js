@@ -23,6 +23,8 @@ const ENV = {
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
   CLAUDECODE: '1',
+  // CON-335: doctor reads this fixture, never the real Claude Code config.
+  CLAUDE_CONFIG_DIR: require('./support/claude-config').writeClaudeConfig(HOME),
 };
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.email=t@t.test', '-c', 'user.name=t', ...args], { cwd, env: ENV, encoding: 'utf8' });

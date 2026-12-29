@@ -249,7 +249,9 @@ ROOT="$(main_checkout)" || not_written "no git checkout found from $(pwd) to res
 # shellcheck disable=SC1091
 if [ -f "${SCRIPT_DIR}/.concertino.env" ]; then
   source "${SCRIPT_DIR}/.concertino.env"
-elif [ -f "${ROOT}/scripts/concertino/.concertino.env" ]; then
+elif [ "${CONCERTINO_NO_PROJECT_ENV:-}" != "1" ] && [ -f "${ROOT}/scripts/concertino/.concertino.env" ]; then
+  # CON-335: the form hook sets that switch, because its checkout path is
+  # model-supplied and nothing under it may be sourced.
   source "${ROOT}/scripts/concertino/.concertino.env"
 fi
 
@@ -1364,6 +1366,7 @@ log_state() {
       next
     }
     /"kind":"escalation\.(answered|timeout)"/ {
+      if (index($0, "\"answer_source\":\"form-hook\"") > 0) next   # CON-335: a record closes nothing
       if (id != "") { if (index($0, idpat) > 0) closed = 1 }
       else if (track && index($0, none) == 0) closed = 1
     }

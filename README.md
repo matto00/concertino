@@ -147,6 +147,11 @@ concertino migrate    [--config=PATH] [--out=DIR] [--dry-run]
 concertino answer     <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
                       Answer a pending escalation from outside the dashboard TUI.
 
+concertino ask        <escalation-id> --question <text> --option <label>=<option> [...]
+                      Print the form input for an escalation, so the plugin's hook
+                      can record the owner's answer. A record passes no gate.
+                      See docs/form-answers.md.
+
 concertino queue      [--json] | add | set | move | drop | next | plan
                       The project's one queue of planned tickets: what is running,
                       what comes next and why each ticket waits. See docs/queue.md.

@@ -14,6 +14,8 @@ const { planClaudeSettings } = require('../lib/cli/claude-settings');
 
 const REPO = path.resolve(__dirname, '..');
 const BIN = path.join(REPO, 'bin', 'concertino');
+// CON-335: doctor reads this fixture, never the real Claude Code config.
+process.env.CLAUDE_CONFIG_DIR = require('./support/claude-config').writeClaudeConfig(mkTmpDir('con335-claude-'));
 const EXAMPLE = path.join(REPO, 'config', 'examples', 'generic.json');
 const MARK = 'scripts/concertino/yield-guard.cjs';
 const COMMAND = 'node "$CLAUDE_PROJECT_DIR"/' + MARK + ' --max-wait-minutes=240';

@@ -1,0 +1,8 @@
+{
+  "proceed-to-execution": {
+    "description": "Passes the design gate although its review did not confirm: implementation starts on the design as it stands."
+  },
+  "proceed-to-delivery": {
+    "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
+  }
+}

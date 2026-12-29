@@ -14,6 +14,8 @@ const guard = require('../lib/cli/agent-guard');
 
 const REPO = path.resolve(__dirname, '..');
 const BIN = path.join(REPO, 'bin', 'concertino');
+// CON-335: doctor reads this fixture, never the real Claude Code config.
+process.env.CLAUDE_CONFIG_DIR = require('./support/claude-config').writeClaudeConfig(mkTmpDir('con335-claude-'));
 const PLUGIN = '.opencode/plugins/concertino-agent-guard.js';
 
 // The only rendered paths with no marker (documented in docs/config-reference.md).

@@ -13,6 +13,8 @@ const { mkTmpDir } = require('./support/tmp');
 
 const REPO = path.resolve(__dirname, '..');
 const BIN = path.join(REPO, 'bin', 'concertino');
+// CON-335: doctor reads this fixture, never the real Claude Code config.
+process.env.CLAUDE_CONFIG_DIR = require('./support/claude-config').writeClaudeConfig(mkTmpDir('con335-claude-'));
 const EXAMPLE = path.join(REPO, 'config', 'examples', 'generic.json');
 const guard = require('../lib/cli/agent-guard');
 
