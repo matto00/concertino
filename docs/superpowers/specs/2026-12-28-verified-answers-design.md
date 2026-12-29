@@ -44,8 +44,8 @@ question carries its ticket and a short code. Several asks can share a form, up 
 A token that passes a refused gate has a fixed plain description in the policy file, such as "Continue although the final
 review refused". `ask` puts it in the option and the driver cannot change it, so a friendly label cannot hide what it does.
 
-`metadata.source` is `concertino:<main checkout>`, which tells the hook where the ask is registered. A form therefore
-covers one project.
+`metadata.source` is `concertino:<main checkout>`, which says where the ask is registered. A form therefore covers one
+project. The desktop app leaves it out of the `PostToolUse` payload, so a `PreToolUse` hook has to note it by tool call id.
 
 ### 3. Record
 
@@ -72,8 +72,9 @@ the token, the raw answer, any note, the commit the question was about, the sess
 | 12 | A record exists but does not match. Treat as unanswered and report it |
 
 It finds the tool call in the driver session's transcript and checks that it is in the main thread, that question and
-answer match the record, and that Claude Code marked it `permissionDecision: accept, user_temporary`. An answer without an
-escalation id never verifies.
+answer match the record, that Claude Code marked it `permissionDecision: accept, user_temporary`, and that the result has no
+`afkTimeoutMs`. A form that closed itself carries the same mark as a real answer, and can hold answers too. An answer
+without an escalation id never verifies.
 
 Gate scripts run the same check each time and never trust `answer_source` or a saved result. A copy is kept for history,
 but if the transcript is gone the gate refuses and the question is asked again. The code lives in `core/scripts/lib`,
@@ -114,18 +115,14 @@ A message carries a pointer and never authority. Driver to orchestrator: `RESUME
 | Concertino's own MCP server asks | Harness-neutral, but a new service, and hooks can answer for the user there too |
 | Signed answers | The key would be readable by the same agents |
 
-## Evidence, and what to prove first
+## Evidence
 
-Measured across 1,017 past form calls in the CLI and the desktop app: every answered one carries
-`accept / user_temporary`, and only the two declined ones do not. None came from a sub-agent. A live call confirmed that
-`metadata.source` survives into the transcript.
+Proven on 2026-12-29 (CON-327): `2026-12-29-form-answer-findings.md`. The hook fires in the terminal, in the desktop app and
+over Remote Control, and a timed-out form, a dismissed form and a hook-supplied answer can each be told apart from a real
+one.
 
-Not proven, so this is the first task, and the design stops if any answer is no:
-
-1. Does `PostToolUse` fire for this tool in the CLI, the desktop app and Remote Control, and does it carry the answers?
-2. What does a timed-out form look like? None is in the history. If it cannot be told from a real answer, `verify` must
-   refuse whenever a timeout is set.
-3. What is recorded when another hook supplies the answer? The docs allow it. `verify` must refuse it.
+Measured before that, across 1,017 past form calls: every answered one carries `accept / user_temporary`, and only the two
+declined ones do not. That mark alone is not enough, because a timed-out form carries it too.
 
 `concertino doctor` checks that the hook is installed, warns about any other hook on this tool, and verifies a sample
 record so that a Claude Code update that changes the format is noticed. If the fields disappear, `verify` exits 12: runs
