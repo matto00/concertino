@@ -16,7 +16,7 @@ After this the owner talks to the driver, the driver and the agents use the CLI,
 
 | Area | What goes |
 | ---- | --------- |
-| Dashboard | `watch`, the screens, launch pad, presets, sessions view, tmux handling, run controls, watch lock |
+| Dashboard | `watch`, the screens, launch pad and its queue, presets, sessions view, tmux handling, run controls, watch lock |
 | Answer paths | `--await`, `--wait-only`, `tui-attached.sh`, `concertino answer`, the fleet pane's draft-an-answer buttons |
 | Harnesses | `adapters/codex`, `adapters/opencode`, `providers.ollama`, the `harness:` label, rendered `.codex`, `.opencode`, `.cursor`, `AGENTS.md`, `opencode.json` |
 | Prompt text | Every Codex and OpenCode branch in the roles |
@@ -41,6 +41,7 @@ the next command to run. Bare `concertino` prints the fleet snapshot.
 | --- | -------- |
 | A run | `next`, `done`, `ask`, `verify`, `rule`, `fleet`, `report` |
 | A ticket | `ticket check` |
+| The order of work | `queue` and its subcommands ([queue design](2026-12-28-queue-design.md)) |
 | Setup | `init`, `sync`, `diff`, `validate`, `doctor`, `prune` |
 
 | Today | Becomes |

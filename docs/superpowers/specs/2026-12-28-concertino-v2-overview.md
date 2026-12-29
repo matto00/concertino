@@ -16,6 +16,7 @@ much process a change gets (by what it touches).
 | 4 | [Next action](2026-12-28-next-action-design.md) | `concertino next` works out the state of a run and returns the one thing to do now. |
 | 5 | [Scaled delivery](2026-12-28-scaled-delivery-design.md) | Three delivery profiles, chosen from the plan and re-checked against the diff. |
 | 6 | [Ticket format](2026-12-28-ticket-format-design.md) | Outcome first, decisions settled before pickup, perishable facts quarantined. |
+| 7 | [Queue](2026-12-28-queue-design.md) | One descriptive queue per project in the CLI, read by the fleet pane and Project Desk. |
 
 ## Owner decisions, 2026-12-28 (by form)
 
@@ -62,7 +63,8 @@ and the orchestrator's standing prompt.
 4. Next action, in shadow mode first.
 5. Scaled delivery. Needs 4 to apply profiles in code rather than prose.
 
-Ticket format can start any time. Only its standing jobs wait for step 5.
+Ticket format can start any time. Only its standing jobs wait for step 5. The queue can also start any time: it touches no
+gate and needs no other design.
 
 Each step is at least one ticket and PR. Building can overlap, but steps 2, 4 and 5 change how work is judged, so only one
 of them goes live at a time, with 30 helio tickets between them. At December's rate that is about three days.
@@ -96,6 +98,7 @@ Twenty tickets at roughly two to five hours each is real spend. Start with five 
 | CON-258 STALE after a clean base merge | Design 2 |
 | CON-214, 252 (item 1) STALE after archiving | Not seen in helio's current reports. Check rama, then probably close |
 | CON-277 raise design rounds to 5 | Superseded by design 2. Its config-drift criterion stays open |
+| CON-123 shared numbers such as migrations | Stays separate. Could later hang off a queue entry |
 | CON-208 state file committed | Closed by design 4 |
 | CON-223 verdict has no round | Needed by design 2, do with it |
 | CON-83, 74, 135, 296, 89, 116, 117 | Moot under design 3. The owner has decided to close CON-83 |
