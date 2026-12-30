@@ -34,7 +34,12 @@ still-open sibling PR) with `--after` or `--gate`, and the lane count with
 When a lane is free, fetch the base branch, run `queue next` from the main
 checkout and dispatch the ticket it prints straight away (the claim lapses
 after 15 minutes). Exit 3 means there is nothing to start: it says why, so do
-not fill the lane by hand. Set a hold (`queue set <ID> --hold "why"`) on a
+not fill the lane by hand. `next` only hands out a ticket that passes
+`concertino ticket check`. An entry held as `not ready` needs its ticket
+brought up to the format in `.concertino/ticket.md`, keeping its meaning (an
+open question goes in `Decide`, for the owner); then call `next` again. Exit 1
+with `could not check` means just that, not an empty queue: fix the named cause
+and do not dispatch that ticket meanwhile. Set a hold (`queue set <ID> --hold "why"`) on a
 ticket that should not be retried after a failed run, or it reads `ready`
 again. You may add waits, gates and holds, and pass over an entry that is not
 ready. **Ask the owner before you drop or reorder anything the owner placed**
@@ -361,6 +366,10 @@ Three further reasons, each observed:
 **So: `concertino queue` holds the order, not a lane and not your memory.** On
 each merge notification run `queue next` (§1) and dispatch what it prints. That
 is the loop, and it costs you one `Agent` call per ticket.
+
+A ticket you dispatch without `queue next` (the owner named it) gets the same
+check first: `concertino ticket check <ID>`, exit 0 ready, 3 not ready, 2 could
+not be checked. Only exit 0 is a pass (`docs/ticket-check.md` in concertino).
 
 ### The dispatch call, verbatim
 

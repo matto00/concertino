@@ -13,6 +13,7 @@
  *   concertino rule <escalation-id> <option> --reason <text> [--out=DIR]
  *   concertino fleet [--json] [--all] [--out=DIR]
  *   concertino queue [add|set|move|drop|next|plan] [...] [--json] [--out=DIR]
+ *   concertino ticket check <ID> [--json] [--out=DIR]
  *   concertino help
  *
  * This file is the executable entry point only: arg parsing, the command
@@ -43,6 +44,7 @@ const { cmdRule } = require('../lib/cli/rule');
 const { cmdReport } = require('../lib/cli/report');
 const { cmdFleet } = require('../lib/cli/fleet');
 const { cmdQueue } = require('../lib/cli/queue');
+const { cmdTicket } = require('../lib/cli/ticket');
 const { help } = require('../lib/cli/help');
 
 const args = parseArgs(process.argv.slice(2));
@@ -85,6 +87,7 @@ if (!args._[0] && hasHelpFlag(args)) { help(); process.exit(0); }
     else if (cmd === 'fleet')      await cmdFleet(args);
     // Raw argv, like `answer`: space-separated flag values, repeated --after.
     else if (cmd === 'queue')      await cmdQueue(process.argv.slice(3));
+    else if (cmd === 'ticket')     await cmdTicket(process.argv.slice(3));
     else help();
   } catch (e) {
     console.error(red('error: ') + e.message);

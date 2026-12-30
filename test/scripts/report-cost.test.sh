@@ -120,7 +120,7 @@ write_transcript "$TRANSCRIPT" "200,80,0,0,claude-sonnet-4-5-20250929"
 PAYLOAD="{\"session_id\":\"root-s\",\"agent_id\":\"agentA\",\"agent_type\":\"concertino-executor\",\"hook_event_name\":\"SubagentStop\",\"agent_transcript_path\":\"$TRANSCRIPT\"}"
 ( cd "$REPO" && CONCERTINO_TICKET=CON-2 bash -c "printf '%s' '$PAYLOAD' | '$SCRIPT'" )
 LOG="$REPO/.concertino/runs/CON-2/events.jsonl"
-check "3.1 emits exactly one event"          "$(event_count "$LOG")" "1"
+check "3.1 emits agent.return and one cost event" "$(event_count "$LOG")" "2"
 check "3.2 role strips concertino- prefix"   "$(json_field "$LOG" role)" "executor"
 check "3.3 ticket tagged"                    "$(json_field "$LOG" ticket)" "CON-2"
 check "3.4 input_tokens from agent_transcript_path" "$(json_field "$LOG" input_tokens)" "200"
@@ -136,7 +136,7 @@ write_transcript "$TRANSCRIPT" "100,50,0,0,claude-haiku-4-5-20251001"
 PAYLOAD="{\"session_id\":\"root-s\",\"agent_id\":\"agentB\",\"agent_type\":\"concertino-executor\",\"hook_event_name\":\"SubagentStop\",\"agent_transcript_path\":\"$TRANSCRIPT\"}"
 ( cd "$REPO" && CONCERTINO_TICKET=CON-3 bash -c "printf '%s' '$PAYLOAD' | '$SCRIPT'" )
 LOG="$REPO/.concertino/runs/CON-3/events.jsonl"
-check "4.1 first firing emits one event"        "$(event_count "$LOG")" "1"
+check "4.1 first firing emits agent.return and one cost event" "$(event_count "$LOG")" "2"
 check "4.2 first firing sums the full transcript" "$(json_field "$LOG" input_tokens)" "100"
 
 # Resume: the SAME transcript file grows (appended, not replaced) — exactly
@@ -146,7 +146,7 @@ check "4.2 first firing sums the full transcript" "$(json_field "$LOG" input_tok
   printf '{"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5-20251001","usage":{"input_tokens":30,"output_tokens":15,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}\n'
 } >> "$TRANSCRIPT"
 ( cd "$REPO" && CONCERTINO_TICKET=CON-3 bash -c "printf '%s' '$PAYLOAD' | '$SCRIPT'" )
-check "4.3 second firing emits a SECOND event (two total)" "$(event_count "$LOG")" "2"
+check "4.3 second firing emits a second pair (four lines total)" "$(event_count "$LOG")" "4"
 LAST_INPUT="$(json_field "$LOG" input_tokens)"
 check "4.4 second firing reports ONLY the increment (30), not a re-sum (130)" "$LAST_INPUT" "30"
 LAST_OUTPUT="$(json_field "$LOG" output_tokens)"

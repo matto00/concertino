@@ -1,0 +1,17 @@
+- `core/scripts/emit-event.sh` — fills `gate` for an evaluator or auditor spawn or resume that omits it
+- `core/scripts/lib/usage.cjs` — records `agent.return` with its outcome on `SubagentStop`; passes the child a named list of variables
+- `core/scripts/lib/run-facts.cjs` — joins spawns, resumes and returns; names missing facts
+- `core/scripts/cleanup.sh` — prints the missing facts and records one `gate.warning` before `run.end`
+- `core/scripts/README.md` — documents the run facts and their events
+- `core/roles/orchestrator.md` — the new fields and events; duplicated turn-boundary text removed
+- `lib/ui/reducer.js` — `agent.return` counts as script telemetry
+- `lib/ui/screens/drilldown.js` — shows a return's outcome and a budget grant
+- `docs/superpowers/specs/2026-12-28-next-action-design.md` — corrects the STALE sentence; recording comes first
+- `test/run-facts.test.js` — join, outcome, hook, gate fill, check and old-log cases
+- `test/scripts/report-cost.test.sh` — expects the `agent.return` line beside each cost event
+- `test/scripts/cleanup-run-facts.test.sh` — the missing-fact report from both copies of `cleanup.sh`
+- `scripts/concertino/README.md` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `scripts/concertino/emit-event.sh` — rendered copy
+- `scripts/concertino/lib/run-facts.cjs` — rendered copy
+- `scripts/concertino/lib/usage.cjs` — rendered copy

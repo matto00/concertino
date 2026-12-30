@@ -12,7 +12,8 @@ const HOUR = 60 * 60 * 1000;
 
 function cleanEnv() {
   const env = Object.assign({}, process.env);
-  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'CLAUDE_CODE_SESSION_ID']) delete env[k];
+  // LINEAR_API_KEY: no test may reach the real tracker.
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'CLAUDE_CODE_SESSION_ID', 'LINEAR_API_KEY']) delete env[k];
   return env;
 }
 
@@ -32,6 +33,8 @@ function project({ repo = true } = {}) {
     git(root, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
     commit(root, 'start', Date.now() - 100 * HOUR);
   }
+  // CON-336: local tickets are claimed by `next` without the readiness check.
+  fs.writeFileSync(path.join(root, 'concertino.config.json'), JSON.stringify({ ticketProvider: { kind: 'local' } }));
   return root;
 }
 

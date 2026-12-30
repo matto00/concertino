@@ -452,6 +452,20 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   esac
 done
 
+# CON-361: the evaluator's and the auditor's gate never varies, so a spawn or
+# resume that forgot it is filled in here, never refused.
+if [ -z "$GATE_FIELD" ] && { [ "$KIND" = "agent.spawn" ] || [ "$KIND" = "agent.resume" ]; }; then
+  for kv in ${ARGS+"${ARGS[@]}"}; do
+    case "$kv" in
+      agent=evaluator) FILL="evaluator" ;;
+      agent=auditor)   FILL="merge" ;;
+      *)               continue ;;
+    esac
+    FIELDS="${FIELDS},\"gate\":\"${FILL}\""
+    OTHER_FIELDS="${OTHER_FIELDS},\"gate\":\"${FILL}\""
+  done
+fi
+
 # CON-166 (design.md Decision 2): bind a verdict to the SHA the role actually
 # reviewed. If the caller stated one explicitly, record it as `stated` — this
 # is the guarantee the whole check depends on, because the executor can

@@ -15,6 +15,8 @@ The parts in this order, under these exact names:
 | `**Check:**` | Mechanical work only: the command that proves nothing changed. |
 | Agent notes | Files, approach, line numbers, counts, in a block titled `Agent notes (as of <sha>, may be stale)`. Never binding. |
 
+Mechanical work carries `**Check:**`; the label `mechanical`, if any, marks it for `concertino ticket check`.
+
 ## Rules
 
 1. The body is always current. A ruling that changes scope edits the body; a comment records why.

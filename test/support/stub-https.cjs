@@ -26,7 +26,9 @@ https.request = function stubbedRequest(opts, cb) {
     let parsed = null;
     try { parsed = JSON.parse(body); } catch (_) { /* logged as null */ }
     note({ host: opts.hostname, path: opts.path, auth: opts.headers && opts.headers.Authorization ? 'present' : 'absent', body: parsed });
-    const cfg = JSON.parse(fs.readFileSync(stubFile, 'utf8'));
+    let cfg = JSON.parse(fs.readFileSync(stubFile, 'utf8'));
+    // CON-336: `byId` answers each ticket id of the request on its own.
+    if (cfg.byId) cfg = cfg.byId[parsed && parsed.variables && parsed.variables.id] || cfg;
     if (cfg.mode === 'error') return void process.nextTick(() => req.emit('error', new Error(cfg.message || 'connection failed')));
     if (cfg.mode === 'timeout') return void process.nextTick(() => onTimeout && onTimeout());
     const res = new EventEmitter();
