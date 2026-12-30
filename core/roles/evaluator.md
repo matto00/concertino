@@ -75,7 +75,7 @@ Every run (including resume):
    ```bash
    BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
      || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-   git diff "$BASE_SHA"...HEAD
+   git diff --ignore-submodules=none "$BASE_SHA"...HEAD
    ```
 
    **Check the exit status, always** (CON-152 cycle 3, finding 2): the
@@ -100,7 +100,7 @@ ticket: never read it from the ticket provider; each member has its own
 `ticket.md`. `CHANGE_DIR` is the change directory wherever this role names it; read `stack.md` there first: per
 ticket its commit range, its `ticket.md` and `design.md`, and its own evaluator
 report. Do Phases 1 and 2 for each ticket against its own range
-(`git diff <below> <commit>`), then look at the top for clashes between them.
+(`git diff --ignore-submodules=none <below> <commit>`), then look at the top for clashes between them.
 The report has one heading `### Ticket <ID>` per member, exactly (a script
 refuses a report that leaves one out), and each change request names its ticket.
 
@@ -136,7 +136,7 @@ need. That law's R1-R4 rules apply to any check or probe your verdict rests on:
 
 {{block:gates}}
 
-Run them against changed files (`git diff --name-only "$BASE_SHA"...HEAD`,
+Run them against changed files (`git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD`,
 the same LIVE-resolved base as above — re-resolve it fresh here too rather
 than reusing a variable that may have gone stale between steps) exactly
 as the executor's own instructions describe, in `WORKTREE_PATH` — **unless

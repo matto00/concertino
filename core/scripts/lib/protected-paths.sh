@@ -12,9 +12,70 @@
 #
 # protected_paths_match <git dir> <from> <to> [label]
 #   One "PROTECTED <path><label>" line on stderr per path in from..to that
-#   matches a loaded pattern, and PROTECTED_MATCH=1.
+#   matches a loaded pattern, and PROTECTED_MATCH=1. A moved, added or removed
+#   submodule also matches a pattern that points inside it (CON-359).
 
 PROTECTED_PATTERNS=()
+
+# protected_pattern_reaches <pattern> <path>: the pattern can name something at
+# or below the path. Compared segment by segment, without the empty and `.`
+# segments, which git drops too. A segment with `**` (git can read it across
+# `/`, as in `vend**`) or with more than a plain `[abc]` class (a class can hold
+# a `/`) reaches everything that starts with its literal beginning.
+protected_pattern_reaches() (
+  LC_ALL=C
+  plain='^([^][*]|[*]|\[[A-Za-z0-9_-]+\])*$'
+  mapfile -d / -t parts < <(printf '%s' "$1")
+  want=()
+  for seg in "${parts[@]}"; do
+    [ -z "$seg" ] || [ "$seg" = . ] || want+=("$seg")
+  done
+  mapfile -d / -t have < <(printf '%s' "$2")
+  for i in "${!want[@]}"; do
+    [ "$i" -lt "${#have[@]}" ] || return 0
+    seg="${want[i]}"
+    if [[ "$seg" == *'**'* || ! "$seg" =~ $plain ]]; then
+      [[ "${have[i]}" == "${seg%%[*?[]*}"* ]]
+      return
+    fi
+    # unquoted: the segment of the pattern is a glob
+    [[ "${have[i]}" == $seg ]] || return 1
+  done
+  [ "${#want[@]}" -ge "${#have[@]}" ]
+)
+
+# protected_paths_submodules <git dir> <from> <to> <label> <names git matched>:
+# git reports a moved submodule as one path, so its pathspec matches nothing
+# for a pattern that points inside. Adds those matches; removes none.
+protected_paths_submodules() {
+  local dir="$1" from="$2" to="$3" label="$4" listed="$5" raw meta path pat name
+  if ! raw="$(mktemp)"; then
+    fail "protectedPaths check could not create a temporary file"
+    return
+  fi
+  if ! git -C "$dir" diff --raw -z --no-renames --ignore-submodules=none "$from" "$to" > "$raw" 2>/dev/null; then
+    fail "protectedPaths check could not list the changed submodules"
+  fi
+  while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+    # ":<old mode> <new mode> ...": 160000 is a submodule.
+    case "$meta" in ':160000 '*|':'??????' 160000 '*) ;; *) continue ;; esac
+    for pat in "${PROTECTED_PATTERNS[@]}"; do
+      protected_pattern_reaches "$pat" "$path" || continue
+      # the name as git prints it, like the lines of the matches above
+      if ! name="$(git -C "$dir" diff --name-only --ignore-submodules=none "$from" "$to" -- ":(literal)${path}" 2>/dev/null)"; then
+        fail "protectedPaths check could not name the submodule ${path}"
+        break
+      fi
+      name="${name%%$'\n'*}"
+      if [[ $'\n'"$listed" != *$'\n'"$name"$'\n'* ]]; then
+        PROTECTED_MATCH=1
+        echo "PROTECTED ${name}${label}" >&2
+      fi
+      break
+    done
+  done < "$raw"
+  rm -f "$raw"
+}
 
 protected_paths_load() {
   local ROOT="$1" REPO_ROOT="$2" PP_JSON PP_RC PP_OK pp_bad_entry
@@ -110,7 +171,7 @@ protected_paths_load() {
 
 protected_paths_match() {
   local WORKTREE_PATH="$1" PP_MB="$2" VERIFIED_HEAD="$3" label="${4:-}"
-  local pat PP_MATCH_OUT PP_MATCH_RC pp_path
+  local pat PP_MATCH_OUT PP_MATCH_RC pp_path pp_listed=""
   for pat in "${PROTECTED_PATTERNS[@]}"; do
     # CON-193 (skeptic-final-3.md, standing constraint C4): the
     # plain-glob accept/reject decision for `$pat` was ALREADY
@@ -142,7 +203,7 @@ protected_paths_match() {
       fail "protectedPaths pattern is malformed (unclosed '['): ${pat}"
       continue
     fi
-    PP_MATCH_OUT="$(git -C "$WORKTREE_PATH" diff --name-only "$PP_MB" "$VERIFIED_HEAD" -- ":(glob)${pat}" 2>&1)"
+    PP_MATCH_OUT="$(git -C "$WORKTREE_PATH" diff --name-only --ignore-submodules=none "$PP_MB" "$VERIFIED_HEAD" -- ":(glob)${pat}" 2>&1)"
     PP_MATCH_RC=$?
     if [ $PP_MATCH_RC -ne 0 ]; then
       fail "protectedPaths pattern is unusable (git rejected it): ${pat}: $(printf '%s' "$PP_MATCH_OUT" | tr '\n' ' ' | cut -c1-200)"
@@ -150,9 +211,12 @@ protected_paths_match() {
     fi
     if [ -n "$PP_MATCH_OUT" ]; then
       PROTECTED_MATCH=1
+      pp_listed+="${PP_MATCH_OUT}"$'\n'
       while IFS= read -r pp_path; do
         [ -n "$pp_path" ] && echo "PROTECTED ${pp_path}${label}" >&2
       done <<< "$PP_MATCH_OUT"
     fi
   done
+  [ "${#PROTECTED_PATTERNS[@]}" -eq 0 ] \
+    || protected_paths_submodules "$WORKTREE_PATH" "$PP_MB" "$VERIFIED_HEAD" "$label" "$pp_listed"
 }

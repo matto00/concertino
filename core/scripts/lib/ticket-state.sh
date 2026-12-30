@@ -163,7 +163,7 @@ ts_state_commit_id() {
   [[ "$subject" =~ $re ]] || return 1
   id="${BASH_REMATCH[1]}"
   [[ "$id" =~ $TS_ID_RE ]] || return 1
-  raw="$(git -C "$repo" -c core.quotePath=false diff-tree -r --no-renames --no-commit-id "$c")" || return 1
+  raw="$(git -C "$repo" -c core.quotePath=false diff-tree -r --no-renames --no-commit-id --ignore-submodules=none "$c")" || return 1
   case "$raw" in
     *$'\n'*) return 1 ;;
     *$'\t'"tickets/${id}.md") ;;
