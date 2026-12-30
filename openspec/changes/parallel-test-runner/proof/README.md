@@ -104,4 +104,16 @@ CI run 52696306051, attempt 1 (commit c51c2e6, 4 files at a time, `test (16)`):
 
 Run alone (`ALONE` in `test/run.js`): `await-sentinel.test.sh` and
 `squash-branch.test.sh`, which rewrite real files under `core/scripts` for
-their mutation proofs. Nothing is left out.
+their mutation proofs, and `watchdog.test.sh` (below). Nothing is left out.
+
+### The one failure in parallel
+
+The local run at commit 05751f6 (load average about 14, from this run and other
+work) had 193 of 194 files pass. `watchdog.test.sh` failed one of its 77 checks,
+`same running process: exits after LANE trip on newly-added stale lane`. The
+check waits for the `TRIP LANE` text and then expects the process to be gone,
+but `watchdog.sh` prints the text before it exits. Probe: the same poll and check
+against the unmodified script passes; with 1 s added to the script's `EXIT`
+trap (an `rm` shim on `PATH`) the process is still alive at the check and then
+exits 1. The test is unchanged; it now runs alone. That removes the load from
+other test files, not load from elsewhere on the machine.

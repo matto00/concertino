@@ -32,6 +32,9 @@ const ALONE = {
     'its mutation proof rewrites core/scripts/await-sentinel.sh in the checkout, which other files read',
   'test/scripts/squash-branch.test.sh':
     'its mutation proofs rewrite core/scripts/squash-branch.sh (and put backups beside it), which other files read',
+  'test/scripts/watchdog.test.sh':
+    'one check expects the process to be gone as soon as watchdog.sh has printed its TRIP line, which it does '
+    + 'before it exits: under the load of other files the check can come first',
 };
 
 // Rough seconds of the slow files on a CI runner, so that they start first and
