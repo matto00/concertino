@@ -339,6 +339,56 @@ test('a driver ruling on a gate-passing token clears no gate', () => {
   assert.match(lines(), /GATE\|final\|override/);
 });
 
+// A stack run is judged by its own branch of gate-verdicts.cjs (CON-323): the
+// stack's final gate, and each member's gates from the member's own log.
+test('a driver ruling clears no gate of a stack run or of its members', () => {
+  const root = F.project();
+  const sha = 'a'.repeat(40);
+  const runs = path.join(root, '.concertino', 'runs');
+  F.escalate(root, T, { options: FINAL });
+  F.emit(root, ['run.start', 'ticket=STACK-1', 'project=demo', 'stack=' + T]);
+  F.emit(root, ['escalation', '--raise-only', 'ticket=STACK-1', 'question=q', 'options=' + FINAL]);
+  const refuse = (ticket, role, gate) => {
+    const report = path.join(runs, ticket, 'r.md');
+    fs.writeFileSync(report, 'x');
+    F.emit(root, ['verdict', 'ticket=' + ticket, 'role=' + role, 'gate=' + gate, 'verdict=REFUTE',
+      'category=design-judgment', 'ref=' + report, 'head_sha=' + sha]);
+  };
+  refuse(T, 'skeptic', 'design');
+  refuse('STACK-1', 'skeptic', 'final');
+  const lines = () => spawnSync(process.execPath, [GATE_VERDICTS, path.join(runs, 'STACK-1', 'events.jsonl'), runs, 'STACK-1'],
+    { encoding: 'utf8' }).stdout;
+  const before = lines();
+  assert.match(before, /MEMBER\|CON-1\|design\|fail/);
+  assert.match(before, /GATE\|final\|fail/);
+  const say = (ticket, token, source) => F.emit(root, ['escalation.answered', 'ticket=' + ticket, 'answer=' + token,
+    'answer_source=' + source]);
+  say(T, 'proceed-to-execution', 'driver');
+  say('STACK-1', 'proceed-to-delivery', 'driver');
+  assert.strictEqual(lines(), before);
+  // Positive control: the owner's answers clear both.
+  say(T, 'proceed-to-execution', 'human');
+  say('STACK-1', 'proceed-to-delivery', 'human');
+  assert.match(lines(), /MEMBER\|CON-1\|design\|override/);
+  assert.match(lines(), /GATE\|final\|override/);
+});
+
+test('a stack run takes a ruling only once it records a spawned orchestrator', () => {
+  const root = F.project();
+  F.escalate(root, T, { options: FINAL });
+  F.emit(root, ['run.start', 'ticket=STACK-1', 'project=demo', 'stack=' + T]);
+  F.emit(root, ['escalation', '--raise-only', 'ticket=STACK-1', 'question=q', 'options=' + FINAL]);
+  const id = F.events(root, 'STACK-1').filter((e) => e.kind === 'escalation.raised').pop().escalation_id;
+  const first = rule(root, id, 'extend-final-gate');
+  assert.strictEqual(first.status, 1, first.stdout + first.stderr);
+  assert.match(first.stderr, /the owner must decide/);
+  F.emit(root, ['run.topology', 'ticket=STACK-1', 'role=orchestrator', 'topology=spawned']);
+  const pass = rule(root, id, 'proceed-to-delivery');
+  assert.strictEqual(pass.status, 1, pass.stdout + pass.stderr);
+  const ok = rule(root, id, 'extend-final-gate');
+  assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+});
+
 test('the dashboard history labels a driver ruling', () => {
   const { root, id } = run(TRIAGE);
   accepted(root, id, 'fold-in');

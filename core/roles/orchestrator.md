@@ -236,6 +236,8 @@ means each of these, before that entry raises anything or resumes a sub-agent:
 - on a resume from an existing `workflow-state.md`, including an `--inline`
   command that takes over a run another orchestrator started;
 - on a cold `RESUME — do not start over` spawn;
+- in a stack run (CON-323), with `ticket=STACK-<n>`, once `stack.sh build` has
+  printed it (a member's own run records it like any other run);
 - in the Address-Failure entry point, once the worktree is restored;
 - after the Phase 4 `fold-in` path re-creates the worktree (that writes a new
   `run.start`, which voids the earlier records).

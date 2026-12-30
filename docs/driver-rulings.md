@@ -32,6 +32,12 @@ a later final-gate budget escalation in the same run can still get the driver's 
 
 A driver ruling clears no gate.
 
+## Stack runs
+
+A `STACK-<n>` run follows the same rules, counted in its own log. A ruling clears none of its gates and none of its
+members' gates. The count is per run: a stack that is closed and built again is a new run with new round budgets, and so
+is each member's own run.
+
 ## Spawned orchestrators only
 
 The orchestrator records `run.topology` (`spawned` or `root`) every time it enters its role. `rule` refuses unless every
