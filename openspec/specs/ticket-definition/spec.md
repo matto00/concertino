@@ -71,3 +71,10 @@ The rendered orchestrator SHALL tell the planning step that only `Done when` and
 #### Scenario: Older ticket
 - **WHEN** a ticket has `Acceptance criteria` and no `Done when`
 - **THEN** the text says the acceptance criteria are read as `Done when`
+
+### Requirement: The definition says how mechanical work is marked
+The definition SHALL say that mechanical work carries the `Check` part, and that the tracker label `mechanical`, where the project has one, marks a ticket as mechanical work for `concertino ticket check`.
+
+#### Scenario: Marker
+- **WHEN** the rendered command is read
+- **THEN** it names the `mechanical` label and `concertino ticket check`
