@@ -88,5 +88,93 @@ else
       "sources but never removes CON181_SCRATCH_TMPDIR in:$MISSING_ARM"
 fi
 
+# --- CON-368: nothing under test/ makes a folder around TMPDIR ---------------
+# test/run.js gives each file its own TMPDIR and removes it, so a folder is
+# left only when it is made somewhere else. These are the ordinary ways: a /tmp
+# path given to the call, or TMPDIR changed to /tmp or dropped. Every file
+# counts, helpers and fixtures too; comment lines do not. A process started with
+# a hand-built environment is not visible here. This file is left out: it has to
+# write the forbidden forms down.
+Q="[\"'\`]"
+AROUND=(
+  "(mktemp|mkdir)([[:space:]][^;&|]*)?([[:space:]\"'=]|[[:space:]]-p)/tmp(/|[\"' );]|\$)"
+  "mk(d?temp|dir)(Sync)?\\([[:space:]]*$Q/tmp([^[:alnum:]_-]|\$)"
+  "join\\([[:space:]]*$Q/tmp([^[:alnum:]_-]|\$)"
+  "(^|[^[:alnum:]_])TMPDIR[\"']?\\]?[[:space:]]*[:=][[:space:]]*$Q?/tmp([^[:alnum:]_-]|\$)"
+  "unset[[:space:]]([^;&|]*[[:space:]])?TMPDIR([^[:alnum:]_]|\$)"
+  "delete[[:space:]]([^;]*[^[:alnum:]_;])?TMPDIR([^[:alnum:]_]|\$)"
+  "(-u[[:space:]]*|--unset[= ]|$Q-u$Q,[[:space:]]*$Q)TMPDIR([^[:alnum:]_]|\$)"
+)
+around_tmpdir() {  # <dir> : prints file:line:text of each offending line
+  local args=() p
+  for p in "${AROUND[@]}"; do args+=(-e "$p"); done
+  grep -rnIE "${args[@]}" "$1" --exclude=tmp-leak-guard.test.sh \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//|\*)'
+}
+
+. "$ROOT/test/scripts/lib/tmp-scratch.sh"
+trap con181_cleanup_scratch EXIT
+
+BAD_LINES=(
+  'd=$(mktemp -d /tmp/x.XXXXXX)'
+  'd=$(mktemp -d -p /tmp)'
+  'd=$(mktemp -d -p/tmp)'
+  'd=$(mktemp -d --tmpdir=/tmp)'
+  'mkdir -p "/tmp/x"'
+  'mkdir /tmp/x'
+  "fs.mkdtempSync('/tmp/x-');"
+  'fs.mkdirSync(`/tmp/x-${process.pid}`);'
+  "const d = path.join('/tmp', 'x');"
+  'unset TMPDIR'
+  'unset FOO TMPDIR; mktemp -d'
+  'TMPDIR=/tmp mktemp -d'
+  'export TMPDIR="/tmp/x"'
+  "const env = { TMPDIR: '/tmp' };"
+  "process.env.TMPDIR = '/tmp';"
+  'delete env.TMPDIR;'
+  "delete process.env['TMPDIR'];"
+  'env -u TMPDIR mktemp -d'
+  'env --unset=TMPDIR mktemp -d'
+  "spawnSync('env', ['-u', 'TMPDIR', 'sh']);"
+)
+GOOD_LINES=(
+  'S="$(mktemp -d "${TMPDIR:-/tmp}/concertino-test-scratch.XXXXXX")"'
+  'd=$(mktemp -d); mkdir -p "$d/tmp"'
+  'mkdir -p "$d"; cat /tmp/x'
+  'TMPDIR="$SCRATCH" run'
+  "const env = { TMPDIR: mkTmpDir('x-') };"
+  "const ref = { root: '/tmp' };"
+  'delete env.TMUX_TMPDIR; unset TMUX_TMPDIR'
+  '  # mktemp -d /tmp/x in a comment'
+  '  // unset TMPDIR in a comment'
+)
+mkdir "$TMPDIR/bad" "$TMPDIR/good"
+for i in "${!BAD_LINES[@]}"; do printf '%s\n' "${BAD_LINES[$i]}" > "$TMPDIR/bad/$i"; done
+for i in "${!GOOD_LINES[@]}"; do printf '%s\n' "${GOOD_LINES[$i]}" > "$TMPDIR/good/$i"; done
+
+MISSED=""
+for i in "${!BAD_LINES[@]}"; do
+  around_tmpdir "$TMPDIR/bad/$i" >/dev/null || MISSED="$MISSED [${BAD_LINES[$i]}]"
+done
+if [ -z "$MISSED" ]; then
+  ok "the check catches each of ${#BAD_LINES[@]} ways around TMPDIR"
+else
+  bad "the check catches each of ${#BAD_LINES[@]} ways around TMPDIR" "missed:$MISSED"
+fi
+HITS="$(around_tmpdir "$TMPDIR/good")"
+if [ -z "$HITS" ]; then
+  ok "the check accepts ${#GOOD_LINES[@]} allowed lines"
+else
+  bad "the check accepts ${#GOOD_LINES[@]} allowed lines" "flagged: $HITS"
+fi
+
+SCANNED="$(find "$ROOT/test" -type f | wc -l)"
+HITS="$(around_tmpdir "$ROOT/test")"
+if [ -z "$HITS" ] && [ "$SCANNED" -gt 100 ]; then
+  ok "no file under test/ ($SCANNED files) makes a folder around TMPDIR"
+else
+  bad "no file under test/ ($SCANNED files) makes a folder around TMPDIR" "$HITS"
+fi
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
