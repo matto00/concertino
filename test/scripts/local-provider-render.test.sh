@@ -71,8 +71,9 @@ hasnt "grants no Linear MCP tools"   'mcp__linear__'           "$FRONTMATTER"
 # CON-91: under `local`, the `standalone` triage branch must name an action
 # the orchestrator can actually perform (write tickets/<ID>.md via the new
 # id-allocator script), not the unexecutable `mcp__linear__save_issue` call.
+# CON-332: the filing steps are in the ticket definition the orchestrator points to.
 has   "standalone: names the id-allocator script" \
-      'next-ticket-id.sh' "$ORCH"
+      'next-ticket-id.sh' "$OUT/.concertino/ticket.md"
 has   "standalone: names the tickets/ directory" \
       'tickets' "$ORCH"
 hasnt "standalone: does not name the Linear MCP save tool" \
