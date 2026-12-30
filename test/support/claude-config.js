@@ -18,6 +18,11 @@ function writeClaudeConfig(parent, opts = {}) {
     version: 2,
     plugins: { [key]: [{ scope: 'user', installPath: opts.installPath || REPO, version: '0.1.2' }] },
   }));
+  // CON-354: a github marketplace is always copied, so `doctor` checks the
+  // installed copy without asking `claude`.
+  fs.writeFileSync(path.join(dir, 'plugins', 'known_marketplaces.json'), JSON.stringify({
+    concertino: { source: { source: 'github', repo: 'matto00/concertino' } },
+  }));
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(
     Object.assign({ enabledPlugins: { [key]: opts.enabled !== false } }, opts.settings)));
   return dir;

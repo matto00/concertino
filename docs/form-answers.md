@@ -57,14 +57,21 @@ A project whose `.concertino` folder is itself a symbolic link gets no records, 
 
 ## Installing and updating
 
-The hook ships with plugin version 0.1.2. The installed plugin is a copy, so update it and restart sessions:
+The hook ships with plugin version 0.1.2. What it takes to get it depends on where Claude Code reads the plugin:
 
-```
-claude plugin marketplace update concertino
-claude plugin update concertino@concertino
-```
+- **In place, from a folder** (a marketplace added from a local path, with a relative-path plugin, as concertino's is):
+  update the folder, then start a new session or run `/reload-plugins`. No plugin update is needed.
+  `claude plugin list --json` shows `readFromFolder` for such a plugin (Claude Code 2.1.289 or later). The documentation
+  does not say from which version a plugin is read in place.
+- **From the installed copy** (any other marketplace): update the copy and restart sessions:
 
-`concertino doctor` fails when no installed and enabled concertino plugin registers the hook or `disableAllHooks` is set,
-and warns about any other
-hook on `AskUserQuestion`, since such a hook could answer the form itself. It names the file and the event, never what a
-settings file holds.
+  ```
+  claude plugin marketplace update concertino
+  claude plugin update concertino@concertino
+  ```
+
+`concertino doctor` checks the copy Claude Code uses. It fails when no installed and enabled concertino plugin registers
+the hook or `disableAllHooks` is set. When it cannot tell which copy is used, it names both: it passes if both have the
+hook, fails if neither has it, and otherwise warns without failing. It also warns about any other hook on
+`AskUserQuestion`, since such a hook could answer the form itself. It names the file and the event, never what a settings
+file holds.
