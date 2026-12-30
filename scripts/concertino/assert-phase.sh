@@ -289,7 +289,7 @@ case "$PHASE" in
     # has one final gate for all members).
     [ "$PHASE" = stack-offer ] || git_child -C "$WORKTREE_PATH" rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
         || fail "branch ${BRANCH} not pushed to origin"
-    [ -z "$(git_child -C "$WORKTREE_PATH" status --porcelain)" ] \
+    [ -z "$(git_child -C "$WORKTREE_PATH" status --porcelain --ignore-submodules=none)" ] \
         || fail "worktree has uncommitted changes"
 
     # -----------------------------------------------------------------------

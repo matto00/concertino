@@ -1042,7 +1042,9 @@ RC=$?
 [ "$RC" -ne 0 ] && ok "unrelated hard failure exits non-zero even with a clean fast-forward available" \
   || bad "unrelated hard failure exits non-zero even with a clean fast-forward available" "got exit 0"
 AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "main is untouched — the script never reached the fast-forward step" "$AFTER_MAIN" "$BEFORE_MAIN"
+# CON-274: a folder left behind no longer stops the fast-forward.
+[ "$AFTER_MAIN" != "$BEFORE_MAIN" ] && ok "main is fast-forwarded although the folder remains" \
+  || bad "main is fast-forwarded although the folder remains" "still $BEFORE_MAIN"
 has  "RESULT worktree=fail (unrelated failure, ff never masks it)" "worktree=fail" "$ERR"
 rm -rf "$BASE"
 

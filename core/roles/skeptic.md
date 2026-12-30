@@ -144,7 +144,7 @@ actually **ships**. Independently verify — do not trust the PASS.
   ```bash
   BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
     || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-  git diff "$BASE_SHA"...HEAD
+  git diff --ignore-submodules=none "$BASE_SHA"...HEAD
   ```
 
   **Check the exit status, always** (CON-152 cycle 3, finding 2): the
