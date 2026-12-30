@@ -9,6 +9,7 @@ import {
   answeredCount, draftFor, escalationKey, escalationTitle, groupLanes, laneState, newestComments,
   pickDetailLane, questionsOf, stateColour, summaryParts, type GroupKey, type LaneGroup, type LaneState,
 } from './lanes'
+import { closedRows } from './queue'
 import { counters, phaseSpans, priorityName, splitTicketBody } from './ticket'
 import { fmtTokens, fmtUsd, laneShare, laneUsd, limitColour, resetLabel, windowLabel } from './usage'
 
@@ -30,7 +31,7 @@ export type PaneModel = {
   placement: 'dock' | 'inline'
   now: number
   onSelect: (ticket: string) => void
-  onToggleGroup: (key: GroupKey) => void
+  onToggleGroup: (key: GroupKey | 'queue') => void
   onPick: (escKey: string, question: number, value: string | null, size: number) => void
   onNote: (escKey: string, note: string, size: number) => void
   onDraft: (lane: Lane) => void
@@ -145,6 +146,47 @@ export function renderPane(els: PaneEls, model: PaneModel): RenderElement {
       )}
       {groups.map((g, i) => groupBlock(els, model, g, starts[i]!, detail))}
       {model.placement === 'dock' && detail && renderDetail(els, model, detail)}
+      {upNext(els, model)}
+    </Box>
+  )
+}
+
+export const NO_QUEUE = 'This concertino reports no queue. Upgrade it to see what runs next.'
+
+const QUEUE_COLOUR: Record<string, ThemeKey> = { 'needs-you': 'warning', running: 'success', ready: 'text' }
+
+/**
+ * The project's ticket queue, last in the pane (below the lanes and the selected lane's detail), in
+ * the CLI's order. Read-only: its one button shows or hides further entries.
+ */
+function upNext(els: PaneEls, model: PaneModel): RenderElement | null {
+  const { Box, Text, Button } = els
+  const q = model.fleet.queue
+  if (!q) return null
+  const busy = q.kind === 'ok' && q.busy != null && q.lanes != null ? ` · ${q.busy} of ${q.lanes} lanes busy` : ''
+  const open = model.openGroups.includes('queue')
+  const rows = q.kind === 'ok' ? q.rows : []
+  const closed = closedRows(rows)
+  const more = rows.length - closed.length
+  return (
+    <Box key="upnext" flexDirection="column" marginTop={1}>
+      <Text dimColor>{`Up next${busy}`}</Text>
+      {q.kind === 'none' && <Box key="un-note"><Text dimColor wrap="wrap">{NO_QUEUE}</Text></Box>}
+      {q.kind === 'error' && <Box key="un-note"><Text color="warning" wrap="wrap">{`The queue cannot be read. ${q.error}`}</Text></Box>}
+      {q.kind === 'ok' && q.warning && <Box key="un-warning"><Text color="warning" wrap="wrap">{`warning: ${q.warning}`}</Text></Box>}
+      {q.kind === 'ok' && !rows.length && <Box key="un-note"><Text dimColor>the queue is empty</Text></Box>}
+      {(open ? rows : closed).map(r => (
+        <Box key={`un:${r.ticket}`} flexDirection="column">
+          <Box flexDirection="row" gap={1}>
+            <Box width={3} flexShrink={0}><Text dimColor>{r.position == null ? '' : String(r.position)}</Text></Box>
+            <Box width={9} flexShrink={0}><Text color={QUEUE_COLOUR[r.state] ?? 'subtle'}>{r.state === 'needs-you' ? 'needs you' : r.state}</Text></Box>
+            <Box flexShrink={0}><Text>{r.ticket}</Text></Box>
+            <Box flexGrow={1} flexShrink={1} minWidth={0}><Text wrap="wrap">{r.title}</Text></Box>
+          </Box>
+          {r.why ? <Box marginLeft={4}><Text dimColor wrap="wrap">{r.why}</Text></Box> : null}
+        </Box>
+      ))}
+      {more > 0 && <Button key="queue-more" plain dimColor label={open ? '▾ fewer' : `▸ ${more} more`} onPress={() => model.onToggleGroup('queue')} />}
     </Box>
   )
 }

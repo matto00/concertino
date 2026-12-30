@@ -102,7 +102,16 @@ export type Run = {
 }
 
 /** `project`: config `project.name`, else the root's basename (older CLIs omit it). */
-export type Snapshot = { generatedAt: number; root: string; project?: string; runs: Run[] }
+export type Snapshot = { generatedAt: number; root: string; project?: string; runs: Run[]; queue?: unknown }
+
+/** One queue entry as the pane draws it; `title` and `why` are '' when the CLI gave none. */
+export type QueueRow = { ticket: string; state: string; position: number | null; title: string; why: string }
+
+/** The snapshot's `queue` field, read: absent (`none`, an older CLI), unreadable, or the rows in the CLI's order. */
+export type QueueView =
+  | { kind: 'none' }
+  | { kind: 'error'; error: string }
+  | { kind: 'ok'; rows: QueueRow[]; busy: number | null; lanes: number | null; warning: string | null }
 
 /** Who drives a run: `run.driverSession` against this session's id; `none` when no session was recorded. */
 export type Driver = 'here' | 'other' | 'none'
@@ -144,6 +153,8 @@ export type FleetState = {
   generatedAt: number
   root: string
   project: string
+  /** Absent before the first good poll. */
+  queue?: QueueView
 }
 
 declare module 'claude-code' {
