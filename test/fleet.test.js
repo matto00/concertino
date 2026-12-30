@@ -676,19 +676,18 @@ test('metricsFor.spend.week uses the same rolling 7-day window as deliveredWeek'
   assert.deepEqual(m.spend.week, { usd: 2, reporting: 1, total: 1 });
 });
 
-test('metricsFor.spend: a malformed/string-typed cost_usd on the raw event degrades to contributing 0, never NaN', () => {
+test('metricsFor.spend: a malformed cost_usd on the raw event is not reporting, never NaN or $0', () => {
   const now = 10 * DAY_MS + 3600000;
   const todayStart = 10 * DAY_MS;
   const m = metricsFor([
     run({ ticket: 'HEL-1', status: 'done', endedAt: todayStart + 1000, elapsedMs: 1000,
       events: [{ kind: 'run.cost', t: todayStart + 500, cost_usd: 'not-a-number' }] }),
   ], now);
-  assert.equal(m.spend.today.usd, 0);
-  assert.equal(Number.isNaN(m.spend.today.usd), false);
-  // Still counted as reporting — it emitted a run.cost event, just with an
-  // unparseable dollar figure (the same "malformed degrades to absent, never
-  // dropped" fold discipline the reducer's own run.cost fold follows).
-  assert.equal(m.spend.today.reporting, 1);
+  // CON-265: only an event carrying a dollar figure is reporting, and with
+  // none the window has no total (the same "malformed degrades to absent"
+  // discipline the reducer's own run.cost fold follows).
+  assert.equal(m.spend.today.usd, null);
+  assert.equal(m.spend.today.reporting, 0);
 });
 
 test('metricsFor.throughput buckets done runs into the last 7 UTC days, oldest first', () => {

@@ -85,17 +85,18 @@ history.
 **Spend** (`spend today $X · week $Y`) requires `costTracking.enabled: true`
 (see [Configuration](#configuration) and `docs/config-reference.md`) — a
 Claude-Code-only feature in v1 (see `docs/config-reference.md`'s own note on
-scope). It sums every `run.cost` event whose own timestamp falls in the
-today/this-week window, and degrades honestly rather than silently whenever
+scope). It sums the `cost_usd` of every `run.cost` event whose own timestamp
+falls in the today/this-week window (an event with token counts only is not
+reporting), and degrades honestly rather than silently whenever
 at least one terminal run in that window never reported cost data (a
 non-Claude-Code harness run, `costTracking.enabled` was off, or the run
 predates this feature): the line then reads `spend today $X (N/M runs
 reporting) · week $Y (N/M)`, where `M` is the count of runs that reached a
 terminal state (done/failed) in that window and `N` is how many of those
-actually reported at least one `run.cost` event. The parenthetical is omitted
+actually reported a dollar figure. The parenthetical is omitted
 entirely when coverage is complete (`N === M`), matching every other METRICS
 line's convention of showing nothing extra when there's nothing missing. With
-no terminal runs at all in a window, the figure reads `n/a` — the same
+no terminal runs in a window, or none with a figure, it reads `n/a` — the same
 convention `avg delivery`/`success` already use for an empty window. A
 narrow terminal drops trailing segments of this line (including spend)
 before losing anything earlier in it, the same graceful degrade the rest of
@@ -138,6 +139,17 @@ that predates this feature. A run with no `run.harness`/`run.model` recorded
 (e.g. a run that predates that field) is excluded from both breakdowns
 entirely, rather than counted under an "unknown" bucket.
 
+Once any ticket is merged, the expanded tier also shows **tokens per merged
+ticket**: `tokens/ticket 3/4  in … · cache-write … · cache-read … · out …`
+(3 of 4 merged tickets have complete records; only those are averaged), then
+one row per role (a role's row includes the helper sub-agents it spawned) and
+one per speed preset. The four kinds are never summed.
+`unknown` means no merged ticket there has complete records, never zero. A
+ticket that a role agent with no known ticket ran during is unknown too.
+`concertino report tokens [--json]` prints the same figures, plus role by
+model and why each unknown ticket is unknown; see
+`docs/config-reference.md`.
+
 ### METRICS' recent-escalations list
 
 The expanded tier's `recent escalations` block (above) is a navigable,
@@ -177,9 +189,10 @@ escalations yet`.
 The header block (drilling into a run with `l`) carries a fifth row, below
 the resolved speed/per-role models row, showing that run's own accumulated
 cost — the sum of every `run.cost` event the run has emitted across all its
-role sessions, e.g. `$1.23  12,600 tok`. This requires
-`costTracking.enabled: true` (see `docs/config-reference.md`) and, in v1,
-only ever reports for a Claude Code run.
+role sessions, e.g. `$1.23  in 1.2k · cache-write 30.0k · cache-read 1.4M · out
+8.0k`. The token counts are on by default; the `$` figure appears only with
+`costTracking.enabled: true` (see `docs/config-reference.md`). In v1 only a
+Claude Code run reports.
 
 Two distinct "not reported" states, worded differently so they're never
 confused for the same reason: a run whose `harness` isn't `claude-code`

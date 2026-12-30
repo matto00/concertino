@@ -104,6 +104,7 @@ node -e '
   const fs = require("fs");
   const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   cfg.agentGuard = { enabled: false };
+  cfg.costTracking = { tokens: false };
   fs.writeFileSync(process.argv[1], JSON.stringify(cfg, null, 2));
 ' "$OUT/concertino.config.json"
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync3.txt" 2>&1

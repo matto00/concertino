@@ -686,7 +686,7 @@ test('Agent-merge section: enabled + claude-code + grant present -> ok, no warni
   try {
     const emitted = { ok: [], warn: [] };
     const { errors, warnings } = configLib.collectConfigIssues(
-      baseConfig({ agentMerge: { enabled: true, mergeMethod: 'squash' } }),
+      baseConfig({ agentMerge: { enabled: true, mergeMethod: 'squash' }, costTracking: { tokens: false } }),
       { out: dir, emit: { section: () => {}, ok: (l, v) => emitted.ok.push([l, v]), warn: (m) => emitted.warn.push(m) } },
     );
     assert.equal(errors.length, 0);
@@ -921,15 +921,15 @@ function costTrackingProject({ settings } = {}) {
 }
 
 const REPORT_COST_HOOK_ENTRY = { matcher: '', hooks: [{ type: 'command', command: 'scripts/concertino/report-cost.sh' }] };
-const BOTH_COST_HOOKS_SETTINGS = { hooks: { SessionEnd: [REPORT_COST_HOOK_ENTRY], SubagentStop: [REPORT_COST_HOOK_ENTRY] } };
-const ONE_COST_HOOK_SETTINGS = { hooks: { SessionEnd: [REPORT_COST_HOOK_ENTRY] } };
+const BOTH_COST_HOOKS_SETTINGS = { hooks: { Stop: [REPORT_COST_HOOK_ENTRY], SessionEnd: [REPORT_COST_HOOK_ENTRY], SubagentStop: [REPORT_COST_HOOK_ENTRY] } };
+const ONE_COST_HOOK_SETTINGS = { hooks: { Stop: [REPORT_COST_HOOK_ENTRY], SessionEnd: [REPORT_COST_HOOK_ENTRY] } };
 
-test('withDefaults gives costTracking.enabled=false by default', () => {
+test('withDefaults gives costTracking.enabled=false and tokens=true by default', () => {
   const c = withDefaults(baseConfig({}));
-  assert.deepEqual(c.costTracking, { enabled: false });
+  assert.deepEqual(c.costTracking, { enabled: false, tokens: true });
 });
 
-test('checkCostTrackingHook returns null (not applicable) when costTracking is disabled', () => {
+test('checkCostTrackingHook returns null (not applicable) when tracking is off', () => {
   assert.equal(configLib.checkCostTrackingHook(baseConfig({ costTracking: { enabled: false } }), __dirname), null);
 });
 

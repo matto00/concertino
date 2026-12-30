@@ -768,54 +768,119 @@ interval of 0) falls back to the default with a `NOTE`, so the wait always ends.
 ## `costTracking`
 
 ```json
-"costTracking": { "enabled": true }
+"costTracking": { "tokens": true, "enabled": false }
 ```
 
-Whether `concertino sync` additively wires a `report-cost.sh` hook into
-`.claude/settings.json`'s `hooks.SessionEnd` **and** `hooks.SubagentStop`
-(both are required — `SessionEnd` alone only ever fires for the
-orchestrator/root session; every other role's cost is only observable via
-`SubagentStop`, which fires per Task-tool subagent). The hook sums each
-firing's own increment of that session's transcript token usage and converts
-it to a `$` figure via a checked-in pricing table, emitting a `run.cost`
-event the dashboard rolls up into METRICS' `spend today/week` line and the
-drill-down's per-run cost line.
-
-**Claude Code only, in v1.** Codex exposes token usage but no pricing;
-OpenCode has its own native `$` cost accounting but wiring it up is deferred.
-A run on either of those harnesses simply never has cost data — the
-dashboard says so explicitly (`cost not reported for codex`, etc.), never a
-fabricated `$0.00`.
-
-**Off by default**, and this is a real opt-in, not a formality:
-
-1. **A `SessionEnd`/`SubagentStop` hook is new, project-wide Claude Code
-   runtime surface** — it fires for every Claude Code session in the
-   project, not scoped to concertino-launched sessions only (Claude Code has
-   no concept of that scoping). The hook itself is inert for an unrelated
-   session (it exits immediately, no event, when `CONCERTINO_TICKET` is unset
-   in its environment — which it never is for an ordinary, non-concertino
-   Claude Code session), but the hook entry itself is real surface added to
-   every session regardless.
-2. **The pricing table (`scripts/concertino/pricing-table.json`, synced from
-   `core/scripts/pricing-table.json`) is self-maintained, not fetched live.**
-   It is seeded with the Sonnet/Opus/Haiku model ids this project's own
-   config resolves to at the time this feature was authored — a new model
-   release, or a published price change to an existing one, will **not**
-   self-update. A stale/missing entry degrades honestly (tokens known, `$`
-   unknown — never a guessed price), but the dollar figures you see are only
-   as current as the table. Prices are updated in Concertino's
-   `core/scripts/pricing-table.json` and picked up by re-running
-   `concertino sync`; an edit to the rendered copy in your project is
-   overwritten.
-
-`concertino doctor`/`concertino validate` warn, in a dedicated "Cost
-tracking" section, if this config key is `true` but either hook entry is
-missing from `.claude/settings.json` — run `concertino sync` to add it.
+Those are the defaults: token counts are recorded, dollar figures are not.
 
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
-| `enabled` | boolean | `false` | Wires the `report-cost.sh` hook into `.claude/settings.json` when `true`. `false` (the default) leaves `hooks` completely untouched — not even created if absent. |
+| `tokens` | boolean | `true` | Records token counts. When it is not set and `enabled` is written out, it takes the value of `enabled`, so a config written before this field keeps its behaviour. |
+| `enabled` | boolean | `false` | Dollar cost: adds `cost_usd` to each record, from the checked-in pricing table. Records tokens too, whatever `tokens` says. |
+
+A project that already has `"enabled": false` written out stays off until it
+sets `"tokens": true`. `concertino migrate` writes the derived `tokens` into
+such a config.
+
+### The hooks, and how to switch them off
+
+While either field is true, `concertino sync` adds one hook to each of
+`hooks.Stop`, `hooks.SessionEnd` and `hooks.SubagentStop` in
+`.claude/settings.json`, running
+`"$CLAUDE_PROJECT_DIR"/scripts/concertino/report-cost.sh`. An older
+`scripts/concertino/report-cost.sh` entry is updated in place. Your own hooks
+stay.
+
+To switch it off, set both fields to `false` (or `"tokens": false` where
+`enabled` is not written) and run `concertino sync`. Sync removes only hooks
+whose command is exactly one of those two strings.
+
+`concertino doctor`/`concertino validate` warn, in a "Cost tracking" section,
+when tracking is on but a hook is missing.
+
+### What is read and written
+
+The hooks fire for every Claude Code session in the project. Each reads the
+session's or sub-agent's transcript and writes `run.cost` events to the
+ticket's log with the four token counts (fresh input, cache writes, cache
+reads, output), model, role and ids. No transcript text is written or printed.
+`.usage-seen` beside the log lists the message ids already counted, so a
+resumed sub-agent is neither counted twice nor lost.
+
+Usage is assigned to a ticket by, in order: `CONCERTINO_TICKET`; a sub-agent's
+`TICKET_ID` in its prompt; for a main session, a `/concertino-deliver` or
+`/concertino-address-failure` command or a `setup-worktree.sh` call naming a
+ticket with a run directory, up to the next one or the first prompt you type
+after that ticket is delivered. A session with none of these records nothing.
+
+A `concertino-<role>` sub-agent with no `TICKET_ID` (and, for an orchestrator,
+no `setup-worktree.sh` call) takes the ticket from the `ticket=` of its own
+`emit-event.sh` calls and from its worktree or `workflow-state.md` paths, when
+they name exactly one ticket with a run directory.
+
+A **helper** is any other sub-agent (`Explore`, `general-purpose` and the
+like). One that names no ticket takes the ticket of whatever spawned it, read
+from the `.meta.json` Claude Code writes beside its transcript. Its record has
+`role=script`, its `agent_type` and `spawned_by`, the nearest role above it
+(`orchestrator` for the main session). The figures count it under
+`spawned_by`, so moving work into helpers is not a saving, but it never stands
+in for that role's own record.
+
+### Seeing the figures
+
+`concertino report tokens [--json]` shows tokens per merged ticket, by role
+and by speed preset; the dashboard's METRICS panel shows the same when tall
+enough. A merged ticket missing a record for any role it used is **unknown**:
+listed, and left out of every average.
+
+A `concertino-<role>` sub-agent whose ticket cannot be found leaves a line in
+`.concertino/usage-unattributed.jsonl`: agent id, role, the four counts and
+the first and last time, no text. A ticket whose run (first start to last
+delivery) overlaps such an agent is also unknown, because the lost usage may
+be its own, unless a later firing records that agent. The report states how
+many such agents there are and which tickets they made unknown. This errs
+towards unknown: a role agent you start by hand, or one lost by a parallel
+run, does the same to every ticket running at that time.
+
+### Limits
+
+- Claude Code only. Codex and OpenCode runs have no usage records.
+- The transcript format is Claude Code's own and undocumented. If it changes,
+  nothing is recorded and tickets show as unknown.
+- A sub-agent whose last stop is never reported after a resume is undercounted
+  without showing as unknown.
+- Older Claude Code versions write placeholder output counts for sub-agents
+  (seen in 2.1.293, not in 2.1.341 or later). On such a version `out` reads far
+  too low and the ticket still reads as complete.
+- A helper whose spawner shows no ticket records nothing, and its ticket does
+  **not** show as unknown, because nothing says the helper existed. This
+  happens when the main session spawns it outside a delivery (before the first
+  command or `setup-worktree.sh` call, or after the segment ends), when the
+  `.meta.json` is missing or unreadable, or when the helper stops before its
+  ticket has a run directory.
+- A delivery started by free text, without the command or `setup-worktree.sh`,
+  shows as unknown. A fleet driver's own session, and a command that names
+  several tickets, are not counted.
+- An inline delivery continued by free text in a new session records nothing
+  for that session and leaves no trace, so the ticket can still read as
+  complete.
+- Lost main-session or helper usage leaves no trace: only a
+  `concertino-<role>` sub-agent does.
+- A nested helper with no `parentAgentId` in its `.meta.json` cannot be traced
+  to its spawner, so without its own `TICKET_ID` it records nothing.
+- An inline run that stops undelivered keeps collecting that session's later
+  turns.
+- Event logs are pruned after `dashboard.retentionDays` (30), so the figures
+  cover that window. Save `report tokens --json` to compare before and after a
+  change.
+
+### The pricing table
+
+`scripts/concertino/pricing-table.json`, synced from
+`core/scripts/pricing-table.json`, is maintained by hand, not fetched. A model
+with no entry gets token counts and no `$`, never a guessed price. Change it in
+Concertino's `core/scripts/pricing-table.json` and run `concertino sync`; an
+edit to the rendered copy is overwritten.
 
 ## `agentGuard`
 
