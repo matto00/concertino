@@ -100,7 +100,7 @@ rm -rf "$OUT"
 #     settings.json — byte-identical before/after
 # ===========================================================================
 OUT="$(mktemp -d)"
-write_config "$OUT" 'cfg.agentMerge = { enabled: false, mergeMethod: "squash" }; cfg.agentGuard = { enabled: false };'
+write_config "$OUT" 'cfg.agentMerge = { enabled: false, mergeMethod: "squash" }; cfg.agentGuard = { enabled: false }; cfg.costTracking = { tokens: false };'
 mkdir -p "$OUT/.claude"
 printf '%s' '{"permissions":{"allow":["Bash(npm test:*)"]}}' > "$OUT/.claude/settings.json"
 BEFORE="$(cat "$OUT/.claude/settings.json")"
@@ -114,7 +114,7 @@ rm -rf "$OUT"
 #     when none existed before
 # ===========================================================================
 OUT="$(mktemp -d)"
-write_config "$OUT" 'cfg.agentMerge = { enabled: false, mergeMethod: "squash" }; cfg.agentGuard = { enabled: false };'
+write_config "$OUT" 'cfg.agentMerge = { enabled: false, mergeMethod: "squash" }; cfg.agentGuard = { enabled: false }; cfg.costTracking = { tokens: false };'
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync-out.txt" 2>&1
 [ ! -f "$OUT/.claude/settings.json" ] && ok "d.1 no settings.json created when agentMerge is disabled" || bad "d.1 no settings.json created when agentMerge is disabled" "unexpectedly present: $OUT/.claude/settings.json"
 rm -rf "$OUT"

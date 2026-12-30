@@ -1196,23 +1196,45 @@ try_resolve_from() {
   fi
 
   [ -f "$read_file" ] || return 1
-  local answer
+  # CON-340 (driver-ruling-aware): a file marked source=driver was written by
+  # `concertino rule`, which records the event itself. It resolves only once
+  # that event is in the log (node exits 10), and is never recorded here.
+  local answer resolve_id rc
+  resolve_id="$(event_escalation_id)"
   answer="$(node -e '
     try {
-      const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-      process.stdout.write(String(a.answer == null ? "" : a.answer));
+      const fs = require("fs");
+      const [file, log, id] = process.argv.slice(1);
+      const a = JSON.parse(fs.readFileSync(file, "utf8"));
+      const answer = String(a.answer == null ? "" : a.answer);
+      if (a.source === "driver") {
+        const logged = !!id && fs.readFileSync(log, "utf8").split("\n").some((l) => {
+          try {
+            const e = JSON.parse(l);
+            return e.kind === "escalation.answered" && e.answer_source === "driver"
+              && e.escalation_id === id && String(e.answer) === answer;
+          } catch { return false; }
+        });
+        if (!logged) process.exit(0);
+        process.exitCode = 10;
+      }
+      process.stdout.write(answer);
     } catch { process.stdout.write(""); }
-  ' "$read_file" 2>/dev/null)"
+  ' "$read_file" "$LOG" "$resolve_id" 2>/dev/null)"
+  rc=$?
   [ -n "$answer" ] || return 1
   # Disarm before the final write: from here on we are exiting 0 with a real
   # answer, so a signal landing in this last stretch must not overwrite that
   # outcome with a spurious escalation.timeout.
   disarm_kill
+  if [ "$rc" -eq 10 ]; then
+    echo "concertino: this answer is a driver ruling (answer_source=driver), not the owner's" >&2
+    printf '%s\n' "$answer"
+    return 0
+  fi
   # CON-188 task 3.1: this path resolves by observing answer.json, the
   # dashboard's write path — hence resolution_channel=dashboard/
   # answer_source=human (design.md Decisions 4/6).
-  local resolve_id
-  resolve_id="$(event_escalation_id)"
   # $answer is free text a human typed at the escalation screen — unbounded by
   # construction, so this write needs the cap as much as any other.
   FIELDS=",\"answer\":$(json_value "$answer"),\"resolution_channel\":\"dashboard\",\"answer_source\":\"human\""

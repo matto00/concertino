@@ -1,0 +1,14 @@
+- `lib/ask/policy.json` — one policy file: gate-passing options and what the driver may rule
+- `lib/ask/register.js`, `lib/ask/record.js` — read `gatePassing`; `findRaise` exported, marks an answered id
+- `lib/ask/rule.js`, `lib/cli/rule.js` — `concertino rule`
+- `bin/concertino`, `lib/cli/help.js`, `lib/cli/completion.js` — wire in `rule`
+- `lib/cli/answer.js` — refuse `--channel=self-approved`
+- `lib/ui/store.js` — answer file carries its source; an unlogged driver file is never replaced
+- `core/scripts/emit-event.sh`, `scripts/concertino/emit-event.sh` — a driver ruling resolves only once logged, never re-recorded
+- `core/scripts/lib/gate-verdicts.cjs`, `scripts/concertino/lib/gate-verdicts.cjs` — a driver ruling clears no gate
+- `lib/ui/screens/fleet/metrics.js`, `lib/ui/screens/drilldown.js`, `lib/cli/fleet.js`, `hooks/fleet-pane/render.tsx`, `types/index.d.ts` — label a driver ruling
+- `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` — 0.1.3
+- `core/roles/orchestrator.md`, `core/roles/skeptic.md`, `core/roles/evaluator.md`, `core/roles/auditor.md` — topology record, budget and split options, naming a driver ruling
+- `skills/concertino-fleet-driver/SKILL.md` — what the driver rules and what it asks
+- `docs/driver-rulings.md`, `docs/form-answers.md`, `core/scripts/README.md`, `scripts/concertino/README.md` — docs
+- `test/rule.test.js`, `test/answer.test.js`, `test/answer-targets.test.js`, `test/ask.test.js`, `test/support/form-answers.js`, `test/scripts/check-gate-verdicts.test.sh`, `hooks/fleet-pane/render.test.ts` — tests

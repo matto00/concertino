@@ -63,7 +63,8 @@ function reportProblem(ref, dirs) {
 function answersWith(e, token) {
   if (e.kind !== 'escalation.answered') return false;
   // CON-335: the form hook's record is not the owner's answer to the gate.
-  if (e.answer_source === 'form-hook') return false;
+  // CON-340 (driver-ruling-aware): nor is the driver's own ruling.
+  if (e.answer_source === 'form-hook' || e.answer_source === 'driver') return false;
   if (e.answer === token) return true;
   let subs = e.sub_answers;
   if (typeof subs === 'string') {

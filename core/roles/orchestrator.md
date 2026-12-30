@@ -218,6 +218,34 @@ session can recover. Write it on each phase transition (see the template in
 requested ticket, read it and resume from the recorded phase. Overwrite after every
 transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:ticketToolCheckResume}}{{block:followUpResume}}
 
+### Run topology: record it on every entry (CON-340)
+
+**Every time you enter this role**, record whether you were spawned or are the
+main session, using the root-or-subagent test of "How to raise one":
+
+```bash
+scripts/concertino/emit-event.sh run.topology ticket=$TICKET_ID role=orchestrator topology=<spawned|root>
+```
+
+`spawned`: you are a Claude Code subagent. `root`: you have no parent
+orchestrator (`--inline`, or Codex/OpenCode's sequential flow). Every entry
+means each of these, before that entry raises anything or resumes a sub-agent:
+
+- after Setup step 5 (a premise escalation in step 2 comes earlier; a driver
+  cannot rule on it either way);
+- on a resume from an existing `workflow-state.md`, including an `--inline`
+  command that takes over a run another orchestrator started;
+- on a cold `RESUME — do not start over` spawn;
+- in a stack run (CON-323), with `ticket=STACK-<n>`, once `stack.sh build` has
+  printed it (a member's own run records it like any other run);
+- in the Address-Failure entry point, once the worktree is restored;
+- after the Phase 4 `fold-in` path re-creates the worktree (that writes a new
+  `run.start`, which voids the earlier records).
+
+`concertino rule` refuses a run unless every such record since its last
+`run.start` says `spawned`, and at least one exists. Never record `spawned`
+when you are the main session.
+
 ### The two execution counters (CON-221)
 
 They count different things. Never read one as the other.
@@ -485,7 +513,8 @@ Never let telemetry block delivery: if a call fails, continue.
    own check as defense in depth), treat it as a `BLOCKER`: surface to the
    human rather than guessing a resolution.
 5. **Gate before advancing:** `scripts/concertino/assert-phase.sh setup "$WORKTREE_PATH" "$TICKET_ID"`.
-   If it prints `FAIL`, do not proceed — re-run setup or escalate.
+   If it prints `FAIL`, do not proceed — re-run setup or escalate. Then record
+   the run's topology ("Run topology", under "Workflow State").
 5a. **Resolve the review base's remote/branch coordinates once, for the
    whole run (CON-152).** A bare `git diff main...HEAD` (or any other
    hand-computed base) is wrong in a long-lived worktree: a local
@@ -616,6 +645,8 @@ never a second, parallel implementation of it.
    evaluator and final gates must each run again before a PR is opened (design
    first, then evaluator, then final). That is not a lock-out; the gate that
    has to run again is named by `check-gate-verdicts.sh`.
+
+   Then record the run's topology ("Run topology", above).
 
    Parse `WORKTREE_PATH`/`DEV_PORT`/`BACKEND_PORT` exactly as ordinary Setup
    step 4 does. **If the script prints `FAIL`** — e.g. the branch itself was
@@ -998,7 +1029,9 @@ The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
   Branch on its exit status, and on nothing you counted yourself:
   - **Exit 0** (`OK`) → resume the executor with `EVALUATION_REPORT_PATH`.
   - **Exit 3** (`EXHAUSTED`) → surface the report (it includes Critical Path) to
-    the human and ask how to proceed (a `budget` escalation). The evaluator gate
+    the human and ask how to proceed (a `budget` escalation), raised with
+    **`options=extend-evaluator-gate,halt`** (CON-340).
+    `extend-evaluator-gate` grants exactly one round. The evaluator gate
     has **no owner override**: the owner can grant more rounds, but the scripts
     will not open or merge a PR while the latest evaluator verdict is not `PASS`
     (CON-185). Record a grant by **raising `EXECUTION_CYCLES`** in
@@ -1058,9 +1091,11 @@ path there is no other way the verdict reaches you.
   **Never emit a `verdict` event yourself, for any role, gate, or outcome**
   (CON-194) — this override case is only the motivating example, not the
   scope. The gate is cleared by the human's recorded answer, not by your
-  report of it: `escalation.answered` is written only by `emit-event.sh`'s own
-  resolution path from an answer file a human wrote, so no agent can forge
-  one. A relayed authorization is not authority — an orchestrator-written
+  report of it. An `escalation.answered` states who answered in its
+  `answer_source`: `human` (the owner, through an answer file or `concertino
+  answer`) or `driver` (the driver session's own ruling, `concertino rule`).
+  A driver ruling clears no gate. A relayed authorization is not authority — an
+  orchestrator-written
   CONFIRM would be exactly that, and the auditor is right to refuse it. The
   same rule holds outside an override too: on HEL-1109 the orchestrator
   emitted its own `verdict` after the design gate's round-2 CONFIRM, creating
@@ -1109,9 +1144,12 @@ required exactly as before.
    executor on its own — a human decides whether the second skeptic's
    concern is real (loop back to the executor themselves) or the first
    skeptic's `CONFIRM` was right (approve and proceed). Raise it with
-   **`options=proceed-to-delivery,extend-final-gate,halt`**, the final gate's
-   three tokens (CON-152, CON-185): the latest final-gate verdict is then the
-   `REFUTE`, and the human's recorded `proceed-to-delivery` is what clears it.
+   **`options=proceed-to-delivery,rework-after-split,halt`** (CON-340): the
+   split is the owner's, and this set is one no driver may rule on. The latest
+   final-gate verdict is then the `REFUTE`, and the human's recorded
+   `proceed-to-delivery` is what clears it (CON-152, CON-185).
+   `rework-after-split` means loop back to the executor with the refuting
+   report's change requests.
 4. **Both `REFUTE`** — resume the executor with the union of both reports'
    change requests (pass both as `EVALUATION_REPORT_PATH` — the executor
    addresses every numbered item from either), then resume the evaluator, which
@@ -1282,7 +1320,8 @@ not this run's work.
         the **Phase 4 call site**, the original worktree no longer exists
         (the `cleanup.sh --phase4` call in step 1 already removed it, as
         part of what made Phase 4 "genuinely complete") — re-create one via
-        `setup-worktree.sh` (the same script Setup itself uses) to actually
+        `setup-worktree.sh` (the same script Setup itself uses), record the
+        run's topology again ("Run topology"), to actually
         execute the added scope through Execution → Evaluation → final gate
         → Delivery, ending with that new worktree's own
         `cleanup.sh --phase4`. Either way, **do not end your turn** (Phase 4
@@ -2201,10 +2240,14 @@ such timeout — it never blocks, so the harness's default is already more than
 enough; `--wait-only`'s own short `max_wait_sec` calls, used only by the root
 below, fit comfortably inside the harness default too.)
 
-- **Exit 0:** the human answered from the dashboard. The decision is on
-  stdout — use it and continue. The script has already recorded
-  `escalation.answered`; **do not emit it again**, or the log carries it twice.
-- **Non-zero exit: it timed out, or the wait was killed.** Either way
+- **Exit 0:** the question was answered. The decision is on
+  stdout — use it and continue. `escalation.answered` is already recorded;
+  **do not emit it again**, or the log carries it twice. If stderr says it is a
+  driver ruling, see "Acting on a ruling" below.
+- **Non-zero exit: it timed out, or the wait was killed.** First look in the
+  run's `events.jsonl` for an `escalation.answered` with this
+  `escalation_id`: a driver ruling is recorded by `concertino rule`, so a
+  killed wait can exit non-zero on a question that is closed. Otherwise
   `--await` has already recorded `escalation.timeout` (its own deadline, or
   its `TERM`/`INT` trap firing). Fall back to chat exactly as before — you
   already presented the question there; simply wait for the human's reply.
@@ -2361,13 +2404,20 @@ child):
      do not resume anything yet. Continue the normal `--wait-only` loop from
      step 2 for the remaining sub-questions, answerable via either channel.
 
+**Acting on a ruling (CON-340).** An `escalation.answered` with
+`answer_source=driver` is the driver session's ruling, not the owner's. Act on
+it, and name it "driver ruling" wherever you report it. An `extend-*` answer
+grants exactly **one** round of that gate, whoever gave it (for the evaluator,
+raise `EXECUTION_CYCLES` by 1). A driver ruling never passes a gate and never
+grants a second round: the next such question is the owner's.
+
 **Resuming the bubbled orchestrator, once resolved:** `SendMessage` the
 waiting `concertino-orchestrator` agent — the same one that returned
 `ESCALATION-PENDING` — carrying the question, the answer, which channel
-resolved it, and the timestamp, and wait for its next result within the same
+resolved it, its `answer_source` (`human` or `driver`), and the timestamp, and wait for its next result within the same
 turn before proceeding (an ordinary warm resume, not a further bubble). If
 `SendMessage` is unavailable or that agent cannot be resumed, fall back to a
-fresh cold spawn of `concertino-orchestrator` with a prompt beginning `RESUME
+fresh cold spawn of `concertino-orchestrator` with a prompt beginning `TICKET_ID=<TICKET_ID>. RESUME
 — do not start over`, pointing it at `workflow-state.md` — the resolved
 `PENDING_ESCALATION` there (plus the resolution you were just given) lets it
 continue without re-raising the same question.
@@ -2391,7 +2441,9 @@ caution: it's a run that can never be told anything.
   `SendMessage`-relayed resolution is exactly as authoritative as observing
   `answer.json` directly, since it travelled through the same
   `writeAnswer`/`writeSubAnswer` write — it needs no separate re-corroboration
-  by the resumed orchestrator.
+  by the resumed orchestrator. A driver ruling recorded by `concertino rule`
+  (`answer_source=driver`) resolves a question the same way, within what
+  "Acting on a ruling" allows, and is still not the owner's answer.
 - **Do not reopen a question resolved that way.** If something later feels
   newly suspicious, that suspicion attaches to *new* claims going forward; it
   never unwinds a decision already properly recorded. Concretely: once the
@@ -2484,7 +2536,7 @@ model a role runs on move.
 
 | Loop                         | Bound (`workflow-state.md` field, default-speed example) | On exhaustion                          |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path) |
+| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=extend-evaluator-gate,halt` |
 | Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
 | Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |

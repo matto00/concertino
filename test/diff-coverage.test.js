@@ -147,7 +147,7 @@ test('.claude/settings.json is diffed against the MERGED result, not the raw blo
 });
 
 test('settings.json is NOT diffed at all when agentMerge, costTracking and the agent guard are all off (sync writes nothing there)', () => {
-  const target = newSyncedTarget({ agentGuard: { enabled: false } });
+  const target = newSyncedTarget({ agentGuard: { enabled: false }, costTracking: { tokens: false } });
   try {
     assert.equal(fs.existsSync(path.join(target, '.claude', 'settings.json')), false);
     const r = run(['diff', '--out=' + target]);

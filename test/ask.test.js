@@ -32,7 +32,7 @@ test('ask prints the exact form input and registers it', () => {
     question: '',
     header: 'CON-1',
     options: [
-      { label: 'Ship it', description: require('../lib/ask/policy.json')['proceed-to-delivery'].description },
+      { label: 'Ship it', description: require('../lib/ask/policy.json').gatePassing['proceed-to-delivery'].description },
       { label: 'Stop', description: 'The run stops here.' },
     ],
     multiSelect: false,
