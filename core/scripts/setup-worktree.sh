@@ -49,9 +49,15 @@ set -euo pipefail
 #   CONCERTINO_ENV_FILES         space-separated files to copy into the worktree
 #   CONCERTINO_LINK_MODULES      space-separated module dirs (e.g.
 #                                frontend/node_modules) to populate in the
-#                                worktree so pre-commit hooks that need installed
-#                                deps can run without `git commit -n`
+#                                worktree (CON-351). An npm folder among them is
+#                                installed from its lock file (copied from the
+#                                main checkout only when the installed tree
+#                                matches), or setup exits 1; a finished one is
+#                                not repeated. An unnamed one only warns.
 #   CONCERTINO_WORKTREE_HOOKS    ;-separated commands to run inside the worktree
+#
+# It also puts a git-ignored .concertino/scratch/package.json into the main
+# checkout when that has a root package.json or node_modules (CON-351).
 #   CONCERTINO_HARNESS           static harness default (empty when the project
 #                                configures more than one harness — see below)
 #   CONCERTINO_IMPLEMENTED_HARNESSES   space-separated set of harnesses with an
@@ -489,66 +495,54 @@ for f in ${CONCERTINO_ENV_FILES:-}; do
   fi
 done
 
+# CON-351: keep `npm install` in a scratch folder out of the main checkout. npm
+# walks up to the nearest package.json, so one is put in .concertino/scratch/.
+# Only where git ignores it, never over an existing file, and never a setup
+# failure.
+write_scratch_guard() {
+  local dir="${REPO_ROOT}/.concertino/scratch" rel=".concertino/scratch" own_ignore=""
+  [ -f "${REPO_ROOT}/package.json" ] || [ -d "${REPO_ROOT}/node_modules" ] || return 0
+  [ -e "${dir}/package.json" ] || [ -L "${dir}/package.json" ] && return 0
+  if [ -L "${REPO_ROOT}/.concertino" ] || [ -L "$dir" ] || ! mkdir -p "$dir" 2>/dev/null; then
+    echo "note: no scratch guard: ${rel} is a link or not a folder" >&2
+    return 0
+  fi
+  # A tracked file that is absent from disk is the project's own: leave it.
+  [ -z "$(git_child -C "$REPO_ROOT" ls-files -- "${rel}/package.json")" ] || return 0
+  node -e '
+    const fs = require("fs");
+    const [dest, rootPkg] = process.argv.slice(1);
+    const guard = { name: "concertino-scratch-guard", private: true,
+      description: "Stops `npm install` in a scratch folder from changing the main checkout (concertino setup-worktree.sh)." };
+    try { const t = JSON.parse(fs.readFileSync(rootPkg, "utf8")).type; if (typeof t === "string") guard.type = t; } catch (e) {}
+    fs.writeFileSync(dest, JSON.stringify(guard, null, 2) + "\n", { flag: "wx" });
+  ' "${dir}/package.json" "${REPO_ROOT}/package.json" 2>/dev/null \
+    || { echo "note: no scratch guard: could not write ${rel}/package.json" >&2; return 0; }
+  git_child -C "$REPO_ROOT" check-ignore -q -- "${rel}/package.json" && return 0
+  if [ ! -e "${dir}/.gitignore" ] && [ ! -L "${dir}/.gitignore" ] \
+    && [ -z "$(git_child -C "$REPO_ROOT" ls-files -- "${rel}/.gitignore")" ] \
+    && printf '/package.json\n/.gitignore\n/node_modules/\n/package-lock.json\n' 2>/dev/null > "${dir}/.gitignore"; then
+    own_ignore="${dir}/.gitignore"
+    git_child -C "$REPO_ROOT" check-ignore -q -- "${rel}/package.json" \
+      && git_child -C "$REPO_ROOT" check-ignore -q -- "${rel}/.gitignore" && return 0
+  fi
+  rm -f "${dir}/package.json" ${own_ignore:+"$own_ignore"}
+  echo "note: no scratch guard: git would not ignore ${rel}/package.json (add ${rel}/ to .gitignore)" >&2
+}
+write_scratch_guard
+
 # Populate configured module directories (e.g. frontend/node_modules) so the
-# worktree can run the full pre-commit hook chain — Husky's frontend lint/test
-# step needs installed deps, and without this every backend-only ticket resorts
-# to `git commit -n`. Runs BEFORE the hooks loop so `npx husky install` (and any
-# other hook) sees populated modules.
-#
-# Best-effort: this script runs under `set -euo pipefail`, so every fallible
-# command below (`cmp -s`, `cp -al`, `npm ci`) is guarded to degrade to a
-# `note:` and continue — setup MUST still reach the READY lines.
-#
-# Per module dir M (parent P = dirname M, lockfile P/package-lock.json): prefer a
-# HARDLINK COPY (`cp -al`) of the main checkout's modules — near-instant, shared
-# inodes, near-zero disk — but the worktree's copy is an independent directory
-# entry, so a later `npm ci`/`rm -rf` in the worktree cannot corrupt the main
-# checkout. A symlink into the main checkout is intentionally NOT used: `npm ci`
-# in the worktree would recurse the link and wipe the shared main modules. Fall
-# back to `npm ci` when the lockfile differs, the main modules are missing, or
-# the hardlink copy fails (e.g. EXDEV — worktree on a different filesystem).
-for M in ${CONCERTINO_LINK_MODULES:-}; do
-  [ -z "$M" ] && continue
-  P="$(dirname "$M")"
-  MAIN_M="${REPO_ROOT}/${M}"
-  WT_M="${WORKTREE_PATH}/${M}"
-  MAIN_LOCK="${REPO_ROOT}/${P}/package-lock.json"
-  WT_LOCK="${WORKTREE_PATH}/${P}/package-lock.json"
-
-  # Idempotent: skip if the worktree already has it (real dir or existing link).
-  if [ -e "$WT_M" ] || [ -L "$WT_M" ]; then
-    echo "note: ${M} already present in worktree — skipping populate" >&2
-    continue
-  fi
-
-  did_hardlink=0
-  if [ -d "$MAIN_M" ] && [ -f "$MAIN_LOCK" ] && [ -f "$WT_LOCK" ] && cmp -s "$MAIN_LOCK" "$WT_LOCK"; then
-    # Unchanged deps → hardlink copy of the main modules.
-    if cp -al "$MAIN_M" "$WT_M" 2>/dev/null; then
-      did_hardlink=1
-    else
-      echo "note: hardlink copy of ${M} failed (cross-filesystem?) — falling back to npm ci" >&2
-    fi
-  fi
-
-  if [ "$did_hardlink" -eq 0 ]; then
-    # Lockfile drift, missing/absent main modules, or a failed hardlink copy →
-    # real install so the worktree gets its own correct modules.
-    if [ -f "$WT_LOCK" ]; then
-      if ! ( cd "${WORKTREE_PATH}/${P}" && npm ci >/dev/null 2>&1 ); then
-        # CON-323: `stack.sh build` asks for this. A stack gets one full test
-        # run, and one against missing or wrong modules is worth nothing.
-        if [ "${CONCERTINO_STRICT_MODULES:-}" = true ]; then
-          echo "FAIL npm ci failed for ${M}" >&2
-          exit 1
-        fi
-        echo "note: 'npm ci' for ${M} failed — worktree may need a manual install" >&2
-      fi
-    else
-      echo "note: no ${P}/package-lock.json and no reusable main ${M} — leaving ${M} unpopulated" >&2
-    fi
-  fi
-done
+# worktree has its own packages: without them Node borrows the main checkout's,
+# which can be other versions (CON-351). Runs BEFORE the hooks loop so
+# `npx husky install` (and any other hook) sees populated modules. A named npm
+# folder that cannot be installed fails setup; see lib/worktree-packages.sh.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/worktree-packages.sh"
+pkg_clear_stale "$WORKTREE_PATH"
+while IFS= read -r M; do
+  [ -n "$M" ] || continue
+  pkg_populate "$REPO_ROOT" "$WORKTREE_PATH" "$M" "$TICKET_ID" || exit 1
+done <<< "$(pkg_named)"
 
 # Run project-defined worktree hooks (e.g. `npx husky install`, `npm ci`).
 if [ -n "${CONCERTINO_WORKTREE_HOOKS:-}" ]; then
@@ -565,6 +559,37 @@ if [ -n "${CONCERTINO_WORKTREE_HOOKS:-}" ]; then
     ( cd "$WORKTREE_PATH" || exit 0; unset -v $(compgen -v GIT_ 2>/dev/null) 2>/dev/null; eval "$hook" >/dev/null 2>&1 ) || true
   done
 fi
+
+# CON-351: a named node_modules that is still absent after the hooks and has no
+# lock file to install from. Marked, so `assert-phase.sh setup` fails on a re-run.
+_pkg_missing=0
+while IFS= read -r M; do
+  [ -n "$M" ] || continue
+  if pkg_missing "$WORKTREE_PATH" "$M"; then
+    pkg_mark "$WORKTREE_PATH" "$M" missing || true
+    echo "FAIL ${M} is missing: no lock file in $(dirname "$M"). Commit a package-lock.json, or remove ${M} from worktree.linkModules" >&2
+    _pkg_missing=1
+  elif [ "$(pkg_marker_kind "$WORKTREE_PATH" "$M")" = missing ]; then
+    pkg_unmark "$WORKTREE_PATH" "$M"
+  fi
+done <<< "$(pkg_named)"
+[ "$_pkg_missing" -eq 0 ] || exit 1
+
+# CON-351: a package folder nobody named, and nothing installed, borrows the
+# main checkout's packages. A warning only: installing it would run package
+# scripts nobody asked for.
+_pkg_warned=" "
+while IFS= read -r -d '' _lock; do
+  case "/${_lock}" in */node_modules/*) continue ;; esac
+  _dir="$(dirname "$_lock")"
+  case "$_dir" in .) _m=node_modules ;; *) _m="${_dir}/node_modules" ;; esac
+  case "$_pkg_warned" in *" ${_m} "*) continue ;; esac
+  pkg_present "$WORKTREE_PATH" "$_m" "$(pkg_lock "${WORKTREE_PATH}/${_dir}")" && continue
+  pkg_is_named "$_m" && continue
+  pkg_lists "$(pkg_lock "${WORKTREE_PATH}/${_dir}")" 2>/dev/null || continue
+  _pkg_warned="${_pkg_warned}${_m} "
+  echo "WARNING ${_dir} has a lock file but no ${_m}: tools there use the main checkout's packages. Add ${_m} to worktree.linkModules and run \`concertino sync\`" >&2
+done < <(git_child -C "$WORKTREE_PATH" ls-files -z -- package-lock.json '*/package-lock.json' npm-shrinkwrap.json '*/npm-shrinkwrap.json')
 
 # Tier-2 telemetry: the dashboard's run header, emitted by the script rather
 # than the agent so a run can never appear without a truthful identity.

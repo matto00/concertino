@@ -53,7 +53,8 @@ single ticket (see `gateReuse` in the config reference). A rebuild with other
 content runs the gates again. A rebuild with the same tree may reuse them.
 
 Installed modules (`worktree.linkModules`) follow the built top. When a lockfile
-changes, they are installed again. A failed install stops the build or rebuild.
+changes, they are installed again, as setup installs them (config reference,
+`linkModules`). A failed install stops the build or rebuild.
 
 ## The commands
 

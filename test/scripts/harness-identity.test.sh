@@ -101,6 +101,7 @@ new_scripts() {
   mkdir -p "$d/lib"
   cp "$ROOT/core/scripts/lib/git-child-env.sh" "$d/lib/"
   cp "$ROOT/core/scripts/lib/now-ms.sh" "$d/lib/"
+  cp "$ROOT/core/scripts/lib/worktree-packages.sh" "$d/lib/"
   chmod +x "$d/resolve-speed.sh"
   # CON-253: setup-worktree.sh requires the render manifest; an empty
   # rendered-path list keeps these harness cases about harness detection.

@@ -395,6 +395,57 @@ The guard is also active in the owner's own Claude Code sessions in the reposito
 | `ports.backendBase` | int | — (required) | `BACKEND_PORT = backendBase + teamOffset + ticketNumber`. Distinct bases (plus the team offset) let parallel orchestrators never collide, even across teams. |
 | `envFiles` | string[] | `[]` | Uncommitted files copied into each fresh worktree (e.g. `backend/.env`). |
 | `hooks` | string[] | `[]` | Commands run inside a fresh worktree (e.g. `npm ci`, `npx husky install`). |
+| `linkModules` | string[] | `[]` | Package folders each worktree needs of its own (e.g. `node_modules`, `frontend/node_modules`). See below. |
+
+### `linkModules`: a worktree's own packages
+
+A worktree lives inside the main checkout, so a package folder it lacks is
+borrowed from there, possibly at other versions. Name every folder the gates and
+hooks use, the root `node_modules` included.
+
+A named folder is an npm folder when the folder above it has a `package.json`
+and a `package-lock.json` or `npm-shrinkwrap.json`. For each one, setup does
+this from the worktree's lock file, which it never changes:
+
+- It hardlink-copies the main checkout's `node_modules` when the lock files are
+  equal and the installed versions match the lock file. Otherwise, and for an
+  npm workspaces tree, it runs `npm ci`. A folder with another name is copied
+  when the lock files are equal.
+- `npm ci` runs the install scripts of the project and of its lock file's
+  packages, as your own install does. Its output goes to
+  `.git/concertino-install-logs/`.
+- If the install fails, setup fails, names the folder and the log, and removes
+  the partial folder. `assert-phase.sh setup` fails until a later setup has
+  installed it, or the folder is no longer named. Removing it from the list
+  brings back borrowing.
+- A folder that is already there, with no unfinished install, is kept, even when
+  the lock file has changed since. Remove it to have it installed again. A
+  `node_modules` that holds only dot entries, such as a tool's `.cache`, is not
+  there: setup replaces it when the lock file requires a package.
+
+Setup also fails for a named `node_modules` that is absent after the hooks, whose
+`package.json` declares dependencies, with no lock file of any package manager
+there or above. pnpm, yarn and bun folders are otherwise left as they are. A
+folder with a tracked npm lock file that is neither named nor installed gets a
+`WARNING` line, never a failure.
+
+When the main checkout has a root `package.json` or `node_modules`, setup writes
+`.concertino/scratch/package.json` there, so `npm install` in a scratch folder
+does not walk up into the main checkout. It overwrites nothing, and writes it
+only where git ignores it.
+
+**Time added**, measured on one Linux machine with two real trees. The first has
+590 to 620 packages (175 MB), the second 860 to 960 (415 MB). The ranges are
+between lock file entries and packages `npm ci` installed on that platform.
+
+| Step | First tree | Second tree |
+| ---- | ---------- | ----------- |
+| Version check | under 0.1 s | under 0.1 s |
+| Hardlink copy | 0.2 s | 0.3 s |
+| `npm ci`, from the local npm cache, install scripts off | 1.6 s | 2.9 s |
+
+Not measured: `npm ci` with install scripts, or with an empty cache. Each setup
+prints the time of every folder it installs.
 
 ## `devServers`
 
