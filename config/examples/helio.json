@@ -1,6 +1,5 @@
 {
   "$schema": "../concertino.schema.json",
-  "harnesses": ["claude-code", "codex"],
   "project": { "name": "helio", "baseBranch": "main" },
   "ticketProvider": { "kind": "linear", "idExample": "HEL-26" },
   "specProvider": {

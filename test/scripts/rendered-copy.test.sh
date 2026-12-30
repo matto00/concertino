@@ -39,17 +39,12 @@ IGNORE_BLOCK='# Concertino rendered output (`concertino sync`); setup-worktree.s
 !/.concertino/roles/
 /scripts/concertino/
 /.claude/agents/concertino-*.md
-/.claude/commands/concertino-*.md
-/.codex/agents/concertino-*.toml
-/.codex/prompts/concertino-*.md
-/.codex/roles/concertino-*.md
-/.opencode/agents/concertino-*.md
-/.opencode/commands/concertino-*.md'
+/.claude/commands/concertino-*.md'
 
 g() { git -C "$1" -c user.email=t@t.test -c user.name=t "${@:2}"; }
 
 # new_consumer <gitignore-text> -> prints the repo path. A git repo on main
-# with a committed .gitignore and a config rendering all three harnesses,
+# with a committed .gitignore and a config,
 # no env files, no hooks (both would be noise here).
 new_consumer() {
   local d; d="$(mktemp -d)"
@@ -59,7 +54,6 @@ new_consumer() {
     const fs = require("fs");
     const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     delete c["$schema"];
-    c.harnesses = ["claude-code", "codex", "opencode"];
     c.worktree.envFiles = [];
     c.worktree.hooks = [];
     fs.writeFileSync(process.argv[2], JSON.stringify(c, null, 2) + "\n");
@@ -84,8 +78,7 @@ run_sync() {
 SETUP_ERR=""
 run_setup() {
   local errf; errf="$(mktemp)"
-  ( cd "$1" && env -u CODEX_SANDBOX -u CODEX_SANDBOX_NETWORK_DISABLED -u OPENCODE CLAUDECODE=1 \
-      "$1/scripts/concertino/setup-worktree.sh" "$2" "$3" ) >/dev/null 2>"$errf"
+  ( cd "$1" && "$1/scripts/concertino/setup-worktree.sh" "$2" "$3" ) >/dev/null 2>"$errf"
   local rc=$?
   SETUP_ERR="$(cat "$errf")"
   return $rc
@@ -118,7 +111,7 @@ manifest_list() {
 DOC_BLOCK="$(awk '/^```gitignore$/{f=1;next} /^```$/{if(f){exit}} f' "$ROOT/docs/config-reference.md")"
 check "0.1 docs/config-reference.md's setup (b) ignore block matches this test's" "$DOC_BLOCK" "$IGNORE_BLOCK"
 case "$DOC_BLOCK" in
-  *settings.json*|*AGENTS.md*|*opencode.json*|*config.toml*|*'/.claude/commands/'$'\n'*|*'/.claude/'$'\n'*)
+  *settings.json*|*'/.claude/commands/'$'\n'*|*'/.claude/'$'\n'*)
     bad "0.2 the ignore block never names a shared (non-rendered-only) file" "$DOC_BLOCK" ;;
   *) ok "0.2 the ignore block never names a shared (non-rendered-only) file" ;;
 esac
@@ -133,13 +126,11 @@ run_sync "$REPO"
 check "1.0 sync exits 0" "$?" "0"
 # What sync created, measured on disk (not read from the manifest).
 CREATED="$(LC_ALL=C comm -13 <(printf '%s\n' "$BEFORE") <(list_files "$REPO"))"
-# AGENTS.md and opencode.json are shared merge targets (hand-authored content
-# survives a re-sync), so a setup (b) project still tracks them, like
-# .claude/settings.json. CON-261: the agent guard is on by default, so sync also
-# writes .claude/settings.json, .codex/hooks.json and the OpenCode guard plugin;
-# a setup (b) project tracks those too (docs/agent-guard.md). Commit them the
-# way such a project would.
-g "$REPO" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
+# .claude/settings.json is a shared merge target (hand-authored content survives
+# a re-sync). CON-261: the agent guard is on by default, so sync writes it; a
+# setup (b) project tracks it (docs/agent-guard.md). Commit it the way such a
+# project would.
+g "$REPO" add .claude/settings.json
 g "$REPO" commit -q -m "shared harness files"
 check "1.1 main checkout is clean after sync (rendered output is ignored)" "$(git -C "$REPO" status --porcelain)" ""
 N_CREATED="$(printf '%s\n' "$CREATED" | grep -c .)"
@@ -228,7 +219,7 @@ check "2.7 assert-phase.sh setup passes for a tracked render" "$OUT" "PASS setup
 fresh_b() {
   local r; r="$(new_consumer "$IGNORE_BLOCK")"
   run_sync "$r"
-  g "$r" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
+  g "$r" add .claude/settings.json
   g "$r" commit -q -m "shared harness files"
   printf '%s' "$r"
 }
@@ -276,7 +267,7 @@ expect_loud_fail "3.3 manifest without a rendered list" "$REPO" TEST-33 feat/tes
 #     rendered output in the next `git add -A`, so setup refuses and names it.
 REPO="$(new_consumer "$(printf '%s\n' "$IGNORE_BLOCK" | grep -v '^/.claude/commands/')")"
 run_sync "$REPO"
-g "$REPO" add AGENTS.md opencode.json .claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js
+g "$REPO" add .claude/settings.json
 g "$REPO" commit -q -m "shared harness files"
 expect_loud_fail "3.4 untracked and unignored rendered path" "$REPO" TEST-34 feat/test-34 ".claude/commands/concertino-deliver.md"
 case "$SETUP_ERR" in

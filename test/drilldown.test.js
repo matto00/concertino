@@ -16,7 +16,7 @@ function run(over) {
     ticket: 'HEL-334', project: 'helio', changeName: 'panel-resize-handles',
     branch: 'feature/panel-resize-handles/HEL-334',
     worktree: '.concertino/worktrees/HEL-334', devPort: 5334, backendPort: 8334,
-    harness: 'claude', model: 'opus-5',
+    model: 'opus-5',
     phase: 'Evaluation', cycle: 2,
     gates: [
       { name: 'typecheck', status: 'pass', durationMs: 4000, firstError: null },
@@ -25,6 +25,7 @@ function run(over) {
     lastVerdict: { role: 'evaluator', verdict: 'FAIL', ref: null },
     escalation: null, escalationStale: false,
     events: [
+      // an old log still carries `harness`
       { t: 1000, kind: 'run.start', role: 'script', harness: 'claude', model: 'opus-5' },
       { t: 2000, kind: 'phase.enter', role: 'orchestrator', phase: 'Execution' },
       { t: 3000, kind: 'agent.spawn', role: 'executor' },
@@ -50,7 +51,7 @@ test('CON-221: header, gates title and timeline show the two counters by name', 
   assert.doesNotMatch(out, /cycle \d/);   // the footer's "tab cycle" is not a counter
 });
 
-test('renders the header: ticket, change name, branch, worktree, ports, harness/model', () => {
+test('renders the header: ticket, change name, branch, worktree, ports, model', () => {
   const out = plain(renderDrillDown(run({}), OPTS));
   assert.match(out, /HEL-334/);
   assert.match(out, /panel-resize-handles/);
@@ -58,7 +59,6 @@ test('renders the header: ticket, change name, branch, worktree, ports, harness/
   assert.match(out, /\.concertino\/worktrees\/HEL-334/);
   assert.match(out, /:5334/);
   assert.match(out, /:8334/);
-  assert.match(out, /claude/);
   assert.match(out, /opus-5/);
 });
 
@@ -81,9 +81,8 @@ test('a run predating this feature (no speed/models) renders absence gracefully,
 });
 
 // --- track-per-run-cost-spend: drill-down per-run cost line -----------------
-// specs/drilldown-run-cost/spec.md's three states: a reported figure; a
-// harness-attributed "not reported" notice for a non-Claude-Code run; a
-// generic "not reported" notice for a Claude Code run with no data yet.
+// specs/drilldown-run-cost/spec.md: a reported figure, or a "not reported"
+// notice for a run with no data yet.
 
 test('renders the accumulated cost and token count when the run has reported cost data', () => {
   const out = plain(renderDrillDown(run({
@@ -103,15 +102,9 @@ test('a run with token counts and no dollars shows the four kinds and no $ figur
   assert.doesNotMatch(out, /\$0|cost not reported/);
 });
 
-test('a non-Claude-Code run with no cost data names the harness explicitly', () => {
-  const out = plain(renderDrillDown(run({ harness: 'codex', costUsd: null, tokens: null }), OPTS));
-  assert.match(out, /cost not reported for codex/);
-});
-
-test('a Claude Code run with no cost data shows a generic notice, distinct from the harness-named one', () => {
-  const out = plain(renderDrillDown(run({ harness: 'claude-code', costUsd: null, tokens: null }), OPTS));
+test('a run with no cost data shows a "not reported" notice', () => {
+  const out = plain(renderDrillDown(run({ costUsd: null, tokens: null }), OPTS));
   assert.match(out, /cost not reported/);
-  assert.doesNotMatch(out, /cost not reported for claude-code/);
 });
 
 test('renders the phase pipeline with the current phase marked', () => {
@@ -586,10 +579,10 @@ test('a wide (CJK) character in the change name and an evidence label stays insi
 // overhead; the trade-off itself (bordering costs columns) is accepted by
 // design.md's own risk log.
 
-test('at 84 cols, the harness/model on run started is no longer truncated away', () => {
+test('at 84 cols, the model on run started is no longer truncated away', () => {
   const out = plain(renderDrillDown(run({}), { cols: 84, now: 5000 }));
-  assert.match(out, /run started {2}claude · opus-5/);
-  assert.doesNotMatch(out, /run started.*claude…/);
+  assert.match(out, /run started {2}opus-5/);
+  assert.doesNotMatch(out, /run started.*opus…/);
 });
 
 test('at 84 cols, a verdict\'s report reference is no longer truncated away', () => {

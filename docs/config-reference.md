@@ -18,7 +18,7 @@ After any edit, run `concertino sync` to re-render.
 
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
-| `harnesses` | `string[]` | `["claude-code","codex"]` | Which adapters `sync` renders — `"claude-code"`, `"codex"`, and/or `"opencode"`. Also drives the static `CONCERTINO_HARNESS` default in `.concertino.env` — see below. |
+| `harnesses` | `string[]` | omit | Deprecated. Only `["claude-code"]` is accepted — see [Claude Code only](#claude-code-only). |
 | `project` | object | — (required) | Identity + base branch. |
 | `ticketProvider` | object | — (required) | Where tickets come from and how status is set. |
 | `specProvider` | object | — (required) | How planning artifacts are scaffolded/archived. |
@@ -28,80 +28,30 @@ After any edit, run `concertino sync` to re-render.
 | `canonicalDocs` | array | `[]` | Your standards, bound to specific agents. **Highest-leverage field.** |
 | `ui` | object | `{enabled:false}` | Browser-review config (Playwright). |
 | `budgets` | object | see below | Circuit-breaker bounds. |
-| `providers` | object | `{}` | Provider-aware model configuration (currently just `ollama`) — see below. |
 | `ci` | object | `{requiredChecks:[],hasChecks:true}` | Which CI checks the merge gates require — see [`ci`](#ci). |
 | `yieldGuard` | object | `{enabled:false}` | Stops an orchestrator ending its turn with a child running — see [`yieldGuard`](#yieldguard). |
 | `devData` | object | none | How to remove the dev-datastore rows a run creates — see [`devData`](#devdata). |
 | `commitTrailer` | string | `""` | Trailer appended to commits. |
 
-`harnesses` also drives the `CONCERTINO_HARNESS` value `sync` writes into
-`scripts/concertino/.concertino.env`: when exactly one harness is configured,
-that harness is written as the static default (it can never be wrong — there's
-nothing else it could be). When more than one is configured, `sync` cannot know
-at render time which one a given run will use, so it writes an empty string
-rather than guessing. `setup-worktree.sh` then overrides that static default at
-runtime with a harness-set environment variable when one is present
-(`CLAUDECODE` → `claude-code`, `CODEX_SANDBOX`/`CODEX_SANDBOX_NETWORK_DISABLED`
-→ `codex`, `OPENCODE` → `opencode`, checked in that order), falling back to the
-static default and then to the literal `unknown` if none resolves.
-`concertino validate` reports which mode (static vs. runtime-detected) a
-project's configured `harnesses` will use.
+## Claude Code only
 
-### Per-ticket harness override (`harness:<value>` label)
+Concertino renders for Claude Code and nothing else. Earlier versions could
+also render for other coding CLIs and route models through a local provider.
+A config that still asks for that is refused: `sync`, `diff`, `eject`,
+`validate`, `doctor`, `migrate` and `update` name the file, the line and what to
+delete, and the commands that write leave everything as it was. The refused
+values are:
 
-A single ticket can override the harness used for its own run, independent
-of the project's `harnesses` config above. Add a label matching
-`harness:<value>` (e.g. `harness:codex`) to the ticket — the orchestrator
-reads it alongside the ticket's other fields at Setup (the fetch already
-returns `labels`, so no extra API call is needed).
+- a `harnesses` entry `codex` or `opencode` (delete the whole key when nothing
+  else would be left);
+- `models.codex`, `models.opencode`, `modelTiers.codex`, `modelTiers.opencode`;
+- `providers.ollama`;
+- a `dashboard.launchCommand` that starts `codex` or `opencode`.
 
-**This is a different, higher-priority precedence than the runtime-detection
-chain described just above:** a ticket-declared override wins over BOTH the
-static `CONCERTINO_HARNESS` default AND runtime env-based detection
-(`CLAUDECODE`/`CODEX_SANDBOX*`) — not merely over the static default. Do not
-assume it slots into the same order as an ordinary runtime signal; it is
-checked first, ahead of everything else.
-
-The value must be one of the currently implemented harnesses — see
-[`docs/harness-capabilities.md`](harness-capabilities.md) for the current
-list. A ticket labeled with an unimplemented harness (e.g. `harness:local-llm`)
-fails loudly, before any worktree is created — it never silently falls back
-to the project default. A ticket carrying more than one `harness:` label is
-treated the same way (ambiguous override), never silently picking one.
-
-**When the run is launched from the dashboard** (`concertino watch` — the
-queue, quick start, the `n` prompt, or a restart), the label also picks the
-CLI that actually runs: the dashboard resolves it at spawn time
-(`lib/ui/harness.js`) and starts that harness's own binary for just that
-ticket, while the rest of the batch keeps the batch's command. Two
-conditions apply, both falling back to the batch command when unmet: the
-labeled harness must be in this project's own `harnesses` config (its
-adapters must actually be rendered), and a custom `dashboard.launchCommand`
-override pins the command for every ticket (there is no per-harness variant
-of an operator-supplied command to safely swap to).
-
-Inside the run itself, the override affects the run's **identity/telemetry**
-— which harness `run.start` and `READY harness=` report. It does **not**
-change which per-role model ids get resolved: those always reflect the
-harness actually executing the process (`resolve-speed.sh`'s
-`MODEL_TIER_HARNESS`), regardless of what any ticket declares — a
-contradicting override (e.g. a ticket labeled `harness:codex` started by
-hand inside a live Claude Code session) still gets valid Claude Code model
-ids, never Codex ones fed into a Claude Code `Agent(...)` call. When the
-dashboard did the launching, the two agree by construction — the labeled
-harness IS the one executing.
-
-Check a specific ticket's declared override (if any) ahead of a run with:
-
-```bash
-concertino validate --ticket <ID>
-```
-
-This live-fetches the named ticket (`ticketProvider.kind: "linear"` only
-today) and reports, in the Integrations section: no override present, a
-valid override (and that it will take precedence), or an unsupported/
-ambiguous override as a validation error (non-zero exit). Omitting `--ticket`
-leaves `concertino validate`'s output unchanged from today.
+The `harness:` and `provider:` ticket labels are no longer read. Files an
+earlier sync rendered for another CLI are not deleted by sync; delete them by
+hand (`.codex/`, `.opencode/`, `opencode.json` and the
+`CONCERTINO:BEGIN`/`END` block in `AGENTS.md`).
 
 ---
 
@@ -176,7 +126,7 @@ title: Launch pad refuses non-linear providers
 state: unstarted
 priority: 2
 epic: local-tickets
-labels: [harness:codex]
+labels: [type:design]
 ---
 
 ## Description
@@ -209,7 +159,7 @@ Frontmatter fields:
 | `state` | Ticket state | Required — one of `backlog`, `unstarted`, `started`, `completed`, `canceled` (Linear's own vocabulary, shared so `launchPad.backlog: false` and the rest of the dashboard work identically for both providers). Any other value is malformed. |
 | `priority` | Ticket priority | Optional, `0`–`4`. `0` is a real "None", not the same as omitting the field — an omitted `priority` reports as `null`, not `0`. A `priority:` line with nothing after the colon counts as absent, exactly as omitting the line does. Any *other* value outside `0`–`4` (`5`, `high`, `2.0`) makes the file malformed. |
 | `epic` | Groups tickets in the launch pad | Optional slug. Omit to leave the ticket in the unassigned bucket. |
-| `labels` | Per-ticket overrides (e.g. `harness:codex`) | Optional. See the exact grammar below. |
+| `labels` | Ticket labels (e.g. `type:design`) | Optional. See the exact grammar below. |
 | Everything after the closing `---` | Description | Copied verbatim into the ticket's description — write it as regular markdown, e.g. `## Description` / `## Acceptance criteria` sections. |
 
 There is no `url` or `comments` field — local tickets have neither; the
@@ -223,7 +173,7 @@ scalar (`title: Fix the thing`, quotes optional) or the one inline-array form
 `labels: [a, b]` (square brackets, comma-separated, each item optionally
 quoted). This means:
 
-- `labels: [harness:codex]` → `["harness:codex"]`, a real one-element array.
+- `labels: [type:design]` → `["type:design"]`, a real one-element array.
 - `labels: [a, b]` → `["a", "b"]`.
 - **`labels: solo` (no brackets) silently parses as the *string* `"solo"`, not
   a one-element array** — and a local ticket's `labels` field only ever keeps
@@ -353,7 +303,7 @@ With the policy set, `followUpLabel` is required. `concertino validate`, and so 
 | `triage-followup.sh` | With the policy file beside it, `effort=small` is recommended as `fold-in` at any overlap, because work that fits in 1 or 2 rounds is done in the current PR. `pr=merged` keeps the older table, for after the merge. A recommendation, not a gate. |
 | `concertino report parked` | The owner's monthly review list. See below. |
 
-**Credentials.** On Linear, `dispatch` and `check` use `LINEAR_API_KEY`, the key the dashboard and `validate --ticket` already use, and send one request to Linear. Without the key every dispatch is refused. On GitHub they use `gh`. The key is never printed, not even in an error. Codex with its network sandbox on cannot reach Linear, so dispatch is refused there.
+**Credentials.** On Linear, `dispatch` and `check` use `LINEAR_API_KEY`, the key the dashboard already uses, and send one request to Linear. Without the key every dispatch is refused. On GitHub they use `gh`. The key is never printed, not even in an error.
 
 **Monthly review.** `concertino report parked` lists the open tickets that carry the parked label, oldest first: id, priority, age in days, title and link, with a note on a ticket that breaks the policy. The notes depend on what the tracker gives: on Linear a never-park label, a priority that is not parked, and a parent; on GitHub only the never-park label or a near miss, because the report reads no priority and no parent there. A ticket whose label is a near miss of the parked label (`Parked`, `"parked "`) is listed too, with a note that names the label as written and says `dispatch` refuses the ticket until the spelling is fixed; the total says how many are parked and how many only have a near-miss spelling. On Linear the query asks for label names that contain the parked name in any case and the code keeps exact names and near misses only; on GitHub the report judges what `gh issue list --label` returns (that filter is gh's, so a near miss that differs by white space may not be returned), and an issue whose label list cannot be read is a failed read, never dropped. Linear is read by `teamKey`, every page; GitHub through `gh issue list` (a full page of 1000 is reported as cut off). It never writes. A failed or cut-off read is an error, never "no parked tickets". On Linear it says so when no label with that exact name exists. The review replaces an automatic stale close: Concertino never closes a ticket for age. The owner reads the list, takes the label off a ticket to have it worked, or closes it.
 
@@ -362,7 +312,7 @@ With the policy set, `followUpLabel` is required. `concertino validate`, and so 
 | Part | Why | What there is |
 | --- | --- | --- |
 | A follow-up filed with no follow-up label and no `origin_kind: followup` line | Nothing in the call says it is a follow-up | Prose |
-| Filing a follow-up, or taking the parked label off, from Codex or OpenCode, with another tool name, with label ids instead of names, on GitHub, with the guard turned off, or with the guard's hook in a group whose matcher the project owns | The hook covers Claude Code and those filing tools on a server whose name holds `linear` or is a UUID; `MergeIssueLabels`, `DeleteIssueLabel`, templates and automations are not judged. `concertino doctor` warns about the shared group | `check` after filing, if the agent runs it. For a removal, tracker or git history |
+| Filing a follow-up, or taking the parked label off, with another tool name, with label ids instead of names, on GitHub, with the guard turned off, or with the guard's hook in a group whose matcher the project owns | The hook covers Claude Code and those filing tools on a server whose name holds `linear` or is a UUID; `MergeIssueLabels`, `DeleteIssueLabel`, templates and automations are not judged. `concertino doctor` warns about the shared group | `check` after filing, if the agent runs it. For a removal, tracker or git history |
 | Whether a bug, or a follow-up at Medium or above, went through the placement ladder into the right project | The ladder is the consuming project's own text, and choosing a rung is a judgment. `labels`, `check` and the guard do not look at the project | Orchestrator and driver text: the orchestrator is told to follow the project's ladder and say which rung applied |
 | A lint, scan or length finding, a gate failure, or work that fits in 1 or 2 rounds, filed as a follow-up instead of fixed | Nothing links a filed ticket to a gate result except text the filer writes, so a check would be passed by rewording | Orchestrator text (such findings are never offered as follow-ups), the triage recommendation of `fold-in`, and CI: filing a ticket does not clear a failed check |
 | Whether the priority is honest, or whether a bug is labelled as one | A judgment by the filer; code sees only the value | `report parked` shows id, priority, age, title and link to the owner, and names a label only in the never-park and near-miss notes |
@@ -723,9 +673,6 @@ opt-in**, not one:
    *before* attempting the spawn if it's missing, rather than discovering a
    classifier denial only after the PR already exists.
 
-Codex and OpenCode have no comparable auto-mode permission classifier today,
-so part 2 is a no-op on those harnesses — part 1 alone is sufficient there.
-
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
 | `enabled` | boolean | `false` | Project-level default. `false` preserves today's human-confirms-merge flow for every run that doesn't explicitly override it. |
@@ -946,7 +893,6 @@ first.
 
 ### Limits
 
-- Claude Code only. Codex and OpenCode runs have no usage records.
 - The transcript format is Claude Code's own and undocumented. If it changes,
   nothing is recorded and tickets show as unknown.
 - A sub-agent whose last stop is never reported after a resume is undercounted
@@ -990,8 +936,8 @@ A hook that refuses tool calls that would read or print a secrets file. It is on
 
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
-| `enabled` | boolean | `true` | Wires the guard into `.claude/settings.json`, `.codex/hooks.json` and the OpenCode plugin `.opencode/plugins/concertino-agent-guard.js`. `false` removes Concertino's entries and leaves the rest of each file. |
-| `refuseInPlaceEdits` | boolean | `true` | Refuses `sed -i` and similar for the executor and the evaluator on Claude Code. Codex and OpenCode never refuse them. |
+| `enabled` | boolean | `true` | Wires the guard into `.claude/settings.json`. `false` removes Concertino's entries and leaves the rest of the file. |
+| `refuseInPlaceEdits` | boolean | `true` | Refuses `sed -i` and similar for the executor and the evaluator. |
 
 ## `yieldGuard`
 
@@ -1066,11 +1012,10 @@ is and run `fixtures.sh release <TICKET> <kind> <id> <reason>` on the other.
 ## Rendered output: track it or gitignore it
 
 `concertino sync` writes rendered files into your project: everything under
-`scripts/concertino/`, the `concertino-*` agents and commands for each
-configured harness, and `.concertino/laws/` plus
+`scripts/concertino/`, the `concertino-*` agents and commands, and
+`.concertino/laws/` plus
 `.concertino/workflow-state.template.md`. It also merges Concertino's part
-into a few shared files that keep your own content: `.claude/settings.json`,
-`AGENTS.md`, `.codex/config.toml` and `opencode.json`. With the agent guard on, it also writes `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`.
+into one shared file that keeps your own content: `.claude/settings.json`.
 
 Never edit a rendered file. The next sync overwrites it; change `core/` in
 Concertino, or this config, instead. No rendered script expects to be changed
@@ -1086,9 +1031,7 @@ concertino:sync v<version> — do not edit by hand. Source: <path> (the next syn
 or your own `.concertino/roles/<role>.md` when a role is rendered from that
 override. These files carry no marker:
 
-- `.claude/settings.json`, `AGENTS.md`, `.codex/config.toml` and
-  `opencode.json`, which keep your own content;
-- `.codex/hooks.json`, whose schema Codex owns;
+- `.claude/settings.json`, which keeps your own content;
 - `.concertino/workflow-state.template.md`, which is copied by hand into live
   `workflow-state.md` files, where the line would be false. Do not edit the
   template either.
@@ -1150,15 +1093,10 @@ The ignore block (keep it exactly to these patterns):
 /scripts/concertino/
 /.claude/agents/concertino-*.md
 /.claude/commands/concertino-*.md
-/.codex/agents/concertino-*.toml
-/.codex/prompts/concertino-*.md
-/.codex/roles/concertino-*.md
-/.opencode/agents/concertino-*.md
-/.opencode/commands/concertino-*.md
 ```
 
-It covers only files sync owns outright. The agent guard's `.codex/hooks.json` and OpenCode plugin can be tracked or ignored; `.claude/settings.json` stays tracked. Keep tracking the shared files
-(`.claude/settings.json`, `AGENTS.md`, `.codex/config.toml`, `opencode.json`)
+It covers only files sync owns outright. Keep tracking the shared
+`.claude/settings.json`
 and your project's own commands and agents: a broader pattern such as
 `/.claude/` or `/.claude/commands/` would also hide files sync never writes.
 Moving an existing project from (a) to (b): run `concertino sync`, add the
@@ -1219,135 +1157,6 @@ contains only tracked files.
 | Field | Type | Default | Purpose |
 | ----- | ---- | ------- | ------- |
 | `skipSync` | boolean | `false` | Skips `cleanup.sh`'s automatic end-of-run `concertino sync`. Omitting `cleanup` entirely leaves `.concertino.env` byte-identical to before this key existed. |
-
-## `providers`
-
-```json
-"providers": {
-  "ollama": {
-    "baseUrl": "http://localhost:11434",
-    "apiKeyEnv": "OLLAMA_API_KEY",
-    "harnesses": ["codex", "opencode"],
-    "models": { "executor": "llama3.1:70b", "evaluator": "llama3.1:70b" },
-    "gateway": { "baseUrl": "http://localhost:4000", "apiKeyEnv": "LITELLM_API_KEY" }
-  }
-}
-```
-
-Provider-aware model configuration — distinct from `harnesses` (the three tools
-that render). Scoped today to a single named provider, `ollama`, which points a
-subset of this project's configured `harnesses` at a locally-hosted Ollama
-instance. Omit `providers` entirely (the default) to leave every harness on its
-existing hosted-model behavior — nothing here is inferred from a model-id
-string that merely *looks* like an Ollama tag.
-
-| Field | Type | Default | Purpose |
-| ----- | ---- | ------- | ------- |
-| `ollama.baseUrl` | string | `http://localhost:11434` | Ollama's own API root (not the OpenAI-compatible `/v1` suffix — each harness's adapter appends what it needs). |
-| `ollama.apiKeyEnv` | string | — | Name of the environment variable holding a credential for `baseUrl`, if Ollama is behind auth. Never the credential value itself — mirrors `worktree.envFiles`'s path-not-secret convention. |
-| `ollama.harnesses` | `string[]` | — | Subset of this project's configured `harnesses` that should route through Ollama. The load-bearing field: `concertino sync`/`doctor`/`validate` read this directly rather than guessing from a model-id string. |
-| `ollama.models` | object | — | Per-role fallback model id (`orchestrator`/`executor`/`evaluator`/`skeptic`/`auditor`), used when a harness in `ollama.harnesses` has no explicit `models.<harness>.<role>` override for that role. An explicit override always wins. `sync` folds these resolved ids into `scripts/concertino/speeds.json` for every Ollama-routed (harness, role) pair, so `resolve-speed.sh` — and through it a run's `READY models=`, `workflow-state.md` `MODELS`, and the orchestrator's call-time model overrides — reports the local model, matching the rendered agent files. |
-| `ollama.gateway` | object | — | **Optional.** Anthropic-compatible proxy (e.g. [LiteLLM](https://docs.litellm.ai/)) fronting Ollama. NOT required for `"claude-code"` to appear in `ollama.harnesses` — Ollama serves a native Anthropic-compatible endpoint, so Claude Code can reach it directly. Configure a gateway only to front Ollama with a real proxy (auth, multi-model remapping, request logging); when present, `baseUrl` must be set on it or `concertino validate` fails with an actionable error. |
-| `ollama.gateway.baseUrl` | string | — | The gateway's Anthropic-compatible base URL. Rendered into `.concertino.env` as `ANTHROPIC_BASE_URL` when set. |
-| `ollama.gateway.apiKeyEnv` | string | — | Name of the environment variable holding the gateway credential. Rendered into `.concertino.env` as `CONCERTINO_OLLAMA_GATEWAY_API_KEY_ENV` (the *name*, never the value) — the operator's own shell/secrets manager sets `ANTHROPIC_AUTH_TOKEN` from it before launching `claude`. |
-
-**Per harness:**
-
-- **Codex** — routed with Codex's own first-class local flags:
-  `codex --oss --local-provider ollama -m <ollama.models.orchestrator>`.
-  Concertino does **not** write a `[model_providers.ollama]` block, because
-  Codex ignores `model_providers` in a *project-local* `config.toml` (it is a
-  user-level key) and warns about it on every launch; pairing that with a
-  `-c model_provider=ollama` override made runs fail outright with
-  `unknown input item type: "additional_tools"`. `sync` writes only a
-  documentation block into `.codex/config.toml` (merge-marker guarded, so
-  hand-authored content outside it survives a re-sync), and each
-  Ollama-routed role's `.codex/agents/concertino-<role>.toml` gets a
-  `model_provider = "ollama"` line. A role is Ollama-routed iff its harness is
-  in `ollama.harnesses` **and** it has no explicit `models.codex.<role>`
-  override — an override always keeps that one role on its hosted provider.
-
-  **Codex's `--oss` path requires a THINKING-capable model.** It refuses
-  anything else with `"<model>" does not support thinking`, so a strong coding
-  model without a reasoning mode (e.g. `qwen3-coder`, `devstral`,
-  `qwen2.5-coder`) cannot drive Codex locally. Check before configuring:
-
-  ```bash
-  ollama show <model> | grep -A5 Capabilities   # needs: tools, thinking
-  ```
-- **OpenCode** — when `"opencode"` is in `ollama.harnesses`, `sync` merges a
-  `provider.ollama` entry (OpenAI-compatible, pointed at `ollama.baseUrl` +
-  `/v1`) into `opencode.json`, exposing any explicit `ollama.models` ids.
-- **Claude Code** — two routes, mutually exclusive per project, chosen purely
-  by whether `ollama.gateway` is configured (no separate route key):
-  - **direct** (`"claude-code"` in `ollama.harnesses`, no `ollama.gateway`
-    configured) — Ollama serves a native Anthropic-compatible `/v1/messages`
-    endpoint, so `ANTHROPIC_BASE_URL` points straight at `ollama.baseUrl`, and
-    Claude Code's role models resolve through `ollama.models.<role>` exactly
-    like every other Ollama-routed harness (real Ollama model ids, e.g.
-    `qwen3:8b`, in `.claude/agents/*.md`'s `model:` frontmatter). Ollama's own
-    endpoint needs no credential, but the `claude` CLI itself falls back to
-    interactive OAuth login without a non-empty `ANTHROPIC_AUTH_TOKEN` —
-    `sync` renders a placeholder (`ollama-local`) by default, or, when
-    `ollama.apiKeyEnv` names a real credential instead, only that variable's
-    *name* (never its value, never the placeholder) — see
-    `CONCERTINO_OLLAMA_API_KEY_ENV` below.
-  - **gateway** (`ollama.gateway` configured) — unchanged pre-CON-75
-    behavior: an Anthropic-compatible gateway remaps the model id, so
-    `.claude/agents/*.md`'s `model:` frontmatter stays an ordinary hosted
-    alias/string, and `ollama.models`'s per-role fallback tier does not apply
-    — only the gateway env vars above are rendered.
-
-  `.concertino.env` accordingly gets, on the direct route,
-  `ANTHROPIC_BASE_URL=<ollama.baseUrl>` plus either
-  `ANTHROPIC_AUTH_TOKEN='ollama-local'` (no `apiKeyEnv`) or
-  `CONCERTINO_OLLAMA_API_KEY_ENV=<ollama.apiKeyEnv>` (name only — the
-  operator's own shell/secrets manager is responsible for having that named
-  variable, and `ANTHROPIC_AUTH_TOKEN` itself, already set before launching).
-
-`concertino doctor` performs a best-effort, non-fatal reachability check
-against `ollama.baseUrl` (and `ollama.gateway.baseUrl`, when Claude Code is
-gateway-routed), reports whether `apiKeyEnv`/`gateway.apiKeyEnv` are set —
-never their values — and, whenever `"claude-code"` appears in
-`ollama.harnesses`, reports which route (`direct` or `gateway`) it resolves
-to.
-
-**Per-ticket provider routing (`provider:<value>` ticket label).** With
-`providers.ollama` configured, an individual ticket can flip between the
-local provider and the subscription default — per run, while other tickets
-stay on theirs — by carrying a `provider:<value>` label (mirroring the
-`harness:<value>` convention): `provider:ollama` (alias `local`) routes that
-run's models through the Ollama map; `provider:default` (aliases
-`subscription`, `cloud`) pins a run back to hosted models on a project whose
-default routing is Ollama. The dashboard injects the choice into that
-ticket's tmux window at spawn time (`CONCERTINO_PROVIDER`, which
-`resolve-speed.sh` honors over the project default; plus, for claude-code,
-the per-window `ANTHROPIC_BASE_URL` flip — `providers.ollama.baseUrl` on the
-direct route, `ollama.gateway.baseUrl` on the gateway route, plus a
-placeholder `ANTHROPIC_AUTH_TOKEN` on the direct route — and codex rides a
-`--oss --local-provider ollama` CLI override instead). Labels that can't
-actually route — no `providers.ollama` at all, or `ollama.gateway`
-configured but incomplete (no `baseUrl`), or ambiguous double labels — are
-ignored rather than half-applied, exactly like the harness label's own
-invalid cases. `provider:ollama` on claude-code works on either route now
-(direct or gateway) — it no longer requires a gateway to be configured. The
-launch plan annotates re-routed rows with `⇒ ollama` before anything starts.
-
-**Switching providers/models while other tickets are in flight.** A run
-resolves its models exactly once, at setup (`setup-worktree.sh` →
-`resolve-speed.sh` against the rendered `speeds.json`), and carries them in
-`workflow-state.md` for the rest of the run — so editing
-`concertino.config.json` and re-running `concertino sync` changes what the
-*next* launch resolves, not what live runs snapshotted. Live codex/opencode
-processes read `.codex/config.toml`/`opencode.json` at process start, so
-provider rewiring lands on the next launch there too. Two caveats: the
-rendered agent files (`.claude/agents/*.md`, role bodies) are re-read each
-time a live orchestrator spawns its next sub-agent, so a mid-flight sync can
-refresh their *contents* under a live run (models stay pinned — the
-orchestrator passes its snapshotted per-role model into each call); and
-`cleanup.sh` re-runs `concertino sync` at the end of every successful run,
-so a pending config edit takes effect at the next cleanup or manual sync,
-whichever comes first.
 
 ## `commitTrailer`
 

@@ -91,7 +91,7 @@ When the target's own core is used (per the previous requirement) and its conten
   rather than auto-detected
 
 ### Requirement: Every core-reading code path uses the resolved core
-`readRoleFile`, `emitClaude`, `emitCodex`, `copyAssets`, and `checkArtifacts` — every function that reads from `core/` — SHALL receive the resolved core as an explicit input rather than reading a module-level constant, so that `cmdInit` (which calls `copyAssets` directly) and `cmdEject`/`cmdDiff` (which call `readRoleFile`/`emitClaude`/`emitCodex` independently of `cmdSync`) resolve and use the correct core exactly as `cmdSync`/`cmdDoctor`/`cmdUpdate` do.
+`readRoleFile`, `emitClaude`, `copyAssets`, and `checkArtifacts` — every function that reads from `core/` — SHALL receive the resolved core as an explicit input rather than reading a module-level constant, so that `cmdInit` (which calls `copyAssets` directly) and `cmdEject`/`cmdDiff` (which call `readRoleFile`/`emitClaude` independently of `cmdSync`) resolve and use the correct core exactly as `cmdSync`/`cmdDoctor`/`cmdUpdate` do.
 
 #### Scenario: init renders from the resolved core
 - **WHEN** `concertino init` is run against a target whose own core would be
@@ -102,8 +102,8 @@ When the target's own core is used (per the previous requirement) and its conten
 #### Scenario: eject and diff read from the resolved core
 - **WHEN** `concertino eject` or `concertino diff` is run against such a
   target
-- **THEN** the role content they read via `readRoleFile`/`emitClaude`/
-  `emitCodex` comes from that resolved core
+- **THEN** the role content they read via `readRoleFile`/`emitClaude`
+  comes from that resolved core
 
 ### Requirement: doctor's divergence comparison covers roles/
 `concertino doctor`'s core-divergence comparison SHALL include `core/roles/*` alongside `core/scripts/*`, `core/laws/*`, and `core/workflow-state.template.md` when determining whether the target's core has diverged from the executing script's core.

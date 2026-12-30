@@ -145,7 +145,7 @@ done
 for f in check-gate-chain-change check-gate-verdicts check-pr-mergeable resolve-review-base standalone-triage-render; do
   str_assert "$f.test.sh" lacks neg "label %H %N"
 done
-str_assert harness-identity.test.sh has_str pos "label %H %N"
+str_assert setup-worktree-args.test.sh has_str pos "label %H %N"
 
 d="$(defs resolve-review-base.test.sh is_sha)"
 run "$d" "" "is_sha label $(printf '%040d' 0)"; works "is_sha: a SHA" PASS
@@ -264,10 +264,10 @@ d="$(defs cleanup.test.sh branch_in)"
 unknown "branch_in: not a repository" "$d" "" "branch_in '$GONE' main"
 d="$(defs cleanup.test.sh repo_state)"
 unknown "repo_state: broken git" "$d" "" "repo_state '$FX'" broken
-d="$(defs harness-identity.test.sh harness_of)"
-answers "harness_of: no log yet" "$d" "" "harness_of '$FX/empty' T-1" ""
-unknown "harness_of: no such repo" "$d" "" "harness_of '$GONE' T-1"
-unknown "harness_of: broken node" "$d" "" "harness_of '$FX' T-1" broken
+d="$(defs setup-worktree-args.test.sh run_field)"
+answers "run_field: no log yet" "$d" "" "run_field '$FX/empty' T-1 speed" ""
+unknown "run_field: no such repo" "$d" "" "run_field '$GONE' T-1 speed"
+unknown "run_field: broken node" "$d" "" "run_field '$FX' T-1 speed" broken
 d="$(defs instrumentation-digest.test.sh events_of)"
 answers "events_of: no log yet" "$d" "" "events_of '$FX/empty' T-1 schema.change" ""
 unknown "events_of: no such repo" "$d" "" "events_of '$GONE' T-1 x"
@@ -333,9 +333,9 @@ for bad_input in "" "#uncountable#1#"; do
   refuses "follow-up hasnt: unread input [$bad_input]" "label"
 done
 
-# A tree where only one of the three globbed harness directories has a file.
+# A tree where the globbed directory exists and holds no file.
 PARTIAL="$WORK/partial"
-mkdir -p "$PARTIAL/.claude/agents"; echo text > "$PARTIAL/.claude/agents/a.md"
+mkdir -p "$PARTIAL/.claude/agents"
 F_SRC="$SRC/follow-up-policy-render.test.sh"
 # site <desc> <tree> <pattern that picks the line(s) out of the suite>
 site() {
@@ -390,7 +390,7 @@ cleanup.test.sh:branch_in cleanup.test.sh:repo_state emit-event.test.sh:log_line
 escalation-kill-window.test.sh:anchor escalation-kill-window.test.sh:count escalation-kill-window.test.sh:ids_of
 escalation-kill-window.test.sh:tally escalation-kill-window.test.sh:valid_lines
 escalation-waiter-target.test.sh:COUNT_KIND follow-up-policy-render.test.sh:manifest_has
-follow-up-policy.test.sh:nothing_left harness-identity.test.sh:harness_of harness-identity.test.sh:has_str
+follow-up-policy.test.sh:nothing_left setup-worktree-args.test.sh:run_field setup-worktree-args.test.sh:has_str
 instrumentation-digest.test.sh:events_of instrumentation-digest.test.sh:field_of
 lib/wait-bounded.sh:assert_children_dead lib/wait-bounded.sh:capture_children lib/wait-bounded.sh:poll_count
 merge-pr.test.sh:all_calls merge-pr.test.sh:merge_calls merge-pr.test.sh:unaudited_refused

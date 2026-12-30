@@ -284,35 +284,6 @@ grep -q 'quitting with 2 queued ticket' "$OUT" \
 tmux kill-session -t "$Q_SESSION" 2>/dev/null
 rm -rf "$Q_WORK"
 
-# --- Minor 1 regression: 'h' harness cycling is not advertised when a
-# launchCommand override pins the actual command regardless -----------------
-# Before this fix, `harnesses.length < 2` was the only gate, so with BOTH a
-# launchCommand override and 2+ harnesses configured, 'h' still changed the
-# displayed harness label while the real command stayed pinned — a footer
-# hint promising something the key did not actually do.
-H_SESSION="concertino-smoke-$$-harness"
-H_WORK="$(mktemp -d)"
-mkdir -p "$H_WORK/.concertino/cache"
-printf '{"schemaVersion":4,"fetchedAt":%s,"teamKey":"CON","tickets":[{"identifier":"CON-31","title":"harness-check","epicId":"e3","epicName":"Epic3","state":{"name":"Todo","type":"unstarted"}}],"epics":[{"id":"e3","name":"Epic3","openCount":1}]}' \
-  "$(($(date +%s) * 1000))" > "$H_WORK/.concertino/cache/tickets.json"
-cat > "$H_WORK/concertino.config.json" <<EOF
-{"dashboard":{"tmuxSession":"$H_SESSION","launchPad":{"enabled":true},"launchCommand":"sleep 60 # {{TICKET}}"},"harnesses":["claude","codex"],"ticketProvider":{"kind":"linear","idExample":"CON-1"}}
-EOF
-# N (open) · Tab (tickets pane) · space (select CON-31) · L (open plan) ·
-# esc (cancel plan) · esc (back to fleet) · q (quit).
-printf 'N\t L\x1b\x1bq' | LINEAR_API_KEY=dummy-not-a-real-key timeout 10 node "$ROOT/bin/concertino" watch --out="$H_WORK" > "$OUT" 2>&1
-STATUS=$?
-check "exits 0 after N + select + L + esc + esc + q" "$STATUS" "0"
-grep -q 'LAUNCH PLAN' "$OUT" \
-  && ok "the launch plan opened" \
-  || bad "the launch plan opened" "no LAUNCH PLAN in output"
-grep -q 'h harness' "$OUT" \
-  && bad "'h harness' is not advertised when a launchCommand override pins the real command" \
-       "'h harness' hint shown despite dashboard.launchCommand being set — the label could cycle while the command stayed pinned" \
-  || ok "'h harness' is not advertised when a launchCommand override pins the real command"
-tmux kill-session -t "$H_SESSION" 2>/dev/null
-rm -rf "$H_WORK"
-
 # --- CON-35: P actually reorders the tickets pane, end to end --------------
 # handleKey('P', ...) returning the right action, and renderLaunchPad sorting
 # correctly against a hand-built fixture, are both covered by the unit tests

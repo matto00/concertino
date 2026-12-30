@@ -2,7 +2,7 @@
 // CON-146: wiring the yield guard. The merge through the planner `sync` and
 // `diff` share, then a real `sync`, `diff` and `doctor` into a throwaway --out.
 //
-// SAFETY: nothing here touches this repo's own .claude/, .codex/ or .opencode/.
+// SAFETY: nothing here touches this repo's own .claude/.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -21,7 +21,7 @@ const MARK = 'scripts/concertino/yield-guard.cjs';
 const COMMAND = 'node "$CLAUDE_PROJECT_DIR"/' + MARK + ' --max-wait-minutes=240';
 
 function config(over) {
-  return Object.assign(JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')), { harnesses: ['claude-code'] }, over);
+  return Object.assign(JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')), over);
 }
 function cli(cmd, out, cfg) {
   const file = path.join(out, 'concertino.config.json');
@@ -107,15 +107,6 @@ test('never enabled: an existing settings file with nothing of ours is left byte
   fs.writeFileSync(settingsPath(out), text);
   const c = configLib.withDefaults(config({ agentGuard: { enabled: false }, costTracking: { tokens: false } }));
   assert.equal(planClaudeSettings(c, out).kind, 'skip');
-});
-
-test('Codex and OpenCode get nothing', () => {
-  const out = mkTmpDir('concertino-yield-sync-');
-  sync(out, config({ harnesses: ['codex', 'opencode'], yieldGuard: { enabled: true } }));
-  assert.equal(fs.existsSync(settingsPath(out)), false);
-  for (const f of ['.codex/hooks.json', '.opencode/plugins/concertino-agent-guard.js']) {
-    assert.ok(!fs.readFileSync(path.join(out, f), 'utf8').includes('yield-guard'), f);
-  }
 });
 
 test('diff agrees with sync before and after', () => {

@@ -44,7 +44,7 @@ function settingsState(over) {
 test('buildFieldMeta resolves $ref-behind sections (models/modelTiers/devServers) to real leaf fields', () => {
   const fieldMeta = buildFieldMeta(schema, HELIO_CONFIG);
   assert.ok(fieldMeta.has('models.claude-code.orchestrator'), 'models.claude-code.* must not be empty');
-  assert.ok(fieldMeta.has('modelTiers.codex.standard'), 'modelTiers.codex.* must not be empty');
+  assert.ok(fieldMeta.has('modelTiers.claude-code.standard'), 'modelTiers.claude-code.* must not be empty');
   assert.ok(fieldMeta.has('devServers.backend.start'), 'devServers.backend.* must not be empty');
 });
 
@@ -87,7 +87,7 @@ test('every scalar leaf is editable regardless of which section it lives in', ()
   for (const path of [
     'worktree.ports.frontendBase', 'worktree.base',
     'devServers.backend.start', 'ticketProvider.kind', 'ticketProvider.teamKey',
-    'specProvider.kind', 'providers.ollama.baseUrl', 'providers.ollama.models.executor',
+    'specProvider.kind',
   ]) {
     assert.equal(fieldMeta.get(path).editable, true, path + ' should be editable');
   }
@@ -97,11 +97,11 @@ test('arrays get an editor matched to their element type', () => {
   const fieldMeta = buildFieldMeta(schema, HELIO_CONFIG);
   // enum elements -> multi-select
   assert.equal(fieldMeta.get('harnesses').kind, 'enum-list');
-  assert.equal(fieldMeta.get('providers.ollama.harnesses').kind, 'enum-list');
+  assert.equal(fieldMeta.has('providers.ollama.harnesses'), false);
   // scalar elements -> one delimited line
   assert.equal(fieldMeta.get('worktree.envFiles').kind, 'scalar-list');
   assert.equal(fieldMeta.get('ui.breakpoints').kind, 'scalar-list');
-  for (const p of ['harnesses', 'providers.ollama.harnesses', 'worktree.envFiles', 'ui.breakpoints']) {
+  for (const p of ['harnesses', 'worktree.envFiles', 'ui.breakpoints']) {
     assert.equal(fieldMeta.get(p).editable, true, p + ' should be editable');
   }
 });
@@ -304,29 +304,38 @@ function session(overrides) {
 }
 const apply = (ctx, action) => settingsCtl.handle(action, ctx);
 
+// The shipped schema's one enum array offers a single value, so the chooser's
+// multi-select behaviour is exercised against a copy with three.
+const CHOICES_SCHEMA = JSON.parse(JSON.stringify(schema));
+CHOICES_SCHEMA.properties.harnesses.items.enum = ['alpha', 'beta', 'gamma'];
+function choiceSession(harnesses) {
+  const config = Object.assign({}, HELIO_CONFIG, { harnesses });
+  return session({ config, settings: { schema: CHOICES_SCHEMA, fieldMeta: buildFieldMeta(CHOICES_SCHEMA, config) } });
+}
+
 test('Enter on an enum-list opens a chooser pre-ticked from the current value', () => {
-  const ctx = session({});
+  const ctx = choiceSession(['alpha', 'beta']);
   apply(ctx, { type: 'settings-open-chooser', path: 'harnesses' });
   const ch = ctx.S.settings.chooser;
-  assert.deepEqual(ch.options, ['claude-code', 'codex', 'opencode']);
-  assert.deepEqual(ch.selected, HELIO_CONFIG.harnesses);
+  assert.deepEqual(ch.options, ['alpha', 'beta', 'gamma']);
+  assert.deepEqual(ch.selected, ['alpha', 'beta']);
 });
 
 test('space toggles membership and Enter writes it in SCHEMA order, not toggle order', () => {
-  const ctx = session({ config: Object.assign({}, HELIO_CONFIG, { harnesses: [] }) });
+  const ctx = choiceSession([]);
   apply(ctx, { type: 'settings-open-chooser', path: 'harnesses' });
-  // Tick opencode (index 2) first, then claude-code (index 0).
+  // Tick gamma (index 2) first, then alpha (index 0).
   apply(ctx, { type: 'settings-chooser-move', delta: 2 });
   apply(ctx, { type: 'settings-chooser-toggle' });
   apply(ctx, { type: 'settings-chooser-move', delta: -2 });
   apply(ctx, { type: 'settings-chooser-toggle' });
   apply(ctx, { type: 'settings-commit-chooser' });
   assert.equal(ctx.S.settings.chooser, null);
-  assert.deepEqual(ctx.S.settings.candidate.harnesses, ['claude-code', 'opencode']);
+  assert.deepEqual(ctx.S.settings.candidate.harnesses, ['alpha', 'gamma']);
 });
 
 test('the chooser can produce an empty list, and Escape discards it entirely', () => {
-  const ctx = session({});
+  const ctx = choiceSession(['alpha']);
   const before = ctx.S.settings.candidate.harnesses.slice();
   apply(ctx, { type: 'settings-open-chooser', path: 'harnesses' });
   apply(ctx, { type: 'settings-chooser-toggle' });
@@ -336,7 +345,7 @@ test('the chooser can produce an empty list, and Escape discards it entirely', (
 });
 
 test('the chooser cursor is clamped to the option list', () => {
-  const ctx = session({});
+  const ctx = choiceSession(['alpha']);
   apply(ctx, { type: 'settings-open-chooser', path: 'harnesses' });
   apply(ctx, { type: 'settings-chooser-move', delta: 99 });
   assert.equal(ctx.S.settings.chooser.index, 2);
@@ -363,16 +372,14 @@ test('an integer scalar-list coerces its elements to numbers', () => {
   assert.deepEqual(configLib.getAtPath(ctx.S.settings.candidate, 'ui.breakpoints'), [375, 1024, 1440]);
 });
 
-test('a nested provider model is editable like any other string', () => {
-  const cfg = Object.assign({}, HELIO_CONFIG, {
-    providers: { ollama: { baseUrl: 'http://127.0.0.1:11434', harnesses: [], models: { executor: 'old:7b' } } },
-  });
+test('a nested per-role model is editable like any other string', () => {
+  const cfg = Object.assign({}, HELIO_CONFIG, { models: { 'claude-code': { executor: 'haiku' } } });
   const ctx = session({ config: cfg });
-  apply(ctx, { type: 'settings-open-field-prompt', path: 'providers.ollama.models.executor' });
-  assert.equal(ctx.S.settings.prompt.value, 'old:7b');
-  ctx.S.settings.prompt.value = 'qwen3-coder:30b';
+  apply(ctx, { type: 'settings-open-field-prompt', path: 'models.claude-code.executor' });
+  assert.equal(ctx.S.settings.prompt.value, 'haiku');
+  ctx.S.settings.prompt.value = 'opus';
   apply(ctx, { type: 'settings-commit-prompt' });
-  assert.equal(configLib.getAtPath(ctx.S.settings.candidate, 'providers.ollama.models.executor'), 'qwen3-coder:30b');
+  assert.equal(configLib.getAtPath(ctx.S.settings.candidate, 'models.claude-code.executor'), 'opus');
 });
 
 test('the chooser owns every keystroke while open, and advertises its own keys', () => {

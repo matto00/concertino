@@ -4,15 +4,14 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { emitClaude, emitCodex, emitOpencode, copyAssets, mergeCostHookSettings, writeRenderManifest, readRenderedList } = require('../lib/cli/emit');
+const { emitClaude, copyAssets, mergeCostHookSettings, writeRenderManifest } = require('../lib/cli/emit');
 const { withDefaults } = require('../lib/config');
 const { mkTmpDir } = require('./support/tmp');
 
 // CON-98, design.md Decision 4/6, tasks.md 7.4: `concertino-address-failure.md`
-// is written for claude-code and NOT for codex/opencode — the equivalent unit
-// test called for in place of a full `concertino sync` shell test, following
-// the same fixture (config/examples/generic.json) sync-core-resolution.test.sh
-// uses for its own throwaway "project" runs.
+// is written — a unit test in place of a full `concertino sync` shell test,
+// following the same fixture (config/examples/generic.json)
+// sync-core-resolution.test.sh uses for its own throwaway "project" runs.
 
 const REPO = path.resolve(__dirname, '..');
 const CORE = path.join(REPO, 'core');
@@ -37,7 +36,7 @@ function silently(fn) {
 
 test('emitClaude writes .claude/commands/concertino-address-failure.md, resolving {{project}}/{{idExample}}', () => {
   const out = tmpOut();
-  const c = baseConfig({ harnesses: ['claude-code'], project: { name: 'acme', baseBranch: 'main' }, ticketProvider: { kind: 'github', idExample: '#42' } });
+  const c = baseConfig({ project: { name: 'acme', baseBranch: 'main' }, ticketProvider: { kind: 'github', idExample: '#42' } });
   silently(() => emitClaude(c, out, CORE, false));
 
   const p = path.join(out, '.claude', 'commands', 'concertino-address-failure.md');
@@ -50,31 +49,6 @@ test('emitClaude writes .claude/commands/concertino-address-failure.md, resolvin
   // The ordinary /concertino-deliver command must still be written unchanged
   // — this is additive, not a replacement.
   assert.ok(fs.existsSync(path.join(out, '.claude', 'commands', 'concertino-deliver.md')));
-});
-
-test('emitCodex writes no equivalent address-failure prompt file', () => {
-  const out = tmpOut();
-  const c = baseConfig({ harnesses: ['codex'] });
-  silently(() => emitCodex(c, out, CORE, false));
-
-  assert.ok(fs.existsSync(path.join(out, '.codex', 'prompts', 'concertino-deliver.md')),
-    'the ordinary codex prompt should still be written');
-  assert.equal(fs.existsSync(path.join(out, '.codex', 'prompts', 'concertino-address-failure.md')), false);
-  // Defensive: no address-failure anything anywhere under .codex/.
-  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-  const codexFiles = fs.existsSync(path.join(out, '.codex')) ? walk(path.join(out, '.codex')) : [];
-  assert.ok(!codexFiles.some((f) => f.includes('address-failure')));
-});
-
-test('emitOpencode writes no equivalent address-failure prompt file', () => {
-  const out = tmpOut();
-  const c = baseConfig({ harnesses: ['opencode'] });
-  silently(() => emitOpencode(c, out, CORE, false));
-
-  assert.ok(fs.existsSync(path.join(out, '.opencode', 'commands', 'concertino-deliver.md')),
-    'the ordinary opencode command should still be written');
-  assert.equal(fs.existsSync(path.join(out, '.opencode', 'commands', 'concertino-address-failure.md')), false);
 });
 
 // track-per-run-cost-spend, tasks.md 1.3: copyAssets() (lib/cli/emit.js)
@@ -185,24 +159,6 @@ test('writeRenderManifest records rendered paths relative to out, plus itself', 
   ]);
   assert.equal(typeof onDisk.digest, 'string');
   assert.ok(onDisk.files['cleanup.sh']);
-  assert.deepEqual(readRenderedList(out), onDisk.rendered);
-});
-
-// A `sync --harness` narrowed render carries over earlier entries that still
-// exist, and drops ones whose file is gone.
-test('writeRenderManifest carries over earlier entries that still exist on disk', () => {
-  const out = tmpOut();
-  silently(() => copyAssets(out, CORE, false, true));
-  const agent = path.join(out, '.claude', 'agents', 'concertino-executor.md');
-  fs.mkdirSync(path.dirname(agent), { recursive: true });
-  fs.writeFileSync(agent, 'x');
-  silently(() => writeRenderManifest(out, [path.join(out, 'AGENTS.md')],
-    ['.claude/agents/concertino-executor.md', '.claude/agents/concertino-gone.md']));
-  assert.deepEqual(readRenderedList(out), [
-    '.claude/agents/concertino-executor.md',
-    'AGENTS.md',
-    'scripts/concertino/.instrumentation-manifest.json',
-  ]);
 });
 
 // track-per-run-cost-spend, tasks.md 2.2/design.md Decision 1/3:
@@ -263,7 +219,6 @@ test('mergeCostHookSettings: re-running does not duplicate the hook entry', () =
 test('emitClaude wires both mergeAgentMergeSettings and mergeCostHookSettings into the same settings.json', () => {
   const out = tmpOut();
   const c = baseConfig({
-    harnesses: ['claude-code'],
     agentMerge: { enabled: true, mergeMethod: 'squash' },
     costTracking: { enabled: true },
   });
@@ -276,8 +231,8 @@ test('emitClaude wires both mergeAgentMergeSettings and mergeCostHookSettings in
 
 // ---------------------------------------------------------------------------
 // CON-236: the merge script rule. Sync adds exactly one new rule,
-// `Bash(scripts/concertino/merge-pr.sh:*)`, with agent-merge on and claude-code
-// a harness; with agent-merge off it removes that one string and nothing else.
+// `Bash(scripts/concertino/merge-pr.sh:*)`, with agent-merge on; with
+// agent-merge off it removes that one string and nothing else.
 // ---------------------------------------------------------------------------
 const { spawnSync } = require('node:child_process');
 const { mergeAgentMergeSettings, planClaudeSettings } = require('../lib/cli/claude-settings');
@@ -291,7 +246,7 @@ function writeSettings(out, obj, raw) {
 function settingsText(out) { return fs.readFileSync(path.join(out, '.claude', 'settings.json'), 'utf8'); }
 // The agent guard (CON-261) also writes settings.json; off here so only the merge rules are in play.
 // Usage tracking is off so these see the merge rules alone.
-function mergeOn(on) { return baseConfig({ harnesses: ['claude-code'], agentGuard: { enabled: false }, costTracking: { enabled: false, tokens: false }, agentMerge: { enabled: on, mergeMethod: 'squash' } }); }
+function mergeOn(on) { return baseConfig({ agentGuard: { enabled: false }, costTracking: { enabled: false, tokens: false }, agentMerge: { enabled: on, mergeMethod: 'squash' } }); }
 
 test('CON-236 P1: agent-merge on adds all three rules, the merge script rule among them', () => {
   const out = tmpOut();
@@ -306,20 +261,6 @@ test('CON-236 P1: syncing twice does not duplicate the rule', () => {
   silently(() => emitClaude(mergeOn(true), out, CORE, false));
   silently(() => emitClaude(mergeOn(true), out, CORE, false));
   assert.equal(readSettings(out).permissions.allow.filter((r) => r === MERGE_RULE).length, 1);
-});
-
-test('CON-236 P1: agent-merge on without claude-code writes no settings.json', () => {
-  const out = tmpOut();
-  const cfg = path.join(out, 'cfg.json');
-  const raw = JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'examples', 'generic.json'), 'utf8'));
-  raw.harnesses = ['codex'];
-  raw.agentMerge = { enabled: true, mergeMethod: 'squash' };
-  fs.writeFileSync(cfg, JSON.stringify(raw));
-  const proj = tmpOut();
-  const r = spawnSync(process.execPath, [path.join(REPO, 'bin', 'concertino'), 'sync', '--out=' + proj, '--config=' + cfg], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(fs.existsSync(path.join(proj, '.claude', 'settings.json')), false);
-  assert.ok(fs.existsSync(path.join(proj, 'scripts', 'concertino')), 'the sync itself ran');
 });
 
 test('CON-236 P4: agent-merge off removes exactly the merge script rule and nothing else', () => {

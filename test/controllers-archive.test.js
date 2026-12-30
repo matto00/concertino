@@ -8,7 +8,6 @@ function ctx(over) {
     mode: 'fleet',
     runs: [],
     archiveQuery: null,
-    archiveHarnessFilter: null,
     archiveDateFrom: null,
     archiveDateTo: null,
     archiveSelected: 0,
@@ -27,7 +26,7 @@ const apply = (c, action) => archiveCtl.handle(action, c);
 
 function run(over) {
   return Object.assign({
-    ticket: 'CON-1', changeName: 'a change', harness: 'claude-code',
+    ticket: 'CON-1', changeName: 'a change',
     status: 'done', startedAt: Date.UTC(2026, 6, 1),
   }, over);
 }
@@ -37,7 +36,6 @@ function run(over) {
 test('open-archive resets every archive* field to its default and sets mode', () => {
   const c = ctx();
   c.S.archiveQuery = 'stale';
-  c.S.archiveHarnessFilter = 'codex';
   c.S.archiveDateFrom = 1000;
   c.S.archiveDateTo = 2000;
   c.S.archiveSelected = 5;
@@ -45,7 +43,6 @@ test('open-archive resets every archive* field to its default and sets mode', ()
   c.S.archiveDatePrompt = { bound: 'dateFrom', value: 'x', error: 'y' };
   assert.equal(apply(c, { type: 'open-archive' }), true);
   assert.equal(c.S.archiveQuery, null);
-  assert.equal(c.S.archiveHarnessFilter, null);
   assert.equal(c.S.archiveDateFrom, null);
   assert.equal(c.S.archiveDateTo, null);
   assert.equal(c.S.archiveSelected, 0);
@@ -59,8 +56,6 @@ test('open-archive resets every archive* field to its default and sets mode', ()
 test('archive-focus-next cycles forward through the fixed order, wrapping at the end', () => {
   const c = ctx();
   c.S.archiveFocus = 'query';
-  apply(c, { type: 'archive-focus-next' });
-  assert.equal(c.S.archiveFocus, 'harness');
   apply(c, { type: 'archive-focus-next' });
   assert.equal(c.S.archiveFocus, 'dateFrom');
   apply(c, { type: 'archive-focus-next' });
@@ -105,31 +100,6 @@ test('query typing/backspace clamps archiveSelected back into range of the newly
   apply(c, { type: 'archive-query-type', char: 'h' });
   // "match" narrows the list to exactly CON-1 — a stale cursor of 1 must clamp to 0.
   assert.equal(c.S.archiveSelected, 0);
-});
-
-// --- harness cycling ---------------------------------------------------
-
-test('cycle-archive-harness advances through the observed values and wraps to "any"', () => {
-  const c = ctx();
-  c.S.runs = [run({ harness: 'claude-code' }), run({ harness: 'codex' })];
-  assert.equal(c.S.archiveHarnessFilter, null);
-  apply(c, { type: 'cycle-archive-harness' });
-  assert.equal(c.S.archiveHarnessFilter, 'claude-code');
-  apply(c, { type: 'cycle-archive-harness' });
-  assert.equal(c.S.archiveHarnessFilter, 'codex');
-  apply(c, { type: 'cycle-archive-harness' });
-  assert.equal(c.S.archiveHarnessFilter, null);
-});
-
-test('cycle-archive-harness recomputes the observed set fresh each time (not fixed at open time)', () => {
-  const c = ctx();
-  c.S.runs = [run({ harness: 'claude-code' })];
-  apply(c, { type: 'cycle-archive-harness' });
-  assert.equal(c.S.archiveHarnessFilter, 'claude-code');
-  // A second harness appears mid-session (a new run started with it).
-  c.S.runs.push(run({ ticket: 'CON-2', harness: 'codex' }));
-  apply(c, { type: 'cycle-archive-harness' });
-  assert.equal(c.S.archiveHarnessFilter, 'codex');
 });
 
 // --- date prompt: open/type/backspace/cancel --------------------------------

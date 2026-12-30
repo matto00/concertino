@@ -1,7 +1,4 @@
 {
-  "harnesses": [
-    "claude-code"
-  ],
   "project": {
     "name": "concertino",
     "baseBranch": "main"

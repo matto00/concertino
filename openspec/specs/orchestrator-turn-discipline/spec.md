@@ -1,7 +1,7 @@
 # orchestrator-turn-discipline Specification
 
 ## Purpose
-Defines the orchestrator role's turn-boundary contract: it must never return control while a sub-agent it spawned is outstanding, why that is harmless at the top level but fatal when the orchestrator itself runs as a sub-agent, and where each harness (Claude Code, Codex) states and handles that constraint.
+Defines the orchestrator role's turn-boundary contract: it must never return control while a sub-agent it spawned is outstanding, why that is harmless at the top level but fatal when the orchestrator itself runs as a sub-agent, and where the role states and handles that constraint.
 ## Requirements
 ### Requirement: The orchestrator role states the top-level-vs-sub-agent turn distinction, explained rather than asserted
 `core/roles/orchestrator.md`'s harness-resume guidance SHALL explain, not merely
@@ -65,40 +65,6 @@ skeptic-verdict file), or escalate — rather than leaving that case undefined.
   inline
 - **THEN** the role instructs it to poll for the sub-agent's expected
   artefact (or escalate) rather than returning control speculatively
-
-### Requirement: The Codex adapter is checked for the same gap and the finding is recorded
-The Codex adapter SHALL be checked for the same never-end-your-turn gap
-(`adapters/codex/header.md`, `adapters/codex/prompt.md`, and the codex branch
-of the rendered harness-resume text). Since the default Codex flow runs every
-role sequentially in a single thread with no spawn/suspend boundary, the
-adapter SHALL document that this is why the default flow does not reproduce
-the gap, while also documenting the one place an equivalent risk could still
-appear: the optional worker-dispatch path (`.codex/agents/*.toml` +
-`spawn_agents_on_csv`) described in `docs/harness-capabilities.md`, which
-carries the identical risk if a dispatching thread returns before the
-dispatched worker reports its result.
-
-#### Scenario: A Codex-path reader understands both why the default flow is safe and where the risk still exists
-- **WHEN** a reader reviews the Codex adapter's flow description
-- **THEN** it states plainly why the sequential single-thread default cannot
-  hit the CON-10 failure mode, and separately calls out that the optional
-  worker-dispatch path carries the same risk as Claude Code's sub-agent
-  dispatch if used
-
-### Requirement: `docs/harness-capabilities.md` records the turn-discipline constraint as a harness-behavior fact
-`docs/harness-capabilities.md` SHALL document the never-end-your-turn
-constraint as a fact about harness behavior (alongside the existing
-capability matrix and Codex degraded-flow notes), distinguishing the
-top-level-session case from the nested-sub-agent case, rather than leaving it
-only as an instruction inside `core/roles/orchestrator.md`.
-
-#### Scenario: The capabilities doc names the constraint independently of the role file
-- **WHEN** a reader consults `docs/harness-capabilities.md` to understand
-  Claude Code vs. Codex behavior differences
-- **THEN** they find a section stating that a suspended agent cannot resume
-  itself, that its children do not survive its turn ending, and that this
-  makes waiting free for a top-level session but fatal for the same role
-  dispatched as a sub-agent
 
 ### Requirement: The orchestrator role defines precisely when Phase 4 is genuinely complete
 `core/roles/orchestrator.md` SHALL state a precise, three-part definition of
@@ -255,23 +221,20 @@ harness** (concretely: `harnessResume`, `ticketProvider`, `specScaffold`,
 `specArtifacts`, `standaloneTicket`, `specArchive`,
 `agentMergePermissionCheck`, `hygiene`, per `lib/cli/render.js`'s `block()`
 function). This audit SHALL
-check, across the source file and each interpolated block's Claude-branch
-text, at minimum: `notif`, `report back`, `let me know`, `will send`, `wait
+check, across the source file and each interpolated block's text, at
+minimum: `notif`, `report back`, `let me know`, `will send`, `wait
 for it to`, the bare stem `wait`/`waiting`, `whenever it arrives`, `will
 receive`, `costs nothing`, `free at the top level`, and `persists`. Any such
 language found SHALL be corrected in place, without removing the document's
 accurate mechanical explanations of why waiting is fatal for a nested
 sub-agent (those explanations describe the *absence* of a wake signal, and
-are not themselves implying-notification language). The Codex/OpenCode
-branches of these same blocks, and `adapters/codex/header.md`, are out of
-scope (CON-135).
+are not themselves implying-notification language).
 
 #### Scenario: No sentence implies a notification will arrive unprompted
 - **WHEN** the rendered orchestrator role document — source
   `core/roles/orchestrator.md` **plus its interpolated `{{block:...}}`
-  templates' Claude-branch text** (per the enumeration above) — is read
-  end-to-end, as it is actually assembled by `concertino sync` for the
-  Claude Code harness
+  templates' text** (per the enumeration above) — is read end-to-end, as it
+  is actually assembled by `concertino sync`
 - **THEN** no sentence, in either the source text or any interpolated
   block's text, states or implies that the orchestrator will be notified,
   alerted, or woken automatically when a spawned sub-agent completes, other

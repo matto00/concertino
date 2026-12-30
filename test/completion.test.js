@@ -23,10 +23,10 @@ test('fish completion: prune offers --dry-run', () => {
   assert.match(out, /__fish_seen_subcommand_from prune" -l dry-run/);
 });
 
-test('fish completion: eject offers --role (five role names) and --harness', () => {
+test('fish completion: eject offers --role (five role names)', () => {
   const out = runCompletion('fish');
   assert.match(out, /__fish_seen_subcommand_from eject" -l role -r -a "orchestrator executor evaluator skeptic auditor"/);
-  assert.match(out, /__fish_seen_subcommand_from eject" -l harness -r -a "claude-code codex opencode"/);
+  assert.doesNotMatch(out, /-l harness/);
 });
 
 test('fish completion: migrate offers --dry-run', () => {
@@ -52,8 +52,7 @@ test('fish completion: watch needs no new -n scoped block (already global)', () 
 test('fish completion: pre-existing sync/diff/init/gates/completion entries unchanged', () => {
   const out = runCompletion('fish');
   assert.match(out, /__fish_seen_subcommand_from sync update" -l dry-run/);
-  assert.match(out, /__fish_seen_subcommand_from sync diff" {3}-l harness -r -d "claude-code,codex,opencode"/);
-  assert.match(out, /__fish_seen_subcommand_from init" -l example -r -d "helio, generic, or opencode-ollama"/);
+  assert.match(out, /__fish_seen_subcommand_from init" -l example -r -d "helio or generic"/);
   assert.match(out, /__fish_seen_subcommand_from init" -l yes -d "Non-interactive defaults"/);
   assert.match(out, /__fish_seen_subcommand_from gates" -l run -r -d "Gate name"/);
   assert.match(out, /__fish_seen_subcommand_from completion" -a "fish zsh bash" -d "Shell"/);
@@ -66,9 +65,9 @@ test('zsh completion: prune offers --dry-run', () => {
   assert.match(out, /prune\) _arguments "--dry-run\[preview without writing\]" ;;/);
 });
 
-test('zsh completion: eject offers --role (five role names) and --harness', () => {
+test('zsh completion: eject offers --role (five role names)', () => {
   const out = runCompletion('zsh');
-  assert.match(out, /eject\) _arguments "--role=\[agent role\]:role:\(orchestrator executor evaluator skeptic auditor\)" "--harness=\[target harness\]:harness:\(claude-code codex opencode\)" ;;/);
+  assert.match(out, /eject\) _arguments "--role=\[agent role\]:role:\(orchestrator executor evaluator skeptic auditor\)" ;;/);
 });
 
 test('zsh completion: migrate offers --dry-run', () => {
@@ -94,10 +93,10 @@ test('zsh completion: report keeps its report list and --out as separate words',
 
 test('zsh completion: pre-existing sync/diff/init/gates/completion entries unchanged', () => {
   const out = runCompletion('zsh');
-  assert.match(out, /sync\|update\) _arguments "--dry-run\[preview without writing\]" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" "--harness=\[harnesses\]:harness:\(claude-code codex opencode\)" ;;/);
-  assert.match(out, /diff\) _arguments "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" "--harness=\[harnesses\]:harness:\(claude-code codex opencode\)" ;;/);
+  assert.match(out, /sync\|update\) _arguments "--dry-run\[preview without writing\]" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
+  assert.match(out, /diff\) _arguments "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
   assert.match(out, /validate\|doctor\|upgrade\) _arguments "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
-  assert.match(out, /init\) _arguments "--out=\[project root\]:dir:_files -\/" "--example=\[profile\]:ex:\(helio generic opencode-ollama\)" "--yes\[use defaults\]" ;;/);
+  assert.match(out, /init\) _arguments "--out=\[project root\]:dir:_files -\/" "--example=\[profile\]:ex:\(helio generic\)" "--yes\[use defaults\]" ;;/);
   assert.match(out, /gates\) _arguments "--run=\[gate name\]:gate:" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
   assert.match(out, /completion\) _arguments ":shell:\(fish zsh bash\)" ;;/);
 });
@@ -106,7 +105,7 @@ test('zsh completion: pre-existing sync/diff/init/gates/completion entries uncha
 
 test('bash completion: --role and --sub/--total are in the flag-name catch-all', () => {
   const out = runCompletion('bash');
-  assert.match(out, /compgen -W "--out --config --dry-run --harness --run --yes --example --role --sub --total --escalation-id"/);
+  assert.match(out, /compgen -W "--out --config --dry-run --run--yes --example --role --sub --total --escalation-id"/);
 });
 
 test('bash completion: --role completes the five role names', () => {
@@ -124,10 +123,9 @@ test('bash completion: --dry-run already generic for prune/migrate (no change ne
   assert.match(out, /--dry-run/);
 });
 
-test('bash completion: pre-existing --harness/--example/--run/completion entries unchanged', () => {
+test('bash completion: pre-existing --example/--run/completion entries unchanged', () => {
   const out = runCompletion('bash');
-  assert.match(out, /--harness\) {2}COMPREPLY=\(\$\(compgen -W "claude-code codex opencode" -- "\$cur"\)\) ;;/);
-  assert.match(out, /--example\) {2}COMPREPLY=\(\$\(compgen -W "helio generic opencode-ollama" -- "\$cur"\)\) ;;/);
+  assert.match(out, /--example\) {2}COMPREPLY=\(\$\(compgen -W "helio generic" -- "\$cur"\)\) ;;/);
   assert.match(out, /--run\) {6}COMPREPLY=\(\) ;;/);
   assert.match(out, /completion\) COMPREPLY=\(\$\(compgen -W "fish zsh bash" -- "\$cur"\)\) ;;/);
 });

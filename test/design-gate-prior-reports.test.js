@@ -14,12 +14,10 @@ const BIN = path.join(REPO, 'bin', 'concertino');
 const EXAMPLE = path.join(REPO, 'config', 'examples', 'generic.json');
 const ROLE_PATH = {
   'claude-code': (role) => `.claude/agents/concertino-${role}.md`,
-  codex: (role) => `.codex/roles/concertino-${role}.md`,
-  opencode: (role) => `.opencode/agents/concertino-${role}.md`,
 };
 
 const out = mkTmpDir('concertino-prior-reports-');
-const config = Object.assign(JSON.parse(fs.readFileSync(EXAMPLE, 'utf8')), { harnesses: Object.keys(ROLE_PATH) });
+const config = JSON.parse(fs.readFileSync(EXAMPLE, 'utf8'));
 const configFile = path.join(out, 'concertino.config.json');
 fs.writeFileSync(configFile, JSON.stringify(config));
 const synced = spawnSync(process.execPath, [BIN, 'sync', '--out=' + out, '--config=' + configFile], { encoding: 'utf8' });

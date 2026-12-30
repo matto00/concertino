@@ -67,7 +67,7 @@ const apply = (c, action) => fleetCtl.handle(action, c);
 
 function run(over) {
   return Object.assign({
-    ticket: 'HEL-9', status: 'failed', harness: 'claude-code',
+    ticket: 'HEL-9', status: 'failed',
     // CON-110: a NEEDS YOU/RUNNING row's own 2-line renderRun (unlike FAILED/
     // DONE's 1-line renderFinishedRow) reads these — omitted fields crash
     // window.js's sectionNaturalHeight, which submit-search's own
@@ -79,7 +79,7 @@ function run(over) {
 
 // --- 'address-failure' ------------------------------------------------------
 
-test('address-failure on a claude-code run spawns via submitTicket with the address-failure command', () => {
+test('address-failure on a failed run spawns via submitTicket with the address-failure command', () => {
   const calls = [];
   const c = ctx({
     deps: {
@@ -97,14 +97,15 @@ test('address-failure on a claude-code run spawns via submitTicket with the addr
   assert.equal(c.S.addressFailureNotice, null);
 });
 
-test('address-failure on a non-claude-code run shows an inline notice instead of spawning', () => {
+test('address-failure is offered for a new run, which records no harness', () => {
   const calls = [];
   const c = ctx({ deps: { submitTicket: (...args) => { calls.push(args); return { spawned: true, error: null }; }, writeOverrideEvent: () => {} } });
-  c.S.runs = [run({ harness: 'codex' })];
+  const fresh = run({});
+  assert.equal('harness' in fresh, false);
+  c.S.runs = [fresh];
   assert.equal(apply(c, { type: 'address-failure', ticket: 'HEL-9' }), true);
-  assert.equal(calls.length, 0, 'no tmux window should be created or replaced');
-  assert.match(c.S.addressFailureNotice, /codex/);
-  assert.match(c.S.addressFailureNotice, /not.*available|isn't available/);
+  assert.equal(calls.length, 1);
+  assert.equal(c.S.addressFailureNotice, null);
 });
 
 test('address-failure re-resolves the run fresh from S.runs — a stale/vanished ticket is a no-op', () => {
@@ -488,17 +489,6 @@ test('confirm-bulk-address: partial failure (a spawn error) is reported per-row,
   assert.equal(byTicket['HEL-1'].ok, true);
   assert.equal(byTicket['HEL-2'].ok, false);
   assert.match(byTicket['HEL-2'].error, /tmux window creation error/);
-});
-
-test('confirm-bulk-address: a non-claude-code ticket in the batch is reported ok:false with that reason', () => {
-  const calls = [];
-  const c = ctx({ deps: { submitTicket: (...a) => { calls.push(a); return { spawned: true }; }, writeOverrideEvent: () => {}, queue, queueCache: { write: () => {} } } });
-  c.S.runs = [run({ ticket: 'HEL-1', harness: 'codex' })];
-  c.S.bulkConfirm = { section: 'failed', kind: 'address', tickets: ['HEL-1'] };
-  assert.equal(apply(c, { type: 'confirm-bulk-address' }), true);
-  assert.equal(calls.length, 0, 'no tmux window created for a non-claude-code ticket');
-  assert.equal(c.S.bulkResult.results[0].ok, false);
-  assert.match(c.S.bulkResult.results[0].error, /codex/);
 });
 
 test('confirm-bulk-address clears bulkConfirm and multiSelect.failed', () => {

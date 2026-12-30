@@ -16,7 +16,7 @@ const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 function run(over) {
   return Object.assign({
     ticket: 'HEL-1', project: 'helio', changeName: 'a-change', branch: null,
-    worktree: null, devPort: null, backendPort: null, harness: null, model: null,
+    worktree: null, devPort: null, backendPort: null, model: null,
     phase: null, cycle: null, gates: [], lastVerdict: null, escalation: null,
     escalationStale: false, events: [], startedAt: null, endedAt: null,
     endStatus: null, elapsedMs: 60000, window: { alive: true, idleMs: 0 },
@@ -971,51 +971,6 @@ test('metricsFor.gateRates computes each gate\'s pass-rate from the latest per-r
   assert.ok(!('phase:servers' in m.gateRates), 'a gate no run ever reported must be omitted, not 0%');
 });
 
-test('metricsFor.harnessBreakdown has one entry for a single-harness fleet', () => {
-  const m = metricsFor([
-    run({ ticket: 'HEL-1', harness: 'claude-code', status: 'done', endedAt: 1000, elapsedMs: 60000 }),
-    run({ ticket: 'HEL-2', harness: 'claude-code', status: 'done', endedAt: 2000, elapsedMs: 120000 }),
-  ], 1000000);
-  assert.equal(m.harnessBreakdown.length, 1);
-  assert.equal(m.harnessBreakdown[0].harness, 'claude-code');
-  assert.deepEqual(m.harnessBreakdown[0].rate, { rate: 1, done: 2, total: 2 });
-  assert.equal(m.harnessBreakdown[0].avgMs, 90000);
-});
-
-test('metricsFor.harnessBreakdown has one entry per distinct harness, each scoped to its own runs', () => {
-  const m = metricsFor([
-    run({ ticket: 'HEL-1', harness: 'claude-code', status: 'done', endedAt: 1000, elapsedMs: 60000 }),
-    run({ ticket: 'HEL-2', harness: 'claude-code', status: 'failed', endedAt: 2000 }),
-    run({ ticket: 'HEL-3', harness: 'codex', status: 'done', endedAt: 3000, elapsedMs: 300000 }),
-  ], 1000000);
-  assert.equal(m.harnessBreakdown.length, 2);
-  const cc = m.harnessBreakdown.find((e) => e.harness === 'claude-code');
-  const codex = m.harnessBreakdown.find((e) => e.harness === 'codex');
-  assert.deepEqual(cc.rate, { rate: 0.5, done: 1, total: 2 });
-  assert.equal(cc.avgMs, 60000);
-  assert.deepEqual(codex.rate, { rate: 1, done: 1, total: 1 });
-  assert.equal(codex.avgMs, 300000);
-});
-
-test('metricsFor.harnessBreakdown excludes runs with no recorded harness', () => {
-  const m = metricsFor([
-    run({ ticket: 'HEL-1', harness: 'claude-code', status: 'done', endedAt: 1000, elapsedMs: 60000 }),
-    run({ ticket: 'HEL-2', harness: null, status: 'done', endedAt: 2000, elapsedMs: 60000 }),
-  ], 1000000);
-  assert.equal(m.harnessBreakdown.length, 1);
-  assert.equal(m.harnessBreakdown[0].harness, 'claude-code');
-  assert.equal(m.harnessBreakdown[0].rate.total, 1, 'the harness-less run must not be counted');
-});
-
-test('metricsFor.harnessBreakdown gives a harness with only in-flight runs an n/a-shaped entry, not a missing one', () => {
-  const m = metricsFor([
-    run({ ticket: 'HEL-1', harness: 'claude-code', status: 'running' }),
-  ], 1000000);
-  assert.equal(m.harnessBreakdown.length, 1);
-  assert.deepEqual(m.harnessBreakdown[0].rate, { rate: null, done: 0, total: 0 });
-  assert.equal(m.harnessBreakdown[0].avgMs, null);
-});
-
 test('metricsFor.modelBreakdown has one entry for a single-model fleet', () => {
   const m = metricsFor([
     run({ ticket: 'HEL-1', model: 'sonnet-5', status: 'done', endedAt: 1000, elapsedMs: 60000 }),
@@ -1191,12 +1146,8 @@ test('metricsColumnLines\' compact tier never renders the multi-row throughput c
   assert.match(lines[2], /throughput \(7d\)/);
 });
 
-test('metricsColumnLines\' multi-row throughput block still leaves "recent escalations" at least 1 row at the documented worst case (contentRows: 14, both breakdown lines present)', () => {
+test('metricsColumnLines\' multi-row throughput block still leaves "recent escalations" at least 1 row at the documented worst case (contentRows: 14, the breakdown line present)', () => {
   const m = metricsFixtureExpanded();
-  m.harnessBreakdown = [
-    { harness: 'claude-code', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 },
-    { harness: 'codex', rate: { rate: 0.5, done: 1, total: 2 }, avgMs: 300000 },
-  ];
   m.modelBreakdown = [
     { model: 'sonnet-5', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 },
     { model: 'gpt-5', rate: { rate: 0.5, done: 1, total: 2 }, avgMs: 300000 },
@@ -1235,28 +1186,13 @@ test('metricsColumnLines\' expanded-tier duration line says "no data yet" with n
   assert.match(durationLine, /no data yet/);
 });
 
-test('metricsColumnLines\' expanded tier renders a "by harness" line when more than one harness is present', () => {
+test('metricsColumnLines\' expanded tier renders no breakdown line for no more than one model', () => {
   const m = metricsFixtureExpanded();
-  m.harnessBreakdown = [
-    { harness: 'claude-code', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 },
-    { harness: 'codex', rate: { rate: 0.5, done: 1, total: 2 }, avgMs: 300000 },
-  ];
-  const lines = metricsColumnLines(m, { cols: 120, contentRows: 20 });
-  const harnessLine = lines.find((l) => l.startsWith('by harness'));
-  assert.ok(harnessLine, 'a "by harness" line must render');
-  assert.match(harnessLine, /claude-code/);
-  assert.match(harnessLine, /codex/);
-});
-
-test('metricsColumnLines\' expanded tier renders identically to today for a single harness and no more than one model', () => {
-  const m = metricsFixtureExpanded();
-  m.harnessBreakdown = [{ harness: 'claude-code', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 }];
   m.modelBreakdown = [];
   const withBreakdown = metricsColumnLines(m, { cols: 90, contentRows: 20 });
   const without = metricsFixtureExpanded();
   const baseline = metricsColumnLines(without, { cols: 90, contentRows: 20 });
-  assert.deepEqual(withBreakdown, baseline, 'a single-harness/no-model fleet must render exactly like today');
-  assert.ok(!withBreakdown.some((l) => l.startsWith('by harness')), 'no "by harness" line for a single harness');
+  assert.deepEqual(withBreakdown, baseline);
   assert.ok(!withBreakdown.some((l) => l.startsWith('by model')), 'no "by model" line with fewer than two models');
 });
 
@@ -1275,17 +1211,13 @@ test('metricsColumnLines\' expanded tier renders a "by model" line when more tha
 
 test('metricsColumnLines\' compact tier never renders a breakdown line, regardless of breakdown contents', () => {
   const m = metricsFixtureExpanded();
-  m.harnessBreakdown = [
-    { harness: 'claude-code', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 },
-    { harness: 'codex', rate: { rate: 0.5, done: 1, total: 2 }, avgMs: 300000 },
-  ];
   m.modelBreakdown = [
     { model: 'sonnet-5', rate: { rate: 1, done: 2, total: 2 }, avgMs: 60000 },
     { model: 'gpt-5', rate: { rate: 0.5, done: 1, total: 2 }, avgMs: 300000 },
   ];
   const lines = metricsColumnLines(m, { cols: 60, contentRows: 40 }); // narrower than 80 -> compact
   assert.equal(lines.length, 5);
-  assert.ok(!lines.some((l) => l.startsWith('by harness') || l.startsWith('by model')));
+  assert.ok(!lines.some((l) => l.startsWith('by model')));
 });
 
 // --- selectable-escalations-list design.md Decisions 2-3: focused/windowed rendering ---
@@ -2996,12 +2928,12 @@ test('the footer advertises a address / d done only when a FAILED section is act
   assert.match(withFailed, /d done/);
 });
 
-// --- CON-98: `a`'s inline notice (non-claude-code harness) -----------------
+// --- CON-98: `a`'s inline notice -------------------------------------------
 
 test('addressFailureNotice renders inline on the fleet screen, following queueNotice\'s own precedent', () => {
   const out = plain(renderFleet([run({})],
-    { ...OPTS, addressFailureNotice: "/concertino-address-failure isn't available for codex yet" }));
-  assert.match(out, /isn't available for codex yet/);
+    { ...OPTS, addressFailureNotice: 'could not start HEL-9: boom' }));
+  assert.match(out, /could not start HEL-9: boom/);
 });
 
 test('no addressFailureNotice line when unset', () => {

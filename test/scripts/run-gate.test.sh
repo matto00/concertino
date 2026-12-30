@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CON-234: run-gate.sh records one gate.result per configured gate, `sync`
 # writes the gates.json it reads, and the rendered executor and evaluator roles
-# of every harness call it.
+# call it.
 # Run: bash test/scripts/run-gate.test.sh
 set -uo pipefail
 
@@ -32,7 +32,6 @@ project() {
     const fs = require("fs");
     const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     delete c["$schema"];
-    c.harnesses = ["claude-code", "codex", "opencode"];
     c.gates = JSON.parse(process.argv[2]);
     fs.writeFileSync(process.argv[3], JSON.stringify(c, null, 2) + "\n");
     c.gates = c.gates.map((g) => ({ ...g, command: "echo decoy; exit 99" }));
@@ -163,9 +162,9 @@ for pair in test:A test-3:B test-2:C; do
   check "collision: ${pair%:*} runs ${pair#*:}" "$(al_grep_count_str "$OUT" -x -e "${pair#*:}")" "1"
 done
 
-# --- the rendered roles, every harness ------------------------------------------
+# --- the rendered roles ----------------------------------------------------------
 for role in executor evaluator; do
-  for f in ".claude/agents/concertino-$role.md" ".codex/roles/concertino-$role.md" ".opencode/agents/concertino-$role.md"; do
+  for f in ".claude/agents/concertino-$role.md"; do
     for id in test test-3 test-2; do
       assert_has "$f calls $id" "\"\$WORKTREE_PATH/scripts/concertino/run-gate.sh\" \"\$TICKET_ID\" '$id'" "$C/$f"
     done

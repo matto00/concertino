@@ -143,3 +143,25 @@ test('back-to-drilldown-from-doc: drillFocus/drillChangesIndex survive the round
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// --- restart-confirmed: the recorded speed goes into a shell command --------
+
+// The command a restart builds for a run whose log records `speed`.
+function restartCommand(speed) {
+  let command = null;
+  drilldownCtl.handle({ type: 'restart-confirmed', ticket: 'CON-1' }, {
+    S: { runs: [{ ticket: 'CON-1', speed }] },
+    cfg: {},
+    launcher: { launchCommand: 'unused', commandFor: (ticket, base) => base },
+    deps: { control: { restartConfirmed: (t, r, s, cmd) => { command = cmd; return { spawned: true }; } } },
+  });
+  return command;
+}
+
+test('restart-confirmed: a recorded speed containing a shell character starts the plain command', () => {
+  assert.equal(restartCommand('fast $(echo INJECTED)'), 'claude "/concertino-deliver {{TICKET}}"');
+});
+
+test('restart-confirmed: a run recorded at fast restarts at fast', () => {
+  assert.equal(restartCommand('fast'), 'claude "/concertino-deliver {{TICKET}} fast"');
+});

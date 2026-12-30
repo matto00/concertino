@@ -94,10 +94,10 @@ test('a freelance claude session is discovered with its pid and cwd', () => {
 
 test('an unreadable cwd never drops the session — it appears with cwd: null', () => {
   const fs = makeFakeFs({
-    502: { comm: 'codex', cwd: undefined, cmdline: ['codex'], exe: '/usr/bin/codex', mtime: new Date(1000), ppid: 1 },
+    502: { comm: 'claude', cwd: undefined, cmdline: ['claude'], exe: '/usr/bin/claude', mtime: new Date(1000), ppid: 1 },
   });
-  const exec = makeFakeExec([], { '/usr/bin/codex': '0.9.0' }, []);
-  const out = discovery.discover({ config: { harnesses: ['codex'] }, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
+  const exec = makeFakeExec([], { '/usr/bin/claude': '0.9.0' }, []);
+  const out = discovery.discover({ config: {}, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
   assert.equal(out.length, 1);
   assert.equal(out[0].cwd, null);
 });
@@ -137,10 +137,10 @@ test('a session inside an unrelated tmux window is labelled with the real sessio
 
 test('a session started outside tmux entirely has no tmux location', () => {
   const fs = makeFakeFs({
-    601: { comm: 'codex', cwd: '/home/dev/x', cmdline: ['codex'], exe: '/usr/bin/codex', mtime: new Date(1000), ppid: 1 },
+    601: { comm: 'claude', cwd: '/home/dev/x', cmdline: ['claude'], exe: '/usr/bin/claude', mtime: new Date(1000), ppid: 1 },
   });
-  const exec = makeFakeExec([], { '/usr/bin/codex': '0.1.0' }, []);
-  const out = discovery.discover({ config: { harnesses: ['codex'] }, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
+  const exec = makeFakeExec([], { '/usr/bin/claude': '0.1.0' }, []);
+  const out = discovery.discover({ config: {}, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
   assert.equal(out[0].tmux, null);
 });
 
@@ -212,19 +212,19 @@ test('version is shown for a successfully probed binary, and a second session on
 test('a failed probe is cached as unknown, and never retried for the same binary path', () => {
   discovery.__resetVersionCacheForTests();
   const fs = makeFakeFs({
-    902: { comm: 'codex', cwd: '/a', cmdline: ['codex'], exe: '/usr/bin/codex', mtime: new Date(1000), ppid: 1 },
+    902: { comm: 'claude', cwd: '/a', cmdline: ['claude'], exe: '/usr/bin/claude', mtime: new Date(1000), ppid: 1 },
   });
   const calls = [];
-  const exec = makeFakeExec([], { '/usr/bin/codex': new Error('ETIMEDOUT') }, calls);
-  const out1 = discovery.discover({ config: { harnesses: ['codex'] }, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
+  const exec = makeFakeExec([], { '/usr/bin/claude': new Error('ETIMEDOUT') }, calls);
+  const out1 = discovery.discover({ config: {}, sessionName: 'concertino', now: 5000, fs, execFileSync: exec });
   assert.equal(out1[0].version, null);
   assert.equal(calls.length, 1);
 
   // A second discover() pass with another session on the same path.
   const fs2 = makeFakeFs({
-    903: { comm: 'codex', cwd: '/b', cmdline: ['codex'], exe: '/usr/bin/codex', mtime: new Date(1000), ppid: 1 },
+    903: { comm: 'claude', cwd: '/b', cmdline: ['claude'], exe: '/usr/bin/claude', mtime: new Date(1000), ppid: 1 },
   });
-  const out2 = discovery.discover({ config: { harnesses: ['codex'] }, sessionName: 'concertino', now: 5000, fs: fs2, execFileSync: exec });
+  const out2 = discovery.discover({ config: {}, sessionName: 'concertino', now: 5000, fs: fs2, execFileSync: exec });
   assert.equal(out2[0].version, null);
   assert.equal(calls.length, 1, 'the failed probe must not be retried on a later poll');
 });
@@ -254,10 +254,10 @@ test('discover() never throws when tmux is not installed, and still returns the 
   assert.equal(out[0].tmux, null);
 });
 
-test('configuredBinaries maps a configured harness through cliLabel and always includes the extras', () => {
-  const bins = discovery.configuredBinaries({ harnesses: ['claude-code', 'codex'] });
-  assert.ok(bins.has('claude'), 'claude-code maps to the CLI binary label "claude"');
-  assert.ok(bins.has('codex'));
+test('configuredBinaries is claude plus the extras', () => {
+  const bins = discovery.configuredBinaries();
+  assert.ok(bins.has('claude'));
+  assert.equal(bins.size, 4);
   assert.ok(bins.has('hermes'));
   assert.ok(bins.has('copilot'));
   assert.ok(bins.has('qwen'));

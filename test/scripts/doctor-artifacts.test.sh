@@ -58,7 +58,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK" "$CON181_SCRATCH_TMPDIR"' EXIT
 OUT="$WORK/doctor.txt"
 
-# Stub the harness CLIs generic.json declares (currently just claude-code) so
+# Stub the claude CLI so
 # doctor's `claude --version` checks pass regardless of what's installed on
 # the machine running this test. Those checks are about CLI availability, not
 # artifact drift — the "action required"/"concertino sync" assertions below
@@ -67,10 +67,8 @@ OUT="$WORK/doctor.txt"
 # normally has at least `claude`), for a reason unrelated to what's tested.
 STUBBIN="$WORK/stubbin"
 mkdir -p "$STUBBIN"
-for cli in claude codex opencode; do
-  printf '#!/bin/sh\necho "%s stub 0.0.0"\n' "$cli" > "$STUBBIN/$cli"
-  chmod +x "$STUBBIN/$cli"
-done
+printf '#!/bin/sh\necho "claude stub 0.0.0"\n' > "$STUBBIN/claude"
+chmod +x "$STUBBIN/claude"
 PATH="$STUBBIN:$PATH"
 
 # A throwaway project, synced from the example config, then given a config of

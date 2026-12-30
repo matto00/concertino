@@ -5,20 +5,12 @@ Let a delivery that has already cleared the design gate, the evaluation loop, an
 
 ## Requirements
 
-### Requirement: A fifth cold auditor role ships with the ensemble on both harnesses
-Concertino SHALL ship a fifth agent role, `auditor`, alongside the existing orchestrator/executor/evaluator/skeptic, rendered into both the Claude Code and Codex adapters. The auditor SHALL be cold by construction: every invocation is a fresh spawn, never a warm resume, matching the skeptic's posture.
+### Requirement: A fifth cold auditor role ships with the ensemble
+Concertino SHALL ship a fifth agent role, `auditor`, alongside the existing orchestrator/executor/evaluator/skeptic, rendered for Claude Code. The auditor SHALL be cold by construction: every invocation is a fresh spawn, never a warm resume, matching the skeptic's posture.
 
 #### Scenario: Auditor role file exists and is rendered for Claude Code
-- **WHEN** `concertino sync` runs for a project with `harnesses` including `claude-code`
+- **WHEN** `concertino sync` runs
 - **THEN** `.claude/agents/concertino-auditor.md` is written with its own `tools:` frontmatter (not identical to the skeptic's or evaluator's UI-tool grant) and its own `model:` resolved from `models.auditor`
-
-#### Scenario: Auditor role is documented in the Codex sequential flow
-- **WHEN** `concertino sync` runs for a project with `harnesses` including `codex`
-- **THEN** the rendered `AGENTS.md` contains a `## Role: Auditor` section, and `.codex/prompts/concertino-deliver.md` describes a sequential stage for the auditor after the final skeptic gate
-
-#### Scenario: Auditor is available as an optional Codex worker
-- **WHEN** `concertino sync` runs for a project with `harnesses` including `codex`
-- **THEN** `.codex/agents/concertino-auditor.toml` is written, matching the optional worker-dispatch pattern already used for the executor and evaluator
 
 #### Scenario: doctor and diff report the auditor's rendered files
 - **WHEN** `concertino doctor` or `concertino diff` runs after a sync that included the auditor
@@ -86,11 +78,11 @@ When the auditor merges a PR, and when the orchestrator subsequently runs Phase 
 
 ### Requirement: `concertino sync` maintains the Claude Code permission grant agent-merge needs
 
-`concertino sync` SHALL, when `agentMerge.enabled` is `true` and `claude-code` is in the project's `harnesses`, additively merge the three allow rules `Bash(gh pr merge:*)`, `Task(concertino-auditor)` and `Bash(scripts/concertino/merge-pr.sh:*)` into `<project>/.claude/settings.json`'s `permissions.allow` array, creating the file (and its `permissions`/`permissions.allow` structure) if absent, preserving every other existing key and array entry in the file untouched. When `agentMerge.enabled` is `false`, `sync` SHALL remove exactly `Bash(scripts/concertino/merge-pr.sh:*)` from that array if present, SHALL change nothing else on account of agent-merge, including the two older rules, and SHALL NOT create the file.
+`concertino sync` SHALL, when `agentMerge.enabled` is `true`, additively merge the three allow rules `Bash(gh pr merge:*)`, `Task(concertino-auditor)` and `Bash(scripts/concertino/merge-pr.sh:*)` into `<project>/.claude/settings.json`'s `permissions.allow` array, creating the file (and its `permissions`/`permissions.allow` structure) if absent, preserving every other existing key and array entry in the file untouched. When `agentMerge.enabled` is `false`, `sync` SHALL remove exactly `Bash(scripts/concertino/merge-pr.sh:*)` from that array if present, SHALL change nothing else on account of agent-merge, including the two older rules, and SHALL NOT create the file.
 
 #### Scenario: Sync adds the grant to a project with no settings.json
 - **WHEN** `concertino sync` runs for a project with `agentMerge.enabled: true`
-  and `claude-code` in `harnesses`, and no `.claude/settings.json` exists yet
+  and no `.claude/settings.json` exists yet
 - **THEN** `.claude/settings.json` is created containing
   `permissions.allow` with `Bash(gh pr merge:*)`,
   `Task(concertino-auditor)` and `Bash(scripts/concertino/merge-pr.sh:*)`
@@ -184,18 +176,16 @@ cannot see.
 ### Requirement: doctor and validate warn on an agent-merge/permission-grant mismatch
 
 `concertino doctor` and `concertino validate` SHALL warn, in a dedicated
-"Agent-merge" section, when `agentMerge.enabled` is `true` and `claude-code`
-is in the project's `harnesses`, but
+"Agent-merge" section, when `agentMerge.enabled` is `true`, but
 `scripts/concertino/check-agent-merge-permission.sh` reports `FAIL` against
 the project root — naming the specific reason (a missing rule, a deny or ask
 rule, or an unreadable file) and the fix for that reason, which is `concertino
 sync` only for a missing rule that sync adds. This section SHALL be a silent no-op when
-`agentMerge.enabled` is `false`, or `claude-code` is not among the project's
-configured harnesses.
+`agentMerge.enabled` is `false`.
 
 #### Scenario: Warns on a missing grant
-- **WHEN** `agentMerge.enabled` is `true`, `claude-code` is in `harnesses`,
-  and `check-agent-merge-permission.sh` reports `FAIL`
+- **WHEN** `agentMerge.enabled` is `true` and
+  `check-agent-merge-permission.sh` reports `FAIL`
 - **THEN** `concertino doctor` (and `concertino validate`) print a warning
   naming the specific missing rule(s) and suggesting `concertino sync`
 
@@ -208,37 +198,29 @@ configured harnesses.
 - **THEN** neither `concertino doctor` nor `concertino validate` run or
   report this check
 
-#### Scenario: Silent when claude-code is not a configured harness
-- **WHEN** `agentMerge.enabled` is `true` but `claude-code` is not in
-  `harnesses`
-- **THEN** neither `concertino doctor` nor `concertino validate` run or
-  report this check
-
 #### Scenario: No warning once the grant is present
-- **WHEN** `agentMerge.enabled` is `true`, `claude-code` is in `harnesses`,
-  and `check-agent-merge-permission.sh` reports `PASS`
+- **WHEN** `agentMerge.enabled` is `true` and
+  `check-agent-merge-permission.sh` reports `PASS`
 - **THEN** the Agent-merge section reports success, with no warning
 
 ### Requirement: The orchestrator checks the permission grant before spawning the auditor
 
-The orchestrator SHALL, when `AGENT_MERGE` resolves `true` for a run and the run's resolved harness is `claude-code`, run `scripts/concertino/check-agent-merge-permission.sh` against the run's worktree immediately before spawning the auditor, in Phase 3 Delivery. On
+The orchestrator SHALL, when `AGENT_MERGE` resolves `true` for a run, run `scripts/concertino/check-agent-merge-permission.sh` against the run's worktree immediately before spawning the auditor, in Phase 3 Delivery. On
 `PASS`, it SHALL proceed to spawn the auditor exactly as it did before this
 change — no added step or cost on the already-working path. On `FAIL`, it
 SHALL NOT attempt the auditor spawn; instead it SHALL raise one escalation
 naming the reason and the fix verbatim from the script, with options to retry (after the human
 applies that fix) or fall back to the
-existing `AGENT_MERGE = false` human-confirmation flow for this run. On any
-harness other than `claude-code`, this check SHALL be a no-op and the
-orchestrator SHALL proceed exactly as before this change.
+existing `AGENT_MERGE = false` human-confirmation flow for this run.
 
 #### Scenario: Grant present — no behavior change
-- **WHEN** `AGENT_MERGE` resolves `true`, the run's harness is `claude-code`,
-  and the permission-grant check reports `PASS`
+- **WHEN** `AGENT_MERGE` resolves `true` and the permission-grant check
+  reports `PASS`
 - **THEN** the orchestrator spawns the auditor exactly as before this change
 
 #### Scenario: Grant missing — ask before spawning, not after a denial
-- **WHEN** `AGENT_MERGE` resolves `true`, the run's harness is `claude-code`,
-  and the permission-grant check reports `FAIL`
+- **WHEN** `AGENT_MERGE` resolves `true` and the permission-grant check
+  reports `FAIL`
 - **THEN** the orchestrator does not attempt the auditor spawn, and instead
   raises one escalation naming the reason and offering to retry
   (after the human grants it) or fall back to the manual-confirmation flow
@@ -254,12 +236,6 @@ orchestrator SHALL proceed exactly as before this change.
 - **THEN** the orchestrator proceeds exactly as the existing
   `AGENT_MERGE = false` path does — presents the PR and waits for a manual
   "merged" confirmation before Phase 4
-
-#### Scenario: No-op on a non-claude-code harness
-- **WHEN** `AGENT_MERGE` resolves `true` but the run's resolved harness is
-  not `claude-code`
-- **THEN** the orchestrator does not run this check and proceeds to spawn the
-  auditor exactly as it did before this change
 
 ### Requirement: Phase 4 begins only once the auditor's spawn call has returned
 

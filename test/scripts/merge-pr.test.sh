@@ -629,7 +629,7 @@ check "S.18 gh never saw GH_REPO or GH_HOST" "$(grep -vc '^GH_REPO= GH_HOST=$' "
 done_world
 
 # =============================================================================
-# P3: the permission check, and when it is skipped
+# P3: the permission check, which runs whatever harness an old log records
 # =============================================================================
 deny_world() { # <harness> ; a deny rule on gh pr merge
   mk_world squash "$1"; snap
@@ -651,13 +651,13 @@ done_world
 deny_world opencode
 CLAUDECODE=1 run_mp "$T" "$HS"; refused "D.5 a deny rule, run recorded as opencode but inside Claude Code" 1
 done_world
-# controls: the same worlds with the deny rule gone merge; and the skip is real
+# control: the same world with the deny rule gone merges
 mk_world squash codex; snap
-CLAUDECODE=1 run_mp "$T" "$HS"; check "D.6 control: codex inside Claude Code with the grant merges" "$(merge_calls)" "1"
+CLAUDECODE=1 run_mp "$T" "$HS"; check "D.6 control: an old log's harness=codex with the grant merges" "$(merge_calls)" "1"
 done_world
 deny_world codex
 ERR="$(mktemp)"; OUT="$(cd "$WT" && env -u CLAUDECODE PATH="$MOCKBIN:$PATH" "$MP" "$T" "$HS" 2>"$ERR")"; RC=$?
-check "D.7 a codex run outside Claude Code skips the permission check (and merges)" "$(merge_calls)" "1"
+check "D.7 an old log's harness=codex no longer skips the permission check" "$(merge_calls):$RC" "0:1"
 done_world
 mk_world squash claude-code; snap
 printf '%s' '{"permissions":{"allow":["Bash(gh pr merge:*)","Task(concertino-auditor)"]}}' > "$MAIN/.claude/settings.json"

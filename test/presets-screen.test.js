@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
-  renderPresets, handleKey, render, routeHandleKey, harnessWord, providerWord,
+  renderPresets, handleKey, render, routeHandleKey,
 } = require('../lib/ui/screens/presets');
 
 // eslint-disable-next-line no-control-regex
@@ -11,10 +11,8 @@ const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 function samplePreset(over) {
   return Object.assign({
     id: 'p1',
-    name: 'fast local',
-    harness: 'claude-code',
+    name: 'quick',
     speed: 'fast',
-    provider: 'ollama',
     agentMerge: true,
     createdAt: 1000,
     updatedAt: 1000,
@@ -28,7 +26,6 @@ function presetsState(over) {
     prompt: null,
     deleteConfirm: null,
     saveError: null,
-    providerConfigured: true,
   }, over);
 }
 
@@ -58,14 +55,10 @@ test('renders "unavailable" and an esc-back footer when state is absent', () => 
 
 // --- render: field display -------------------------------------------------
 
-test('harnessWord/providerWord render null as an explicit "(none)"', () => {
-  assert.match(plain(harnessWord(null)), /\(none\)/);
-  assert.match(plain(providerWord(null)), /\(none\)/);
-});
-
-test('providerWord uses the operator vocabulary (local/subscription)', () => {
-  assert.equal(plain(providerWord('ollama')), 'local');
-  assert.equal(plain(providerWord('default')), 'subscription');
+test('a row shows name, speed and agent-merge, and no harness or provider column', () => {
+  const out = plain(renderPresets(presetsState(), { cols: 100 }));
+  assert.match(out, /NAME\s+SPEED\s+AGENT-MERGE/);
+  assert.match(out, /quick\s+fast\s+merge on/);
 });
 
 // --- render: footer hints only hint keys that currently do something -------
@@ -79,30 +72,23 @@ test('with no presets, the footer hints only j/k, n, S, esc — not r/d/h/s/p/m'
   assert.doesNotMatch(footer, /h harness/);
 });
 
-test('with a preset staged, the footer hints r/d/h/s/m and S/esc', () => {
+test('with a preset staged, the footer hints r/d/s/m and S/esc', () => {
   const out = plain(renderPresets(presetsState(), { cols: 100 }));
   const footer = out.split('\n').slice(-2).join(' ');
   assert.match(footer, /r rename/);
   assert.match(footer, /d delete/);
-  assert.match(footer, /h harness/);
+  assert.doesNotMatch(footer, /h harness|p provider/);
   assert.match(footer, /s speed/);
   assert.match(footer, /m agent-merge/);
   assert.match(footer, /S save/);
   assert.match(footer, /esc discard/);
 });
 
-test('p (provider) is hinted only when providers.ollama is configured', () => {
-  const configured = plain(renderPresets(presetsState({ providerConfigured: true }), { cols: 100 }));
-  const notConfigured = plain(renderPresets(presetsState({ providerConfigured: false }), { cols: 100 }));
-  assert.match(configured.split('\n').slice(-2).join(' '), /p provider/);
-  assert.doesNotMatch(notConfigured.split('\n').slice(-2).join(' '), /p provider/);
-});
-
 // --- render: overlays own the footer while open -----------------------------
 
 test('the delete confirmation names the target preset', () => {
   const out = plain(renderPresets(presetsState({ deleteConfirm: { index: 0 } }), { cols: 100 }));
-  assert.match(out, /delete preset "fast local"/);
+  assert.match(out, /delete preset "quick"/);
   assert.match(out.split('\n').slice(-2).join(' '), /y confirm/);
 });
 
@@ -150,28 +136,20 @@ test('j/k move the row cursor; n opens the new-preset prompt; S saves; esc disca
   assert.deepEqual(handleKey('\x1b', s), { type: 'back' });
 });
 
-test('r/d/h/s/m only fire when a preset is selected', () => {
+test('r/d/s/m only fire when a preset is selected; h and p are not bound', () => {
   const withPreset = { presets: presetsState() };
   assert.deepEqual(handleKey('r', withPreset), { type: 'presets-rename' });
   assert.deepEqual(handleKey('d', withPreset), { type: 'presets-open-delete-confirm' });
-  assert.deepEqual(handleKey('h', withPreset), { type: 'presets-cycle-harness' });
+  assert.equal(handleKey('h', withPreset), null);
+  assert.equal(handleKey('p', withPreset), null);
   assert.deepEqual(handleKey('s', withPreset), { type: 'presets-cycle-speed' });
   assert.deepEqual(handleKey('m', withPreset), { type: 'presets-toggle-agent-merge' });
 
   const empty = { presets: presetsState({ presets: [] }) };
   assert.equal(handleKey('r', empty), null);
   assert.equal(handleKey('d', empty), null);
-  assert.equal(handleKey('h', empty), null);
   assert.equal(handleKey('s', empty), null);
   assert.equal(handleKey('m', empty), null);
-});
-
-test('p cycles the provider only when providers.ollama is configured', () => {
-  const configured = { presets: presetsState({ providerConfigured: true }) };
-  assert.deepEqual(handleKey('p', configured), { type: 'presets-cycle-provider' });
-
-  const notConfigured = { presets: presetsState({ providerConfigured: false }) };
-  assert.equal(handleKey('p', notConfigured), null);
 });
 
 test('handleKey with no presets session at all: only bare escape does anything', () => {
@@ -183,7 +161,7 @@ test('handleKey with no presets session at all: only bare escape does anything',
 
 test('render(state, opts) reads state.presets', () => {
   const out = plain(render({ presets: presetsState() }, { cols: 100 }));
-  assert.match(out, /fast local/);
+  assert.match(out, /quick/);
 });
 
 // design.md Decision 6: routeHandleKey translates the internal `back` into

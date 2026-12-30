@@ -25,11 +25,11 @@ supported shells (fish, zsh, bash) — not just a subset of commands.
 - **THEN** the script offers `--dry-run` when completing flags for the
   `migrate` subcommand
 
-#### Scenario: eject completion offers --role and --harness
+#### Scenario: eject completion offers --role
 - **WHEN** a user runs `concertino completion fish` (or `zsh`, or `bash`)
   and inspects the generated script
-- **THEN** the script offers `--role` and `--harness` when completing flags
-  for the `eject` subcommand
+- **THEN** the script offers `--role` when completing flags for the `eject`
+  subcommand
 
 #### Scenario: answer completion offers --sub and --total
 - **WHEN** a user runs `concertino completion fish` (or `zsh`, or `bash`)

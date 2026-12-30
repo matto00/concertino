@@ -23,7 +23,6 @@ function render(kind, extra) {
   const dir = mkTmpDir('linear-tools-');
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'examples', 'generic.json'), 'utf8'));
   delete cfg.$schema;
-  cfg.harnesses = ['claude-code', 'codex', 'opencode'];
   cfg.ticketProvider = Object.assign({ kind, idExample: 'CON-1' }, extra);
   fs.writeFileSync(path.join(dir, 'concertino.config.json'), JSON.stringify(cfg));
   const r = concertino(['sync'].concat(at(dir)));
@@ -33,9 +32,9 @@ function render(kind, extra) {
 const rd = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
 const agent = (dir, role) => rd(dir, '.claude/agents/concertino-' + role + '.md');
 const frontTools = (text) => text.split('\n---\n')[0].split('\ntools:\n')[1].split('\n').map((l) => l.trim().slice(2));
-const roleFiles = (dir) => ['.claude/agents', '.claude/commands', '.codex/roles', '.codex/agents', '.opencode/agents', '.opencode/commands']
+const roleFiles = (dir) => ['.claude/agents', '.claude/commands']
   .flatMap((d) => fs.readdirSync(path.join(dir, d)).map((f) => d + '/' + f));
-const orchFiles = ['.claude/agents/concertino-orchestrator.md', '.codex/roles/concertino-orchestrator.md', '.opencode/agents/concertino-orchestrator.md'];
+const orchFiles = ['.claude/agents/concertino-orchestrator.md'];
 
 const LINEAR = render('linear');
 
@@ -68,13 +67,12 @@ test('the rendered role text names no retired tool', () => {
   for (const f of roleFiles(LINEAR)) assert.doesNotMatch(rd(LINEAR, f), RETIRED, f);
 });
 
-test('the orchestrator is told to check the tools at the start, on every harness, and how one counts as present', () => {
+test('the orchestrator is told to check the tools at the start, and how one counts as present', () => {
   for (const f of orchFiles) {
     const t = rd(LINEAR, f);
     assert.match(t, /Check the Linear tools before the first fetch/, f);
     assert.match(t, /before any branch or worktree exists/, f);
     assert.match(t, /On Claude Code: only under its exact name `mcp__linear__<tool>`/, f);
-    assert.match(t, /On Codex and OpenCode: a tool of that name on the Linear server counts under any prefix \(OpenCode names it `linear_<tool>`\)/, f);
     assert.match(t, /report `BLOCKER` naming the tool/, f);
   }
 });
@@ -91,11 +89,11 @@ test('the resume check is rendered with and without a follow-up policy', () => {
 });
 
 test('the roles that read the ticket are told the call, the presence rule and BLOCKER', () => {
-  const files = READERS.flatMap((r) => ['.claude/agents/', '.opencode/agents/', '.codex/roles/'].map((d) => d + 'concertino-' + r + '.md'));
+  const files = READERS.map((r) => '.claude/agents/concertino-' + r + '.md');
   for (const f of files) {
     const t = rd(LINEAR, f);
     assert.match(t, /call `mcp__linear__RetrieveEntities` with/, f);
-    assert.match(t, /counts under any prefix/, f);
+    assert.match(t, /only under its exact name/, f);
     assert.match(t, /return `BLOCKER` naming the tool/, f);
     assert.doesNotMatch(t, /UpdateIssue|PostComment|CreateIssue/, f);
   }

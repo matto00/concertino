@@ -24,7 +24,7 @@ function ctx(over) {
   return Object.assign({
     S,
     root: tmpRoot(),
-    config: { harnesses: ['claude-code', 'codex'], agentMerge: { enabled: true } },
+    config: { agentMerge: { enabled: true } },
     deps: { presetsCache },
   }, over);
 }
@@ -37,8 +37,7 @@ function seedOnDisk(root, presets) {
 
 function samplePreset(over) {
   return Object.assign({
-    id: 'p1', name: 'fast local', harness: 'claude-code', speed: 'fast',
-    provider: 'ollama', agentMerge: true, createdAt: 1000, updatedAt: 1000,
+    id: 'p1', name: 'quick', speed: 'fast', agentMerge: true, createdAt: 1000, updatedAt: 1000,
   }, over);
 }
 
@@ -50,21 +49,11 @@ test('open-presets reads the on-disk list into a staged working copy and sets mo
   presetsCtl.openPresets(c);
   assert.equal(c.S.mode, 'presets');
   assert.equal(c.S.presets.presets.length, 1);
-  assert.equal(c.S.presets.presets[0].name, 'fast local');
+  assert.equal(c.S.presets.presets[0].name, 'quick');
   assert.equal(c.S.presets.rowIndex, 0);
   assert.equal(c.S.presets.prompt, null);
   assert.equal(c.S.presets.deleteConfirm, null);
   assert.equal(c.S.presets.saveError, null);
-});
-
-test('open-presets computes providerConfigured from ctx.config', () => {
-  const withOllama = ctx({ config: { harnesses: [], providers: { ollama: { baseUrl: 'x' } } } });
-  presetsCtl.openPresets(withOllama);
-  assert.equal(withOllama.S.presets.providerConfigured, true);
-
-  const without = ctx({ config: { harnesses: [] } });
-  presetsCtl.openPresets(without);
-  assert.equal(without.S.presets.providerConfigured, false);
 });
 
 test('open-presets\'s staged copy is independent of the on-disk snapshot (edits do not mutate it)', () => {
@@ -73,7 +62,7 @@ test('open-presets\'s staged copy is independent of the on-disk snapshot (edits 
   presetsCtl.openPresets(c);
   c.S.presets.presets[0].name = 'renamed in memory only';
   const stillOnDisk = presetsCache.read(c.root).presets;
-  assert.equal(stillOnDisk[0].name, 'fast local');
+  assert.equal(stillOnDisk[0].name, 'quick');
 });
 
 // controllers/index.js's own stated invariant: "Action-type sets are
@@ -132,22 +121,13 @@ test('n (presets-new) opens an empty prompt; committing a name appends a preset 
   assert.equal(c.S.presets.presets.length, 1);
   const p = c.S.presets.presets[0];
   assert.equal(p.name, 'night');
-  assert.equal(p.harness, 'claude-code'); // first configured harness, canonical
+  assert.equal('harness' in p, false);
   assert.equal(p.speed, 'default');
-  assert.equal(p.provider, null);
+  assert.equal('provider' in p, false);
   assert.equal(p.agentMerge, true); // from ctx.config.agentMerge.enabled
   assert.ok(p.id);
   assert.equal(typeof p.createdAt, 'number');
   assert.equal(c.S.presets.rowIndex, 0); // moved to the new row
-});
-
-test('a fresh preset defaults harness to null when the project has no configured harnesses', () => {
-  const c = ctx({ config: { harnesses: [] } });
-  presetsCtl.openPresets(c);
-  apply(c, { type: 'presets-new' });
-  apply(c, { type: 'presets-prompt-type', char: 'x' });
-  apply(c, { type: 'presets-commit-prompt' });
-  assert.equal(c.S.presets.presets[0].harness, null);
 });
 
 test('committing an empty (or whitespace-only) name cancels rather than creating a preset', () => {
@@ -187,10 +167,10 @@ test('r (presets-rename) opens the prompt seeded with the current name; committi
   presetsCtl.openPresets(c);
   c.S.presets.presets = [samplePreset()];
   apply(c, { type: 'presets-rename' });
-  assert.deepEqual(c.S.presets.prompt, { mode: 'rename', value: 'fast local', error: null });
+  assert.deepEqual(c.S.presets.prompt, { mode: 'rename', value: 'quick', error: null });
 
   // Clear and retype.
-  for (let i = 0; i < 'fast local'.length; i++) apply(c, { type: 'presets-prompt-backspace' });
+  for (let i = 0; i < 'quick'.length; i++) apply(c, { type: 'presets-prompt-backspace' });
   for (const ch of 'renamed') apply(c, { type: 'presets-prompt-type', char: ch });
   const before = c.S.presets.presets[0].id;
   const beforeUpdatedAt = c.S.presets.presets[0].updatedAt;
@@ -234,26 +214,6 @@ test('deleting does not touch the on-disk file until presets-save', () => {
 
 // --- field cycling (design.md Decision 4) -----------------------------------
 
-test('h cycles the selected row\'s harness through null + configured harnesses (canonical), wrapping', () => {
-  const c = ctx({ config: { harnesses: ['claude-code', 'codex'] } });
-  presetsCtl.openPresets(c);
-  c.S.presets.presets = [samplePreset({ harness: null })];
-  apply(c, { type: 'presets-cycle-harness' });
-  assert.equal(c.S.presets.presets[0].harness, 'claude-code');
-  apply(c, { type: 'presets-cycle-harness' });
-  assert.equal(c.S.presets.presets[0].harness, 'codex');
-  apply(c, { type: 'presets-cycle-harness' });
-  assert.equal(c.S.presets.presets[0].harness, null); // wraps
-});
-
-test('h falls back to [null, claude-code] when the project configures no harnesses', () => {
-  const c = ctx({ config: { harnesses: [] } });
-  presetsCtl.openPresets(c);
-  c.S.presets.presets = [samplePreset({ harness: null })];
-  apply(c, { type: 'presets-cycle-harness' });
-  assert.equal(c.S.presets.presets[0].harness, 'claude-code');
-});
-
 test('s cycles the selected row\'s speed default -> fast -> slow -> default', () => {
   const c = ctx();
   presetsCtl.openPresets(c);
@@ -274,20 +234,6 @@ test('m toggles the selected row\'s agentMerge', () => {
   assert.equal(c.S.presets.presets[0].agentMerge, true);
   apply(c, { type: 'presets-toggle-agent-merge' });
   assert.equal(c.S.presets.presets[0].agentMerge, false);
-});
-
-test('p cycles the provider only when providers.ollama is configured, and is a no-op otherwise', () => {
-  const withOllama = ctx({ config: { harnesses: ['claude-code'], providers: { ollama: { harnesses: ['claude-code'] } } } });
-  presetsCtl.openPresets(withOllama);
-  withOllama.S.presets.presets = [samplePreset({ harness: 'claude-code', provider: null })];
-  apply(withOllama, { type: 'presets-cycle-provider' });
-  assert.notEqual(withOllama.S.presets.presets[0].provider, null);
-
-  const without = ctx({ config: { harnesses: ['claude-code'] } });
-  presetsCtl.openPresets(without);
-  without.S.presets.presets = [samplePreset({ harness: 'claude-code', provider: null })];
-  apply(without, { type: 'presets-cycle-provider' });
-  assert.equal(without.S.presets.presets[0].provider, null); // unchanged — no-op
 });
 
 // --- save (design.md Decision 5) --------------------------------------------

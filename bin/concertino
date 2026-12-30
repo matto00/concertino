@@ -3,10 +3,10 @@
 
 /*
  * concertino — render the agent orchestra from core/ + a project config into
- * each harness's native layout. Zero dependencies.
+ * Claude Code's layout. Zero dependencies.
  *
- *   concertino init [--example=helio|generic|opencode-ollama] [--out=DIR]
- *   concertino sync [--config=PATH] [--out=DIR] [--harness=claude-code,codex,opencode] [--dry-run]
+ *   concertino init [--example=helio|generic] [--out=DIR]
+ *   concertino sync [--config=PATH] [--out=DIR] [--dry-run]
  *   concertino update <key=value> [...] [--config=PATH] [--out=DIR] [--dry-run]
  *   concertino answer <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
  *   concertino ask <escalation-id> --question <text> --option <label>=<option> [...] [--out=DIR]

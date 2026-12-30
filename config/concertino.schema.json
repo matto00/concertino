@@ -2,16 +2,15 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/matto00/concertino/config/concertino.schema.json",
   "title": "Concertino project config",
-  "description": "Per-project configuration that parameterizes the Concertino agent orchestra. `concertino sync` renders the harness-specific files from core/ + this config.",
+  "description": "Per-project configuration that parameterizes the Concertino agent orchestra. `concertino sync` renders the Claude Code files from core/ + this config.",
   "type": "object",
   "required": ["project", "ticketProvider", "specProvider", "worktree", "gates"],
   "additionalProperties": false,
   "properties": {
     "harnesses": {
       "type": "array",
-      "description": "Which harness adapters to render on sync. Also drives the static CONCERTINO_HARNESS default written to .concertino.env: the single value when exactly one harness is configured, else empty (setup-worktree.sh resolves the actual value at runtime).",
-      "items": { "enum": ["claude-code", "codex", "opencode"] },
-      "default": ["claude-code", "codex"]
+      "description": "Deprecated and optional: Concertino runs on Claude Code only, so there is nothing to choose. An existing `[\"claude-code\"]` keeps working; delete the key when convenient.",
+      "items": { "enum": ["claude-code"] }
     },
     "project": {
       "type": "object",
@@ -148,7 +147,7 @@
       "additionalProperties": false,
       "properties": {
         "tmuxSession": { "type": "string", "description": "tmux session name holding one window per run.", "default": "concertino" },
-        "launchCommand": { "type": "string", "description": "Command `n` runs in a new tmux window. `{{TICKET}}` is substituted with the ticket id. Defaults from the configured harness: `claude \"/concertino-deliver {{TICKET}}\"` when claude-code is configured, else the first configured harness's CLI (`codex \"...\"`, or `opencode --prompt \"...\"`). Setting it pins the command for every ticket — per-ticket `harness:<value>` label dispatch only applies when this is unset." },
+        "launchCommand": { "type": "string", "description": "Command `n` runs in a new tmux window. `{{TICKET}}` is substituted with the ticket id. Defaults to `claude \"/concertino-deliver {{TICKET}}\"`. Setting it pins the command for every ticket." },
         "maxConcurrent": { "type": "integer", "minimum": 1, "description": "Cap on simultaneously running orchestrators launched from the launch pad's queue runner (lib/ui/queue.js). Sequential batches use maxConcurrent 1 — the same code path, not a separate one. Editable per-batch on the launch plan screen ('c'); this is only the default.", "default": 2 },
         "escalationTimeoutMinutes": { "type": "integer", "minimum": 0, "description": "How long `emit-event.sh --await` blocks before giving up and letting the agent fall back to presenting the escalation in chat. Rendered into CONCERTINO_ESCALATION_TIMEOUT_MIN in .concertino.env by `concertino sync`. The orchestrator invokes --await inside a single harness command call, which has its own outer timeout (Claude Code caps a Bash call at ~10 minutes) — keep this comfortably under that, or the harness kills the wait before --await's own timeout can fire and log escalation.timeout cleanly.", "default": 8 },
         "reapDeliveredAfterMinutes": {
@@ -183,46 +182,15 @@
       "additionalProperties": false,
       "description": "Explicit per-harness, per-role model overrides (design.md Decision 1 of delivery-speed-presets). Sparse by design — a role absent here falls back to the active speed's roleTiers entry resolved through modelTiers.<harness>. Only roles a project has deliberately pinned should appear; withDefaults() never invents an entry here (unlike modelTiers, which IS defaulted), since presence here means 'explicit override, ignore the speed'.",
       "properties": {
-        "claude-code": { "$ref": "#/$defs/roleModelMap" },
-        "codex":       { "$ref": "#/$defs/roleModelMap" },
-        "opencode":    { "$ref": "#/$defs/roleModelMap" }
+        "claude-code": { "$ref": "#/$defs/roleModelMap" }
       }
     },
     "modelTiers": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Per-harness tier -> concrete model. A speed's roleTiers names a tier (cheap/standard/capable); this is what resolves that tier to an actual model string for the harness in play. withDefaults() fills in every harness's tiers when a project doesn't set them, so an unconfigured project resolves identically to today's sonnet-everywhere/codex-mini-latest-everywhere behavior at the standard tier.",
+      "description": "Tier -> concrete model. A speed's roleTiers names a tier (cheap/standard/capable); this is what resolves that tier to an actual model string. withDefaults() fills in the tiers when a project doesn't set them, so an unconfigured project resolves to sonnet for every role at the standard tier.",
       "properties": {
-        "claude-code": { "$ref": "#/$defs/tierMap" },
-        "codex":       { "$ref": "#/$defs/tierMap" },
-        "opencode":    { "$ref": "#/$defs/tierMap" }
-      }
-    },
-    "providers": {
-      "type": "object",
-      "description": "Provider-aware model configuration, distinct from harnesses (the three tools that render). Scoped today to a single named provider, ollama. A project with no providers key behaves identically to a project that never configured it.",
-      "additionalProperties": false,
-      "properties": {
-        "ollama": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Points a subset of this project's configured harnesses at a locally-hosted Ollama instance.",
-          "properties": {
-            "baseUrl": { "type": "string", "default": "http://localhost:11434", "description": "Ollama's own API endpoint (not the OpenAI-compatible /v1 suffix — each harness's adapter appends what it needs)." },
-            "apiKeyEnv": { "type": "string", "description": "Name of the environment variable holding a credential for baseUrl, if Ollama is behind auth — never the credential value itself." },
-            "harnesses": { "type": "array", "items": { "enum": ["claude-code", "codex", "opencode"] }, "description": "Subset of this project's configured harnesses that should route through Ollama. Not inferred from model-id strings — provider and harness are independent dimensions." },
-            "models": { "$ref": "#/$defs/roleModelMap", "description": "Per-role fallback model id, used when a harness is Ollama-routed and models.<harness>.<role> has no explicit override." },
-            "gateway": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Optional Anthropic-compatible proxy (e.g. LiteLLM) fronting Ollama. NOT required for claude-code to appear in providers.ollama.harnesses — Ollama serves a native Anthropic-compatible endpoint, so claude-code can reach it directly via baseUrl alone (the 'direct' route). Configure gateway only to front Ollama with a real proxy (auth, multi-model remapping, request logging); when present, claude-code's model ids stay hosted-looking aliases the gateway remaps (the 'gateway' route), and baseUrl must be set — an incomplete gateway object fails validation.",
-              "properties": {
-                "baseUrl": { "type": "string", "description": "The gateway's Anthropic-compatible base URL." },
-                "apiKeyEnv": { "type": "string", "description": "Name of the environment variable holding the gateway credential — never the credential value itself." }
-              }
-            }
-          }
-        }
+        "claude-code": { "$ref": "#/$defs/tierMap" }
       }
     },
     "speeds": {
@@ -279,8 +247,8 @@
       "description": "Whether `concertino sync` wires the agent guard: a PreToolUse hook that refuses calls which would read an env file (.env, .env.*, .concertino.env, except *.example) or a process environment, or print the whole environment. On by default. It is a guardrail against careless reads, not a sandbox; see docs/agent-guard.md for what it cannot catch. Turning it off removes only what sync added.",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean", "default": true, "description": "When false, concertino sync removes the guard's hook entries (and its OpenCode plugin) and leaves every other hook alone." },
-        "refuseInPlaceEdits": { "type": "boolean", "default": true, "description": "When true, the executor and evaluator are refused sed -i, perl -pi and inline scripts that write files, with a pointer to Write/Edit. Claude Code only: Codex and OpenCode give the hook no role. Env-file reads are refused whatever this says." }
+        "enabled": { "type": "boolean", "default": true, "description": "When false, concertino sync removes the guard's hook entries and leaves every other hook alone." },
+        "refuseInPlaceEdits": { "type": "boolean", "default": true, "description": "When true, the executor and evaluator are refused sed -i, perl -pi and inline scripts that write files, with a pointer to Write/Edit. Env-file reads are refused whatever this says." }
       }
     },
     "yieldGuard": {

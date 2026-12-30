@@ -1,6 +1,5 @@
 {
   "$schema": "../concertino.schema.json",
-  "harnesses": ["claude-code"],
   "project": { "name": "my-project", "baseBranch": "main" },
   "ticketProvider": { "kind": "github", "idExample": "#123" },
   "specProvider": { "kind": "none", "changeDir": "spec/changes/<CHANGE_NAME>" },

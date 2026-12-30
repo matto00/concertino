@@ -41,7 +41,7 @@ is each member's own run.
 ## Spawned orchestrators only
 
 The orchestrator records `run.topology` (`spawned` or `root`) every time it enters its role. `rule` refuses unless every
-such record since the run started says `spawned`. An `--inline` run, a Codex or OpenCode sequential run, and a run
+such record since the run started says `spawned`. An `--inline` run and a run
 rendered before this has no such record or says `root`: the owner decides.
 
 ## When a ruling cannot be logged

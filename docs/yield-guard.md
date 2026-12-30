@@ -32,7 +32,6 @@ State is kept in `.concertino/yield-guard/`, one file per session and orchestrat
 
 ## Limits
 
-- **Claude Code only.** Codex and OpenCode get nothing.
 - **It fails open.** Unreadable input, a payload without `background_tasks` (an older Claude Code), or any error lets the stop go through, with a note on stderr.
 - **The harness has the last word.** After 8 blocks in a row with no tool call in between, Claude Code lets the agent stop. An orchestrator that ignores the reason ends as it would without the guard.
 - **`sleep` has to be allowed.** If the project's permission rules refuse `sleep 540`, this was not tested: the orchestrator may end as it would without the guard, or, if a refused call also restarts the harness's count, keep trying until `maxWaitMinutes`.

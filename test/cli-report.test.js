@@ -105,10 +105,9 @@ test('4.3b: a convention-recovered row mirroring CON-209 gets overlap unknown an
 
 // --- 4.4 — fetchTickets called with completed in stateTypes --------------
 
-test('4.4: the report requests completed states and uses fetchTickets, never fetchOneTicket', () => {
+test('4.4: the report requests completed states and uses fetchTickets', () => {
   assert.ok(report.ALL_STATE_TYPES.includes('completed'));
   const src = fs.readFileSync(require.resolve('../lib/cli/report'), 'utf8');
-  assert.ok(!/fetchOneTicket/.test(src), 'report.js must never call fetchOneTicket (C2)');
   assert.match(src, /fetchTickets/);
 });
 

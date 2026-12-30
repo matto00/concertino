@@ -13,7 +13,7 @@ The Linear MCP server name, tool names and per-role access SHALL be defined in `
 - **THEN** evaluator, skeptic and auditor list only `mcp__linear__RetrieveEntities` among Linear tools, and the orchestrator also lists `UpdateIssue`, `PostComment` and `CreateIssue`
 
 ### Requirement: A missing or renamed tool is reported at the start of a run
-The rendered Linear orchestrator role SHALL require, before the first ticket fetch and before any branch or worktree exists, that every named Linear tool is available and the read succeeds, and SHALL require a hard stop naming the tool otherwise. A tool is present on Claude Code only as `mcp__linear__<tool>`; on Codex and OpenCode a tool of that name on the Linear server counts under any prefix. The rendered text SHALL state this, and the resume and `BLOCKER` texts SHALL use the same rule. Roles that read the ticket SHALL be told how to call the read tool and to return `BLOCKER` when they need it and cannot use it.
+The rendered Linear orchestrator role SHALL require, before the first ticket fetch and before any branch or worktree exists, that every named Linear tool is available and the read succeeds, and SHALL require a hard stop naming the tool otherwise. A tool is present only as `mcp__linear__<tool>`. The rendered text SHALL state this, and the resume and `BLOCKER` texts SHALL use the same rule. Roles that read the ticket SHALL be told how to call the read tool and to return `BLOCKER` when they need it and cannot use it.
 
 #### Scenario: A tool is missing
 - **WHEN** one of the named tools is not available at Setup
@@ -22,10 +22,6 @@ The rendered Linear orchestrator role SHALL require, before the first ticket fet
 #### Scenario: A run is resumed
 - **WHEN** a Linear run is resumed from `workflow-state.md`, with or without a follow-up policy
 - **THEN** the orchestrator runs the same tool check before anything else
-
-#### Scenario: OpenCode names the tool without the mcp prefix
-- **WHEN** an OpenCode run has `linear_RetrieveEntities` and the other named tools
-- **THEN** the check passes
 
 ### Requirement: The agent guard judges the renamed filing calls
 With a follow-up policy rendered, the guard SHALL judge `CreateIssue`, `UpdateIssue`, `BulkUpdateIssue` and the legacy `save_issue` on a server whose name contains `linear` or is a UUID, and the Claude Code hook matcher SHALL match those names. Other servers' tools of the same name SHALL NOT be judged.

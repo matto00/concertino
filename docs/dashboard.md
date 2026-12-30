@@ -89,7 +89,7 @@ scope). It sums the `cost_usd` of every `run.cost` event whose own timestamp
 falls in the today/this-week window (an event with token counts only is not
 reporting), and degrades honestly rather than silently whenever
 at least one terminal run in that window never reported cost data (a
-non-Claude-Code harness run, `costTracking.enabled` was off, or the run
+run where `costTracking.enabled` was off, or one that
 predates this feature): the line then reads `spend today $X (N/M runs
 reporting) · week $Y (N/M)`, where `M` is the count of runs that reached a
 terminal state (done/failed) in that window and `N` is how many of those
@@ -127,17 +127,12 @@ entire compact tier regardless of height, are unaffected — both continue to
 render the throughput chart as a single `sparkline()` row exactly as before.
 
 The expanded tier also breaks success rate and avg duration out **by
-harness** and **by model** — the same bar/percentage/`done/total` and avg-
-duration formatting the compact tier's success line and the `duration` line
-already use, one segment per distinct `run.harness` (respectively
-`run.model`) value seen across the fleet's runs, computed over all history.
-Each breakdown line renders only when there is **more than one** distinct
-value to break out — a fleet that has only ever used one harness (or has
-recorded zero or one distinct models) shows neither line, so a single-
-harness/single-model fleet's expanded tier renders identically to a fleet
-that predates this feature. A run with no `run.harness`/`run.model` recorded
-(e.g. a run that predates that field) is excluded from both breakdowns
-entirely, rather than counted under an "unknown" bucket.
+model** — the same bar/percentage/`done/total` and avg-duration formatting
+the compact tier's success line and the `duration` line already use, one
+segment per distinct `run.model` value seen across the fleet's runs, computed
+over all history. The line renders only when there is **more than one**
+distinct model. A run with no `run.model` recorded is excluded from the
+breakdown rather than counted under an "unknown" bucket.
 
 Once any ticket is merged, the expanded tier also shows **tokens per merged
 ticket**: `tokens/ticket 3/4  in … · cache-write … · cache-read … · out …`
@@ -194,13 +189,9 @@ role sessions, e.g. `$1.23  in 1.2k · cache-write 30.0k · cache-read 1.4M · o
 `costTracking.enabled: true` (see `docs/config-reference.md`). In v1 only a
 Claude Code run reports.
 
-Two distinct "not reported" states, worded differently so they're never
-confused for the same reason: a run whose `harness` isn't `claude-code`
-shows `cost not reported for <harness>` (the same claude-code-only inline-
-notice style the fleet view's `a` address-failure action already uses); a
-Claude Code run with no cost data yet (the feature was off at sync time, or
-the run predates it) shows the generic `cost not reported`, with no harness
-named. Neither state is ever a blank field or a fabricated `$0.00`.
+A run with no cost data yet (the feature was off at sync time, or the run
+predates it) shows `cost not reported`, never a blank field or a fabricated
+`$0.00`.
 
 ### The drill-down's TICKET panel
 
@@ -302,7 +293,7 @@ for a finished run — see above).
 | `n` | Start a new run — type a ticket id and `↵` to launch, or type free text and `↵` to draft a new ticket first (Linear only — see "Starting a run from an intention" below); `esc` to cancel |
 | `N` | Open the launch pad — browse epics/tickets, pick a batch, launch it. Always bound; if the feature gate is off it explains why rather than doing nothing (see below) |
 | `s` | Open the settings screen (view/edit `concertino.config.json`) |
-| `A` | Open the run-archive screen — every retained run under `.concertino/runs/`, filterable by ticket id/title, harness, and date range (see "The run-archive screen" below) |
+| `A` | Open the run-archive screen — every retained run under `.concertino/runs/`, filterable by ticket id/title and date range (see "The run-archive screen" below) |
 | `g` | Reply to the oldest live escalation across the whole fleet, from **whatever screen you're on** — see "The cross-screen escalation banner" below |
 | `q` | Quit the dashboard (runs keep going) |
 
@@ -330,9 +321,7 @@ FAILED section is actually on screen.
   existing executor/evaluator/skeptic machinery, not a separate, lighter
   role. It updates the *existing* row (same ticket, same event log), rather
   than creating a new one; while the redrive is in flight the row reads
-  RUNNING again rather than staying stuck on a stale FAILED. **claude-code
-  only** — on any other harness, `a` shows an inline notice instead of
-  spawning anything.
+  RUNNING again rather than staying stuck on a stale FAILED.
 - **`d` (done)** — a manual, dashboard-only override: "I looked into this
   myself and it's fine." Behind a `y` confirmation (naming the ticket, on
   screen, the same way force-start's own confirmation does), it moves the
@@ -517,31 +506,18 @@ trimmed.
 ```
 
 `launchCommand` is what `n` runs; `{{TICKET}}` is replaced with what you typed.
-It defaults from `harnesses` — `claude "/concertino-deliver {{TICKET}}"` when
-claude-code is configured, otherwise the first configured harness's own CLI
-(`codex "..."`, or `opencode --prompt "..."` — OpenCode's positional argument
-is a project directory, so its prompt goes through `--prompt`) — so most
-projects never set it.
+It defaults to `claude "/concertino-deliver {{TICKET}}"`, so most projects
+never set it. A command that starts `codex` or `opencode`, or a queued row an
+earlier version stored for a local provider, is refused with a message and
+nothing is started (see [Claude Code only](config-reference.md#claude-code-only)).
 
-A ticket labeled `harness:<value>` (see the per-ticket override in
-[`config-reference.md`](config-reference.md)) launches under that harness's
-CLI instead of the batch's, resolved per ticket at spawn time — unless you
-set a custom `launchCommand`, which pins the command for every ticket.
-Likewise a ticket labeled `provider:<value>` (`ollama`/`local` vs
-`default`/`subscription`) runs against the local or hosted provider
-independently of the rest of the fleet — the dashboard injects the routing
-into that ticket's tmux window at spawn (see config-reference.md's
-`providers` section), and the launch plan marks re-routed rows with `⇒`.
-
-Each spawned Claude Code session is also named after the ticket it is
+Each spawned session is also named after the ticket it is
 delivering — `claude -n "CON-79 Codex launches never receive…"` — so a fleet
 is legible in [Remote Control](https://code.claude.com/docs/en/remote-control),
 where every session otherwise registers as `<hostname>-graceful-unicorn` or a
 summary of its first prompt. The name is applied per ticket at spawn time, so
-one queue's shared launch command still covers every row. Codex exposes
-`--name` only for its `remote-control` server mode and OpenCode has no
-equivalent, so this is claude-code-only by necessity; a `launchCommand` that
-already sets `-n`/`--name` is left alone.
+one queue's shared launch command still covers every row. A `launchCommand`
+that already sets `-n`/`--name` is left alone.
 
 `escalationTimeoutMinutes` bounds how long `emit-event.sh --await` blocks before
 giving up and letting the orchestrator fall back to presenting the escalation in
@@ -765,50 +741,32 @@ memory, not on disk: a restart mid-batch forgets anything still queued, but
 every ticket already launched is unaffected (tmux + the event log already
 make that durable, exactly as for a ticket started with `n`).
 
-The launch plan also binds `h` to cycle the harness (only shown/bound when
-the project has more than one configured), `m` to cycle agent-merge on/off
+The launch plan also binds `m` to cycle agent-merge on/off
 (only when it's editable for this batch), `s` to cycle the speed (always
 available — every project has at least the `default` speed), and `n` to
 toggle the batch between starting immediately and being held for a later,
 separate confirm from the fleet view. `esc` cancels the plan without
 launching anything.
 
-`p` cycles the batch's provider between subscription and local, whenever
-`providers.ollama` is configured — the header's `models` row re-resolves as
-you cycle, so the local model ids you are about to launch on are visible
-before anything starts, and the `each runs:` line shows the flags that
-produce them.
-
-`w` applies the next saved **preset** — a named harness/speed/provider/
-agent-merge combination, created and managed on the settings screen's
+`w` applies the next saved **preset** — a named speed/agent-merge
+combination, created and managed on the settings screen's
 PRESETS view (see below) — to the current batch in one keystroke, cycling
 through every saved preset (wrapping) on repeated presses. Every dimension
-the preset carries is *set*, not cycled, in one shot: harness, then
-agent-merge, then speed, then provider, exactly as if `h`/`m`/`s`/`p` had
-been pressed individually for each — and the header's `models` row and
+the preset carries is *set*, not cycled, in one shot: agent-merge, then
+speed, exactly as if `m`/`s` had been pressed individually for each — and the header's `models` row and
 `each runs:` line update once, at the end, the same way they already do
-after any single cycle. A dimension the preset doesn't specify, or can't
-reach for this project/batch (a harness this project no longer configures,
-a provider not configured, or the batch running under a
-`dashboard.launchCommand` override), is left unchanged rather than erroring
-— the identical graceful-skip behaviour `h`/`p` already have for an
-unreachable choice. The `preset` row (next to `provider` in the header)
+after any single cycle. Agent-merge cannot be changed while the batch runs
+under a `dashboard.launchCommand` override, and is then left unchanged. The
+`preset` row in the header
 names the last-applied preset, or explains why `w` isn't doing anything yet
 (`no presets saved` when none exist, `none applied` when they do but `w`
 hasn't been pressed this session). `w` is unbound and un-hinted whenever no
-presets are saved, mirroring how `h` disappears when only one harness is
-configured.
+presets are saved.
 
 On top of those batch-level knobs sits the per-row layer: `j`/`k` (or the
-arrows) move a `▸` row cursor, and the capitalised keys override just that
-row — `H` cycles its harness, `S` its speed, `P` its provider
-(local/subscription, only where the `providers` config makes the flip
-possible — see [`config-reference.md`](config-reference.md)). Overridden
-rows annotate their effective choice as `⇒ codex·fast·ollama`-style
-markers, the same notation `harness:`/`provider:` ticket labels get, and
-label-derived values show up the same way (an explicit row choice wins over
-a label). Confirming bakes each overridden row's exact launch command and
-per-window environment into the queue record, so the choices survive a
+arrows) move a `▸` row cursor, and `S` overrides that row's speed.
+Overridden rows are marked `⇒ speed:fast`. Confirming bakes each overridden
+row's exact launch command into the queue record, so the choice survives a
 dashboard restart along with the queue itself.
 
 This section documents the on-disk cache underneath all of that, so the cache
@@ -817,15 +775,15 @@ file is not a mystery if you find one on disk.
 ```
 .concertino/cache/
   tickets.json    { fetchedAt, tickets: [...], epics: [...] }
-  presets.json    { presets: [ { id, name, harness, speed, provider,
+  presets.json    { presets: [ { id, name, speed,
                                   agentMerge, createdAt, updatedAt } ] }
 ```
 
 `presets.json` holds the named batch-level presets `w` applies and the
 PRESETS screen manages — a sibling of `tickets.json`, written the same
-temp-file-and-rename way. `harness` is a canonical harness id (`claude-code`
-/ `codex` / `opencode`) or `null` ("don't touch the batch's harness");
-`speed` is `default`/`fast`/`slow`; `provider` is `null`/`ollama`/`default`.
+temp-file-and-rename way. `speed` is `default`/`fast`/`slow`. A preset saved
+by an earlier version may carry `harness` and `provider` fields; it still
+loads, and they are ignored.
 A missing file, malformed JSON, or an individual malformed entry all degrade
 to "no presets" (or "one fewer preset") rather than an error — the same
 cold-cache contract every file under `.concertino/cache/` follows.
@@ -1007,15 +965,13 @@ save-time validation error.
 
 `p` from the settings screen opens PRESETS — where the launch plan's `w` key
 (see "The launch pad" above) gets its saved combinations from. Presets are
-listed one per row (name, harness, speed, provider, agent-merge columns);
+listed one per row (name, speed, agent-merge columns);
 `j`/`k` move a `▸` row cursor. `n` prompts for a name and appends a new
-preset seeded with the project's own defaults (first configured harness,
-`default` speed, no provider, the project's `agentMerge.enabled`); `r`
+preset seeded with the project's own defaults (`default` speed, the
+project's `agentMerge.enabled`); `r`
 renames the selected preset (same prompt, seeded with its current name);
-`d` opens a `y`/anything-else delete confirmation. On the selected row, `h`
-cycles its harness through `none` plus the project's configured harnesses,
-`s` cycles its speed (`default`/`fast`/`slow`), `p` cycles its provider
-(only bound when `providers.ollama` is configured), and `m` toggles
+`d` opens a `y`/anything-else delete confirmation. On the selected row,
+`s` cycles its speed (`default`/`fast`/`slow`) and `m` toggles
 agent-merge — the SAME keys and cycle order the launch plan's own
 batch-level knobs already use, so there is nothing new to learn. `S`
 validates the staged list (every preset needs a non-empty, unique name) and
@@ -1043,18 +999,17 @@ DONE/FAILED rows the fleet view itself shows on screen. There is no separate
 read path: this is the same run set (`S.runs`) the fleet view already holds
 every poll, listed and filtered a different way.
 
-Four filter controls sit above the results list — a ticket id/title
-substring, a harness selector, and a date-from/date-to pair against each
-run's start time — plus the list itself: five zones in total, one of which
-holds keyboard focus at a time (shown with a bold border). `Tab` moves focus
-forward through QUERY → HARNESS → FROM → TO → (results list), wrapping at
-both ends; `Shift-Tab` moves backward.
+Three filter controls sit above the results list — a ticket id/title
+substring and a date-from/date-to pair against each run's start time — plus
+the list itself: four zones in total, one of which holds keyboard focus at a
+time (shown with a bold border). `Tab` moves focus forward through QUERY →
+FROM → TO → (results list), wrapping at both ends; `Shift-Tab` moves
+backward.
 
 | Key | Action |
 | --- | --- |
-| `Tab` / `Shift-Tab` | Move focus forward/backward through the five zones, wrapping at both ends |
+| `Tab` / `Shift-Tab` | Move focus forward/backward through the four zones, wrapping at both ends |
 | *(QUERY focused)* type / backspace | Filter live by ticket id/title substring (case-insensitive) — empty shows every run |
-| *(HARNESS focused)* `↵` / `space` | Cycle to the next harness value observed among the currently-listed runs, wrapping back to "any" (no harness filter) after the last one |
 | *(FROM/TO focused)* `↵` | Open a one-line `YYYY-MM-DD` prompt seeded with that field's current value — `↵` commits it (an empty submission clears the bound), `esc` cancels the prompt only (not the whole screen), an invalid date shows a one-line error and leaves the prompt open |
 | *(list focused)* `j`/`k` | Move the selection |
 | *(list focused)* `↵` | Open the selected run's drill-down — the same TICKET/TIMELINE/GATES/EVIDENCE panels a live/recent run's own `l` key opens, via the identical action and run lookup |
@@ -1062,7 +1017,7 @@ both ends; `Shift-Tab` moves backward.
 | *(list focused)* `c` | Once exactly two runs are marked, open the side-by-side comparison screen. A no-op with fewer than two marked |
 | `esc` | Return to the fleet — no navigation stack; `esc` from a drill-down opened via the archive screen also returns straight to the fleet, not back to the archive |
 
-All three filters (substring, harness, date range) apply simultaneously and
+Both filters (substring, date range) apply simultaneously and
 update the list on every change, with no separate "apply" step. A run with
 no recorded start time is excluded whenever either date bound is set, and
 included when neither is.

@@ -94,7 +94,7 @@ The guard SHALL exit 2 when stdin is not a JSON object with a string `tool_name`
 - **THEN** `concertino doctor` warns
 
 ### Requirement: Sync merges the guard into existing hooks and can remove it
-With `agentGuard.enabled` true (the default), `concertino sync` SHALL wire the guard for each configured harness and keep every other hook and key. A second sync SHALL change nothing. With it false, sync SHALL remove only what it added. `concertino diff` SHALL show the same result.
+With `agentGuard.enabled` true (the default), `concertino sync` SHALL wire the guard into Claude Code and keep every other hook and key. A second sync SHALL change nothing. With it false, sync SHALL remove only what it added. `concertino diff` SHALL show the same result.
 
 #### Scenario: Project already has hooks
 - **WHEN** `.claude/settings.json` holds other PreToolUse hooks and sync runs twice
@@ -120,10 +120,10 @@ The guard SHALL allow running Concertino's own scripts, which source `.concertin
 - **THEN** it prints the key names and no part of any value
 
 ### Requirement: Every role prompt carries the secrets rule
-The rendered prompt of all five roles, for every harness, SHALL carry the standing rule, rendered from one source, and the fleet-driver skill SHALL carry it as lane-brief text.
+The rendered prompt of all five roles SHALL carry the standing rule, rendered from one source, and the fleet-driver skill SHALL carry it as lane-brief text.
 
 #### Scenario: After sync
-- **WHEN** sync renders a project for all three harnesses
+- **WHEN** sync renders a project
 - **THEN** each role file contains the rule
 
 ### Requirement: The guard judges ticket-filing calls only when the follow-up policy is set

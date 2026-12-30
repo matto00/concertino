@@ -366,7 +366,7 @@ cmd_build() {
   git -C "$ROOT" branch "stack/${id}/work" "${B_COMMIT[$((${#B_TICKET[@]} - 1))]}" \
     || { rm -rf "${RUNS:?}/STACK-${n}"; stack_die "could not create the branch stack/${id}/work"; }
   setup_out="$(cd "$ROOT" && CONCERTINO_STACK_HUMAN="$human" \
-    "${SCRIPT_DIR}/setup-worktree.sh" "$id" "stack/${id}/work" "$speed" "" "$members")"
+    "${SCRIPT_DIR}/setup-worktree.sh" "$id" "stack/${id}/work" "$speed" "$members")"
   rc=$?
   WT="$(printf '%s\n' "$setup_out" | sed -n 's/^READY worktree=//p')"
   if [ $rc -ne 0 ] || [ -z "$WT" ] || [ "$(stack_run_members "$ROOT" "$id")" != "$members" ]; then
