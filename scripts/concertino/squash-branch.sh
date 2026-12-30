@@ -72,10 +72,14 @@ set -uo pipefail
 #            so a continuation line declares nothing. On a qualifying bullet
 #            EVERY backtick-quoted, path-shaped span counts, not merely the
 #            first (D2a-ii), so a grouped bullet declares all of its paths.
-#            A span is path-shaped if it contains `/` or a dotted extension;
-#            inline code spans on a bullet are therefore never treated as
-#            paths.
-#      Any staged path outside that union is a loud stop, no commit.
+#            A span is path-shaped if it contains `/` or a dotted extension.
+#            (CON-325) A span with neither, such as `Dockerfile`, counts only
+#            when the whole span (with or without a line annotation) is a path
+#            in the prospective staged set, so it can only name a root file;
+#            any other inline code span is never treated as a path.
+#      Any staged path outside that union is a loud stop, no commit, and the
+#      report says why a matching name in the declaration did not count.
+#      Braces and globs are never expanded.
 #      A missing/unparseable declaration while staged files remain
 #      outside the allowlist is ALSO a loud stop, unless
 #      --allow-empty-declaration was passed.
@@ -255,12 +259,9 @@ if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
   # but the stripping regex cannot tell it apart from a line annotation
   # without this) still matches via its untouched raw form.
   #
-  # A span left with no `/` after stripping is kept as a literal
-  # (unchanged pre-CON-149 behavior -- a bare top-level filename that
-  # equals a staged path outright still matches directly), AND, if it also
-  # ends in a dotted extension (path-shaped, so
-  # `--allow-empty-declaration`/`Option[T]` inline-code spans still never
-  # qualify), it is additionally resolved by inheriting the directory of
+  # A span left with no `/` after stripping, but ending in a dotted
+  # extension, is kept as a literal, AND is additionally resolved by
+  # inheriting the directory of
   # the NEAREST full-path span declared earlier in the SAME comma chain
   # (CON-149) -- e.g. `` `scripts/concertino/a.sh`, `b.sh` `` resolves
   # `b.sh` to `scripts/concertino/b.sh`. This is deterministic (last
@@ -272,6 +273,19 @@ if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
   # touch `secret.ts`" accidentally declare whatever staged file happened
   # to share that basename. Resolution now depends only on text that is
   # actually, unambiguously part of the declaration itself.
+  #
+  # CON-325: a span with no `/` and no dotted extension (`Dockerfile`,
+  # `LICENSE`, but also a flag or a type name) is the one shape that does
+  # consult $STAGED_FILES, and only to NARROW: it is a declaration only when
+  # the whole span is exactly a staged path. It has no slash, so that is a
+  # root file written whole. It never inherits a directory, never sets one,
+  # and follows the same position rules as any other bare span.
+  is_staged_path() {
+    # -- : a flag span starts with '-'. Here-string, not a pipe, so
+    # pipefail cannot turn a match into a miss.
+    [ -n "$1" ] && grep -Fxq -- "$1" <<< "$STAGED_FILES"
+  }
+  ANY_ELIGIBLE=0
   LIST_OPEN=0
   CURRENT_DIR=""
   UNIT_FIRST_SPAN_SEEN=0
@@ -431,12 +445,13 @@ if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
         # apart from "this really is a different file that happens to
         # share a basename" -- a bare span's raw text alone can never
         # answer that on its own.
-        if [ "$IS_FULL_SPAN" -eq 1 ]; then
-          PROSPECTIVE_FULL="$DIAG_STRIPPED"
-        elif [ -n "$CURRENT_DIR" ]; then
-          PROSPECTIVE_FULL="${CURRENT_DIR}/${DIAG_STRIPPED}"
-        else
-          PROSPECTIVE_FULL="$DIAG_STRIPPED"
+        # An extensionless bare span never inherits (CON-325), so it only
+        # ever resolves to itself.
+        PROSPECTIVE_FULL="$DIAG_STRIPPED"
+        if [ "$IS_FULL_SPAN" -eq 0 ] && [ -n "$CURRENT_DIR" ]; then
+          case "$DIAG_STRIPPED" in
+            *.[A-Za-z0-9]*) PROSPECTIVE_FULL="${CURRENT_DIR}/${DIAG_STRIPPED}" ;;
+          esac
         fi
         # DIAG_RECORDS (cold-review cycle 3, finding 2): one record per
         # backtick span EVERYWHERE in the file, tab-separated
@@ -447,6 +462,7 @@ if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
         DIAG_RECORDS="${DIAG_RECORDS}${RAW}${DIAG_FS}${SCAN}${DIAG_FS}${ELIGIBLE}${DIAG_FS}${BEFORE_CTX}${DIAG_FS}${AFTER_CTX}${DIAG_FS}${PROSPECTIVE_FULL}
 "
         if [ "$ELIGIBLE" -eq 1 ]; then
+          ANY_ELIGIBLE=1
           STRIPPED="$(strip_line_suffix "$RAW")"
           case "$STRIPPED" in
             */*)
@@ -467,8 +483,17 @@ ${STRIPPED}
               fi
               ;;
             *)
-              # not path-shaped (e.g. an inline-code flag/type) -- never
-              # counts, regardless of position.
+              # not path-shaped: counts only as the whole path of a staged
+              # file (CON-325). A flag or type name that is not one adds
+              # nothing, so it never makes a declaration "usable".
+              if is_staged_path "$RAW"; then
+                DECLARED_LIST="${DECLARED_LIST}${RAW}
+"
+              fi
+              if [ "$STRIPPED" != "$RAW" ] && is_staged_path "$STRIPPED"; then
+                DECLARED_LIST="${DECLARED_LIST}${STRIPPED}
+"
+              fi
               ;;
           esac
         fi
@@ -574,6 +599,34 @@ describe_unexpected_span_issue() {
     echo "found \`${raw}\` (the exact same path) in what looks like a valid declaration position -- if this file is still being refused, please treat this as a parser inconsistency and report it."
     return 0
   done <<< "$DIAG_RECORDS"
+  # CON-325: the two ways an extensionless name is written that PASS 2 would
+  # describe wrongly (it would call an uncounted span "declared", or call
+  # `./LICENSE` a different file from LICENSE).
+  case "$ubase" in
+    *.[A-Za-z0-9]*) ;;
+    *)
+      while IFS="$DIAG_FS" read -r raw scan eligible before after prospective; do
+        [ -z "$raw" ] && continue
+        stripped="$(strip_line_suffix "$raw")"
+        if [ "$uf" != "$ubase" ]; then
+          if [ "$stripped" = "$ubase" ]; then
+            echo "found \`${raw}\`, but a name without a slash or extension counts only as the whole path of a changed file and takes no directory -- write \`${uf}\` in full."
+            return 0
+          fi
+        elif [ "$stripped" != "$uf" ]; then
+          local word words
+          IFS=$' \t"\'()=,;' read -ra words <<< "$raw"
+          for word in ${words[@]+"${words[@]}"}; do
+            word="$(strip_line_suffix "$word")"
+            if [ "$word" = "$uf" ] || [ "$word" = "./$uf" ]; then
+              echo "found \`${raw}\`, but a name without a slash or extension must stand alone in its backticks -- write \`${uf}\`."
+              return 0
+            fi
+          done
+        fi
+      done <<< "$DIAG_RECORDS"
+      ;;
+  esac
   # PASS 2: no exact-path match anywhere. Now check for a genuinely
   # DIFFERENT file that merely shares the basename (16g's case) -- never
   # called ambiguous, since it plainly is not this file.
@@ -624,6 +677,60 @@ describe_unexpected_span_issue() {
   return 1
 }
 
+# print_unexpected_reasons: each unexpected file, followed by why a matching
+# name in the declaration did not count.
+print_unexpected_reasons() {
+  local uf ubase reason
+  while IFS= read -r uf; do
+    [ -z "$uf" ] && continue
+    ubase="$(basename -- "$uf")"
+    echo "  ${uf}" >&2
+    if reason="$(describe_unexpected_span_issue "$ubase" "$uf")" && [ -n "$reason" ]; then
+      echo "    ${reason}" >&2
+    else
+      echo "    no span matching basename '${ubase}' found anywhere in ${DECLARATION_NAME}." >&2
+    fi
+  done <<< "$UNEXPECTED"
+}
+
+# print_unsupported_spans (CON-325): name, once each, the brace forms and
+# globs written in the declaration. Message text only -- nothing is expanded
+# and no verdict depends on it.
+#   brace form: {a,b} or {1..3} with no space inside the braces.
+#   glob: '*', '?' or '[...]' in a span that LOOKS LIKE A PATH, meaning it has
+#   no whitespace and has a '/' or a dotted extension (so `Option[T]` or
+#   `a ? b : c` are not listed).
+# A span that is itself a staged file (`app/[id]/page.tsx`) is never listed.
+print_unsupported_spans() {
+  local raw rest stripped found="" seen=$'\n'
+  local brace_re='\{[^{}[:space:]]*(,|\.\.)[^{}[:space:]]*\}'
+  local glob_re='[*?]|\[[^]]+\]'
+  [ -n "$DIAG_RECORDS" ] || return 0
+  while IFS="$DIAG_FS" read -r raw rest; do
+    [ -z "$raw" ] && continue
+    stripped="$(strip_line_suffix "$raw")"
+    if is_staged_path "$raw" || is_staged_path "$stripped"; then
+      continue
+    fi
+    if ! [[ "$raw" =~ $brace_re ]]; then
+      [[ "$raw" =~ [[:space:]] ]] && continue
+      case "$stripped" in
+        */*|*.[A-Za-z0-9]*) ;;
+        *) continue ;;
+      esac
+      [[ "$stripped" =~ $glob_re ]] || continue
+    fi
+    case "$seen" in
+      *$'\n'"$raw"$'\n'*) continue ;;
+    esac
+    seen="${seen}${raw}"$'\n'
+    found="${found} \`${raw}\`"
+  done <<< "$DIAG_RECORDS"
+  if [ -n "$found" ]; then
+    echo "Braces and globs are not expanded, so these declare no changed file:${found} -- write each path in full." >&2
+  fi
+}
+
 # --- D2a/D2b: unparseable/missing declaration while unexpected files remain ---
 if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
   if [ "$ALLOW_EMPTY_DECLARATION" -ne 1 ]; then
@@ -632,7 +739,9 @@ if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
       echo "--- raw ${DECLARATION_NAME} content (staged) ---" >&2
       printf '%s\n' "$STAGED_BLOB" >&2
       echo "------------------------------------------------" >&2
-      if [ -n "$DIAG_RECORDS" ]; then
+      # CON-325: only when no span was in a position to count; otherwise the
+      # per-file reasons below say what was wrong and this would be false.
+      if [ -n "$DIAG_RECORDS" ] && [ "$ANY_ELIGIBLE" -eq 0 ]; then
         echo "Note: the file above DOES contain backtick-quoted, path-shaped spans -- none of" >&2
         echo "them are in a position this parser recognizes as a declaration (a bulleted line, or" >&2
         echo "a continuation line chained to one by a trailing comma). Check formatting before" >&2
@@ -642,7 +751,12 @@ if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
       echo "(no staged declaration blob exists at ${DECLARATION_INDEX_PATH})" >&2
     fi
     echo "Staged paths outside the allowlist:" >&2
-    printf '%s' "$UNEXPECTED" | sed 's/^/  /' >&2
+    if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
+      print_unexpected_reasons
+      print_unsupported_spans
+    else
+      printf '%s' "$UNEXPECTED" | sed 's/^/  /' >&2
+    fi
     echo "Pass --allow-empty-declaration to proceed anyway, or append the real paths to ${DECLARATION_NAME} and re-run." >&2
     exit 1
   fi
@@ -653,17 +767,8 @@ else
   # --- Any staged path outside the allowed union is a hard stop ---
   if [ -n "$UNEXPECTED" ]; then
     echo "FAIL staged file set exceeds the run's declared touched-file set. Unexpected file(s):" >&2
-    while IFS= read -r UF; do
-      [ -z "$UF" ] && continue
-      UBASE="$(basename "$UF")"
-      echo "  ${UF}" >&2
-      REASON="$(describe_unexpected_span_issue "$UBASE" "$UF")"
-      if [ -n "$REASON" ]; then
-        echo "    ${REASON}" >&2
-      else
-        echo "    no span matching basename '${UBASE}' found anywhere in ${DECLARATION_NAME}." >&2
-      fi
-    done <<< "$UNEXPECTED"
+    print_unexpected_reasons
+    print_unsupported_spans
     echo "(allowed: ${CHANGE_DIR_NORM}/** plus paths declared in the staged declaration at ${DECLARATION_INDEX_PATH})" >&2
     echo "Declaration format: a path is declared by a backtick-quoted span whose backtick is the" >&2
     echo "FIRST non-whitespace content of either a bulleted line ('-'/'*'), or a continuation line" >&2
@@ -671,7 +776,9 @@ else
     echo "scanned line does not end in a comma. An optional trailing ':<line>' or ':<line>-<line>'" >&2
     echo "(comma-listed combinations of either) is stripped before matching. A bare basename in a" >&2
     echo "comma-joined list resolves only by inheriting the directory of the nearest full-path span" >&2
-    echo "declared earlier in the SAME chain -- never against the staged file set." >&2
+    echo "declared earlier in the SAME chain -- never against the staged file set. A name with no" >&2
+    echo "slash and no extension (such as Dockerfile) counts only when the whole span is the path of" >&2
+    echo "a changed root file. Braces and globs are not expanded." >&2
     echo "Refusing to commit. Investigate before re-running." >&2
     exit 1
   fi
