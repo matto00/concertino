@@ -54,6 +54,9 @@ export type TimelineEvent = {
   status?: string
   url?: string
   label?: string
+  /** On `escalation.answered`: `driver` is the driver's own ruling, not the owner's. */
+  answer_source?: string
+  reason?: string
 }
 
 export type PendingAnswer =

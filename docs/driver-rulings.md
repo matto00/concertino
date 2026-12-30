@@ -1,0 +1,60 @@
+# Driver rulings
+
+A driver session may decide a few escalations itself. It records them as its own, so the log never shows them as the
+owner's answer or as an orchestrator approving itself.
+
+```
+concertino rule <escalation-id> <option> --reason "<why>" [--out=DIR]
+```
+
+It appends `escalation.answered` with `answer_source=driver` and the reason, and wakes the waiter. Exit status: 0
+recorded, 1 refused, 2 already answered. Every refusal records nothing.
+
+## What the driver may rule
+
+`lib/ask/policy.json` decides, by the exact set of options the escalation offers. Anything it does not list is the
+owner's.
+
+| Options offered | The driver may choose |
+| --- | --- |
+| `fold-in`, `standalone`, `discard` | any of the three |
+| `proceed-to-execution`, `extend-design-gate`, `halt` | `extend-design-gate`, once |
+| `extend-evaluator-gate`, `halt` | `extend-evaluator-gate`, once |
+| `proceed-to-delivery`, `extend-final-gate`, `halt` | `extend-final-gate`, once |
+
+"Once" is per gate per run: after any answer to a question offering that extra round, by anyone, the next one is the
+owner's. A timeout does not count. The count starts again after a delivery.
+
+Also refused: `halt`, any option that passes a refused gate, a question with several parts, a question the owner already
+answered in a form, and a split between two final reviewers (it offers `proceed-to-delivery`, `rework-after-split`,
+`halt`, which matches no rule). A split answered `rework-after-split` does not count as the final gate's extra round, so
+a later final-gate budget escalation in the same run can still get the driver's one round.
+
+A driver ruling clears no gate.
+
+## Spawned orchestrators only
+
+The orchestrator records `run.topology` (`spawned` or `root`) every time it enters its role. `rule` refuses unless every
+such record since the run started says `spawned`. An `--inline` run, a Codex or OpenCode sequential run, and a run
+rendered before this has no such record or says `root`: the owner decides.
+
+## When a ruling cannot be logged
+
+No run goes on with a ruling that is not in the log. If the event cannot be written, nothing is left behind and the
+question stays open. If `rule` is killed between writing the answer file and the event, the question stays open, and later
+answers report the file to remove (with `rule.lock`, in the run folder). Nothing replaces that file automatically.
+
+## Limits
+
+This records and refuses honestly made calls. **It is not a security boundary.** Agents run as the same user as the
+owner: any of them can write the run log or an answer file, emit `run.topology`, or record an answer with
+`concertino answer`.
+
+- The command matches the options, not the question's wording. Whoever raises a question chooses its options, so the
+  driver must still read it.
+- The topology rests on the orchestrator role being followed. An inline session that skips the record is not detected.
+- The design gate raises its three options early when one change request survives a round. The driver may grant its one
+  extra round there too.
+
+Run `concertino sync` in a project before using `rule`; it refuses rendered scripts that predate driver rulings.
+`concertino answer --channel=self-approved` is no longer accepted.

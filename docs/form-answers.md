@@ -33,6 +33,8 @@ open, no waiter wakes, and no gate accepts it. Answer the escalation through the
 (`concertino answer`, the dashboard, or `--await`). The record can be forged by an agent running as the same user, so
 nothing relies on it until it can be verified.
 
+A form record also stops the driver ruling on that escalation (`concertino rule`, docs/driver-rulings.md).
+
 ## What the hook's checks protect against, and what they do not
 
 The hook runs without a permission prompt, and the folder it writes to comes from `metadata.source`, which the model

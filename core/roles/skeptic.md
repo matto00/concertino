@@ -96,7 +96,9 @@ is far cheaper than discovering it in an execution cycle.
      - A request the owner settled between rounds is `RESOLVED` only when you
        have read the recorded `escalation.answered` yourself in
        `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`, never on the
-       orchestrator's claim.
+       orchestrator's claim. One with `answer_source=driver` is the driver
+       session's ruling, not the owner's: it settles no change request, and you
+       name it as a driver ruling wherever you mention it.
 
      Any `UNRESOLVED` entry means `REFUTE`.
    - `### Criterion drift`: compare the criterion now stated with the one the

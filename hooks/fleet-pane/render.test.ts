@@ -1,7 +1,7 @@
 // hooks/fleet-pane/render.test.ts
 import { test, expect, mock } from 'claude-code/testing'
 import type { AnswerDraft, Escalation, Lane, Run } from '../../types'
-import { unseenComments } from './render'
+import { humanEvent, unseenComments } from './render'
 
 const NOW = 10 * 3_600_000
 const MIN = 60_000
@@ -858,4 +858,10 @@ test('unseenComments: comments after the seen mark; 0 with no meta or no mark; u
   expect(unseenComments(meta, 0)).toBe(3)
   expect(unseenComments(meta, undefined)).toBe(0)
   expect(unseenComments(null, 0)).toBe(0)
+})
+
+// CON-340: a driver ruling never reads as the owner's answer.
+test('timeline: a driver ruling is named as one', async () => {
+  expect(humanEvent({ t: NOW, kind: 'escalation.answered', answer_source: 'driver' })).toBe('driver ruling')
+  expect(humanEvent({ t: NOW, kind: 'escalation.answered', answer_source: 'human' })).toBe('escalation answered')
 })

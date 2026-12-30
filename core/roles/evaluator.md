@@ -322,6 +322,10 @@ Issues: ...
 
 If `BLOCKER`, append the issue, diagnosis, and "Required: human intervention".
 
+If your report mentions an answered escalation, read its `answer_source` in the
+run log: `driver` is the driver session's ruling, not the owner's, and you name
+it as a driver ruling (CON-340).
+
 ### Escalation raise (CON-127)
 
 `ESCALATION` is a fourth, distinct signal alongside `PASS | FAIL | BLOCKER` —

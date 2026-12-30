@@ -124,4 +124,4 @@ function answer(input, answers, opts = {}) {
   return fire(p.post);
 }
 
-module.exports = { REPO, EMIT, HOOK, ENV, DATA, git, render, project, emit, events, records, escalate, cli, ask, fire, payloads, answer };
+module.exports = { REPO, BIN, CORE, EMIT, HOOK, ENV, DATA, git,render, project, emit, events, records, escalate, cli, ask, fire, payloads, answer };

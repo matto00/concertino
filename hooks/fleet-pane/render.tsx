@@ -328,7 +328,7 @@ export function humanEvent(ev: TimelineEvent): string {
     case 'gate.result': return `gate ${(ev.gate ?? '').replace(/^phase:/, '')} ${ev.status ?? ''}`.trim()
     case 'evidence': return `evidence: ${ev.label ?? ''}`.trim()
     case 'escalation.raised': return `escalation raised${ev.role ? ` by ${ev.role}` : ''}`
-    case 'escalation.answered': return 'escalation answered'
+    case 'escalation.answered': return ev.answer_source === 'driver' ? 'driver ruling' : 'escalation answered'
     case 'escalation.timeout': return 'escalation timed out'
     case 'pr': return 'PR opened'
     case 'run.end': return `finished${ev.status ? ` (${ev.status})` : ''}`

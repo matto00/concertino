@@ -185,6 +185,24 @@ decisions burns the human's attention on things they don't need to weigh in
 on; deciding genuine forks yourself removes a choice that was actually theirs
 to make.
 
+### What you may record as your own ruling (CON-340)
+
+On a lane's recorded escalation you rule only these, and only with a reason:
+
+- follow-up triage (`fold-in`, `standalone`, `discard`);
+- one extra round per gate per run (`extend-design-gate`,
+  `extend-evaluator-gate`, `extend-final-gate`).
+
+```bash
+concertino rule <escalation-id> <option> --reason "<why>"
+```
+
+It is recorded as yours (`answer_source=driver`). Read the question first: the
+command judges the options offered, not the wording. Everything else is the
+owner's: ask them. A refusal means the owner must decide; do not work around it.
+**Never record your own decision with `concertino answer`** (that records it as
+the owner's). See `docs/driver-rulings.md`.
+
 ## 8. Known concertino tooling gaps to route around until fixed
 
 - **CON-121** — `cleanup.sh`'s `other_runs_live()` check has no staleness
@@ -628,9 +646,10 @@ view, and **nothing detects that it happened.**
 - **You own the convergence call.** §15 is your instrument for it: are findings
   changing *kind*, or is the loop orbiting its own repairs? Recommend a specific
   option with the evidence, and say which you would pick.
-- **Put it to the owner, and relay the answer as theirs, not yours.** Say
-  explicitly in the message that the owner ratified it — a lane must be able to
-  tell an owner ruling from a driver opinion.
+- **The first extra round of a gate you may record with `concertino rule`
+  (§7). Put any further one to the owner.** Relay each as what it is: say
+  explicitly whether the owner ratified it or you ruled it — a lane must be able
+  to tell an owner ruling from a driver ruling.
 - **Record the ratification durably** on the ticket (see §13), including *why*
   it qualified: an extension still finding genuinely new defects each round is
   legitimate; one justified by "I think there is more here" is not.

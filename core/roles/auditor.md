@@ -115,7 +115,9 @@ gate is a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate
 skeptic `CONFIRM`, each with a report that exists, and the last two cover the
 code being merged; a human's recorded `proceed-to-execution` or
 `proceed-to-delivery` answer clears a refused design or final gate, never a
-gate that did not run and never the evaluator; every gate that is missing is
+gate that did not run and never the evaluator (an answer with
+`answer_source=driver` is the driver session's ruling, not the owner's: it
+clears nothing, and your report names it as a driver ruling); every gate that is missing is
 named in one run, as a `FAIL` line such as `skeptic gate not confirmed (latest
 role=skeptic gate=design verdict: MISSING): ...`), and **no diff path matches a configured `agentMerge.protectedPaths`
 glob** (CON-193 — read from the main checkout's config, never from anything

@@ -492,16 +492,16 @@ test('--channel=chat: escalation.answered carries resolution_channel=chat and an
   }
 });
 
-test('--channel=self-approved: answer_source is derived as agent-default, never supplied independently', () => {
+test('--channel=self-approved is refused, records nothing and names concertino rule', () => {
   const root = newRoot();
   const ticket = 'CON1882';
   raiseEscalation(root, ticket, ['question=q1', 'options=approve,deny']);
   try {
     const { out, status } = runAnswer(root, [ticket, 'approve', '--channel=self-approved']);
-    assert.equal(status, 0, out);
-    const answered = readEvents(root, ticket).find((e) => e.kind === 'escalation.answered');
-    assert.equal(answered.resolution_channel, 'self-approved');
-    assert.equal(answered.answer_source, 'agent-default');
+    assert.equal(status, 1, out);
+    assert.match(out, /concertino rule/);
+    assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', ticket, 'answer.json')), false);
+    assert.equal(readEvents(root, ticket).filter((e) => e.kind === 'escalation.answered').length, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -515,7 +515,7 @@ test('a bogus --channel is refused BEFORE any write: no answer.json, no event, n
     const { out, status } = runAnswer(root, [ticket, 'approve', '--channel=carrier-pigeon']);
     assert.notEqual(status, 0, out);
     assert.match(out, /--channel/);
-    assert.match(out, /dashboard, cli, chat, self-approved/);
+    assert.match(out, /dashboard, cli, chat\)/);
     assert.equal(fs.existsSync(path.join(root, '.concertino', 'runs', ticket, 'answer.json')), false,
       'a refused channel must never write answer.json');
     const events = readEvents(root, ticket).filter((e) => e.kind === 'escalation.answered');
