@@ -50,6 +50,8 @@ unset GH_REPO GH_HOST
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/stack-run.sh" || { echo "FAIL lib/stack-run.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 USAGE="usage: merge-pr.sh <TICKET_ID> <AUDITED_HEAD (40 lowercase hex)>"
 
@@ -78,6 +80,11 @@ case "$common" in
    *) common="$(cd "$common" 2>/dev/null && pwd)" || die "could not resolve the git directory" ;;
 esac
 ROOT="$(cd "$(dirname "$common")" 2>/dev/null && pwd)" || die "could not resolve the main checkout"
+
+# CON-323: a stack run has no pull request of its own to merge. One opened on
+# its work branch would land every ticket as one commit.
+stack_run_members "$ROOT" "$TICKET_ID" >/dev/null
+[ $? -eq 1 ] || die "$(stack_run_refusal "$TICKET_ID")"
 
 # --- the run's record: worktree, branch, harness -------------------------------
 LOG="${ROOT}/.concertino/runs/${TICKET_ID}/events.jsonl"

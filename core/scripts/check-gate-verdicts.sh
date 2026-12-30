@@ -41,6 +41,17 @@ set -uo pipefail
 # Exit 1 wins over 4. NOTE lines say when a human cleared a gate.
 #
 # There is no setting that turns a gate off. A later one is reported here.
+#
+# Stack runs (CON-323): a run STACK-<n> whose last run.start names members
+# needs, from each member's own log, a design CONFIRM (or its override) and an
+# evaluator PASS (checked for existence only: the stack's evaluator has
+# reviewed the whole top since), and from its own log an evaluator PASS and a
+# final CONFIRM, each with a `### Ticket <ID>` line per member. Its stale check
+# covers the union of the paths of every commit.
+#
+# A 6th argument, used when a ticket is offered to a stack, judges the design
+# and evaluator gates only: `offer` (the evaluator PASS must cover HEAD) or
+# `offer-in-stack` (it need only exist: the stack reviews the fix).
 # ===========================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,6 +64,11 @@ TICKET_ID="${2:?$USAGE}"
 ARCHIVE_PREFIX="${3:?$USAGE}"
 HEAD_SHA="${4:?$USAGE}"
 BASE="${5:?$USAGE}"
+MODE="${6:-}"
+case "$MODE" in
+  ""|offer|offer-in-stack) ;;
+  *) echo "FAIL unknown mode: ${MODE} (${USAGE})" >&2; exit 1 ;;
+esac
 
 if ! [[ "$TICKET_ID" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; then
   echo "FAIL invalid TICKET_ID: ${TICKET_ID}" >&2
@@ -65,6 +81,8 @@ fi
 
 FAILED=0
 STALE=0
+LIST_FILE=""
+trap '[ -z "$LIST_FILE" ] || rm -f "$LIST_FILE"' EXIT
 fail() { echo "FAIL $*" >&2; FAILED=1; }
 
 common="$(git_child -C "$WORKTREE_PATH" rev-parse --git-common-dir 2>/dev/null)"
@@ -92,11 +110,50 @@ else
 fi
 
 SEEN=0
+EXPECTED=3
+IS_STACK=no
+MEMBERS_SEEN=0
 EVAL_SHA=""; EVAL_OK=no
 FINAL_SHA=""; FINAL_OK=no; FINAL_OVERRIDE=no
-while IFS='|' read -r tag gate status verdict sha text; do
-  [ "$tag" = GATE ] || continue
+OWN_VERDICT=""; OWN_SHA=""
+while IFS='|' read -r tag rest; do
+  case "$tag" in
+    STACK)
+      IS_STACK=yes
+      EXPECTED=2
+      MEMBER_COUNT="$(printf '%s' "$rest" | tr ',' '\n' | grep -c .)"
+      continue
+      ;;
+    MEMBER)
+      # MEMBER|<ticket>|<gate>|... from the member's own log. Existence only.
+      IFS='|' read -r member gate status verdict sha text <<< "$rest"
+      MEMBERS_SEEN=$((MEMBERS_SEEN + 1))
+      case "${gate}:${status}" in
+        design:fail)
+          fail "member ${member}: skeptic gate not confirmed (latest role=skeptic gate=design verdict: ${verdict}): ${text}" ;;
+        design:override)
+          echo "NOTE member ${member}: skeptic design gate cleared by owner override (${text} answered after the latest role=skeptic gate=design verdict: ${verdict}) — not a skeptic CONFIRM" >&2 ;;
+        evaluator:fail)
+          fail "member ${member}: evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${text}" ;;
+      esac
+      continue
+      ;;
+    GATE) IFS='|' read -r gate status verdict sha text <<< "$rest" ;;
+    *) continue ;;
+  esac
   SEEN=$((SEEN + 1))
+  if [ -n "$MODE" ] && [ "$gate" = final ]; then
+    # An offer needs no final gate, but a ticket's own refusal is not dropped:
+    # see after the stale checks.
+    if [ "$status" = fail ] && [ "$verdict" = CONFIRM ]; then
+      # A CONFIRM that fails has no valid report. It answers nothing, so it must
+      # not hide a refusal before it.
+      fail "the ticket's latest final-gate verdict is a CONFIRM without a valid report: ${text}"
+    elif [ "$status" = fail ] && [ "$verdict" != MISSING ]; then
+      OWN_VERDICT="$verdict"; OWN_SHA="$sha"
+    fi
+    continue
+  fi
   case "${gate}:${status}" in
     design:fail)
       fail "skeptic gate not confirmed (latest role=skeptic gate=design verdict: ${verdict}): ${text}" ;;
@@ -115,7 +172,12 @@ while IFS='|' read -r tag gate status verdict sha text; do
       FINAL_OK=yes; FINAL_SHA="$sha" ;;
   esac
 done <<< "$JUDGED"
-[ "$SEEN" -eq 3 ] || fail "could not judge the event log ${LOG}: $(printf '%s' "$JUDGED" | tr '\n' ' ' | cut -c1-200)"
+[ "$SEEN" -eq "$EXPECTED" ] || fail "could not judge the event log ${LOG}: $(printf '%s' "$JUDGED" | tr '\n' ' ' | cut -c1-200)"
+if [ "$IS_STACK" = yes ]; then
+  [ "$MEMBER_COUNT" -ge 1 ] && [ "$MEMBERS_SEEN" -eq $((MEMBER_COUNT * 2)) ] \
+    || fail "could not judge every member of the stack ${TICKET_ID}"
+  [ -z "$MODE" ] || fail "a stack run is not offered to a stack: ${TICKET_ID}"
+fi
 
 # stale_check <role> <reviewed_sha>
 #
@@ -135,8 +197,9 @@ stale_check() {
   fi
   if [ "$BASE" = "-" ]; then
     # No base to scope the comparison. A verdict that reviewed this very commit
-    # needs none: nothing can have moved.
-    [ "$(git_child -C "$WORKTREE_PATH" rev-parse "${reviewed}^{commit}" 2>/dev/null)" = "$HEAD_SHA" ] && return
+    # needs none: nothing can have moved. A stack run needs the base anyway, to
+    # look at its commits.
+    [ "$IS_STACK" != yes ] && [ "$(git_child -C "$WORKTREE_PATH" rev-parse "${reviewed}^{commit}" 2>/dev/null)" = "$HEAD_SHA" ] && return
     STALE=1
     echo "STALE ${role} could not fetch the base branch to scope the comparison" >&2
     return
@@ -149,33 +212,72 @@ stale_check() {
     echo "STALE ${role} could not resolve a common ancestor with ${BASE} for reviewed=${reviewed} head=${HEAD_SHA}" >&2
     return
   fi
-  local paths_r paths_h rc
-  paths_r="$(git_child -C "$WORKTREE_PATH" diff --name-only "$mb_r" "$reviewed" 2>&1)"; rc=$?
-  if [ $rc -ne 0 ]; then
+  # A stack is by construction one commit per ticket, each with one parent
+  # (CON-323). A merge commit is not: listing a commit's paths shows nothing for
+  # it, so content that only a merge carries would never be compared. Refuse.
+  local range merges commits c
+  local -a ranges=("${mb_r}..${reviewed}" "${mb_h}..${HEAD_SHA}")
+  if [ "$IS_STACK" = yes ]; then
+    for range in "${ranges[@]}"; do
+      if ! merges="$(git_child -C "$WORKTREE_PATH" rev-list --min-parents=2 "$range" 2>/dev/null)"; then
+        STALE=1
+        echo "STALE ${role} could not list the commits of ${range} (git error)" >&2
+        return
+      fi
+      if [ -n "$merges" ]; then
+        fail "${role}: the stack holds a commit with more than one parent: $(printf '%s' "$merges" | tr '\n' ' '); a stack is one commit per ticket, rebuild it"
+        return
+      fi
+    done
+  fi
+
+  # The paths the branch touched at review time and now, with no exclusion yet.
+  # NUL separated, because git quotes a name with special characters and the
+  # quoted text matches nothing as a pathspec; --no-renames keeps the old name
+  # of a renamed file. A stack run takes every commit's paths: a path that a
+  # lower member changes and an upper one changes back is still one of its own.
+  if ! LIST_FILE="${LIST_FILE:-$(mktemp)}" || [ -z "$LIST_FILE" ] || ! : > "$LIST_FILE"; then
+    STALE=1
+    echo "STALE ${role} could not create a temporary file" >&2
+    return
+  fi
+  local rc_r=0 rc_h=0 rc
+  if [ "$IS_STACK" = yes ]; then
+    commits="$(git_child -C "$WORKTREE_PATH" rev-list "${ranges[0]}" 2>/dev/null)" || rc_r=1
+    for c in $commits; do
+      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only "$c" >> "$LIST_FILE" 2>/dev/null || rc_r=1
+    done
+    commits="$(git_child -C "$WORKTREE_PATH" rev-list "${ranges[1]}" 2>/dev/null)" || rc_h=1
+    for c in $commits; do
+      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only "$c" >> "$LIST_FILE" 2>/dev/null || rc_h=1
+    done
+  else
+    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "$mb_r" "$reviewed" >> "$LIST_FILE" 2>/dev/null || rc_r=1
+    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "$mb_h" "$HEAD_SHA" >> "$LIST_FILE" 2>/dev/null || rc_h=1
+  fi
+  if [ "$rc_r" -ne 0 ]; then
     STALE=1
     echo "STALE ${role} could not diff reviewed source (git error)" >&2
     return
   fi
-  paths_h="$(git_child -C "$WORKTREE_PATH" diff --name-only "$mb_h" "$HEAD_SHA" 2>&1)"; rc=$?
-  if [ $rc -ne 0 ]; then
+  if [ "$rc_h" -ne 0 ] || ! LC_ALL=C sort -z -u -o "$LIST_FILE" "$LIST_FILE"; then
     STALE=1
     echo "STALE ${role} could not diff head source (git error)" >&2
     return
   fi
-  # The union of the paths the branch touched at review time and now, with no
-  # exclusion yet.
-  local paths
-  paths="$(printf '%s\n%s\n' "$paths_r" "$paths_h" | sed '/^$/d' | sort -u)"
+  # Each name is passed literally: it may hold glob characters or begin with ':'.
+  local -a patharr=()
+  local p
+  while IFS= read -r -d '' p; do
+    patharr+=(":(literal)${p}")
+  done < "$LIST_FILE"
   # An empty list passes explicitly: a pathspec of only the exclusion term
   # means "everything except the prefix" to git, the whole-commit comparison
   # this check exists to reject.
-  [ -z "$paths" ] && return
-  local -a patharr=()
-  while IFS= read -r p; do
-    [ -n "$p" ] && patharr+=("$p")
-  done <<< "$paths"
+  [ "${#patharr[@]}" -eq 0 ] && return
+  # A list too long for one command makes it fail, which refuses.
   local diff_out
-  diff_out="$(git_child -C "$WORKTREE_PATH" diff --name-only "$reviewed" "$HEAD_SHA" -- "${patharr[@]}" ":(exclude)${ARCHIVE_PREFIX}/*" 2>&1)"; rc=$?
+  diff_out="$(git_child -C "$WORKTREE_PATH" diff --name-only --no-renames "$reviewed" "$HEAD_SHA" -- "${patharr[@]}" ":(exclude)${ARCHIVE_PREFIX}/*" 2>&1)"; rc=$?
   if [ $rc -ne 0 ]; then
     STALE=1
     echo "STALE ${role} could not diff reviewed against head over the branch's own paths (git error)" >&2
@@ -192,12 +294,25 @@ stale_check() {
 # Only when every gate is otherwise good: exit 1 wins over 4, and a verdict
 # that already fails has no reviewed SHA worth comparing.
 if [ "$FAILED" -eq 0 ]; then
-  [ "$EVAL_OK" = yes ] && stale_check evaluator "$EVAL_SHA"
+  [ "$EVAL_OK" = yes ] && [ "$MODE" != offer-in-stack ] && stale_check evaluator "$EVAL_SHA"
   if [ "$FINAL_OK" = yes ]; then
     stale_check skeptic "$FINAL_SHA"
   elif [ "$FINAL_OVERRIDE" = yes ]; then
     echo "NOTE skeptic content check not performed — skeptic gate cleared by owner override" >&2
   fi
+fi
+
+# CON-323, offers only: a final gate that refused exactly this code (no owner
+# answer since, or it would not be a failure) refuses the offer. Once the code
+# has changed, the stack's skeptic answers it instead (stack.md shows it).
+if [ -n "$OWN_VERDICT" ]; then
+  LIST_FILE="${LIST_FILE:-$(mktemp)}"
+  own="$(stale_check skeptic "$OWN_SHA" 2>&1)"
+  case "$own" in
+    "") fail "the ticket's own final gate refused this code (latest role=skeptic gate=final verdict: ${OWN_VERDICT}): change the code, or have the owner clear it" ;;
+    *" changed="*) echo "NOTE the ticket's own final gate said ${OWN_VERDICT} on older code: the stack's skeptic answers it" >&2 ;;
+    *) fail "cannot tell whether the code changed since the ticket's own final gate said ${OWN_VERDICT}: ${own}" ;;
+  esac
 fi
 
 [ "$FAILED" -ne 0 ] && exit 1

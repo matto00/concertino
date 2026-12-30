@@ -46,6 +46,10 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
   below **instead of** the ordinary Setup section — everything after that
   entry point (Phase 1 onward) is unchanged, reached only once the entry
   point has resolved a phase to resume from.
+- `STACK_HOLD` (optional, CON-323): `true` when this ticket is to be offered to
+  a PR stack instead of getting its own PR. See "Stack delivery".
+- `STACK` (optional, CON-323): `<T1>,<T2>,...`, bottom first. You deliver the
+  stack of these offered tickets instead of one ticket. See "Stack delivery".
 
 ## Harness resume model
 
@@ -1871,6 +1875,107 @@ the other direction.
    That is the exact CON-16 failure this section exists to prevent.
 
 ---
+
+## Stack delivery (CON-323)
+
+Finished tickets merged as one GitHub PR stack: one review and CI round, one
+squash commit per ticket. The whole procedure is here, once. It applies only
+with a `STACK_HOLD` or `STACK` input.
+
+### A member of a stack (`STACK_HOLD=true`)
+
+Run as usual up to the evaluator's `PASS`. Then **no final gate, no push and no
+PR**. Of Phase 3 do steps 0, 0b, 1, 2 and 3 (with the commit wait). Skip 0a and
+4 to 8; `offer` takes 0a's place and asserts the gates itself
+(`assert-phase.sh stack-offer`):
+
+```bash
+scripts/concertino/stack.sh offer "$TICKET_ID" "$AGENT_MERGE" "<PR title>" "<PR body file>"
+```
+
+The body file holds what step 5 puts in a PR body, the `run-gate.sh --status`
+table included. The second argument is `false` whenever this ticket is reserved
+for the owner. The first offer of a delivery passes `"$AGENT_MERGE"`; a
+restarted run is not a new delivery. Any later offer keeps what the last one
+said: after `false` the script refuses `true`, and `released` lifts
+the reservation, only when the owner lifted it.
+Then report that the ticket is offered, and stop. This is a planned wait, not a
+stall: the run's last event is `stack.offer`. Do not clean up; the stack's run
+does that after the ticket lands.
+
+### The stack (`STACK=<T1>,<T2>,...`)
+
+Run from the main checkout. There is no ticket to fetch, no premise check and
+no Phase 1 or 2. Your `TICKET_ID` is the `STACK-<n>` that `build` prints.
+`STACK-<n>` is not a ticket: never read, comment on or change it in the ticket
+provider. Where a resumed run is told to read `$TICKET_ID` there, read the first
+member's id, and run the dispatch check for each member, not for the stack.
+A ticket belongs to its stack until `close`, or until the whole stack landed.
+Never mark an open stack's run `abandoned-stale`: only `close` or a whole landing
+ends it. A follow-up is filed with the member it came from as its origin.
+
+1. **Build:** `scripts/concertino/stack.sh build <T1> <T2> ...`. It touches no
+   member branch. A conflict names a ticket: leave it out, it lands in the next
+   round (never merge one member into another). A reserved ticket stops the
+   whole stack: leave it out, or build with `--human`, and then a human merges.
+   Parse its `READY` lines. `WORKTREE_PATH` is the stack's worktree, and the
+   **change directory is the `READY review=` directory** (outside every branch;
+   write `workflow-state.md` there). Nothing is ever committed on the stack, and
+   nothing is merged into it: a commit with two parents is refused.
+2. **Review once:** spawn the evaluator, and on `PASS` one cold final skeptic,
+   each with `WORKTREE_PATH`, `TICKET_ID=STACK-<n>`, `BRANCH`, the ports,
+   `CHANGE_DIR=<review directory>` and `STACK=<members>`. No design gate: each
+   member had its own.
+3. **A fault:** every change request names a ticket. Spawn a **fresh** executor
+   in that member's own worktree (its `TICKET_ID`, the report as
+   `EVALUATION_REPORT_PATH`), run `stack.sh offer` for it again (title and body
+   file are the `title` and `body` of its last `stack.offer` event; the second
+   argument is `false` when that event says `agent_merge: false` or the ticket
+   has been reserved since, `released` only when the owner lifted the
+   reservation, and `true` otherwise), then
+   `stack.sh rebuild STACK-<n>`, then step 2. Round budgets are the usual ones.
+   Never fix a fault in the stack's worktree, not even without a commit: the
+   reviews would read files that are not merged, and `open` and readiness refuse.
+   A ticket that cannot be fixed now leaves: `stack.sh close STACK-<n>`, then
+   build again without it, and with `--human` again if the closed stack had it.
+   One ticket left over is delivered as a normal ticket: close the stack before a
+   leftover ticket is delivered on its own. If a stack's reviewer refused it, give
+   that report to its executor as `EVALUATION_REPORT_PATH`, and name it to its
+   final skeptic. A reserved ticket that leaves a stack is merged by a human, in
+   a normal delivery too. `released` comes after `stack.sh close`, not before:
+   `close` reserves a ticket whose PR is still held.
+   `rebuild` stops when a person set a PR to draft, requested changes, closed it
+   or pushed to it. That is a person's decision: ask, and never close the stack
+   to get around it.
+   A closed stack's worktree stays: remove it with
+   `scripts/concertino/cleanup.sh --phase4 <worktree> <dev port> <backend port>
+   STACK-<n>`, all from that stack's `run.start`.
+4. **Open:** `scripts/concertino/stack.sh open STACK-<n>` (safe to repeat). If
+   `open` stopped, run `open` again before `close` or `rebuild`: until then a PR
+   that a person closed and whose branch they deleted is not seen.
+5. **Readiness:** `scripts/concertino/check-stack-readiness.sh STACK-<n>` in the
+   stack's worktree. Exit 3: call again. Exit 6 (base moved): `rebuild`, `open`,
+   and count it in `BASE_UPDATES`; after 3, escalate. Exit 4: review again
+   (step 2). Exit 5: a human must merge.
+6. **Merge.** With `AGENT_MERGE=true` and no `--human`: run
+   `check-agent-merge-permission.sh "$WORKTREE_PATH" --stack`, then spawn the
+   auditor with `TICKET_ID=STACK-<n>`, `STACK=<members>`, `WORKTREE_PATH`,
+   `BRANCH` and `CHANGE_DIR=<review directory>`. Its verdicts mean what they
+   mean for one PR; `BASE-MOVED` is step 5's exit 6. Otherwise tell
+   the human: the PRs bottom to top, merge the whole stack from the **top** PR,
+   never a lower part. After an auditor's `ESCALATE` a human merges this stack,
+   also after a rebuild; if it is closed instead, name its report to the next
+   stack's skeptic.
+7. **After a human merged:** `scripts/concertino/stack.sh landed STACK-<n>`. On
+   `PARTIAL`, run `close`: the landed tickets are cleaned up as below, the others
+   are free for a new stack or a normal delivery (a reserved one only for a
+   human to merge).
+8. **Close and clean up:** `scripts/concertino/stack.sh close STACK-<n>`, then
+   Phase 4 only for every member that **landed** (worktree and ports from its own
+   `run.start`) and for the stack itself, and set each landed member's ticket
+   state and PR link as for a single ticket. Cleaning up a member that did not
+   land records it as delivered, which ends its reservation. The stack itself has
+   no ticket to set or comment on.
 
 ## Escalation & Circuit Breakers
 

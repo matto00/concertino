@@ -81,9 +81,30 @@ function ruleCoversMerge(rule) {
   return mergeCommands().some((cmd) => re.test(cmd));
 }
 
+// CON-323: does this rule cover the stack merge, either the request
+// merge-stack.sh sends or `gh stack merge`? As above, refusing is the safe
+// side: any rule that names the endpoint or `gh stack merge` counts.
+function ruleCoversStackMerge(rule) {
+  if (typeof rule !== 'string') return false;
+  const m = /^Bash(?:\(([\s\S]*)\))?$/.exec(rule.trim());
+  if (!m) return false;
+  if (m[1] === undefined) return true;
+  const pattern = m[1].trim();
+  if (pattern === '' || pattern === '*') return true;
+  if (pattern.indexOf('merge-async') !== -1 || pattern.indexOf('gh stack merge') === 0) return true;
+  const prefix = pattern.endsWith(':*');
+  const body = prefix ? pattern.slice(0, -2) : pattern;
+  const re = new RegExp('^' + body.split('*').map(escapeRegex).join('.*') + (prefix ? '' : '$'));
+  return [
+    'gh api -X PUT repos/{owner}/{repo}/pulls/1/merge-async --input -',
+    'gh api -X PUT repos/owner/repo/pulls/1/merge-async --input -',
+    'gh stack merge 1 --squash --yes',
+  ].some((cmd) => re.test(cmd));
+}
+
 // Reads one settings file. Returns { missing: true }, { error }, or
 // { findings: [{list, rule}] } for the deny and ask rules that cover the merge.
-function scanFile(file) {
+function scanFile(file, covers) {
   if (!fs.existsSync(file)) return { missing: true };
   let parsed;
   try {
@@ -97,7 +118,7 @@ function scanFile(file) {
     ['deny', 'ask'].forEach((list) => {
       if (!Array.isArray(perms[list])) return;
       perms[list].forEach((rule) => {
-        if (ruleCoversMerge(rule)) findings.push({ list, rule });
+        if ((covers || ruleCoversMerge)(rule)) findings.push({ list, rule });
       });
     });
   }
@@ -124,10 +145,12 @@ function cli(argv) {
   const cmd = argv[0];
   const rest = argv.slice(1);
   const fail = (msg) => { process.stderr.write(msg + '\n'); process.exit(1); };
-  if (cmd === 'scan') {
+  if (cmd === 'scan' || cmd === 'scan-stack') {
+    // scan-stack reports only what `scan` does not already say.
+    const covers = cmd === 'scan' ? ruleCoversMerge : (rule) => ruleCoversStackMerge(rule) && !ruleCoversMerge(rule);
     let bad = false;
     rest.forEach((file) => {
-      const r = scanFile(file);
+      const r = scanFile(file, covers);
       if (r.error) { process.stdout.write(file + '\tERROR\t' + r.error + '\n'); bad = true; }
       else if (r.findings) {
         r.findings.forEach((f) => { process.stdout.write(file + '\t' + f.list.toUpperCase() + '\t' + f.rule + '\n'); bad = true; });
@@ -147,11 +170,14 @@ function cli(argv) {
     process.stdout.write(r.method + '\n');
   } else if (cmd === 'enabled') {
     process.stdout.write(((c.cfg.agentMerge && c.cfg.agentMerge.enabled) === true ? 'true' : 'false') + '\n');
+  } else if (cmd === 'stacks') {
+    // CON-323: off unless it says exactly true.
+    process.stdout.write(((c.cfg.agentMerge && c.cfg.agentMerge.stacks) === true ? 'true' : 'false') + '\n');
   } else {
-    fail('usage: merge-settings.cjs archive-prefix|method|enabled <config> | scan <file>...');
+    fail('usage: merge-settings.cjs archive-prefix|method|enabled|stacks <config> | scan[-stack] <file>...');
   }
 }
 
 if (require.main === module) cli(process.argv.slice(2));
 
-module.exports = { MERGE_METHODS, defaultChangeDir, deriveChangeRoot, mergeMethod, ruleCoversMerge, scanFile };
+module.exports = { MERGE_METHODS, defaultChangeDir, deriveChangeRoot, mergeMethod, ruleCoversMerge, ruleCoversStackMerge, scanFile };
