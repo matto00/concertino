@@ -86,6 +86,12 @@ test('zsh completion: watch gets a dedicated args_map entry (zsh has no global m
   assert.match(out, /watch\) _arguments "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
 });
 
+test('zsh completion: report keeps its report list and --out as separate words', () => {
+  const out = runCompletion('zsh');
+  assert.match(out, /report\) _arguments ":report:\(followup-survival parked tokens\)" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
+  assert.doesNotMatch(out, /[^ ]""--/);
+});
+
 test('zsh completion: pre-existing sync/diff/init/gates/completion entries unchanged', () => {
   const out = runCompletion('zsh');
   assert.match(out, /sync\|update\) _arguments "--dry-run\[preview without writing\]" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" "--harness=\[harnesses\]:harness:\(claude-code codex opencode\)" ;;/);

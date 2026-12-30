@@ -2367,7 +2367,7 @@ waiting `concertino-orchestrator` agent — the same one that returned
 resolved it, and the timestamp, and wait for its next result within the same
 turn before proceeding (an ordinary warm resume, not a further bubble). If
 `SendMessage` is unavailable or that agent cannot be resumed, fall back to a
-fresh cold spawn of `concertino-orchestrator` with a prompt beginning `RESUME
+fresh cold spawn of `concertino-orchestrator` with a prompt beginning `TICKET_ID=<TICKET_ID>. RESUME
 — do not start over`, pointing it at `workflow-state.md` — the resolved
 `PENDING_ESCALATION` there (plus the resolution you were just given) lets it
 continue without re-raising the same question.

@@ -151,14 +151,14 @@ test('run.cost: a run with one event carrying cost_usd and one without sums only
   assert.deepEqual(run.tokens, { inputTokens: 30, outputTokens: 13, cacheReadTokens: 0, cacheCreationTokens: 0 });
 });
 
-test('run.cost: a malformed (non-numeric) cost_usd degrades to contributing 0, never throws or produces NaN', () => {
+test('run.cost: a malformed (non-numeric) cost_usd leaves costUsd null, never throws or produces NaN', () => {
   assert.doesNotThrow(() => reduce(log('HEL-1', [
     { t: 1, kind: 'run.cost', ticket: 'HEL-1', role: 'executor', cost_usd: 'not-a-number', input_tokens: 10, output_tokens: 5 },
   ]), [], NOW));
   const [run] = reduce(log('HEL-1', [
     { t: 1, kind: 'run.cost', ticket: 'HEL-1', role: 'executor', cost_usd: 'not-a-number', input_tokens: 10, output_tokens: 5 },
   ]), [], NOW);
-  assert.equal(run.costUsd, 0);
+  assert.equal(run.costUsd, null);
   assert.equal(run.tokens.inputTokens, 10);
 });
 

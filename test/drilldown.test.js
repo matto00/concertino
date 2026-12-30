@@ -91,7 +91,16 @@ test('renders the accumulated cost and token count when the run has reported cos
     tokens: { inputTokens: 10000, outputTokens: 2000, cacheReadTokens: 500, cacheCreationTokens: 100 },
   }), OPTS));
   assert.match(out, /\$1\.23/);
-  assert.match(out, /12,600 tok/);
+  assert.match(out, /in 10\.0k · cache-write 100 · cache-read 500 · out 2\.0k/);
+});
+
+test('a run with token counts and no dollars shows the four kinds and no $ figure', () => {
+  const out = plain(renderDrillDown(run({
+    costUsd: null,
+    tokens: { inputTokens: 1, outputTokens: 4, cacheReadTokens: 3, cacheCreationTokens: 2 },
+  }), OPTS));
+  assert.match(out, /in 1 · cache-write 2 · cache-read 3 · out 4/);
+  assert.doesNotMatch(out, /\$0|cost not reported/);
 });
 
 test('a non-Claude-Code run with no cost data names the harness explicitly', () => {

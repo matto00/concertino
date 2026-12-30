@@ -105,7 +105,7 @@ test('never enabled: an existing settings file with nothing of ours is left byte
   fs.mkdirSync(path.join(out, '.claude'), { recursive: true });
   const text = '{"hooks":{"SubagentStop":[]},   "a":1}';
   fs.writeFileSync(settingsPath(out), text);
-  const c = configLib.withDefaults(config({ agentGuard: { enabled: false } }));
+  const c = configLib.withDefaults(config({ agentGuard: { enabled: false }, costTracking: { tokens: false } }));
   assert.equal(planClaudeSettings(c, out).kind, 'skip');
 });
 
