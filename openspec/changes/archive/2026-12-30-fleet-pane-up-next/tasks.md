@@ -21,3 +21,9 @@
 - [x] 4.1 Bump the version in `.claude-plugin/marketplace.json` too
 - [x] 4.2 The parser coerces or rejects missing/non-numeric `busy`/`lanes` and non-string `title`/`state_why`; nothing draws `undefined`
 - [x] 4.3 Test landed-only rows behind the more button, and a 40-column pane (the title column must not collapse)
+
+## 5. Owner's layout choice (form, 2026-12-30): list below the detail
+
+- [x] 5.1 A test that pins the detail before "Up next" (red first)
+- [x] 5.2 `render.tsx`: draw "Up next" after the detail block; nothing else changes
+- [x] 5.3 Pane tests pass on the base-updated branch

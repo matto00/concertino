@@ -145,8 +145,8 @@ export function renderPane(els: PaneEls, model: PaneModel): RenderElement {
         <Box key="empty" marginTop={1}><Text dimColor wrap="wrap">{`No concertino runs under ${fleet.root}/.concertino/runs`}</Text></Box>
       )}
       {groups.map((g, i) => groupBlock(els, model, g, starts[i]!, detail))}
-      {upNext(els, model)}
       {model.placement === 'dock' && detail && renderDetail(els, model, detail)}
+      {upNext(els, model)}
     </Box>
   )
 }
@@ -156,8 +156,8 @@ export const NO_QUEUE = 'This concertino reports no queue. Upgrade it to see wha
 const QUEUE_COLOUR: Record<string, ThemeKey> = { 'needs-you': 'warning', running: 'success', ready: 'text' }
 
 /**
- * The project's ticket queue under the lanes, in the CLI's order. Read-only: its one button shows
- * or hides further entries.
+ * The project's ticket queue, last in the pane (below the lanes and the selected lane's detail), in
+ * the CLI's order. Read-only: its one button shows or hides further entries.
  */
 function upNext(els: PaneEls, model: PaneModel): RenderElement | null {
   const { Box, Text, Button } = els

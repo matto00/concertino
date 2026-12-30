@@ -861,12 +861,28 @@ for (const surface of ['terminal', 'desktop'] as const) {
   const rowKeys = async (ui: any) => (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
     .filter((k: unknown) => typeof k === 'string' && k.startsWith('un:')).map((k: string) => k.slice(3))
 
-  test(`up next: under the lanes and above the detail, live rows and five planned, then the rest on demand (${surface})`, async ($, on) => {
+  test(`up next: below the selected lane's detail, its open question and its draft button (${surface})`, async ($, on) => {
+    seed(on, [needs(), lane({})], { selected: 'SBX-4', queue: queueOf(LONG_QUEUE),
+      drafts: { e1: { picks: ['a) Map-based LRU', '1. both'], note: '' } } })
+    const ui = await mount($)
+    const boxes = (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
+    for (const key of ['g:needs', 'g:here', 'detail', 'escalation', 'esc-actions']) {
+      expect(boxes.indexOf(key)).toBeGreaterThan(-1)
+      expect(boxes.indexOf(key)).toBeLessThan(boxes.indexOf('upnext'))
+    }
+    const buttons = (await ui.findAll({ type: 'Button' })).map((b: any) => b.key)
+    for (const key of ['opt:0:0', 'opt:1:1', 'draft']) {
+      expect(buttons.indexOf(key)).toBeGreaterThan(-1)
+      expect(buttons.indexOf(key)).toBeLessThan(buttons.indexOf('queue-more'))
+    }
+  })
+
+  test(`up next: after the detail, live rows and five planned, then the rest on demand (${surface})`, async ($, on) => {
     const store = seed(on, [lane({})], { queue: queueOf(LONG_QUEUE) })
     const ui = await mount($)
     const keys = (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
-    expect(keys.indexOf('g:here')).toBeLessThan(keys.indexOf('upnext'))
-    expect(keys.indexOf('upnext')).toBeLessThan(keys.indexOf('detail'))
+    expect(keys.indexOf('g:here')).toBeLessThan(keys.indexOf('detail'))
+    expect(keys.indexOf('detail')).toBeLessThan(keys.indexOf('upnext'))
     expect(await textOf(ui, 'upnext')).toMatch(/^Up next · 1 of 2 lanes busy/)
     expect(await rowKeys(ui)).toEqual(['L-1', 'L-2', 'P-1', 'P-2', 'P-3', 'P-4', 'P-5'])
     expect(await textOf(ui, 'un:L-1')).toBe('needs youL-1Title L-1why L-1')

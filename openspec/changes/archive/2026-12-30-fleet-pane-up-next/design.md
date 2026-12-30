@@ -22,11 +22,12 @@ Goals: the ticket's four done-when points. Non-goals: changing the queue, the dr
    characters as `lib/cli/queue.js` does.
 2. **State.** `FleetState.queue?: QueueView`; absent before the first good poll (nothing drawn). The poll fingerprint
    includes it, so a queue-only change redraws. A failed poll keeps the last queue, as it keeps the last lanes.
-3. **Placement and length.** After the lane groups, before the detail block. All live rows (`running`, `needs-you`)
+3. **Placement and length.** After the lane groups and after the detail block, so it is last in the pane (the owner's
+   choice by form, 2026-12-30, so the selected lane's detail and its draft-an-answer buttons stay near the top). All live rows (`running`, `needs-you`)
    and the first 5 planned rows (those with a position) are drawn; a button `▸ N more` shows the rest (further
    planned, then landed) in the CLI's order, `▾ fewer` hides them. The open state is the key `queue` in the existing
-   `openGroups` atom. Alternative, the whole list always: on this project's queue it would push the selected lane's
-   detail some 60 rows down. Alternative, after the detail block: the list would be out of sight behind a long detail.
+   `openGroups` atom. Alternative, before the detail block: on this project's queue the list pushed the selected lane's
+   detail an estimated 32 to 66 rows down. Accepted cost: behind a long detail the list is out of sight until scrolled.
 4. **Row layout.** First line: position (blank for live and landed), state, ticket, then the title, wrapping in the
    remaining width. Second line, indented: the whole reason, wrapped, dim. Nothing is truncated.
 5. **Words.** Header `Up next · B of L lanes busy`. `the queue is empty` (the CLI's words). Older:

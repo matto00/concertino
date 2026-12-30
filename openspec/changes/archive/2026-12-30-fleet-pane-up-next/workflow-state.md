@@ -6,8 +6,8 @@ WORKTREE_PATH: .concertino/worktrees/feature/fleet-pane-up-next/CON-337
 BRANCH: feature/fleet-pane-up-next/CON-337
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Delivery
-EXECUTOR_RUNS: 1
+PHASE: Execution
+EXECUTOR_RUNS: 2
 EVAL_CYCLES: 0
 DEV_PORT: 5584
 BACKEND_PORT: 8491

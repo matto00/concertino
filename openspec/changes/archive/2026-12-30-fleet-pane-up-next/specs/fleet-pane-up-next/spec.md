@@ -5,9 +5,14 @@ The Claude Code fleet pane lists the project's ticket queue, so the owner can se
 ## ADDED Requirements
 
 ### Requirement: The pane lists the queue as the CLI does
-The fleet pane SHALL draw an "Up next" list under the lane groups from the `queue` field of `concertino fleet --json`,
-with each entry's position, state, ticket, title and reason, in the order the field gives. State names SHALL read as in
-`concertino queue` (`needs-you` as `needs you`). The pane SHALL NOT work out order or state itself.
+The fleet pane SHALL draw an "Up next" list under the lane groups and below the selected lane's detail, from the
+`queue` field of `concertino fleet --json`, with each entry's position, state, ticket, title and reason, in the order the
+field gives. State names SHALL read as in `concertino queue` (`needs-you` as `needs you`). The pane SHALL NOT work out
+order or state itself.
+
+#### Scenario: The detail stays near the top
+- **WHEN** a lane's detail is drawn and the queue is long
+- **THEN** the detail, with its draft-an-answer controls, comes before the "Up next" list
 
 #### Scenario: Same order and states
 - **WHEN** the queue holds live, planned and landed entries

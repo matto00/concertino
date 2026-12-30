@@ -5,7 +5,8 @@ The owner follows the fleet from the Claude Code fleet pane and cannot see what 
 
 ## What Changes
 
-- The pane gets a read-only "Up next" list under the lane groups, in the CLI's order and with its states.
+- The pane gets a read-only "Up next" list under the lane groups and the selected lane's detail, in the CLI's order and
+  with its states.
 - A missing, empty or unreadable queue each get their own line.
 - The queue view gives queued entries without a stored title the run's ticket-document title, the same fallback the
   `concertino queue` text output already applies.
