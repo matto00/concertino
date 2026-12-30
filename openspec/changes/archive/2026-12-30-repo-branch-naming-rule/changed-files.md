@@ -1,0 +1,9 @@
+- `config/concertino.schema.json` - new optional `project.branchNaming`
+- `lib/config.js` - `branchNamingRule()` and its `validate` check
+- `lib/cli/render.js` - renders step 3 from the setting, substituted last
+- `core/roles/orchestrator.md` - step 3 is now `{{block:branchNaming}}`
+- `lib/ui/reducer.js` - change name is the part before the ticket id
+- `docs/config-reference.md` - documents the setting with helio's rule
+- `test/branch-naming.test.js` - render and validation tests
+- `test/reducer.test.js` - change name for each branch form
+- `test/scripts/branch-naming.test.sh` - setup, squash and cleanup over the four forms, and the `..` refusal
