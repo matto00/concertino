@@ -30,7 +30,7 @@ sha_of() { rec STACK-1 ".members[$1].commit"; }
 # a run and its check on a head
 ci() { # <head> <run id> <workflow> <run status> <run conclusion> <check name> <check conclusion>
   gh_state --arg h "$1" --argjson id "$2" --argjson wf "$3" --arg st "$4" --arg c "$5" --arg n "$6" --arg cc "$7" '
-    .runs[$h] = ((.runs[$h] // []) + [{id: $id, workflow_id: $wf, name: "CI", event: "pull_request", status: $st, conclusion: $c, head_sha: $h, created_at: "2099-01-01T00:00:00Z"}])
+    .runs[$h] = ((.runs[$h] // []) + [{id: $id, workflow_id: $wf, name: "CI", event: "pull_request", status: $st, conclusion: $c, head_sha: $h, run_attempt: 1, created_at: "2099-01-01T00:00:00Z"}])
     | if $n == "" then . else .checks[$h] = ((.checks[$h] // []) + [{__typename: "CheckRun", name: $n, status: "COMPLETED", conclusion: $cc,
         detailsUrl: ("https://github.com/o/r/actions/runs/" + ($id | tostring) + "/job/1")}]) end'
 }

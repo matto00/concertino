@@ -290,8 +290,8 @@ test('cli: UNSETTLED carries the fail message with the elapsed seconds; PASS car
 // --- CON-323: PR stacks --------------------------------------------------------
 
 const STACK_CI = { requiredChecks: ['ci-complete', 'ci-full'], hasChecks: true };
-const runOf = (id, over) => Object.assign({ id, workflow_id: 1, event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: HEAD }, over);
-const entry = (id, name, conclusion) => ({ name, status: 'COMPLETED', conclusion, detailsUrl: 'https://github.com/o/r/actions/runs/' + id + '/job/9' });
+const runOf = (id, over) => Object.assign({ id, workflow_id: 1, event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: HEAD, run_attempt: 1 }, over);
+const entry = (id, name, conclusion) => ({ __typename: 'CheckRun', workflowName: 'CI', name, status: 'COMPLETED', conclusion, detailsUrl: 'https://github.com/o/r/actions/runs/' + id + '/job/9' });
 const stackJudge = (checks, runs, ci) => rollup.judge({ statusCheckRollup: checks, headRefOid: HEAD }, HEAD, ci || STACK_CI,
   { runs: { total_count: runs.length, workflow_runs: runs } });
 const full = (id) => [entry(id, 'ci-complete', 'SUCCESS'), entry(id, 'ci-full', 'SUCCESS')];
@@ -357,10 +357,10 @@ test('stack: probe PR 12 (two workflows, each cancelled and then succeeded)', ()
   assert.equal(rollup.judge({ statusCheckRollup: checks, headRefOid: HEAD }, HEAD, ci).verdict, 'FAIL');
 });
 
-// The rule of design.md D9 as a table: one workflow, an older and a newer run,
-// each in one of six states. The expected verdicts were written from the rule:
-// a newer run that reported a check other than skipped or neutral is judged
-// alone; otherwise both count, the newer by how it ended.
+// One workflow, an older and a newer run, each in one of six states. The
+// expected verdicts were written from the rule (CON-323, tightened by CON-358):
+// a newer run that ran the same check again replaces the older result; an older
+// run still in progress, or ended badly with no check, still counts.
 const STATES = {
   success: { run: { conclusion: 'success' }, check: 'SUCCESS' },
   failure: { run: { conclusion: 'failure' }, check: 'FAILURE' },
@@ -377,9 +377,9 @@ const TABLE = {
   success:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'PASS',      'FAIL'],
   failure:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
   cancelled: ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
-  running:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'PENDING',   'FAIL'],
+  running:   ['PENDING', 'FAIL', 'PENDING', 'PENDING', 'PENDING', 'FAIL'],
   skipped:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'UNSETTLED', 'FAIL'],
-  none:      ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
+  none:      ['FAIL', 'FAIL', 'FAIL', 'FAIL',    'FAIL',      'FAIL'],
 };
 const checksOf = (id, s) => (s.check === undefined ? []
   : [s.status ? { name: 'job', status: s.status, conclusion: '', detailsUrl: entry(id, 'job', '').detailsUrl } : entry(id, 'job', s.check)]);
@@ -403,8 +403,14 @@ test('stack: a newer run that ended badly with only skipped checks keeps its bad
   }
 });
 
-test('stack: a run between a failure and a skipped-only run supersedes the failure', () => {
+test('stack: a run between a failure and a skipped-only run that ran another check keeps the failure', () => {
   const r = stackJudge([entry(1, 'lint', 'FAILURE'), entry(2, 'ci-complete', 'SUCCESS'), entry(3, 'lint', 'SKIPPED')],
+    [runOf(1, { conclusion: 'failure' }), runOf(2), runOf(3, { conclusion: 'skipped' })], { requiredChecks: ['ci-complete'], hasChecks: true });
+  assert.equal(r.verdict, 'FAIL');
+});
+
+test('stack: a run between a failure and a skipped-only run that ran the check again replaces the failure', () => {
+  const r = stackJudge([entry(1, 'lint', 'FAILURE'), entry(2, 'lint', 'SUCCESS'), entry(2, 'ci-complete', 'SUCCESS'), entry(3, 'lint', 'SKIPPED')],
     [runOf(1, { conclusion: 'failure' }), runOf(2), runOf(3, { conclusion: 'skipped' })], { requiredChecks: ['ci-complete'], hasChecks: true });
   assert.equal(r.verdict, 'PASS');
 });
@@ -420,4 +426,128 @@ test('stack: the new keys do not disturb how the ci block is read (older lanes r
   const root = tmpRoot(JSON.stringify({ agentMerge: { stacks: true, stackLowerChecks: ['ci-complete'] }, ci: { requiredChecks: ['ci-complete', 'ci-full'] } }));
   assert.equal(rollup.loadCiConfig(root).error, undefined);
   assert.ok(rollup.validateCiConfig({ stackLowerChecks: ['ci-complete'] }).errors.length > 0, 'the key must not sit in ci');
+});
+
+// --- CON-358: an older result is hidden only by the same check running again ---
+
+const ANY = { requiredChecks: [], hasChecks: true };
+const BAD = { conclusion: 'failure' };
+const CUT = { conclusion: 'cancelled' };
+// older run 1, newer run 2; no required checks unless given
+const pair = (older, newer, olderRun, newerRun, ci) => stackJudge([...older, ...newer],
+  [runOf(1, olderRun), runOf(2, newerRun)], ci || ANY);
+const job = (id, conclusion) => entry(id, 'job', conclusion);
+const other = (id) => entry(id, 'other', 'SUCCESS');
+const inProgress = (id, name) => Object.assign(entry(id, name, ''), { status: 'IN_PROGRESS' });
+
+test('stack: a failed check that the newer run skipped fails, whichever checks are required', () => {
+  const older = [entry(1, 'A', 'FAILURE'), entry(1, 'B', 'SUCCESS')];
+  const newer = [entry(2, 'A', 'SKIPPED'), entry(2, 'B', 'SUCCESS')];
+  for (const requiredChecks of [[], ['B'], ['A', 'B']]) {
+    const r = pair(older, newer, BAD, {}, { requiredChecks, hasChecks: true });
+    assert.equal(r.verdict, 'FAIL', JSON.stringify(requiredChecks));
+    assert.match(r.message, /^CI failed: A \(FAILURE\)/);
+    const single = rollup.judge({ statusCheckRollup: [...older, ...newer], headRefOid: HEAD }, HEAD, { requiredChecks, hasChecks: true });
+    assert.equal(single.verdict, 'FAIL', 'single-PR path ' + JSON.stringify(requiredChecks));
+  }
+});
+
+test('stack: a failed check that passed in the newer run is green', () => {
+  assert.equal(pair([job(1, 'FAILURE')], [job(2, 'SUCCESS')], BAD).verdict, 'PASS');
+});
+
+test('stack: a failed check that the newer run left out, or skipped as neutral, still counts', () => {
+  assert.equal(pair([job(1, 'FAILURE')], [other(2)], BAD).verdict, 'FAIL');
+  assert.equal(pair([job(1, 'FAILURE')], [job(2, 'NEUTRAL'), other(2)], BAD).verdict, 'FAIL');
+});
+
+test('stack: two jobs of one name need two newer jobs of that name, none skipped', () => {
+  const two = [job(1, 'FAILURE'), job(1, 'SUCCESS')];
+  assert.equal(pair(two, [job(2, 'SUCCESS')], BAD).verdict, 'FAIL');
+  assert.equal(pair(two, [job(2, 'SUCCESS'), job(2, 'SKIPPED')], BAD).verdict, 'FAIL');
+  assert.equal(pair(two, [job(2, 'SUCCESS'), job(2, 'SUCCESS')], BAD).verdict, 'PASS');
+});
+
+test('stack: two newer runs with one job of a name each do not add up to two', () => {
+  const r = stackJudge([job(1, 'FAILURE'), job(1, 'SUCCESS'), job(2, 'SUCCESS'), job(3, 'SUCCESS')],
+    [runOf(1, BAD), runOf(2), runOf(3)], ANY);
+  assert.equal(r.verdict, 'FAIL');
+});
+
+test('stack: only a newer run hides a failure, never an older success of that name', () => {
+  const r = stackJudge([entry(1, 'A', 'SUCCESS'), entry(2, 'A', 'FAILURE'), entry(3, 'A', 'SKIPPED'), entry(3, 'B', 'SUCCESS')],
+    [runOf(1), runOf(2, BAD), runOf(3)], ANY);
+  assert.equal(r.verdict, 'FAIL');
+  assert.match(r.message, /^CI failed: A \(FAILURE\)/);
+});
+
+test('stack: a skipped entry of a superseded run is left out, even after a re-run', () => {
+  const r = pair([job(1, 'SKIPPED')], [job(2, 'SUCCESS')], { run_attempt: 2 }, {},
+    { requiredChecks: ['job'], hasChecks: true });
+  assert.equal(r.verdict, 'PASS');
+});
+
+test('stack: an entry without a name is never hidden and never hides', () => {
+  const unnamed = (id, conclusion) => entry(id, '', conclusion);
+  assert.equal(pair([unnamed(1, 'FAILURE')], [unnamed(2, 'SUCCESS'), other(2)], BAD).verdict, 'FAIL');
+  assert.equal(pair([entry(1, 'unnamed check', 'FAILURE')], [unnamed(2, 'SUCCESS')], BAD).verdict, 'FAIL');
+});
+
+test('stack: a check name that is also an object property is matched like any other', () => {
+  for (const name of ['__proto__', 'constructor']) {
+    assert.equal(pair([entry(1, name, 'FAILURE')], [entry(2, name, 'SUCCESS')], BAD).verdict, 'PASS', name);
+    assert.equal(pair([entry(1, name, 'FAILURE')], [other(2)], BAD).verdict, 'FAIL', name);
+  }
+});
+
+test('stack: the same name in another workflow or event does not hide', () => {
+  for (const elsewhere of [{ workflow_id: 2 }, { event: 'push' }]) {
+    // run 3 supersedes run 1 without running `job`
+    const r = stackJudge([job(1, 'FAILURE'), job(2, 'SUCCESS'), other(3)],
+      [runOf(1, BAD), runOf(2, elsewhere), runOf(3)], ANY);
+    assert.equal(r.verdict, 'FAIL', JSON.stringify(elsewhere));
+  }
+});
+
+test('stack: a run with more than one attempt keeps its failed, cancelled and running checks', () => {
+  const again = { run_attempt: 2, conclusion: 'failure' };
+  assert.equal(pair([job(1, 'FAILURE')], [job(2, 'SUCCESS')], again).verdict, 'FAIL');
+  assert.equal(pair([job(1, 'CANCELLED')], [job(2, 'SUCCESS')], again).verdict, 'FAIL');
+  assert.equal(pair([inProgress(1, 'job')], [job(2, 'SUCCESS')], again).verdict, 'PENDING');
+  // its success is still left out, so it never stands in for a newer light run
+  assert.equal(pair([job(1, 'SUCCESS')], [job(2, 'SKIPPED'), other(2)], { run_attempt: 2 }, {},
+    { requiredChecks: ['job'], hasChecks: true }).verdict, 'UNSETTLED');
+});
+
+test('stack: a run without a numeric run_attempt is an unreadable answer', () => {
+  for (const run_attempt of [undefined, null, '1']) {
+    const r = stackJudge(full(1), [runOf(1, { run_attempt })]);
+    assert.equal(r.verdict, 'FAIL', String(run_attempt));
+    assert.match(r.message, /run_attempt/);
+  }
+});
+
+test('stack: a cancelled older run gets no exception', () => {
+  const r = pair([job(1, 'CANCELLED'), other(1)], [job(2, 'SKIPPED'), other(2)], CUT);
+  assert.equal(r.verdict, 'FAIL');
+  assert.match(r.message, /cancelled before a result: job/);
+  assert.equal(pair([job(1, 'FAILURE')], [job(2, 'SKIPPED'), other(2)], CUT).verdict, 'FAIL');
+  assert.equal(pair([job(1, 'CANCELLED')], [job(2, 'SUCCESS')], CUT).verdict, 'PASS');
+});
+
+test('stack: an older run still in progress counts, superseded or not', () => {
+  const run = { status: 'in_progress', conclusion: null };
+  assert.equal(pair([inProgress(1, 'job')], [job(2, 'SUCCESS')], run).verdict, 'PENDING');
+  assert.equal(pair([job(1, 'SUCCESS')], [job(2, 'SUCCESS')], run).verdict, 'PENDING');
+  assert.equal(pair([], [job(2, 'SUCCESS')], run).verdict, 'PENDING');
+});
+
+test('stack: a superseded run that ended badly with no check counts, unless cancelled once', () => {
+  for (const conclusion of ['failure', 'startup_failure', 'timed_out', '', null]) {
+    assert.equal(pair([], [job(2, 'SUCCESS')], { conclusion }).verdict, 'FAIL', String(conclusion));
+    assert.equal(pair([job(1, 'SKIPPED')], [job(2, 'SUCCESS')], { conclusion }).verdict, 'FAIL', 'skipped only ' + conclusion);
+  }
+  assert.equal(pair([], [job(2, 'SUCCESS')], CUT).verdict, 'PASS');
+  assert.equal(pair([job(1, 'SKIPPED')], [job(2, 'SUCCESS')], CUT).verdict, 'PASS');
+  assert.equal(pair([], [job(2, 'SUCCESS')], { conclusion: 'cancelled', run_attempt: 2 }).verdict, 'FAIL');
 });
