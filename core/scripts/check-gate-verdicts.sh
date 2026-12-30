@@ -12,7 +12,7 @@ set -uo pipefail
 #   BASE            a commit-ish the caller has just fetched (origin/main), or
 #                   `-` when the fetch failed
 #   ARCHIVE_PREFIX  the planning-artifact root (openspec); changes under it
-#                   never make a review stale
+#                   never make a review stale, except to specs
 #
 # Called by assert-phase.sh delivery (before the PR), check-pr-mergeable.sh
 # (after it, also on the human-merge path) and check-merge-readiness.sh
@@ -31,9 +31,11 @@ set -uo pipefail
 #
 # The evaluator and final verdicts must also cover the code being shipped: the
 # paths this branch touched are compared at the reviewed SHA and at HEAD,
-# ignoring ARCHIVE_PREFIX. The design verdict is not compared (it is given
-# before the code exists), so a change to design.md after the design CONFIRM
-# is not detected.
+# ignoring ARCHIVE_PREFIX. Under it, spec deltas and binding specs are judged
+# by lib/spec-review.cjs (CON-329): a delta may only move into the archive, and
+# a binding spec must be the reviewed change over the current base. The design
+# verdict is not compared (it is given before the code exists), so a change to
+# design.md after the design CONFIRM is not detected.
 #
 # Output: `PASS` on stdout, exit 0. Otherwise one stderr line per problem:
 #   FAIL ...   exit 1 (a gate is missing or refused; every such gate is named)
@@ -282,6 +284,18 @@ stale_check() {
     STALE=1
     echo "STALE ${role} could not diff reviewed against head over the branch's own paths (git error)" >&2
     return
+  fi
+  # CON-329: the specs under the planning root are reviewed source too. The
+  # helper judges them; a comparison it cannot make refuses.
+  local spec_out
+  if ! spec_out="$(node "${SCRIPT_DIR}/lib/spec-review.cjs" "$WORKTREE_PATH" "$ARCHIVE_PREFIX" "$reviewed" "$HEAD_SHA" \
+      "$mb_r" "$mb_h" "$LIST_FILE" "${ROOT}/concertino.config.json" 2>/dev/null)"; then
+    STALE=1
+    echo "STALE ${role} could not compare the spec material: $(printf '%s' "$spec_out" | tr '\n' ' ')" >&2
+    spec_out=""
+  fi
+  if [ -n "$spec_out" ]; then
+    diff_out="${diff_out:+${diff_out}$'\n'}${spec_out}"
   fi
   if [ -n "$diff_out" ]; then
     STALE=1

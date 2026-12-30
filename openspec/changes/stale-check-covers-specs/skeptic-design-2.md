@@ -1,0 +1,33 @@
+## Skeptic Report — design gate (round 2, skeptic-design-2.md)
+
+### What I verified (with evidence)
+- Spawn guard: `assert-cwd.sh` READY on `bug/spec-edit-after-review/CON-329`. `prior-reports.sh`: `READY count=1` (skeptic-design-1.md, read in full). HEAD 09e5ee74964de43e82cda4df0bd8309b8ecc07b6; only the change dir is untracked.
+- Read ticket.md, proposal.md, design.md, tasks.md, the spec delta, `core/scripts/check-gate-verdicts.sh`, the binding `openspec/specs/verdict-sha-binding/spec.md`, `lib/merge-settings.cjs`, the `specArchive` block in `lib/cli/render.js`, the archive and fold-in text in `core/roles/orchestrator.md`.
+- `openspec validate stale-check-covers-specs --type change`: valid, rc=0. The three MODIFIED headers match binding requirement names and keep their existing scenarios.
+- Installed openspec `specs-apply.js`: MODIFIED replaces the whole requirement block (`nameToBlock.set(key, mod)`, line 344); it refuses only dropped scenarios (line 335), not changed body text.
+
+### Stated selection criterion
+"the check runs on the merge path, in consuming repos, possibly days after the archive. Re-running the archive would need the binary, the same version (1.x releases have changed whitespace and Purpose handling) and a scratch checkout. Comparing structure needs none of these. A version whose output differs in meaning reads as STALE, which fails closed." (design.md, decision 1)
+
+### Prior change requests
+- skeptic-design-1.md #1 (a): "It says (a) \"compare only paths this branch itself modified\", but design decision 3 adds the binding target of an archived delta even when the branch never touched it (`--skip-specs`)" — RESOLVED (delta, MODIFIED "The comparison is scoped to the branch's own contribution": "One addition: the binding spec targeted by a delta that this branch archived after review SHALL also be compared, even when the branch did not modify it").
+- skeptic-design-1.md #1 (b): "(b) \"A base merge changes a path the branch also modified -> the check refuses\", but the new scenario \"Base moved the same spec\" passes" — RESOLVED (that scenario now says "and that path is not a binding spec"; the added qualifier in the next scenario is a new problem, change request 1).
+- skeptic-design-1.md #1 (c): "(c) \"The branch contributed no paths outside the archive prefix -> passes\", which is no longer true for a branch whose only contribution is spec material under the root. Add a MODIFIED block for that requirement covering all three." — RESOLVED (scenario narrowed to "planning artifacts that are not spec material"; the MODIFIED block exists).
+- skeptic-design-1.md #2 (a): "Decision 5.1 (textual three-way merge) breaks the design's own \"Base moved the same spec\" scenario whenever `r != b0`. Two appends at the end of one spec conflict in `git merge-file` (probe above), so the result is STALE however head was resolved." — RESOLVED (design 5: "three-way merge of `b0`, `r`, `b1`, **part by part** ... No textual merge is used").
+- skeptic-design-1.md #2 (b): "Either compute E on the structure the helper already parses (three-way per requirement name, plus the other sections), or state that this case is intentionally STALE and narrow the spec scenario to match." — RESOLVED (design 5.1 takes the first option).
+- skeptic-design-1.md #2 (c): "Task 1.3 must include a case with `r != b0`; as written it can pass with only `r == b0`." — RESOLVED (task 1.3 names the `r != b0` re-review case).
+- skeptic-design-1.md #3 (a): "The move rule only knows the openspec archive layout. ... Such a project with a delta under `specs/` would read STALE on every ordinary archive, which the ticket forbids, and decision 2's claim that a `none` project \"gets plain equality\" does not cover the move." — RESOLVED (design 4 accepts `/<name>/specs/<rel>` or the dated form under any parent folder below the root).
+- skeptic-design-1.md #3 (b): "Also say what such a project gets when its delta has no `## ADDED/...` sections: decision 5 would call that \"no operations\" and STALE." — RESOLVED (design 5.3 "contributes nothing", and for non-openspec providers `h` may equal `E` or `E` with deltas).
+- skeptic-design-1.md #3 (c): "Define both behaviours and test a `none`-kind archive." — RESOLVED (design 4 and "Which providers must apply"; task 1.4).
+
+### Criterion drift
+Unchanged: decision 1 carries the same text.
+
+### Verdict: REFUTE
+
+### Change Requests
+1. **A base change to the same requirement is silently overwritten and passes; the spec delta and design also disagree about it.** Design 5.1 computes `E` from `b0`, `r`, `b1` only. In the normal run `r == b0` (binding specs are not edited before the final review), so when the base changed requirement X after the review and this run's delta MODIFIES X, `E` takes `b1`'s X, step 3 then replaces it with the delta's block, and `h == E + delta` is PASS. The base's change to X is gone from the branch, the delta was written and reviewed against the old X, and nobody reviewed the result. openspec does not stop this: MODIFIED replaces the whole block and refuses only dropped scenarios, so a changed body line of the base is lost with no error. A hand-resolved base merge after the archive that keeps the delta's block passes the same way. REMOVED of a requirement the base changed has the same effect. This is the ticket's own goal ("A spec change that was not reviewed cannot reach the base branch"), and code gets the opposite answer (a path both sides changed refuses). The delta's scenario "A base merge changes the same requirement the branch changed" also says it refuses only when "no delta of this run replaces it", an exception design 5.1 does not have when `r != b0` and that permits the loss when `r == b0`.
+   Required: in decision 5, make P stale when a delta archived after review MODIFIES, REMOVES or renames-from a requirement whose block in `b1` differs from its block in `b0` (compared structurally; a `b1` block that already equals the delta's result, or the reviewed `r`, may pass). Remove the "and no delta of this run replaces it" qualifier and state the rule in the scenario. Add the case to task 1.3, both merge-before-archive and merge-after-archive. If the intent is instead to accept the overwrite because it is what archiving produces, design.md must say so as a stated residual with the reason, the delta must say it, and that needs to answer the ticket's goal line; I do not consider that justified on the current text.
+
+### Non-blocking notes
+- Decision 5 lists "the text before `## Requirements` (title and Purpose)" but decision 6 only speaks about Purpose. Say which title line `E` expects for a spec the archive creates, so the helper does not have to discover it from the replay.
