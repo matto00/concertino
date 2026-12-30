@@ -1,0 +1,17 @@
+- `package.json` — `scripts.test` is now `node test/run.js`
+- `test/run.js` — new runner: finds test files by name, runs them in parallel, stops and reports them; `--shard i/n`
+- `.github/workflows/pr-ci.yml` — two shard jobs per Node version; `test (16)` and `test (22)` aggregate them
+- `test/runner.test.js` — tests for the runner
+- `test/scripts/stack-review.test.sh` — removed; split into the four files below
+- `test/scripts/lib/stack-review.sh` — helpers the four stack-review files share
+- `test/scripts/stack-review-conditions.test.sh` — stack-review sections 1 to 8 (merge conditions)
+- `test/scripts/stack-review-races.test.sh` — shared guards, gate reuse, final reviews 1 to 5, sections 9 and 10
+- `test/scripts/stack-review-landing.test.sh` — stack-review sections 11 to 18
+- `test/scripts/stack-review-reservations.test.sh` — stack-review sections 19 to 22 and the role texts
+- `CONTRIBUTING.md` — how tests are found and run, `TEST_JOBS`, `ALONE`, time limit
+- `openspec/changes/parallel-test-runner/proof/README.md` — D9 proof and timings
+- `openspec/changes/parallel-test-runner/proof/compare.js` — compares an old and a new test log
+- `openspec/changes/parallel-test-runner/proof/files-old.txt` — old file list
+- `openspec/changes/parallel-test-runner/proof/files-new.txt` — new file list
+- `openspec/changes/parallel-test-runner/design.md` — D8: CI shards
+- `openspec/changes/parallel-test-runner/tasks.md` — task state
