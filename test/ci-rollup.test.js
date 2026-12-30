@@ -542,6 +542,127 @@ test('stack: an older run still in progress counts, superseded or not', () => {
   assert.equal(pair([], [job(2, 'SUCCESS')], run).verdict, 'PENDING');
 });
 
+// --- CON-366: a run's own end, which its visible checks may not show ----------
+
+const green = (id) => [job(id, 'SUCCESS'), other(id)];
+const BAD_ENDS = ['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required', 'stale', '', null,
+  'something_new', 'pending', 'queued', 5];
+const CLEARABLE = ['failure', 'timed_out', 'cancelled'];
+
+test('stack: a run that ended badly with only green checks fails and names the workflow', () => {
+  for (const conclusion of BAD_ENDS) {
+    const r = stackJudge(green(1), [runOf(1, { conclusion, name: 'Nightly' })], ANY);
+    assert.equal(r.verdict, 'FAIL', String(conclusion));
+    assert.match(r.message, /workflow Nightly/, String(conclusion));
+  }
+  for (const conclusion of ['success', 'SUCCESS', 'skipped', 'neutral', 'Neutral']) {
+    assert.equal(stackJudge(green(1), [runOf(1, { conclusion })], ANY).verdict, 'PASS', conclusion);
+  }
+});
+
+test('stack: a newer run that ran every check again clears only an end that can be cleared', () => {
+  for (const conclusion of BAD_ENDS) {
+    const r = pair(green(1), green(2), { conclusion }, {});
+    assert.equal(r.verdict, CLEARABLE.indexOf(conclusion) !== -1 ? 'PASS' : 'FAIL', String(conclusion));
+  }
+});
+
+test('stack: a newer run that did only part of the work does not clear the end', () => {
+  const two = [job(1, 'SUCCESS'), job(1, 'SUCCESS')];
+  const cases = {
+    'left out': [green(1), [other(2)]],
+    skipped: [green(1), [job(2, 'SKIPPED'), other(2)]],
+    'ran less often': [two, [job(2, 'SUCCESS'), other(2)]],
+    'no successful check': [[job(1, 'SKIPPED')], [job(2, 'SKIPPED')]],
+    'ran nothing': [[], []],
+  };
+  for (const [label, [older, newer]] of Object.entries(cases)) {
+    for (const conclusion of CLEARABLE) {
+      const r = pair(older, newer, { conclusion }, {});
+      assert.notEqual(r.verdict, 'PASS', label + ' ' + conclusion);
+    }
+  }
+  for (const conclusion of ['failure', 'cancelled']) {
+    assert.equal(pair(green(1), green(2), { conclusion }, { conclusion }).verdict, 'FAIL', 'newer ' + conclusion);
+  }
+  // light newer run: it replaces nothing it did not run
+  assert.equal(pair(green(1), [other(2)], BAD).message, 'CI failed: workflow 1 (FAILURE)');
+});
+
+test('stack: a newer run that did not complete as success clears nothing, even with green checks', () => {
+  for (const conclusion of ['failure', 'skipped', 'neutral', '', null]) {
+    const r = pair(green(1), green(2), BAD, { conclusion });
+    assert.equal(r.verdict, 'FAIL', String(conclusion));
+    assert.match(r.message, /workflow 1 \(FAILURE\)/, String(conclusion));
+  }
+});
+
+test('stack: a check without a name that ran keeps its run from being cleared', () => {
+  const unnamed = (id) => entry(id, '', 'SUCCESS');
+  assert.equal(pair([unnamed(1), other(1)], [unnamed(2), other(2)], BAD).verdict, 'FAIL');
+});
+
+test('stack: while a newer run goes on, only a clearable end is judged later', () => {
+  const going = { status: 'in_progress', conclusion: null };
+  for (const conclusion of BAD_ENDS) {
+    const r = pair(green(1), [], { conclusion }, going);
+    assert.equal(r.verdict, CLEARABLE.indexOf(conclusion) !== -1 ? 'PENDING' : 'FAIL', String(conclusion));
+  }
+  // no check ran: a failure stays, a cancel waits
+  assert.equal(pair([], [], BAD, going).verdict, 'FAIL');
+  assert.equal(pair([], [], { conclusion: 'timed_out' }, going).verdict, 'FAIL');
+  assert.equal(pair([], [], CUT, going).verdict, 'PENDING');
+  assert.equal(pair([], [other(2)], BAD, {}).verdict, 'FAIL');
+});
+
+test('stack: a cancelled run with no check needs a newer successful run with a successful check', () => {
+  assert.equal(pair([], green(2), CUT, {}).verdict, 'PASS');
+  assert.notEqual(pair([], [], CUT, {}).verdict, 'PASS');
+  assert.equal(pair([], [job(2, 'SKIPPED')], CUT, {}, { requiredChecks: [], hasChecks: false }).verdict, 'FAIL');
+});
+
+test('stack: a re-run attempt that ended badly is cleared by no other run, and defers to none', () => {
+  for (const conclusion of CLEARABLE) {
+    const older = { conclusion, run_attempt: 2 };
+    assert.equal(pair(green(1), green(2), older, {}).verdict, 'FAIL', conclusion);
+    // not deferred: the end is in the list at once (a running check ranks above a cancelled one)
+    const going = pair(green(1), [], older, { status: 'queued', conclusion: null });
+    assert.equal(going.verdict, conclusion === 'cancelled' ? 'PENDING' : 'FAIL', conclusion);
+  }
+});
+
+test('stack: only a newer run of the same workflow and event clears an end', () => {
+  for (const elsewhere of [{ workflow_id: 2 }, { event: 'push' }]) {
+    assert.equal(pair(green(1), green(2), BAD, elsewhere).verdict, 'FAIL', JSON.stringify(elsewhere));
+    // and a bad run of another workflow or event is not passed over
+    assert.equal(pair(green(1), green(2), {}, Object.assign({ conclusion: 'failure' }, elsewhere)).verdict,
+      'FAIL', 'bad elsewhere ' + JSON.stringify(elsewhere));
+  }
+  const older = stackJudge([...green(1), ...green(2)], [runOf(2, BAD), runOf(1)], ANY);
+  assert.equal(older.verdict, 'FAIL', 'an older success never clears a newer failure');
+});
+
+test('stack: a run that is not completed never reads as a result', () => {
+  for (const status of ['success', 'skipped', 'neutral', 'failure', 'odd']) {
+    const r = stackJudge(green(1), [runOf(1, { status, conclusion: null })], ANY);
+    assert.equal(r.verdict, 'PENDING', status);
+  }
+});
+
+test('stack: a bad run does not change what the single-PR path accepts', () => {
+  const r = rollup.judge({ statusCheckRollup: green(1), headRefOid: HEAD }, HEAD, ANY);
+  assert.equal(r.verdict, 'PASS');
+  assert.equal(stackJudge(green(1), [runOf(1, BAD)], ANY).verdict, 'FAIL');
+});
+
+test('stack: a newer run with one skipped and one successful check of a name does not clear a failure', () => {
+  for (const order of [['SKIPPED', 'SUCCESS'], ['SUCCESS', 'SKIPPED']]) {
+    const r = pair([job(1, 'FAILURE')], order.map((c) => job(2, c)), BAD);
+    assert.equal(r.verdict, 'FAIL', order.join());
+    assert.match(r.message, /^CI failed: job \(FAILURE\)/, order.join());
+  }
+});
+
 test('stack: a superseded run that ended badly with no check counts, unless cancelled once', () => {
   for (const conclusion of ['failure', 'startup_failure', 'timed_out', '', null]) {
     assert.equal(pair([], [job(2, 'SUCCESS')], { conclusion }).verdict, 'FAIL', String(conclusion));

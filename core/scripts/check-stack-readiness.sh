@@ -15,7 +15,10 @@ set -uo pipefail
 #   3  GitHub's stack holds exactly the recorded PRs, in order, on the recorded
 #      base; each open, not a draft, not from a fork, at the recorded head
 #   4  CI: the lower PRs (agentMerge.stackLowerChecks when set), then the top
-#      (ci.requiredChecks); superseded workflow runs do not count
+#      (ci.requiredChecks). A newer workflow run replaces an older run's checks
+#      only as far as it ran them again. A run that concluded other than
+#      success, skipped or neutral blocks, whatever its checks say, unless a
+#      newer run did its work again (lib/ci-rollup.cjs has the rule)
 #   5  every PR is CLEAN and mergeable with no outstanding review; UNKNOWN is
 #      polled for a limited time
 #   6  the gates (check-gate-verdicts.sh)

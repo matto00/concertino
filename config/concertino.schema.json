@@ -20,7 +20,8 @@
       "properties": {
         "name": { "type": "string", "description": "Human label used in agent prose." },
         "baseBranch": { "type": "string", "default": "main", "description": "Branch PRs target and diffs compare against." },
-        "baseRemote": { "type": "string", "default": "origin", "description": "Remote PRs target and diffs/fast-forward compare against." }
+        "baseRemote": { "type": "string", "default": "origin", "description": "Remote PRs target and diffs/fast-forward compare against." },
+        "branchNaming": { "type": ["string", "array"], "items": { "type": "string" }, "description": "CON-364. Optional. The project's own branch naming rule in plain words, as one string or a list of lines, including how to choose between its forms. Replaces the built-in format in the orchestrator's instructions. The ticket id stays the last part. Needs a concertino sync to take effect." }
       }
     },
     "ticketProvider": {

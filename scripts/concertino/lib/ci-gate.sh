@@ -14,7 +14,9 @@
 #   ci_gate_wait <WORKTREE_PATH> <PR> <head> <top|lower> <deadline epoch s> superseded
 # <head> replaces local HEAD (a lower PR's head is not checked out), <lower>
 # judges agentMerge.stackLowerChecks, the wait ends at the shared deadline, and
-# the workflow runs of the head are read so that superseded ones do not count.
+# the workflow runs of the head are read: a newer run replaces an older run's
+# checks only as far as it ran them again, and a run that ended badly counts even
+# when its checks do not show it (see dropSuperseded in ci-rollup.cjs).
 #
 # Returns, with the text in CI_GATE_MESSAGE:
 #   0  PASS    (NOTE lines, if any, are already on stderr)
