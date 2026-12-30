@@ -36,8 +36,8 @@ function cli(root, args = [], env = {}) {
 }
 
 // main() with this case's own lists and grace period.
-function viaMain(root, options, env = {}) {
-  const script = `require(${JSON.stringify(RUNNER)}).main([], ${JSON.stringify({ root, ...options })});`;
+function viaMain(root, options, env = {}, argv = []) {
+  const script = `require(${JSON.stringify(RUNNER)}).main(${JSON.stringify(argv)}, ${JSON.stringify({ root, ...options })});`;
   const r = spawnSync(process.execPath, ['-e', script],
     { cwd: root, env: cleanEnv(env), encoding: 'utf8', timeout: 60000 });
   return { status: r.status, out: r.stdout, err: r.stderr };
@@ -94,6 +94,72 @@ test('a left-out file is not run and its reason is shown; a list naming a missin
     assert.equal(bad.status, 2);
     assert.match(bad.err, /names a file that does not exist: test\/gone\.test\.sh/);
   }
+});
+
+const listed = (r) => { assert.equal(r.status, 0, r.err); return r.out.trim().split('\n'); };
+
+test('--shard puts every file in exactly one part, ALONE files included, and only that part runs', () => {
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  const root = world(Object.fromEntries(names.map((n) => [`${n}.test.sh`, `touch ran-${n}\n`])));
+  const all = listed(cli(root, ['--list']));
+  const parts = [1, 2, 3].map((i) => listed(cli(root, ['--list', '--shard', `${i}/3`])));
+  assert.deepEqual(parts.flat().sort(), all);
+  assert.deepEqual(parts, [1, 2, 3].map((i) => listed(cli(root, ['--list', '--shard', `${i}/3`]))));
+
+  const r = viaMain(root, { leftOut: {}, alone: { 'test/b.test.sh': 'why' } }, {}, ['--shard', '2/3']);
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.match(r.out, /2 files in shard 2\/3, .* 1 alone afterwards/);
+  assert.deepEqual(names.filter((n) => exists(root, `ran-${n}`)), ['b', 'e']);
+});
+
+test('a bad --shard value and an empty part fail', () => {
+  const root = world({ 'a.test.sh': 'exit 0\n' });
+  for (const value of ['0/2', '3/2', '1', '1/0', 'a/b', '1/2/3']) {
+    const r = cli(root, ['--shard', value]);
+    assert.equal(r.status, 2, value);
+    assert.match(r.err, /--shard needs i\/n/);
+  }
+  assert.equal(cli(root, ['--shard']).status, 2);
+  const empty = cli(root, ['--shard', '2/2']);
+  assert.equal(empty.status, 2);
+  assert.match(empty.err, /shard 2\/2 has no test file/);
+});
+
+// The workflow is read as text: the project has no YAML parser.
+const WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-ci.yml'), 'utf8');
+
+test('pr-ci.yml runs every part for each version, and each required check needs all of its own', () => {
+  const jobs = Object.fromEntries(WORKFLOW.split(/^jobs:\n/m)[1].split(/^ {2}(?=[\w-]+:\n)/m)
+    .filter((block) => /^[\w-]+:\n/.test(block))
+    .map((block) => [block.slice(0, block.indexOf(':')), block.replace(/^\s*#.*\n/gm, '')]));
+  assert.deepEqual(Object.keys(jobs), ['part-16', 'part-22', 'test-16', 'test-22']);
+
+  const shards = [...WORKFLOW.matchAll(/^\s*shard: \[(.*)\]$/gm)];
+  assert.equal(shards.length, 1, 'one matrix, shared by both part jobs');
+  const n = shards[0][1].split(',').length;
+  assert.deepEqual(shards[0][1].split(',').map(Number), Array.from({ length: n }, (_, i) => i + 1));
+  assert.deepEqual([...WORKFLOW.matchAll(/^\s*run: npm test(.*)$/gm)].map((m) => m[1]),
+    [` -- --shard \${{ matrix.shard }}/${n}`]);
+  assert.match(jobs['part-16'], /strategy: &parts[\s\S]*fail-fast: false[\s\S]*shard: \[[\s\S]*steps: &steps/);
+  assert.match(jobs['part-22'], /strategy: \*parts\n[\s\S]*steps: \*steps\n/);
+
+  for (const v of [16, 22]) {
+    assert.match(jobs[`part-${v}`], new RegExp(`NODE_VERSION: ${v}\n`));
+    const check = jobs[`test-${v}`];
+    assert.match(check, new RegExp(`name: test \\(${v}\\)\n`));
+    assert.match(check, new RegExp(`needs: part-${v}\n`));
+    assert.match(check, /if: always\(\)\n/);
+    assert.match(check, new RegExp(`RESULT: \\$\\{\\{ needs\\.part-${v}\\.result \\}\\}\n`));
+    assert.match(check, /\[ "\$RESULT" = success \]/);
+  }
+});
+
+test('the parts of this repository together are the whole suite', () => {
+  const n = Number(WORKFLOW.match(/matrix\.shard \}\}\/(\d+)/)[1]);
+  const list = (args) => execFileSync(process.execPath, [RUNNER, '--list', ...args],
+    { env: cleanEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+  const parts = Array.from({ length: n }, (_, i) => list(['--shard', `${i + 1}/${n}`]));
+  assert.deepEqual(parts.flat().sort(), list([]));
 });
 
 test('the default job count follows the cores, is at most 4 and leaves one free outside CI', () => {

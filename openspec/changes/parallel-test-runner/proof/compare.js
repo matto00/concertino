@@ -2,6 +2,8 @@
 // CON-362 (design.md D9): compares a CI job log of the old chain with the log
 // of the new runner, a CI job log or a plain `npm test` output.
 //   node compare.js <old log> <new log>
+// For a sharded run, the new log is the lines of both part jobs of one version
+// (`grep -E '^part \(22, ' <run log>`).
 const fs = require('node:fs');
 
 // `gh run view --log` prefixes "job<TAB>step<TAB>timestamp ".

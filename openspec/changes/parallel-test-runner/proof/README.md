@@ -56,8 +56,29 @@ New runner, local, 3 files at a time:
 | c061038 | 194 of 194 | 622 s | 1716 s |
 | 963d86f | 194 of 194 | 574 s | 1673 s |
 
-CI times of the new runner and the rest of the five runs without a failure are
-taken from the CI runs of the PR branch; they are not recorded here yet.
+### Pre-shard CI run
+
+Run 52690779125 (commit bee13b6, one job per version, 4 files at a time):
+
+| check | job wall time | files passed | runner wall time | sum of per-file times |
+| --- | --- | --- | --- | --- |
+| test (16) (core count from `nproc`) | 12m40s | 194 of 194 | 751 s | 2917 s |
+| test (22) | 12m6s | 194 of 194 | 719 s | 2786 s |
+
+Slowest there, `test (16)` / `test (22)` in seconds: merge-stack 314/288,
+stack-review-reservations 308/285, -conditions 285/263, -landing 280/259,
+stack-rule 237/221, -races 211/194.
+
+Both are over 12 minutes, so each version now runs as two shards (design.md D8).
+Estimated runner wall time per shard, from that run's per-file times at 4 jobs:
+
+| shard | files | test (16) | test (22) |
+| --- | --- | --- | --- |
+| 1/2 | 94 | 390 s | 369 s |
+| 2/2 | 100 | 362 s | 351 s |
+
+CI times of the sharded workflow and the rest of the five runs without a failure
+are taken from the CI runs of the PR branch; they are not recorded here yet.
 
 ## Slowest files (local, two runs, seconds)
 

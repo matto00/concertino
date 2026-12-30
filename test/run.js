@@ -4,7 +4,10 @@
 // CON-362: `npm test`. Runs every *.test.js and *.test.sh under test/, several
 // at a time, one process per file.
 //
-//   node test/run.js [--list] [--root <dir>] [file...]
+//   node test/run.js [--list] [--shard i/n] [--root <dir>] [file...]
+//
+// `--shard i/n` runs part i of n: every file is in exactly one part, the same
+// one each time. CI runs the parts as separate jobs (.github/workflows/pr-ci.yml).
 //
 // Files are chosen by these arguments only, never by an environment variable:
 // run-gate.sh reuses a stored pass keyed on the committed tree and the command,
@@ -31,21 +34,34 @@ const ALONE = {
     'its mutation proofs rewrite core/scripts/squash-branch.sh (and put backups beside it), which other files read',
 };
 
-// Rough seconds of the slow files, so that they start first. Only the order
-// depends on this: a missing or stale entry changes nothing else.
+// Rough seconds of the slow files on a CI runner, so that they start first and
+// the shards come out even. Only order and balance depend on this: a missing or
+// stale entry never changes which files run.
 const HINTS = {
-  'test/scripts/merge-stack.test.sh': 200,
-  'test/scripts/stack-review-reservations.test.sh': 190,
-  'test/scripts/stack-review-conditions.test.sh': 180,
-  'test/scripts/stack-review-landing.test.sh': 180,
-  'test/scripts/stack-rule.test.sh': 160,
-  'test/scripts/stack-review-races.test.sh': 140,
-  'test/scripts/start-servers-freshness.test.sh': 110,
-  'test/scripts/stack.test.sh': 75,
-  'test/scripts/cleanup.test.sh': 60,
+  'test/scripts/merge-stack.test.sh': 300,
+  'test/scripts/stack-review-reservations.test.sh': 295,
+  'test/scripts/stack-review-conditions.test.sh': 275,
+  'test/scripts/stack-review-landing.test.sh': 270,
+  'test/scripts/stack-rule.test.sh': 230,
+  'test/scripts/stack-review-races.test.sh': 200,
+  'test/scripts/start-servers-freshness.test.sh': 115,
+  'test/scripts/stack.test.sh': 100,
+  'test/scripts/cleanup.test.sh': 80,
+  'test/scripts/gate-reuse.test.sh': 65,
+  'test/scripts/merge-pr.test.sh': 65,
+  'test/scripts/check-merge-readiness.test.sh': 55,
+  'test/scripts/escalation-kill-window.test.sh': 55,
   'test/scripts/watchdog.test.sh': 55,
   'test/scripts/escalation-loop.test.sh': 50,
+  'test/scripts/emit-event.test.sh': 45,
+  'test/scripts/check-gate-verdicts.test.sh': 30,
+  'test/scripts/check-pr-mergeable.test.sh': 30,
+  'test/scripts/phase4-teardown-guard.test.sh': 25,
+  'test/answer-targets.test.js': 20,
+  'test/scripts/start-servers.test.sh': 20,
 };
+// Seconds assumed for a file without a hint.
+const OTHER_SEC = 3;
 
 const TIMEOUT_SEC = 900;
 const GRACE_SEC = 15;
@@ -93,8 +109,28 @@ function findTests(dir, root) {
   return found.sort();
 }
 
+function parseShard(value) {
+  const match = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(value || '');
+  if (!match || Number(match[1]) > Number(match[2])) {
+    throw new UsageError(`--shard needs i/n with 1 <= i <= n, got '${value || ''}'`);
+  }
+  return { index: Number(match[1]), count: Number(match[2]) };
+}
+
+const weight = (file) => HINTS[file] || OTHER_SEC;
+
+// Heaviest first, each file to the lightest part so far (the first of equals).
+function shardOf(sorted, { index, count }) {
+  const loads = new Array(count).fill(0);
+  return sorted.filter((file) => {
+    const to = loads.indexOf(Math.min(...loads));
+    loads[to] += weight(file);
+    return to === index - 1;
+  });
+}
+
 // The files to run, in start order: { pool, alone }.
-function selectFiles(root, names, leftOut, alone) {
+function selectFiles(root, names, leftOut, alone, shard) {
   const testDir = path.join(root, 'test');
   const all = fs.existsSync(testDir) ? findTests(testDir, root) : [];
   for (const [list, entries] of [['LEFT_OUT', leftOut], ['ALONE', alone]]) {
@@ -113,8 +149,11 @@ function selectFiles(root, names, leftOut, alone) {
     chosen = all.filter((file) => !(file in leftOut));
   }
   if (!chosen.length) throw new UsageError(`no test file found under ${testDir}`);
-  const hint = (file) => HINTS[file] || 0;
-  chosen.sort((a, b) => hint(b) - hint(a) || (a < b ? -1 : 1));
+  chosen.sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : 1));
+  if (shard) {
+    chosen = shardOf(chosen, shard);
+    if (!chosen.length) throw new UsageError(`shard ${shard.index}/${shard.count} has no test file`);
+  }
   return { pool: chosen.filter((f) => !(f in alone)), alone: chosen.filter((f) => f in alone) };
 }
 
@@ -199,11 +238,12 @@ async function main(argv, {
   // inherits it skips its file and exits 0.
   delete env.NODE_TEST_CONTEXT;
 
-  let files; let count; let timeoutSec; let list = false;
+  let files; let count; let timeoutSec; let list = false; let shard = null;
   try {
     const names = [];
     for (let i = 0; i < argv.length; i++) {
       if (argv[i] === '--list') list = true;
+      else if (argv[i] === '--shard') shard = parseShard(argv[++i]);
       else if (argv[i] === '--root') {
         if (!argv[i + 1]) throw new UsageError('--root needs a directory');
         root = path.resolve(argv[++i]);
@@ -213,7 +253,7 @@ async function main(argv, {
       } else if (argv[i].startsWith('-')) throw new UsageError(`unknown option: ${argv[i]}`);
       else names.push(argv[i]);
     }
-    files = selectFiles(root, names, leftOut, alone);
+    files = selectFiles(root, names, leftOut, alone, shard);
     count = jobCount(env);
     timeoutSec = positiveInteger(env, 'TEST_TIMEOUT_SEC', TIMEOUT_SEC);
   } catch (e) {
@@ -230,7 +270,8 @@ async function main(argv, {
   }
 
   const total = files.pool.length + files.alone.length;
-  console.log(`test runner: ${total} files, ${count.jobs} at a time (${count.why}), `
+  const part = shard ? ` in shard ${shard.index}/${shard.count}` : '';
+  console.log(`test runner: ${total} files${part}, ${count.jobs} at a time (${count.why}), `
     + `${files.alone.length} alone afterwards, ${timeoutSec}s limit per file`);
   for (const [file, why] of Object.entries(leftOut)) console.log(`left out: ${file} (${why})`);
 

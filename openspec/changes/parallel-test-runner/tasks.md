@@ -18,4 +18,9 @@
 - [x] 4.2 Record the old/new file list comparison
 - [ ] 4.3 At least five full parallel runs with no failure; CI times; check and count comparisons (D8, D9). Two local runs and both comparisons done; the CI runs are on the PR branch
 
+## 5. CI shards (D8)
+
+- [x] 5.1 `--shard i/n` in the runner with tests (every file in exactly one shard)
+- [x] 5.2 Part jobs and the `test (16)` / `test (22)` aggregate jobs in `pr-ci.yml`, with the workflow test
+
 ## Standing Constraints
