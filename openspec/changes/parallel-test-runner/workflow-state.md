@@ -2,7 +2,7 @@
 
 TICKET_ID: CON-362
 CHANGE_NAME: parallel-test-runner
-WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/task/parallel-test-runner/CON-362
+WORKTREE_PATH: .concertino/worktrees/task/parallel-test-runner/CON-362
 BRANCH: task/parallel-test-runner/CON-362
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
