@@ -132,10 +132,19 @@ function loadStackLowerChecks(root, ci) {
 // or neutral. An entry without a name is never left out, and nor is one of a run
 // with more than one attempt (it may have run after the newer run).
 //
-// A run that is still not completed is added as a running check of its own. One
-// that ended badly with no check but skipped or neutral ones is added too,
-// unless it is superseded, cancelled and had one attempt. Entries of no listed
-// run all count.
+// A run that is still not completed is added as a running check of its own.
+//
+// CON-366: a run has its own end too, which its checks may not show. A completed
+// run whose conclusion is not success, skipped or neutral is added as a check,
+// unless one of its kept checks already is failed, cancelled or running. A newer
+// run of that workflow, head and event clears the end of a one-attempt run that
+// was cancelled, or that ended failure or timed_out and had a check that ran:
+// it must be completed as success, have a successful check, and have run again
+// (as above) every check that ran in the older run; a check without a name that
+// ran cannot be matched. While a newer run is not completed, such an end is
+// judged later. No other end is cleared.
+//
+// Entries of no listed run all count.
 //
 // answer: GitHub's `actions/runs?head_sha=` answer. Returns { entries } or
 // { error }.
@@ -166,30 +175,36 @@ function dropSuperseded(entries, answer, head) {
   const ran = {};
   // only a check that really ran shows how a run went
   const seen = {};
-  // run id -> check name -> how many entries, and whether one did not run
+  const succeeded = {}; // run id -> it has a successful check
+  const unnamedRan = {}; // run id -> a check without a name ran
+  // run id -> check name -> how many entries, whether all ran and whether any did
   const named = new Map();
   entries.forEach((e) => {
     const id = runOf(e);
     if (id === null || keys[id] === undefined) return;
-    const didRun = classify(e).kind !== 'neutral';
+    const kind = classify(e).kind;
+    const didRun = kind !== 'neutral';
     if (didRun) {
       seen[id] = true;
       if (!ran[keys[id]] || id > ran[keys[id]]) ran[keys[id]] = id;
     }
+    if (kind === 'success') succeeded[id] = true;
     const name = nameOf(e);
-    if (name === null) return;
+    if (name === null) {
+      if (didRun) unnamedRan[id] = true;
+      return;
+    }
     if (!named.has(id)) named.set(id, new Map());
-    const n = named.get(id).get(name) || { count: 0, allRan: true };
-    named.get(id).set(name, { count: n.count + 1, allRan: n.allRan && didRun });
+    const n = named.get(id).get(name) || { count: 0, allRan: true, anyRan: false };
+    named.get(id).set(name, { count: n.count + 1, allRan: n.allRan && didRun, anyRan: n.anyRan || didRun });
   });
   const superseded = (id) => ran[keys[id]] !== undefined && id < ran[keys[id]];
-  const ranAgain = (id, name) => {
-    const need = named.get(id).get(name).count;
-    return Array.from(named).some(([other, checks]) => {
-      const n = checks.get(name);
-      return other > id && keys[other] === keys[id] && !!n && n.allRan && n.count >= need;
-    });
+  // did run `other` run the check `name` of run `id` again?
+  const ranAgainIn = (other, id, name) => {
+    const n = named.has(other) ? named.get(other).get(name) : undefined;
+    return other > id && keys[other] === keys[id] && !!n && n.allRan && n.count >= named.get(id).get(name).count;
   };
+  const ranAgain = (id, name) => Array.from(named.keys()).some((other) => ranAgainIn(other, id, name));
   const kept = entries.filter((e) => {
     const id = runOf(e);
     if (id === null || keys[id] === undefined || !superseded(id)) return true;
@@ -198,15 +213,29 @@ function dropSuperseded(entries, answer, head) {
     const name = nameOf(e);
     return !once[id] || name === null || !ranAgain(id, name);
   });
+  const shown = {}; // run id -> a kept check of it already stands in the way
+  kept.forEach((e) => {
+    const id = runOf(e);
+    if (id === null) return;
+    const kind = classify(e).kind;
+    if (kind !== 'success' && kind !== 'neutral') shown[id] = true;
+  });
+  const newerThan = (r) => answer.workflow_runs.filter((o) => o.id > r.id && keys[o.id] === keys[r.id]);
+  const redoneBy = (r, o) => upper(o.status) === 'COMPLETED' && upper(o.conclusion) === 'SUCCESS' && !!succeeded[o.id] &&
+    !unnamedRan[r.id] && Array.from(named.get(r.id) || []).every(([name, n]) => !n.anyRan || ranAgainIn(o.id, r.id, name));
   answer.workflow_runs.forEach((r) => {
     const name = 'workflow ' + (r.name || r.workflow_id);
-    const conclusion = upper(r.conclusion);
     if (upper(r.status) !== 'COMPLETED') {
-      kept.push({ name, status: r.status });
-    } else if (!seen[r.id] && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].indexOf(conclusion) === -1 &&
-        !(superseded(r.id) && conclusion === 'CANCELLED' && once[r.id])) {
-      kept.push({ name, status: 'COMPLETED', conclusion: r.conclusion || 'UNREADABLE' });
+      // never let an odd status word be read as a result
+      kept.push({ name, status: RUNNING.indexOf(upper(r.status)) !== -1 ? r.status : 'IN_PROGRESS' });
+      return;
     }
+    const conclusion = upper(r.conclusion);
+    if (['SUCCESS', 'SKIPPED', 'NEUTRAL'].indexOf(conclusion) !== -1 || shown[r.id]) return;
+    const clearable = once[r.id] && (conclusion === 'CANCELLED' ||
+      (!!seen[r.id] && (conclusion === 'FAILURE' || conclusion === 'TIMED_OUT')));
+    if (clearable && newerThan(r).some((o) => upper(o.status) !== 'COMPLETED' || redoneBy(r, o))) return;
+    kept.push({ name, status: 'COMPLETED', conclusion: RUNNING.indexOf(conclusion) === -1 ? r.conclusion : 'UNREADABLE' });
   });
   return { entries: kept };
 }
