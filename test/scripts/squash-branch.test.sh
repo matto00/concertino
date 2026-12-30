@@ -2600,6 +2600,260 @@ run20
 expect_refusal20 "20k neither file: the refusal names changed-files.md" "append the real paths to changed-files.md"
 
 # ---------------------------------------------------------------------
+# Scenario 21 (CON-325): a root file with no slash and no extension is
+# declared only by its whole name, and a refusal says why a name in the
+# declaration was not counted.
+echo "Scenario 21: root files without an extension (CON-325)"
+
+BASE21="$(mktemp -d)"
+REMOTE21="$BASE21/remote.git"
+PRIMARY21="$BASE21/primary"
+CHANGE_DIR21="openspec/changes/con-325-demo"
+git init -q --bare "$REMOTE21"
+git clone -q "$REMOTE21" "$PRIMARY21" 2>/dev/null
+echo "root" > "$PRIMARY21/root.txt"
+printf 'all:\n\ttrue\n' > "$PRIMARY21/Makefile"
+printf 'line one\nline two\nline three\n' > "$PRIMARY21/notes.txt"
+commit_all "$PRIMARY21" "init"
+git -C "$PRIMARY21" branch -M main
+git -C "$PRIMARY21" push -q origin main
+
+new_branch21() {
+  B21="$BASE21/$1"
+  git clone -q "$REMOTE21" "$B21" 2>/dev/null
+  git -C "$B21" checkout -q -b "feature/con-325/$1" origin/main
+  mkdir -p "$B21/$CHANGE_DIR21"
+}
+# file21 <path> — create a changed file in the current fixture.
+file21() { mkdir -p "$(dirname "$B21/$1")"; echo "content of $1" > "$B21/$1"; }
+# run21 [flag] — declaration from stdin, commit, run the real script.
+run21() {
+  cat > "$B21/$CHANGE_DIR21/changed-files.md"
+  commit_all "$B21" "work"
+  HEAD_BEFORE21="$(git -C "$B21" rev-parse HEAD)"
+  OUT21="$("$SCRIPT" "$B21" origin main "CON-325 squash" "$CHANGE_DIR21" "$@" 2>&1)"
+  RC21=$?
+}
+expect_pass21() {
+  if [ "$RC21" -eq 0 ] && [ "$(git -C "$B21" rev-parse HEAD)" != "$HEAD_BEFORE21" ]; then
+    ok "$1"
+  else
+    bad "$1" "exit=$RC21 output=$OUT21"
+  fi
+}
+# expect_refusal21 <label> <required output text>...
+expect_refusal21() {
+  local label="$1" want
+  shift
+  if [ "$RC21" -eq 0 ] || [ "$(git -C "$B21" rev-parse HEAD)" != "$HEAD_BEFORE21" ]; then
+    bad "$label" "expected a refusal with HEAD unmoved: exit=$RC21 output=$OUT21"
+    return
+  fi
+  for want in "$@"; do
+    if ! printf '%s\n' "$OUT21" | grep -qF -- "$want"; then
+      bad "$label" "missing [$want] output=$OUT21"
+      return
+    fi
+  done
+  ok "$label"
+}
+# reject_text21 <label> <text that must not appear>
+reject_text21() {
+  if printf '%s\n' "$OUT21" | grep -qF -- "$2"; then
+    bad "$1" "unexpected [$2] output=$OUT21"
+  else
+    ok "$1"
+  fi
+}
+
+# --- 21.1: declared root files are accepted
+new_branch21 dockerfile
+file21 Dockerfile
+run21 <<'EOF'
+- `Dockerfile` — image
+EOF
+expect_pass21 "21.1a a declared root Dockerfile commits"
+
+new_branch21 chain
+file21 Makefile
+file21 LICENSE
+file21 Justfile
+run21 <<'EOF'
+- `Makefile`, `LICENSE`,
+  `Justfile`
+EOF
+expect_pass21 "21.1b Makefile, LICENSE and Justfile in one comma chain commit"
+
+new_branch21 annotated
+file21 Dockerfile
+run21 <<'EOF'
+- `Dockerfile:12` — image
+EOF
+expect_pass21 "21.1c a line annotation on an extensionless name is stripped"
+
+new_branch21 deletion
+git -C "$B21" rm -q Makefile
+run21 <<'EOF'
+- `Makefile` — removed
+EOF
+expect_pass21 "21.1d a declared deletion of a root Makefile commits"
+
+new_branch21 rename
+git -C "$B21" mv notes.txt NOTICE
+run21 <<'EOF'
+- `NOTICE` — renamed from notes.txt
+EOF
+expect_pass21 "21.1e a declared rename to an extensionless root name commits"
+
+new_branch21 rename-undeclared
+git -C "$B21" mv notes.txt NOTICE
+file21 other.txt
+run21 <<'EOF'
+- `other.txt`, `notes.txt` — renamed
+EOF
+expect_refusal21 "21.1f an undeclared rename target is refused" "  NOTICE"
+
+# --- 21.2: a flag or type name that is not a changed file never counts
+new_branch21 flags-only
+file21 stray.txt
+run21 <<'EOF'
+- `--allow-empty-declaration`, `-vfoo`, `Option` — flags only
+EOF
+expect_refusal21 "21.2a only flag and type spans is still no usable declaration" \
+  "no usable declaration in changed-files.md"
+reject_text21 "21.2b a dash-leading span is never read as a grep option" "grep:"
+
+new_branch21 type-after-path
+file21 src/a.ts
+file21 src/Option
+run21 <<'EOF'
+- `src/a.ts`, `Option` — uses the type
+EOF
+expect_refusal21 "21.2c a bare name after a full path inherits no directory" \
+  "  src/Option" 'write `src/Option` in full'
+
+new_branch21 flag-after-dirty
+file21 src/a.ts
+file21 stray.txt
+run21 <<'EOF'
+- `src/a.ts` — adds `-x` and `--force` handling
+EOF
+expect_refusal21 "21.2d dash-leading spans beside a real path leave the guard enforced" "  stray.txt"
+reject_text21 "21.2e no grep error for dash-leading spans" "grep:"
+
+# --- 21.3: an undeclared root file is refused
+new_branch21 unmentioned
+file21 own.txt
+file21 Dockerfile
+run21 <<'EOF'
+- `own.txt` — work
+EOF
+expect_refusal21 "21.3a an unmentioned root file is refused" \
+  "  Dockerfile" "no span matching basename 'Dockerfile'"
+
+new_branch21 dirty
+file21 own.txt
+file21 Makefile.in
+file21 LICENSE
+run21 <<'EOF'
+- `own.txt`, `Makefile.in` - did not touch `LICENSE`
+EOF
+expect_refusal21 "21.3b a root file named only in a reason behind a dirty connector is refused" \
+  "  LICENSE" 'found `LICENSE` (the exact same path)' "not a clean comma"
+
+new_branch21 prose-line
+file21 own.txt
+file21 Justfile
+run21 <<'EOF'
+- `own.txt` — work
+Note: `Justfile` is mentioned in prose only.
+EOF
+expect_refusal21 "21.3c a root file named only on a prose line is refused" \
+  "  Justfile" "not treat as a declaration position"
+
+new_branch21 longer-span
+file21 own.txt
+file21 Makefile
+file21 LICENSE
+file21 Justfile
+run21 <<'EOF'
+- `own.txt` — work
+- `rm Makefile` — cleanup
+- `./LICENSE` — licence
+- `Justfile ` — trailing space
+EOF
+expect_refusal21 "21.3d a name inside a longer span does not count, and the refusal says so" \
+  'found `rm Makefile`' 'found `./LICENSE`' 'found `Justfile `' "must stand alone in its backticks"
+reject_text21 "21.3e ./LICENSE is not called a different file" "a different file"
+
+# --- 21.4: refusal text
+new_branch21 subdir
+file21 docker/Dockerfile
+run21 <<'EOF'
+- `Dockerfile` — image
+EOF
+expect_refusal21 "21.4a bare Dockerfile does not declare docker/Dockerfile (no usable declaration)" \
+  "no usable declaration" "  docker/Dockerfile" 'write `docker/Dockerfile` in full'
+reject_text21 "21.4b no claim that the span is out of position when it was eligible" "are in a position"
+reject_text21 "21.4c an uncounted span is never reported as declared" 'declared as `Dockerfile`'
+
+new_branch21 subdir-beside-path
+file21 docker/a.ts
+file21 docker/Dockerfile
+run21 <<'EOF'
+- `docker/a.ts`, `Dockerfile` — image
+EOF
+expect_refusal21 "21.4d a bare Dockerfile after a full path asks for the full path" \
+  'write `docker/Dockerfile` in full'
+reject_text21 "21.4e the uncounted span is not reported as declared" "declared as"
+
+new_branch21 position-note
+file21 stray.txt
+run21 <<'EOF'
+Changed `stray.txt` today.
+EOF
+expect_refusal21 "21.4f the position note stays when no span is in a position" \
+  "are in a position" 'found `stray.txt` (the exact same path)'
+
+new_branch21 braces
+file21 own.txt
+file21 src/a.js
+file21 src/b.js
+run21 <<'EOF'
+- `own.txt` — work
+- `src/{a,b}.js`, `lib/{1..3}`, `src/*.js`, `src/?.js`, `src/[ab].js` — both
+- `src/*.js` — repeated
+- `Option[T]`, `a ? b : c` — types
+EOF
+expect_refusal21 "21.4g brace forms and globs are named as not expanded" \
+  "  src/a.js" "  src/b.js" '`src/{a,b}.js`' '`lib/{1..3}`' '`src/*.js`' '`src/?.js`' '`src/[ab].js`' "these declare no changed file"
+NOTICE21="$(printf '%s\n' "$OUT21" | grep -F "these declare no changed file")"
+if [ "$(printf '%s\n' "$NOTICE21" | grep -oF '`src/*.js`' | grep -c .)" -eq 1 ] \
+  && ! printf '%s\n' "$NOTICE21" | grep -qF 'Option' \
+  && ! printf '%s\n' "$NOTICE21" | grep -qF 'a ? b'; then
+  ok "21.4h each is listed once, and code that is not a path is left out"
+else
+  bad "21.4h each is listed once, and code that is not a path is left out" "notice=$NOTICE21"
+fi
+
+new_branch21 braces-unusable
+file21 src/a.js
+run21 <<'EOF'
+- `{a,b}` — both
+EOF
+expect_refusal21 "21.4i the brace notice is given with no usable declaration too" \
+  "no usable declaration" '`{a,b}`' "these declare no changed file"
+
+new_branch21 real-bracket-file
+file21 "app/[id]/page.tsx"
+file21 stray.txt
+run21 <<'EOF'
+- `app/[id]/page.tsx` — route
+EOF
+expect_refusal21 "21.4j a staged file with brackets is still declared by its name" "  stray.txt"
+reject_text21 "21.4k a staged file is never listed as a glob" "these declare no changed file"
+
+# ---------------------------------------------------------------------
 echo ""
 echo "squash-branch.test.sh: ${PASS} passed, ${FAIL} failed"
 if [ "$FAIL" -gt 0 ]; then
