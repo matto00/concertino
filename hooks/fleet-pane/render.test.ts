@@ -1,7 +1,8 @@
 // hooks/fleet-pane/render.test.ts
 import { test, expect, mock } from 'claude-code/testing'
 import type { AnswerDraft, Escalation, Lane, Run } from '../../types'
-import { humanEvent, unseenComments } from './render'
+import { humanEvent, unseenComments, NO_QUEUE } from './render'
+import { queueView } from './queue'
 
 const NOW = 10 * 3_600_000
 const MIN = 60_000
@@ -27,13 +28,21 @@ const needs = (over: Partial<Run> = {}): Lane => lane({ ticket: 'SBX-4', status:
 
 type Seed = { selected?: string | null; showAll?: boolean; openGroups?: string[]; drafts?: Record<string, AnswerDraft>; error?: string | null; project?: string; detailTab?: 'overview' | 'ticket' | 'activity' | 'comments'; seenComments?: Record<string, number>
   laneUsage?: Record<string, { tokens: number; weight: number; turns: number }>; usageMeter?: { weight: number; usdAtStart: number | null }
-  account?: { rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[]; usd: number | null } | null }
+  account?: { rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[]; usd: number | null } | null
+  /** The snapshot's `queue` field, read as the poll reads it. Left out: no poll has set one yet. */
+  queue?: { raw: unknown } }
+
+const entry = (ticket: string, state: string, position: number | null = null, over: object = {}) =>
+  ({ ticket, state, position, title: `Title ${ticket}`, state_why: `why ${ticket}`, ...over })
+const queueOf = (entries: object[], over: object = {}) => ({ raw: { busy: 1, lanes: 2, entries, ...over } })
+const LONG_QUEUE = [entry('L-1', 'needs-you'), entry('L-2', 'running'),
+  ...[1, 2, 3, 4, 5, 6, 7].map(n => entry(`P-${n}`, n === 2 ? 'held' : n === 3 ? 'waiting' : 'ready', n)), entry('D-1', 'landed')]
 
 // The kit's `$` has no `state` noun of its own here, so state is seeded through hooks beneath the plugin.
 type On = (name: any, fn: (...a: any[]) => any) => void
 function seed(on: On, lanes: Lane[], s: Seed = {}) {
   const store = new Map<string, unknown>([
-    ['fleet', { lanes, error: s.error ?? null, fingerprint: 'f', generatedAt: 0, root: '/r', project: s.project ?? 'sandbox' }],
+    ['fleet', { lanes, error: s.error ?? null, fingerprint: 'f', generatedAt: 0, root: '/r', project: s.project ?? 'sandbox', ...(s.queue ? { queue: queueView(s.queue.raw) } : {}) }],
     ['selected', s.selected ?? null], ['showAll', s.showAll ?? false], ['openGroups', s.openGroups ?? []], ['drafts', s.drafts ?? {}], ['detailTab', s.detailTab ?? 'overview'], ['seenComments', s.seenComments ?? {}],
     ['laneUsage', s.laneUsage ?? {}], ['usageMeter', s.usageMeter ?? { weight: 0, usdAtStart: null }], ['account', s.account ?? null],
   ])
@@ -845,6 +854,112 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await textOf(ui, 'detail-header')).toMatch(/^B.*Bee/)
     await ui.redraw(PANE)
     expect(await textOf(ui, 'detail-header')).toMatch(/^A.*Add the thing/)
+  })
+
+  // ── up next ──────────────────────────────────────────────────────────────────────────────────
+
+  const rowKeys = async (ui: any) => (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
+    .filter((k: unknown) => typeof k === 'string' && k.startsWith('un:')).map((k: string) => k.slice(3))
+
+  test(`up next: below the selected lane's detail, its open question and its draft button (${surface})`, async ($, on) => {
+    seed(on, [needs(), lane({})], { selected: 'SBX-4', queue: queueOf(LONG_QUEUE),
+      drafts: { e1: { picks: ['a) Map-based LRU', '1. both'], note: '' } } })
+    const ui = await mount($)
+    const boxes = (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
+    for (const key of ['g:needs', 'g:here', 'detail', 'escalation', 'esc-actions']) {
+      expect(boxes.indexOf(key)).toBeGreaterThan(-1)
+      expect(boxes.indexOf(key)).toBeLessThan(boxes.indexOf('upnext'))
+    }
+    const buttons = (await ui.findAll({ type: 'Button' })).map((b: any) => b.key)
+    for (const key of ['opt:0:0', 'opt:1:1', 'draft']) {
+      expect(buttons.indexOf(key)).toBeGreaterThan(-1)
+      expect(buttons.indexOf(key)).toBeLessThan(buttons.indexOf('queue-more'))
+    }
+  })
+
+  test(`up next: after the detail, live rows and five planned, then the rest on demand (${surface})`, async ($, on) => {
+    const store = seed(on, [lane({})], { queue: queueOf(LONG_QUEUE) })
+    const ui = await mount($)
+    const keys = (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
+    expect(keys.indexOf('g:here')).toBeLessThan(keys.indexOf('detail'))
+    expect(keys.indexOf('detail')).toBeLessThan(keys.indexOf('upnext'))
+    expect(await textOf(ui, 'upnext')).toMatch(/^Up next · 1 of 2 lanes busy/)
+    expect(await rowKeys(ui)).toEqual(['L-1', 'L-2', 'P-1', 'P-2', 'P-3', 'P-4', 'P-5'])
+    expect(await textOf(ui, 'un:L-1')).toBe('needs youL-1Title L-1why L-1')
+    expect(await textOf(ui, 'un:P-2')).toBe('2heldP-2Title P-2why P-2')
+    expect((await ui.find({ key: 'queue-more' }))?.props?.label).toBe('▸ 3 more')
+    await ui.press({ key: 'queue-more' })
+    expect(store.get('openGroups')).toEqual(['queue'])
+    await ui.redraw(PANE)
+    expect(await rowKeys(ui)).toEqual(['L-1', 'L-2', 'P-1', 'P-2', 'P-3', 'P-4', 'P-5', 'P-6', 'P-7', 'D-1'])
+    expect(await textOf(ui, 'un:D-1')).toBe('landedD-1Title D-1why D-1')
+    expect((await ui.find({ key: 'queue-more' }))?.props?.label).toBe('▾ fewer')
+    await ui.press({ key: 'queue-more' })
+    await ui.redraw(PANE)
+    expect(await rowKeys(ui)).toHaveLength(7)
+  })
+
+  test(`up next: only landed rows sit behind the more button (${surface})`, async ($, on) => {
+    seed(on, [], { queue: queueOf([entry('D-1', 'landed'), entry('D-2', 'landed')]) })
+    const ui = await mount($)
+    expect(await rowKeys(ui)).toEqual([])
+    expect((await ui.find({ key: 'queue-more' }))?.props?.label).toBe('▸ 2 more')
+    expect(await ui.find({ key: 'un-note' })).toBeUndefined()
+    await ui.press({ key: 'queue-more' })
+    await ui.redraw(PANE)
+    expect(await rowKeys(ui)).toEqual(['D-1', 'D-2'])
+  })
+
+  test(`up next: a short queue has no control at all (${surface})`, async ($, on) => {
+    seed(on, [], { queue: queueOf([entry('P-1', 'ready', 1)]) })
+    const ui = await mount($)
+    expect((await ui.findAll({ type: 'Button' })).map((b: any) => b.key)).toEqual([])
+  })
+
+  for (const [name, raw, note] of [
+    ['older concertino', undefined, NO_QUEUE],
+    ['empty queue', { entries: [], busy: 0, lanes: 2 }, 'the queue is empty'],
+    ['unreadable queue', { error: 'cannot read the queue file: bad JSON' }, 'The queue cannot be read. cannot read the queue file: bad JSON'],
+    ['unexpected shape', { entries: 'x' }, 'The queue cannot be read. unexpected shape'],
+  ] as const) {
+    test(`up next: ${name} says so and keeps the lanes (${surface})`, async ($, on) => {
+      seed(on, [lane({})], { queue: { raw } })
+      const ui = await mount($)
+      expect(await textOf(ui, 'un-note')).toBe(note)
+      expect((await ui.find({ type: 'Text', text: note }))?.props?.color).not.toBe('error')
+      expect(await ui.find({ key: 'lane:CON-1' })).toBeDefined()
+      expect(await ui.find({ key: 'queue-more' })).toBeUndefined()
+    })
+  }
+
+  test(`up next: nothing is drawn before the first poll (${surface})`, async ($, on) => {
+    seed(on, [lane({})])
+    const ui = await mount($)
+    expect(await ui.find({ key: 'upnext' })).toBeUndefined()
+  })
+
+  test(`up next: a merge check error is a warning line; missing lane counts are left out (${surface})`, async ($, on) => {
+    seed(on, [], { queue: queueOf([entry('P-1', 'ready', 1)], { busy: undefined, merge_check_error: 'no base branch' }) })
+    const ui = await mount($)
+    expect(await textOf(ui, 'un-warning')).toBe('warning: no base branch')
+    const all = await texts(ui)
+    expect(all.some(x => x.text === 'Up next')).toBe(true)
+    expect((await ui.find({ key: 'upnext' }))!.text).not.toContain('undefined')
+  })
+
+  test(`up next: a long title and reason wrap whole, also in a 40-column pane (${surface})`, async ($, on) => {
+    const title = 'A very long title '.repeat(6).trim()
+    const why = 'a very long reason '.repeat(12).trim()
+    seed(on, [], { queue: queueOf([entry('CON-12345', 'needs-you', null, { title, state_why: why })]) })
+    const ui = await mount($, { ...PANE, bodyColumns: 40 })
+    const all = await texts(ui)
+    for (const s of [title, why]) expect(all.find(x => x.text === s)?.props?.wrap).toBe('wrap')
+    const boxes = (await ui.findAll({ type: 'Box' })) as { text: string; props: Record<string, any> }[]
+    const column = (text: string) => boxes.filter(b => b.text === text).at(-1)!.props
+    // Position and state are fixed and the ticket never shrinks; the title takes the rest (40 - 3 - 9 - 9 - 3 gaps = 16).
+    expect(column('needs you')).toMatchObject({ width: 9, flexShrink: 0 })
+    expect(column('CON-12345')).toMatchObject({ flexShrink: 0 })
+    expect(column(title)).toMatchObject({ flexGrow: 1, flexShrink: 1 })
   })
 }
 
