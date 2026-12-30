@@ -673,80 +673,16 @@ invisible.
 ## 17. File a follow-up so the board can tell it from original scope
 
 §7 tells you to decide `fold-in`/`standalone`/`discard` on a suggested
-follow-up. It never said how to *file* the `standalone` ones — and the orchestrator's
-own filing convention (`origin_kind`/`origin_ticket` in the description, the
-project's follow-up label) lives in its role prompt, which you do not run.
+follow-up. You do not run the orchestrator's role prompt, so before you file a
+`standalone` one (or a scope addition), read `.concertino/ticket.md` and do what
+it says. It is the text of `/concertino-ticket`: the format, the origin lines, the
+labels, the priority, the follow-up policy when the project has one, and the
+read-back. If the file is missing, run `concertino sync`.
 
-**What went wrong (helio v0.8, audited 2026-09-19):** 24 of the 72 tickets in the
-project were created after the original batch. Only 4 of the 20 that were
-genuine follow-ups carried `origin_kind:` in their description; the rest carried
-prose provenance at best ("Follow-up from HEL-1100", "Spun off from…") — several
-say "triaged standalone by the driver", others were filed at the owner's
-direction. There was no label, so the only way to separate follow-ups from
-original scope was `createdAt` — which cannot distinguish a spinoff from a
-blocker discovered mid-batch.
-
-When you file a `standalone` follow-up yourself, on the **same** create call
-(Linear: `CreateIssue`; not a step you can forget afterwards):
-
-- put `origin_kind: followup` and `origin_ticket: <ID>` in the description — the
-  same two lines the orchestrator writes; the legal `origin_kind` values are the
-  ones `emit-event.sh` enforces for `ticket.filed`, do not invent one;
-- link the origin ticket (`CreateIssue`: `relationships: [{"isRelatedTo": "<its UUID>"}]`);
-- apply the project's follow-up label — `ticketProvider.followUpLabel` in
-  `concertino.config.json` (helio: `Follow-up`). Unset means the project has not
-  opted in; then say so in your summary rather than inventing a label.
-
-**When the project sets `ticketProvider.followUpPolicy`**, do not choose the
-labels or the parent yourself. Decide the priority you will give the ticket, then:
-
-1. Run `node scripts/concertino/follow-up-policy.cjs labels priority=<none|low|medium|high|urgent>`
-   and add `labels='["Bug"]'` (a JSON array) when the ticket will carry a
-   never-park label. It prints `{"labels":[...],"parked":...,"parent":null}`.
-2. File the ticket with exactly those policy labels (your other labels may
-   stay), the same priority as a number (0 none, 1 urgent, 2 high, 3 medium,
-   4 low) and **no parent**: a follow-up is standalone, and you follow the project's
-   placement ladder to choose its project (no code checks that).
-3. Read it back: `node scripts/concertino/follow-up-policy.cjs check "<NEW_ID>"`
-   (add `priority=<word>` on GitHub, which has no priority field). On `FAIL`,
-   correct the ticket and run it again. If the ticket wrongly carries the parked
-   label, do not remove it: only the owner does that. Report it to the human.
-
-**On GitHub the same three steps look like this.** Work the labels out with the
-script first, then create the issue with `gh issue create --title "<title>" --body
-"<body>" --label "<name>" --label "<name>"`, one `--label` for each label the script
-printed and each other label. Escape any backtick, `$` or double quote in the title
-and body, or pass `--body-file <path>` for the body. `gh` splits a `--label` value at
-commas, so a name that holds a comma needs CSV quotes inside it, for example
-`--label '"a,b"'`. The body holds the summary, a link to the origin issue as
-`#<its number>`, and the lines `origin_kind: followup` and `origin_ticket: <ID>`.
-There is no parent, no `relatedTo` and no priority number. `gh` prints the new
-issue's URL; read it back with the number quoted, because an unquoted `#` starts a
-shell comment: `node scripts/concertino/follow-up-policy.cjs check "#<number>"
-priority=<word>`. On GitHub `check` takes `#<number>` or `<number>` and nothing else
-(not `GH-12`).
-
-A follow-up with Low or no priority is parked, which means agents never pick it
-up. A bug or a follow-up at Medium or above is not. The Claude Code agent guard
-also refuses a Linear filing call whose labels or parent break this, but only
-for the Claude Code tool names it knows; the `check` is yours to run. The
-scope-addition case below is not a follow-up and keeps its parent.
-
-**Do not conflate a follow-up with a scope addition.** A follow-up is a spinoff
-— a gap, defect or idea found while working ticket X that X's own acceptance
-criteria do not need. A scope addition is something an original-scope ticket
-*cannot be delivered without* (a blocker you find when you check a premise at
-dispatch), or something the owner adds to the epic. Test: **would the origin
-ticket's own AC be unmeetable without it?** If yes it is a scope addition —
-parent it to the epic, set `blocks`, and use the project's scope-addition label
-(helio: `Scope addition`). If no, it is a follow-up. HEL-1121, HEL-1122 and
-HEL-1124 were scope additions (each blocked HEL-1080 or HEL-1079), yet a
-`createdAt` cut swept them in with genuine spinoffs like HEL-1133.
-
-**Read the ticket back after filing.** Whether a label name that does not exist
-in the team errors or is silently dropped depends on the tool; check that the
-label is actually on the ticket, the same way §14 asks you to check any
-instrument before trusting it.
+**What went wrong (audited 2026-09-19):** of 20 genuine follow-ups filed after a
+project's original batch, only 4 carried `origin_kind:` and none had a label, so
+only the creation date could separate them from original scope, and that date
+cannot tell a spinoff from a blocker found mid-batch.
 
 ## 18. A structure-only wave is gated by what its proofs cannot see
 
