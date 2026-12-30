@@ -61,7 +61,10 @@ Marking a run done by hand dismisses it, but never means merged.
 
 ## `queue next`
 
-Claims the first ready ticket when a lane is free and prints it, or says why there is none and exits 3 (1 is an error).
+Claims the first ready ticket when a lane is free and prints it, or says why there is none and exits 3 (1 is an error,
+or a ticket that could not be checked). On `linear` and `github` projects it claims only a ticket that passes
+[`ticket check`](ticket-check.md): one that is not ready stays as `held` with the reasons and is checked again by a later
+`next`; one that could not be checked is never claimed. `local` tickets are claimed without the check.
 Two sessions calling at once get different tickets. A claim counts as a busy lane, and lapses when no run has started
 within 15 minutes, so dispatch straight away. When the project has a follow-up policy, `next` first runs its own
 `scripts/concertino/follow-up-policy.cjs dispatch <ID>`; a parked ticket stays in the queue as `held`, is checked again

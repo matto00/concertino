@@ -124,4 +124,5 @@ async function lookupTicket({ kind, id, policy, scriptDir, env }) {
   return fail('unknown provider kind ' + scrub(kind, null));
 }
 
-module.exports = { lookupTicket, LookupError };
+// linearRequest and scrub are also `concertino ticket check`'s (CON-336).
+module.exports = { lookupTicket, LookupError, linearRequest, scrub, ID_RE };
