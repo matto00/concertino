@@ -178,6 +178,10 @@ source "${SCRIPT_DIR}/lib/auditor-lease.sh"
 source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/ci-gate.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/protected-paths.sh" || { echo "FAIL lib/protected-paths.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/stack-run.sh" || { echo "FAIL lib/stack-run.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 USAGE="usage: check-merge-readiness.sh <WORKTREE_PATH> <BRANCH> <TICKET_ID> <ARCHIVE_PREFIX>"
 WORKTREE_PATH="${1:?$USAGE}"
@@ -221,6 +225,13 @@ fi
 
 if [ ! -d "$WORKTREE_PATH" ]; then
   echo "FAIL worktree dir missing: ${WORKTREE_PATH}" >&2
+  exit 1
+fi
+
+# CON-323: a stack run is never judged here, before any lease and any gh call.
+stack_run_members "$(lease_resolve_root "$WORKTREE_PATH")" "$TICKET_ID" >/dev/null
+if [ $? -ne 1 ]; then
+  echo "FAIL $(stack_run_refusal "$TICKET_ID")" >&2
   exit 1
 fi
 
@@ -435,150 +446,56 @@ else
     # Two independent reimplementations of one predicate can always
     # disagree; the fix is not a fourth reimplementation but ONE
     # predicate, called once, with bash only consuming its verdict.
-    PP_JSON="$(node -e '
-      try {
-        const fs = require("fs");
-        const path = require("path");
-        const cfgPath = path.join(process.argv[1], "concertino.config.json");
-        if (!fs.existsSync(cfgPath)) { process.stdout.write(JSON.stringify({ ok: true, patterns: [] })); process.exit(0); }
-        const raw = fs.readFileSync(cfgPath, "utf8");
-        const cfg = JSON.parse(raw);
-        // CON-222: only a missing key means "no protection requested". Any
-        // present non-array (null included) is exit 3 with the value, never an
-        // empty list. Decided before the require below, so it needs no lib/.
-        let pp = cfg.agentMerge ? cfg.agentMerge.protectedPaths : undefined;
-        if (pp === undefined) pp = [];
-        if (!Array.isArray(pp)) {
-          const got = JSON.stringify(pp);
-          process.stdout.write(got.length > 200 ? got.slice(0, 200) + "..." : got);
-          process.exit(3);
-        }
-        // CON-193 (round 4, self-caught regression — the require below
-        // used to run UNCONDITIONALLY, before this length check): only
-        // resolve/require lib/config.js (and thus isPlainRelativeGlob)
-        // when there is something to validate. In a project that HAS a
-        // concertino.config.json (the ordinary case) but has not set
-        // protectedPaths, `pp` is `[]` here and there is nothing to
-        // validate — this is the SAME no-op guarantee the missing-
-        // config-file branch above already gives, just one JSON key
-        // deeper. A consuming repo never receives concertino`s own
-        // `lib/` (only `scripts/concertino/*.sh` and role/law templates
-        // are rendered into it) — REPO_ROOT there has no `lib/config.js`
-        // at all, so an unconditional `require` threw for EVERY project
-        // with agentMerge enabled and ANY concertino.config.json,
-        // regardless of protectedPaths, which is a much bigger break
-        // than the round-3 defect this predicate exists to close.
-        if (pp.length === 0) {
-          process.stdout.write(JSON.stringify({ ok: true, patterns: [] }));
-          process.exit(0);
-        }
-        const { isPlainRelativeGlob } = require(path.join(process.argv[2], "lib", "config.js"));
-        const bad = [];
-        pp.forEach((entry, i) => {
-          if (typeof entry !== "string" || !isPlainRelativeGlob(entry)) bad.push({ i, entry: String(entry) });
-        });
-        if (bad.length) {
-          process.stdout.write(JSON.stringify({ ok: false, bad }));
-        } else {
-          process.stdout.write(JSON.stringify({ ok: true, patterns: pp }));
-        }
-      } catch (e) {
-        process.stderr.write(String((e && e.message) || e));
-        process.exit(2);
-      }
-    ' "$ROOT" "$REPO_ROOT" 2>&1)"
-    PP_RC=$?
-    if [ $PP_RC -eq 3 ]; then
-      # CON-222: protection was requested and cannot be read. A human merges.
-      PROTECTED_MATCH=1
-      echo "PROTECTED agentMerge.protectedPaths is present but not an array (got: $(printf '%s' "$PP_JSON" | tr '\n' ' ')) in ${ROOT}/concertino.config.json; this names a config value, not a path" >&2
-    elif [ $PP_RC -ne 0 ]; then
-      # Decision 3, run-time fail-closed arm: an unreadable or unparseable
-      # config, or an unresolvable/unrequirable lib/config.js, refuses
-      # rather than proceeding as though nothing were protected.
-      fail "could not read/validate agentMerge.protectedPaths from main checkout config (${ROOT}/concertino.config.json) using ${REPO_ROOT}/lib/config.js: $(printf '%s' "$PP_JSON" | tr '\n' ' ' | cut -c1-200)"
-    else
-      PP_OK="$(printf '%s' "$PP_JSON" | jq -r '.ok' 2>/dev/null)"
-      if [ "$PP_OK" != "true" ]; then
-        # One or more entries failed lib/config.js's own
-        # isPlainRelativeGlob (the SAME predicate collectConfigIssues
-        # uses) — name every offending entry, exactly as
-        # collectConfigIssues would, and fail closed rather than
-        # proceeding with only the valid subset.
-        while IFS= read -r pp_bad_entry; do
-          fail "protectedPaths pattern is malformed (not a plain relative glob, per lib/config.js's isPlainRelativeGlob): ${pp_bad_entry}"
-        done < <(printf '%s' "$PP_JSON" | jq -r '.bad[]?.entry' 2>/dev/null)
+    # The read, the validation and the matching live in lib/protected-paths.sh
+    # (CON-323), shared with the stack scripts.
+    protected_paths_load "$ROOT" "$REPO_ROOT"
+    if [ "${#PROTECTED_PATTERNS[@]}" -gt 0 ]; then
+      # Decision 5: reuse condition 3's already-fetched base when it
+      # resolved cleanly; otherwise resolve our own the same way
+      # condition 3 does, so condition 4 still works on a run where the
+      # stale-check's own base fetch failed but this run's gates
+      # otherwise passed (C3_FETCH_RC nonzero only fails the STALE leg,
+      # not FAILED).
+      if [ -n "${C3_BASE_REMOTE:-}" ] && [ "${C3_FETCH_RC:-1}" -eq 0 ]; then
+        PP_BASE_REMOTE="$C3_BASE_REMOTE"
+      else
+        PP_BASE_REF="$PR_BASE_NAME"
+        (cd "$WORKTREE_PATH" && git fetch origin "$PP_BASE_REF" >/dev/null 2>&1)
+        PP_BASE_REMOTE="origin/${PP_BASE_REF}"
       fi
-      # jq -e so an empty array is distinguishable from "one empty-string
-      # entry" (moot here — an empty string already fails
-      # isPlainRelativeGlob and would have set PP_OK=false above, but the
-      # no-op guarantee below still needs this array regardless).
-      mapfile -t PROTECTED_PATTERNS < <(printf '%s' "$PP_JSON" | jq -r '.patterns[]?' 2>/dev/null)
-      if [ "$PP_OK" = "true" ] && [ "${#PROTECTED_PATTERNS[@]}" -gt 0 ]; then
-        # Decision 5: reuse condition 3's already-fetched base when it
-        # resolved cleanly; otherwise resolve our own the same way
-        # condition 3 does, so condition 4 still works on a run where the
-        # stale-check's own base fetch failed but this run's gates
-        # otherwise passed (C3_FETCH_RC nonzero only fails the STALE leg,
-        # not FAILED).
-        if [ -n "${C3_BASE_REMOTE:-}" ] && [ "${C3_FETCH_RC:-1}" -eq 0 ]; then
-          PP_BASE_REMOTE="$C3_BASE_REMOTE"
-        else
-          PP_BASE_REF="$PR_BASE_NAME"
-          (cd "$WORKTREE_PATH" && git fetch origin "$PP_BASE_REF" >/dev/null 2>&1)
-          PP_BASE_REMOTE="origin/${PP_BASE_REF}"
-        fi
-        PP_MB="$(git -C "$WORKTREE_PATH" merge-base "$PP_BASE_REMOTE" "$VERIFIED_HEAD" 2>/dev/null)"
-        if [ -z "$PP_MB" ]; then
-          fail "protectedPaths check could not resolve a common ancestor with ${PP_BASE_REMOTE} for head=${VERIFIED_HEAD}"
-        else
-          for pat in "${PROTECTED_PATTERNS[@]}"; do
-            # CON-193 (skeptic-final-3.md, standing constraint C4): the
-            # plain-glob accept/reject decision for `$pat` was ALREADY
-            # made above, once, by `lib/config.js`'s isPlainRelativeGlob
-            # (via the `node -e` call) — this loop does not re-derive it.
-            # A pattern reaching this point has already passed that
-            # single predicate.
-            #
-            # The ONE bash-side check that remains is deliberately NOT
-            # delegated: an unclosed `[` character class. This is not a
-            # "what characters does a plain glob use" question (which
-            # is exactly the question rounds 1-3 kept getting wrong in
-            # bash) — it is "does GIT's OWN pathspec engine treat this
-            # syntactically-valid-by-our-rules string as matching
-            # nothing," which is a property of git's parser, not of our
-            # allow-list. `isPlainRelativeGlob` does not check bracket
-            # balance either (design.md Decision 3 / spec "malformed
-            # glob fails closed": git's `:(glob)` magic accepts an
-            # unclosed character class and silently matches nothing —
-            # measured behavior, unrelated to which characters are
-            # "safe"). `LC_ALL=C` is pinned around this one remaining
-            # `[[ =~ ]]` use so it cannot repeat round 3's mistake: the
-            # test itself is a negated single-character class
-            # (`[^]]*$`, "anything but a closing bracket"), which is not
-            # a collating range and should not be locale-sensitive, but
-            # pinning the locale here removes any doubt rather than
-            # relying on that reasoning holding forever.
-            if (LC_ALL=C; [[ "$pat" =~ \[[^]]*$ ]]); then
-              fail "protectedPaths pattern is malformed (unclosed '['): ${pat}"
-              continue
-            fi
-            PP_MATCH_OUT="$(git -C "$WORKTREE_PATH" diff --name-only "$PP_MB" "$VERIFIED_HEAD" -- ":(glob)${pat}" 2>&1)"
-            PP_MATCH_RC=$?
-            if [ $PP_MATCH_RC -ne 0 ]; then
-              fail "protectedPaths pattern is unusable (git rejected it): ${pat}: $(printf '%s' "$PP_MATCH_OUT" | tr '\n' ' ' | cut -c1-200)"
-              continue
-            fi
-            if [ -n "$PP_MATCH_OUT" ]; then
-              PROTECTED_MATCH=1
-              while IFS= read -r pp_path; do
-                [ -n "$pp_path" ] && echo "PROTECTED ${pp_path}" >&2
-              done <<< "$PP_MATCH_OUT"
-            fi
-          done
-        fi
+      PP_MB="$(git -C "$WORKTREE_PATH" merge-base "$PP_BASE_REMOTE" "$VERIFIED_HEAD" 2>/dev/null)"
+      if [ -z "$PP_MB" ]; then
+        fail "protectedPaths check could not resolve a common ancestor with ${PP_BASE_REMOTE} for head=${VERIFIED_HEAD}"
+      else
+        protected_paths_match "$WORKTREE_PATH" "$PP_MB" "$VERIFIED_HEAD"
       fi
     fi
+  fi
+
+  # --- 5: the ticket was not reserved when it was offered to a stack, or by a
+  # person who held its PR there (CON-323). A ticket that left a stack is
+  # delivered here, and only the owner's `released` lifts that. While a stack
+  # that is not closed holds it, it is not delivered here at all: `close` is what
+  # turns a person's hold on its PR into the reservation asked for above.
+  if ! grep -q '"kind":"stack.offer"' "${ROOT}/.concertino/runs/$(printf '%s' "$TICKET_ID" | tr '[:lower:]' '[:upper:]')/events.jsonl" 2>/dev/null; then
+    : # never offered; a log that cannot be read has failed the gates above
+  elif ! STACK_OFFER="$(node "${SCRIPT_DIR}/lib/stack.cjs" last-offer "$ROOT" "$TICKET_ID" 2>/dev/null)"; then
+    fail "could not read the event log of ${TICKET_ID}, so it is not known whether it is reserved"
+  elif [ -n "$STACK_OFFER" ] && [ "$(printf '%s' "$STACK_OFFER" | jq -r '.agent_merge == true' 2>/dev/null)" != true ]; then
+    PROTECTED_MATCH=1
+    echo "RESERVED ${TICKET_ID}: its last stack offer says no agent may merge it. A human merges it, or the owner frees it: stack.sh offer ${TICKET_ID} released <title> <body-file>" >&2
+  elif ! STACK_HOLDER="$(node "${SCRIPT_DIR}/lib/stack.cjs" member-of "$ROOT" "$TICKET_ID" 2>/dev/null)"; then
+    fail "could not look up the stacks of ${TICKET_ID}, so it is not known whether one still holds it"
+  else
+    case "$STACK_HOLDER" in
+      "") ;;
+      "holds "*)
+        STACK_HOLDER="$(printf '%s\n' "$STACK_HOLDER" | sed -n 's/^holds //p')"
+        fail "${TICKET_ID} is in ${STACK_HOLDER}, which is not closed: run stack.sh close ${STACK_HOLDER} first (after a merge by hand, stack.sh landed ${STACK_HOLDER} before that)" ;;
+      *)
+        STACK_HOLDER="${STACK_HOLDER#unknown }"
+        fail "cannot tell whether ${STACK_HOLDER} still holds ${TICKET_ID}: its log or record cannot be read. If it cannot be restored: look at that stack's pull requests by hand, reserve every ticket a person held there (stack.sh offer <ticket> false ...), then move ${ROOT}/.concertino/runs/${STACK_HOLDER} out of the runs folder" ;;
+    esac
   fi
 fi
 

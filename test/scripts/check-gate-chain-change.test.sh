@@ -85,6 +85,36 @@ lacks "ordinary diff has no SCRIPT line" "$OUT3" "SCRIPT "
 
 rm -rf "$REPO" "$REPO2" "$REPO3"
 
+# --- CON-323 review: names git would quote, renames and a diff that fails ----
+committed() { git -C "$1" add -A; git -C "$1" -c user.email=t@t.test -c user.name=t commit -q -m "$2"; }
+REPO4="$(new_base_repo)"
+git -C "$REPO4" checkout -q -b feature-quoted
+echo "exit 0" > "$REPO4/.husky/pre-pusé"
+committed "$REPO4" "a hook with a non-ascii name"
+has "a .husky file git would quote is flagged" "$("$SCRIPT" "$REPO4" main 2>&1)" "GATECHAIN yes"
+
+REPO5="$(new_base_repo)"
+printf '{"scripts": {"check:foo": "node scripts/chéck.mjs"}}\n' > "$REPO5/package.json"
+echo "1" > "$REPO5/scripts/chéck.mjs"
+committed "$REPO5" "a hook script with a non-ascii name"
+git -C "$REPO5" checkout -q -b feature-quoted-script
+echo "2" > "$REPO5/scripts/chéck.mjs"
+committed "$REPO5" "change it"
+has "a hook-invoked script git would quote is flagged" "$("$SCRIPT" "$REPO5" main 2>&1)" "SCRIPT scripts/chéck.mjs"
+
+REPO6="$(new_base_repo)"
+git -C "$REPO6" checkout -q -b feature-moved-hook
+git -C "$REPO6" mv .husky/pre-commit old-hook.sh
+committed "$REPO6" "move the hook away"
+has "a hook renamed out of .husky is flagged" "$("$SCRIPT" "$REPO6" main 2>&1)" "HUSKY .husky/pre-commit"
+
+WRAP="$(mktemp -d)"
+printf '#!/usr/bin/env bash\ncase " $* " in *" diff "*) exit 128 ;; esac\nexec %q "$@"\n' "$(command -v git)" > "$WRAP/git"
+chmod +x "$WRAP/git"
+OUT7="$(PATH="$WRAP:$PATH" "$SCRIPT" "$REPO6" main 2>/dev/null)"; RC7=$?
+if [ "$RC7" -ne 0 ]; then ok "a diff that fails is an error, not \"no\""; else bad "a diff that fails is an error, not \"no\"" "exit $RC7: $OUT7"; fi
+rm -rf "$REPO4" "$REPO5" "$REPO6" "$WRAP"
+
 echo ""
 echo "check-gate-chain-change.sh: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

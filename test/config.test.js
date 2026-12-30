@@ -1424,3 +1424,25 @@ test('the schema declares ticketProvider.pushStateChanges as a boolean defaultin
   assert.equal(prop.type, 'boolean');
   assert.equal(prop.default, false);
 });
+
+// --- PR stacks (CON-323) -----------------------------------------------------
+
+test('agentMerge.stacks defaults to false and stackLowerChecks to unset', () => {
+  const cfg = configLib.withDefaults(baseConfig());
+  assert.equal(cfg.agentMerge.stacks, false);
+  assert.equal(cfg.agentMerge.stackLowerChecks, undefined);
+});
+
+test('validate reports a stacks value that is not a boolean, and lists that cannot be told apart', () => {
+  const paths = (agentMerge, ci) => configLib.collectConfigIssues(baseConfig({ agentMerge, ci }), { out: __dirname })
+    .errors.map((e) => e.path).filter((p) => p.startsWith('agentMerge.stack'));
+  assert.deepEqual(paths({ stacks: 'yes' }), ['agentMerge.stacks']);
+  assert.deepEqual(paths({ stackLowerChecks: ['ci-complete'] }, { requiredChecks: ['ci-complete'] }), ['agentMerge.stackLowerChecks']);
+  assert.deepEqual(paths({ stacks: true, stackLowerChecks: ['ci-complete'] }, { requiredChecks: ['ci-complete', 'ci-full'] }), []);
+});
+
+test('the schema declares the two stack keys', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'concertino.schema.json'), 'utf8'));
+  assert.equal(schema.properties.agentMerge.properties.stacks.default, false);
+  assert.equal(schema.properties.agentMerge.properties.stackLowerChecks.type, 'array');
+});
