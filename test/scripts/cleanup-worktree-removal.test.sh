@@ -375,8 +375,11 @@ check "trustctime setup: a plain status misses the edit" "$(plain_status)" ""
 run
 kept "same-size edit with its time put back, core.trustctime=false" " M file.txt"
 
-setup; git -C "$P" config filter.head.clean "head -n 2"
-echo 'file.txt filter=head' > "$P/.git/info/attributes"; echo edit >> "$WT/file.txt"
+# The edit keeps the file's size: some git versions report a changed size as
+# modified without running the clean filter.
+setup; git -C "$P" config filter.lower.clean "tr A-Z a-z"
+echo 'file.txt filter=lower' > "$P/.git/info/attributes"
+printf 'HELLO\nticket change\n' > "$WT/file.txt"
 check "filter setup: a plain status misses the edit" "$(plain_status)" ""
 run
 kept "edit a clean filter drops" "a tracked file has a filter attribute, which can hide edits: file.txt"
