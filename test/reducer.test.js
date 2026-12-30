@@ -61,6 +61,20 @@ test('derives changeName from the branch middle segment', () => {
   assert.equal(run.changeName, 'panel-resize-handles');
 });
 
+test('CON-364: changeName is the part before the ticket id at any depth', () => {
+  for (const [branch, name] of [
+    ['feature/some-description/HEL-1', 'some-description'],
+    ['task/frontend/some-description/HEL-1', 'some-description'],
+    ['docs/some-description/HEL-1', 'some-description'],
+    ['rc/1.2.3/HEL-1', '1.2.3'],
+    ['feature/two-parts', 'two-parts'],
+    ['main', null],
+  ]) {
+    const [run] = reduce(log('HEL-1', [{ t: 1, kind: 'run.start', ticket: 'HEL-1', role: 'script', branch }]), [], NOW);
+    assert.equal(run.changeName, name, branch);
+  }
+});
+
 test('tracks the latest phase and cycle', () => {
   const [run] = reduce(log('HEL-1', [
     { t: 1, kind: 'phase.enter', ticket: 'HEL-1', role: 'orchestrator', phase: 'Execution', cycle: 1 },

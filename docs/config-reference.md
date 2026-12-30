@@ -116,6 +116,39 @@ leaves `concertino validate`'s output unchanged from today.
 | `name` | string | — (required) | Human label used throughout agent prose. |
 | `baseBranch` | string | `"main"` | Branch PRs target and diffs compare against. |
 | `baseRemote` | string | `"origin"` | Remote PRs target and diffs/fast-forward compare against. |
+| `branchNaming` | string or array of strings | unset | The project's own branch naming rule (see below). |
+
+### `branchNaming`: your own branch names
+
+Without it the orchestrator names branches
+`[feature|task|bug]/[3-5-word-description]/[ticket-id]`. Set it, and the rule
+replaces that format in the orchestrator's instructions. Write the rule in plain
+words, including how to choose between its forms; an array is one line per item.
+Run `concertino sync` afterwards. Helio's rule, where the branch name decides
+which tests CI runs:
+
+```json
+"project": {
+  "name": "helio",
+  "branchNaming": [
+    "Use one of these forms (HEL-N is the ticket id):",
+    "- [feature|task|bug]/<suite>/<description>/HEL-N, where <suite> is frontend, backend or full-test: changes that need one suite, or all of them",
+    "- [feature|task|bug]/<description>/HEL-N: changes to both frontend and backend",
+    "- docs/<description>/HEL-N: documentation only (CI fails it if other files change)",
+    "- rc/<version>/HEL-N: release tickets",
+    "When you pick full-test, give a one-line reason in the PR."
+  ]
+}
+```
+
+With a rule set, the orchestrator is also told to keep the ticket id as the last
+part, build the other parts from lowercase letters, digits and `-` (a version may
+hold single dots), pick the narrowest option from the files the ticket is
+expected to change, keep the branch of a resumed run, never rename a branch, and
+put whatever the rule asks for into the PR body. No script checks a name against
+the rule; CI that reads branch names is the check. The dashboard shows the part
+before the ticket id as the change name. A stack's pull request head is named by
+concertino (`stack/STACK-<n>/a<k>/<ticket>`), not by your rule.
 
 ## `ticketProvider`
 
