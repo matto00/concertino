@@ -303,7 +303,15 @@ check "M7 the unmerged ticket is free for a new stack" "$RC" "0"
 done_world
 
 echo "a stack's installed modules match its own lockfile"
-# `npm ci` writes the lockfile it installed from into node_modules/installed
+# `npm ci` writes the lockfile it installed from into node_modules/installed.
+# Each lockfile lists one package, told apart by its tag (CON-351).
+lockjson() { printf '{"lockfileVersion":3,"tag":"%s","packages":{"node_modules/dep":{"version":"1.0.0"}}}' "$1"; }
+# A folder the main checkout's `npm ci` would have produced from lock <tag>.
+install_fixture() { # <frontend dir> <tag>
+  mkdir -p "$1/node_modules/dep"
+  echo '{"name":"dep","version":"1.0.0"}' > "$1/node_modules/dep/package.json"
+  lockjson "$2" > "$1/node_modules/installed"
+}
 NPM_BIN="$(mktemp -d)"
 cat > "$NPM_BIN/npm" <<'EOF'
 #!/usr/bin/env bash
@@ -311,22 +319,24 @@ cat > "$NPM_BIN/npm" <<'EOF'
 echo "$PWD" >> "$NPM_LOG"
 rm -rf node_modules; mkdir -p node_modules
 [ ! -e "$NPM_FAIL" ] || { echo partial > node_modules/installed; exit 1; }
-cp package-lock.json node_modules/installed
+if [ -f npm-shrinkwrap.json ]; then cp npm-shrinkwrap.json node_modules/installed; else cp package-lock.json node_modules/installed; fi
 EOF
 chmod +x "$NPM_BIN/npm"
 mod_world() {
   mk_world
   export NPM_LOG="$W/npm.log" NPM_FAIL="$W/npm-fail"
   git -C "$SEED" pull -q origin main; mkdir -p "$SEED/frontend"
-  echo '{}' > "$SEED/frontend/package.json"; echo lock-v1 > "$SEED/frontend/package-lock.json"
+  echo '{}' > "$SEED/frontend/package.json"; lockjson lock-v1 > "$SEED/frontend/package-lock.json"
   git -C "$SEED" add -A; git -C "$SEED" commit -q -m "main: frontend"; git -C "$SEED" push -q origin main
   git -C "$MAIN" pull -q origin main
   echo 'node_modules/' >> "$MAIN/.git/info/exclude"
-  mkdir -p "$MAIN/frontend/node_modules"; echo lock-v1 > "$MAIN/frontend/node_modules/installed"
+  install_fixture "$MAIN/frontend" lock-v1
 }
-modules() { cat "$(swt STACK-1)/frontend/node_modules/installed" 2>/dev/null || echo none; }
+# The tag of an installed lockfile; anything else in the file is shown as it is.
+tag_of() { [ -f "$1" ] || return 1; jq -er .tag "$1" 2>/dev/null || cat "$1"; }
+modules() { tag_of "$(swt STACK-1)/frontend/node_modules/installed" || echo none; }
 installs() { al_or_absent "$W" "$NPM_LOG" 0 al_file_lines "$NPM_LOG"; }
-main_modules() { cat "$MAIN/frontend/node_modules/installed" 2>/dev/null || echo gone; }
+main_modules() { tag_of "$MAIN/frontend/node_modules/installed" || echo gone; }
 mstack() { run "$MAIN" env PATH="$NPM_BIN:$PATH" CONCERTINO_LINK_MODULES=frontend/node_modules "$S/stack.sh" "$@"; }
 
 mod_world
@@ -339,12 +349,12 @@ fix_member CON-1 one.txt "a fix"
 offer CON-1
 mstack rebuild STACK-1
 check "N2 control: a rebuild with the same lockfile installs nothing" "$RC:$(modules):$(installs)" "0:lock-v1:0"
-fix_member CON-1 frontend/package-lock.json lock-v2
+fix_member CON-1 frontend/package-lock.json "$(lockjson lock-v2)"
 offer CON-1
 mstack rebuild STACK-1
-check "N3 a rebuild whose lockfile changed installs it" "$RC:$(modules):$(installs)" "0:lock-v2:1"
+check "N3a rebuild whose lockfile changed installs it" "$RC:$(modules):$(installs)" "0:lock-v2:1"
 check "N3.1 and leaves the main checkout's modules alone" "$(main_modules)" "lock-v1"
-fix_member CON-1 frontend/package-lock.json lock-v3
+fix_member CON-1 frontend/package-lock.json "$(lockjson lock-v3)"
 offer CON-1
 TOP_BEFORE="$(git -C "$(swt STACK-1)" rev-parse HEAD)"; ATTEMPT="$(rec STACK-1 .attempt)"
 touch "$NPM_FAIL"
@@ -361,14 +371,36 @@ check "N5 the next rebuild installs and passes" "$RC:$(modules)" "0:lock-v3"
 # modules that are a link into the main checkout are never installed through
 rm -rf "$(swt STACK-1)/frontend/node_modules"
 ln -s "$MAIN/frontend/node_modules" "$(swt STACK-1)/frontend/node_modules"
-fix_member CON-1 frontend/package-lock.json lock-v4
+fix_member CON-1 frontend/package-lock.json "$(lockjson lock-v4)"
 offer CON-1
 mstack rebuild STACK-1
 check "N6 a linked modules folder is replaced, not written through" "$RC:$(modules):$(main_modules)" "0:lock-v4:lock-v1"
+
+# CON-351: an unfinished install is redone even though the lockfile note matches
+markers() {
+  al_output_lines ls "$(git -C "$(swt STACK-1)" rev-parse --absolute-git-dir)/concertino-installs"
+}
+mark_unfinished() {
+  bash -c 'source "$0/lib/worktree-packages.sh"; pkg_mark "$1" "$2" install' "$S" "$(swt STACK-1)" "$1"
+}
+mark_unfinished frontend/node_modules; echo half > "$(swt STACK-1)/frontend/node_modules/installed"
+mark_unfinished gone/node_modules   # stale: no longer named
+check "N6.0 control: two installs are pending" "$(markers)" "2"
+fix_member CON-1 one.txt "another fix"
+offer CON-1
+mstack rebuild STACK-1
+check "N6.1 a rebuild redoes an unfinished install and clears it and a stale marker" "$RC:$(modules):$(markers)" "0:lock-v4:0"
+# a top with a shrinkwrap file only is installed from it, and never copied
+git -C "$(wt_of CON-1)" mv frontend/package-lock.json frontend/npm-shrinkwrap.json
+fix_member CON-1 frontend/npm-shrinkwrap.json "$(lockjson wrap-v1)"
+offer CON-1
+BEFORE="$(installs)"
+mstack rebuild STACK-1
+check "N6.2 a shrinkwrap-only folder is installed with npm ci" "$RC:$(modules):$(($(installs) - BEFORE))" "0:wrap-v1:1"
 done_world
 
 mod_world
-mk_member CON-1 frontend/package-lock.json lock-v2; mk_member CON-2 two.txt two
+mk_member CON-1 frontend/package-lock.json "$(lockjson lock-v2)"; mk_member CON-2 two.txt two
 offer CON-1; offer CON-2
 touch "$NPM_FAIL"
 mstack build CON-1 CON-2

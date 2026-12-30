@@ -1,0 +1,29 @@
+# Workflow State — CON-256
+
+TICKET_ID: CON-256
+CHANGE_NAME: report-numbers-count-evidence-store
+WORKTREE_PATH: .concertino/worktrees/bug/report-numbers-count-evidence-store/CON-256
+BRANCH: bug/report-numbers-count-evidence-store/CON-256
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Evaluation
+EXECUTOR_RUNS: 1
+EVAL_CYCLES: 0
+DEV_PORT: 5503
+BACKEND_PORT: 8410
+SKEPTIC_CYCLE: 0
+AGENT_MERGE: true
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 1

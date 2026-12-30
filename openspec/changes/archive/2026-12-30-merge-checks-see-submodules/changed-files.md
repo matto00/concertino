@@ -1,0 +1,22 @@
+- `core/scripts/check-gate-verdicts.sh` — the stale check's `diff-tree` and `diff` calls see a moved submodule
+- `core/scripts/lib/protected-paths.sh` — protected-path matching sees a moved submodule, also under a pattern that points inside it
+- `core/scripts/check-gate-chain-change.sh` — gate-chain classification sees a moved submodule
+- `core/scripts/assert-phase.sh` — the delivery and stack-offer clean-tree check sees an uncommitted move
+- `core/scripts/stack.sh` — the three clean-tree checks and the printed review command
+- `core/scripts/check-stack-readiness.sh` — the clean-tree check
+- `core/scripts/lib/ticket-state.sh` — a commit that also moves a submodule is not a ticket-state commit
+- `core/scripts/cleanup.sh` — a branch that differs from the base in a submodule is not deleted
+- `core/roles/auditor.md` — the diff command the auditor is told to run
+- `core/roles/skeptic.md` — the diff command the skeptic is told to run
+- `core/roles/evaluator.md` — the diff commands the evaluator is told to run
+- `core/roles/executor.md` — the changed-path commands the executor is told to run
+- `core/laws/verification-before-completion.md` — the changed-path command of the law
+- `scripts/concertino/check-gate-verdicts.sh` — rendered copy
+- `scripts/concertino/lib/protected-paths.sh` — rendered copy
+- `scripts/concertino/check-gate-chain-change.sh` — rendered copy
+- `scripts/concertino/assert-phase.sh` — rendered copy
+- `scripts/concertino/stack.sh` — rendered copy
+- `scripts/concertino/check-stack-readiness.sh` — rendered copy
+- `scripts/concertino/lib/ticket-state.sh` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `test/scripts/submodule-ignore.test.sh` — new: behavior cases with `ignore = all`, a source check of every listed command, and a run of the printed review command

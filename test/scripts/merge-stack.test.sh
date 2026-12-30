@@ -293,6 +293,18 @@ gh_state --arg h "$T" '.runs[$h] |= unique_by(.id)'
 merges "C5-10"
 done_world
 
+# CON-366: every visible check of the run passed, and the run itself did not
+fresh
+config '{"enabled":true,"stacks":true}' '{"requiredChecks":["build"]}'
+L="$(sha_of 0)"
+gh_state --arg h "$L" 'del(.runs[$h]) | del(.checks[$h])'
+ci "$L" 40 1 completed failure build SUCCESS
+merge STACK-1
+refused "C13 a failed run whose visible check passed" 1 "workflow CI"
+ci "$L" 41 1 completed success build SUCCESS
+merges "C13"
+done_world
+
 # a repo with default triggers: the bottom PR only ever has its `opened` run
 fresh
 config '{"enabled":true,"stacks":true}' '{"requiredChecks":["build"]}'

@@ -1,0 +1,21 @@
+- `core/commands/ticket.md` — the ticket definition (format, rules, examples, filing, follow-ups)
+- `lib/cli/ticket-command.js` — per-provider and follow-up policy text; hand-written command detection
+- `lib/cli/render.js` — `docsTicket` block; Claude Code `standaloneTicket` points to the definition; Codex/OpenCode keep the inline text plus Placement
+- `lib/cli/emit.js` — writes both files, leaves a hand-written command and drops it from the render manifest
+- `lib/cli/diff.js` — compares both files
+- `lib/cli/doctor.js` — reports either file missing
+- `lib/cli/resolve-core.js` — the core divergence note also covers `core/commands/`
+- `lib/config.js` — `ticket` binding target, warning without claude-code
+- `config/concertino.schema.json` — `ticket` in the `bindTo` enum
+- `core/scripts/lib/linear-tools.cjs` — `SEARCH_TOOL`
+- `scripts/concertino/lib/linear-tools.cjs` — re-rendered copy
+- `core/roles/orchestrator.md` — Placement paragraph moved out; planning binds on `Done when` and `Must not`
+- `skills/concertino-fleet-driver/SKILL.md` — section 17 points to the definition
+- `README.md` — names the command
+- `docs/adapting-to-your-project.md` — lists the two rendered files
+- `docs/config-reference.md` — `bindTo` values, the ticket definition, rendered output
+- `test/ticket-command.test.js` — spec delta scenarios
+- `test/scripts/assert-helpers.test.sh` — drops one label of a removed assertion from its list
+- `test/scripts/follow-up-policy-render.test.sh` — filing assertions moved to the definition
+- `test/scripts/local-provider-render.test.sh` — filing assertion moved to the definition
+- `test/scripts/standalone-triage-render.test.sh` — filing assertions moved to the definition

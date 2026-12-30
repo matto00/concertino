@@ -116,6 +116,39 @@ leaves `concertino validate`'s output unchanged from today.
 | `name` | string | — (required) | Human label used throughout agent prose. |
 | `baseBranch` | string | `"main"` | Branch PRs target and diffs compare against. |
 | `baseRemote` | string | `"origin"` | Remote PRs target and diffs/fast-forward compare against. |
+| `branchNaming` | string or array of strings | unset | The project's own branch naming rule (see below). |
+
+### `branchNaming`: your own branch names
+
+Without it the orchestrator names branches
+`[feature|task|bug]/[3-5-word-description]/[ticket-id]`. Set it, and the rule
+replaces that format in the orchestrator's instructions. Write the rule in plain
+words, including how to choose between its forms; an array is one line per item.
+Run `concertino sync` afterwards. Helio's rule, where the branch name decides
+which tests CI runs:
+
+```json
+"project": {
+  "name": "helio",
+  "branchNaming": [
+    "Use one of these forms (HEL-N is the ticket id):",
+    "- [feature|task|bug]/<suite>/<description>/HEL-N, where <suite> is frontend, backend or full-test: changes that need one suite, or all of them",
+    "- [feature|task|bug]/<description>/HEL-N: changes to both frontend and backend",
+    "- docs/<description>/HEL-N: documentation only (CI fails it if other files change)",
+    "- rc/<version>/HEL-N: release tickets",
+    "When you pick full-test, give a one-line reason in the PR."
+  ]
+}
+```
+
+With a rule set, the orchestrator is also told to keep the ticket id as the last
+part, build the other parts from lowercase letters, digits and `-` (a version may
+hold single dots), pick the narrowest option from the files the ticket is
+expected to change, keep the branch of a resumed run, never rename a branch, and
+put whatever the rule asks for into the PR body. No script checks a name against
+the rule; CI that reads branch names is the check. The dashboard shows the part
+before the ticket id as the change name. A stack's pull request head is named by
+concertino (`stack/STACK-<n>/a<k>/<ticket>`), not by your rule.
 
 ## `ticketProvider`
 
@@ -395,6 +428,57 @@ The guard is also active in the owner's own Claude Code sessions in the reposito
 | `ports.backendBase` | int | — (required) | `BACKEND_PORT = backendBase + teamOffset + ticketNumber`. Distinct bases (plus the team offset) let parallel orchestrators never collide, even across teams. |
 | `envFiles` | string[] | `[]` | Uncommitted files copied into each fresh worktree (e.g. `backend/.env`). |
 | `hooks` | string[] | `[]` | Commands run inside a fresh worktree (e.g. `npm ci`, `npx husky install`). |
+| `linkModules` | string[] | `[]` | Package folders each worktree needs of its own (e.g. `node_modules`, `frontend/node_modules`). See below. |
+
+### `linkModules`: a worktree's own packages
+
+A worktree lives inside the main checkout, so a package folder it lacks is
+borrowed from there, possibly at other versions. Name every folder the gates and
+hooks use, the root `node_modules` included.
+
+A named folder is an npm folder when the folder above it has a `package.json`
+and a `package-lock.json` or `npm-shrinkwrap.json`. For each one, setup does
+this from the worktree's lock file, which it never changes:
+
+- It hardlink-copies the main checkout's `node_modules` when the lock files are
+  equal and the installed versions match the lock file. Otherwise, and for an
+  npm workspaces tree, it runs `npm ci`. A folder with another name is copied
+  when the lock files are equal.
+- `npm ci` runs the install scripts of the project and of its lock file's
+  packages, as your own install does. Its output goes to
+  `.git/concertino-install-logs/`.
+- If the install fails, setup fails, names the folder and the log, and removes
+  the partial folder. `assert-phase.sh setup` fails until a later setup has
+  installed it, or the folder is no longer named. Removing it from the list
+  brings back borrowing.
+- A folder that is already there, with no unfinished install, is kept, even when
+  the lock file has changed since. Remove it to have it installed again. A
+  `node_modules` that holds only dot entries, such as a tool's `.cache`, is not
+  there: setup replaces it when the lock file requires a package.
+
+Setup also fails for a named `node_modules` that is absent after the hooks, whose
+`package.json` declares dependencies, with no lock file of any package manager
+there or above. pnpm, yarn and bun folders are otherwise left as they are. A
+folder with a tracked npm lock file that is neither named nor installed gets a
+`WARNING` line, never a failure.
+
+When the main checkout has a root `package.json` or `node_modules`, setup writes
+`.concertino/scratch/package.json` there, so `npm install` in a scratch folder
+does not walk up into the main checkout. It overwrites nothing, and writes it
+only where git ignores it.
+
+**Time added**, measured on one Linux machine with two real trees. The first has
+590 to 620 packages (175 MB), the second 860 to 960 (415 MB). The ranges are
+between lock file entries and packages `npm ci` installed on that platform.
+
+| Step | First tree | Second tree |
+| ---- | ---------- | ----------- |
+| Version check | under 0.1 s | under 0.1 s |
+| Hardlink copy | 0.2 s | 0.3 s |
+| `npm ci`, from the local npm cache, install scripts off | 1.6 s | 2.9 s |
+
+Not measured: `npm ci` with install scripts, or with an empty cache. Each setup
+prints the time of every folder it installs.
 
 ## `devServers`
 
@@ -528,12 +612,24 @@ highest-leverage field.
 | ----- | ---- | ------- | ------- |
 | `path` | string | — (required) | Doc path in your repo. |
 | `summary` | string | — | One line describing what it governs (shown to the agent). |
-| `bindTo` | array of `executor`/`evaluator`/`skeptic` | — (required) | Which agents must read it. |
+| `bindTo` | array of `orchestrator`/`executor`/`evaluator`/`skeptic`/`auditor`/`ticket` | — (required) | Which agents must read it; `ticket` lists it in the ticket definition (below). |
 | `when` | string | `"always"` | `"always"` or a glob — binding applies only when changed files match. |
 
 Tag rules inside the docs: **[mechanical]** (greppable/lint-checkable — the
 evaluator enforces with `file:line` citations) vs **[judgment]** (visual/
 architectural — the cold skeptic owns these).
+
+### The ticket definition
+
+With `claude-code` among the harnesses, `sync` renders one ticket format and its
+filing rules, for the configured ticket provider and follow-up policy, as the
+`/concertino-ticket <description>` command (`.claude/commands/concertino-ticket.md`)
+and, with the same body, as `.concertino/ticket.md`, which agents read before they
+file. A project adds its own ticket rules (placement, scope-addition label, areas)
+with a `canonicalDocs` entry bound to `ticket`. A `concertino-ticket.md` you wrote
+yourself is left as it is, and `sync` then exits non-zero until you rename it;
+`.concertino/ticket.md` is still written. Without `claude-code` neither file is
+written.
 
 ## `ui`
 
@@ -983,7 +1079,7 @@ is and run `fixtures.sh release <TICKET> <kind> <id> <reason>` on the other.
 
 `concertino sync` writes rendered files into your project: everything under
 `scripts/concertino/`, the `concertino-*` agents and commands for each
-configured harness, and `.concertino/laws/` plus
+configured harness, and `.concertino/laws/`, `.concertino/ticket.md` and
 `.concertino/workflow-state.template.md`. It also merges Concertino's part
 into a few shared files that keep your own content: `.claude/settings.json`,
 `AGENTS.md`, `.codex/config.toml` and `opencode.json`. With the agent guard on, it also writes `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`.

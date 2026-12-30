@@ -16,7 +16,10 @@ set -uo pipefail
 #   3  GitHub's stack holds exactly the recorded PRs, in order, on the recorded
 #      base; each open, not a draft, not from a fork, at the recorded head
 #   4  CI: the lower PRs (agentMerge.stackLowerChecks when set), then the top
-#      (ci.requiredChecks); superseded workflow runs do not count
+#      (ci.requiredChecks). A newer workflow run replaces an older run's checks
+#      only as far as it ran them again. A run that concluded other than
+#      success, skipped or neutral blocks, whatever its checks say, unless a
+#      newer run did its work again (lib/ci-rollup.cjs has the rule)
 #   5  every PR is CLEAN and mergeable with no outstanding review; UNKNOWN is
 #      polled for a limited time
 #   6  the gates (check-gate-verdicts.sh)
@@ -56,7 +59,7 @@ WT="$(git rev-parse --show-toplevel 2>/dev/null)" || stack_die "not inside a git
 stack_require_worktree "$WT"
 # A review may have been repeated since `open`: tracked files only, so that what
 # a test run or a spot check leaves behind does not stop the merge.
-[ -z "$(git -C "$WT" status --porcelain --untracked-files=no 2>&1)" ] \
+[ -z "$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none 2>&1)" ] \
   || stack_die "the stack's worktree has uncommitted changes, so what was reviewed there is not what would be merged: ${WT}"
 for ((i = 0; i < M_N; i++)); do
   [ -n "${M_PR[$i]}" ] || stack_die "${M_TICKET[$i]} has no pull request yet: run stack.sh open ${STACK_ID}"
