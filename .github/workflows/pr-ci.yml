@@ -16,18 +16,25 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: test (${{ matrix.node-version }})
+  # CON-362: one job per version takes over 12 minutes, so each version's files
+  # run as two parts (`--shard`, see test/run.js), and the job with the required
+  # check name (`test (16)`, `test (22)`) only reports whether all of its own
+  # version's parts passed. test/runner.test.js checks this file's shape.
+  #
+  # 16 is the engines.node floor declared in package.json; 22 is the version
+  # publish.yml publishes from. Both must actually pass.
+  part-16:
+    name: part (16, ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    strategy:
-      # CON-196: with the default (true), one leg failing cancels the other,
-      # and `gh pr checks` shows both as failed. Let each leg report its own.
+    strategy: &parts
+      # CON-196: with the default (true), one leg failing cancels the others.
+      # Let each leg report its own.
       fail-fast: false
       matrix:
-        # 16 is the engines.node floor declared in package.json; 22 is the
-        # version publish.yml publishes from. Both must actually pass.
-        node-version: [16, 22]
-    steps:
+        shard: [1, 2]
+    env:
+      NODE_VERSION: 16
+    steps: &steps
       # CON-189: full history, not the default depth-1 shallow clone.
       # test/scripts/emit-event.test.sh's CON-197 RED-baseline mutation proof
       # self-derives the pre-change core/scripts/emit-event.sh via
@@ -42,7 +49,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ env.NODE_VERSION }}
 
       # GitHub-hosted runners have no git identity configured by default.
       # test/answer.test.js, test/cli-help-flags.test.js, and
@@ -55,4 +62,40 @@ jobs:
 
       # Zero-dependency CLI: no install step, nothing to lock.
       - name: Self-test
-        run: npm test
+        run: npm test -- --shard ${{ matrix.shard }}/2
+
+  part-22:
+    name: part (22, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy: *parts
+    env:
+      NODE_VERSION: 22
+    steps: *steps
+
+  # `if: always()`, so that a failed, cancelled or skipped part gives a failed
+  # check here, never a skipped one.
+  test-16:
+    name: test (16)
+    needs: part-16
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.part-16.result }}
+        run: |
+          echo "parts: $RESULT"
+          [ "$RESULT" = success ]
+
+  test-22:
+    name: test (22)
+    needs: part-22
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.part-22.result }}
+        run: |
+          echo "parts: $RESULT"
+          [ "$RESULT" = success ]

@@ -19,21 +19,30 @@ Before starting anything non-trivial, check `ROADMAP.md` and open issues so effo
 ## Running and testing changes
 
 ```bash
-npm test              # the full suite: node --test plus every test/scripts/*.test.sh
+npm test              # the full suite: every *.test.js and *.test.sh under test/
 npm run test:selftest # real `concertino sync` of the helio example into a scratch dir, output asserted (part of npm test)
 ```
 
-`npm test` runs two kinds of tests, both required to pass before any change lands:
+`npm test` is `node test/run.js`. It finds test files by name (no list to add a new file to), runs several at a time, one process per file, prints each file's output under its name when it ends, and fails if any file fails, crashes or runs past the time limit. There are two kinds, both required to pass before any change lands:
 
-- **`node --test`** — every `test/*.test.js` file (one per `lib/` module: `fleet.test.js`, `watch.test.js`, `config.test.js`, etc.). Pure-function unit tests; several TUI modules (`watch.js`, screen renderers) are deliberately structured so their rendering/diffing logic is exposed as pure functions (`buildFrame`, `render`, `handleKey`, ...) callable without a real TTY — see the header comments in `test/watch.test.js` for the pattern. The `test` script lists `test/*.test.js test/widgets/*.test.js` explicitly because bare `node --test` on Node >=22 would also pick up the mod's `hooks/fleet-pane/*.test.ts` (those only run under `claude plugin test`); a new test directory under `test/` must be added to that list.
+- **`test/**/*.test.js`** — run with `node --test` (one per `lib/` module: `fleet.test.js`, `watch.test.js`, `config.test.js`, etc.). Pure-function unit tests; several TUI modules (`watch.js`, screen renderers) are deliberately structured so their rendering/diffing logic is exposed as pure functions (`buildFrame`, `render`, `handleKey`, ...) callable without a real TTY — see the header comments in `test/watch.test.js` for the pattern. The mod's `hooks/fleet-pane/*.test.ts` are outside `test/` and run only under `claude plugin test`.
 - **`test/scripts/*.test.sh`** — bash integration tests for the procedure scripts under `core/scripts/` (rendered into `scripts/concertino/` — see below), exercised through their actual `sh`/`bash` entry points, not reimplemented in JS.
+
+How the run is shaped:
+
+- **How many at a time:** the cores available to the process (so `taskset` is honoured), at most 4, and outside CI never every core of the machine. `TEST_JOBS=2 npm test` sets it by hand.
+- **Files run together**, so a test must keep its own scratch directory, ports and names, and must not write into the checkout. A file that cannot is listed in `ALONE` in `test/run.js` with its reason and runs by itself after the others.
+- **A file that must not run** is listed in `LEFT_OUT` in `test/run.js` with its reason.
+- **Time limit:** 1200s per file (`TEST_TIMEOUT_SEC`). Keep a file to a few minutes; split a longer one.
+- **Parts in CI:** `npm test -- --shard i/n` runs part `i` of `n`, and every file is in exactly one part. `.github/workflows/pr-ci.yml` runs each Node version as two parts; the checks `test (16)` and `test (22)` pass only when both parts of that version did. The `HINTS` in `test/run.js` (rough CI seconds of the slow files) keep the parts even.
 
 There is no separate lint or format command and no pre-commit hook framework (no `.husky/`, `eslint`, or `prettier` configured in this repo) — `npm test` is the whole verification gate. Don't invent or reference tooling that isn't actually wired up here.
 
-To run a single test file directly:
+To run single test files:
 
 ```bash
-node --test test/fleet.test.js
+node test/run.js test/fleet.test.js test/scripts/cleanup.test.sh
+node --test test/fleet.test.js       # or directly
 bash test/scripts/cleanup.test.sh
 ```
 
