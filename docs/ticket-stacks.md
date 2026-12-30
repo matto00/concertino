@@ -53,7 +53,8 @@ single ticket (see `gateReuse` in the config reference). A rebuild with other
 content runs the gates again. A rebuild with the same tree may reuse them.
 
 Installed modules (`worktree.linkModules`) follow the built top. When a lockfile
-changes, they are installed again. A failed install stops the build or rebuild.
+changes, they are installed again, as setup installs them (config reference,
+`linkModules`). A failed install stops the build or rebuild.
 
 ## The commands
 
@@ -130,8 +131,24 @@ workflow, head and event, ran at least one check.
   exception.
 - A check without a name is never ignored. Nor is a failed, cancelled or running
   check of a run that was re-run (more than one attempt).
-- An older run still in progress is waited for. One that ended badly without
-  running any check counts, unless it was cancelled and never re-run.
+- An older run still in progress is waited for.
+
+A run also has its own end, which its checks may not show: GitHub can call a run
+failed although every check in the list passed. A completed run of the head that
+concluded other than `success`, `skipped` or `neutral` refuses the stack,
+whatever its workflow or event. Only a newer run of the same workflow, head and
+event clears it:
+
+- The older run must never have been re-run, and must have ended `cancelled`,
+  or `failure` or `timed_out` with at least one check that ran.
+- The newer run must have concluded `success`, with a successful check, and
+  have run again every check that ran in the older one, as described above. A
+  run in which a check without a name ran is not cleared.
+- While a newer run is still going, such an end is judged when it is done.
+
+Nothing clears any other end. To get out of such a refusal, which names the
+workflow, re-run that workflow run in GitHub until it succeeds, or put the stack
+on a new head.
 
 When a stack is refused for a check of an older run, the message names it.
 Re-run that job or run in GitHub until it passes. That is not always enough: the
@@ -462,8 +479,9 @@ open until the first real stack:
   With rulesets the state may differ.
 - **A cancelled older `ci-complete`.** Linking starts new runs. An older run
   that was cancelled leaves a failed `ci-complete` on the same commit. Our check
-  ignores it when the newer run ran `ci-complete` again. Whether GitHub's
-  required check does too is unknown. If GitHub refuses the merge for this,
+  ignores that `ci-complete` when the newer run ran it again, but the cancelled
+  run still refuses unless a newer run succeeded and ran every check that had
+  run in it. Whether GitHub's required check ignores the older one is unknown. If GitHub refuses the merge for this,
   nothing lands. Re-run the cancelled run in the web page; that replaces the
   result.
 - **Cancelled test jobs on a lower PR.** If a run cancelled by linking leaves a

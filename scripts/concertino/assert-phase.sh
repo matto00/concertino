@@ -132,6 +132,18 @@ case "$PHASE" in
       [ -f "$WORKTREE_PATH/$f" ] || fail "env file not present in worktree: $f (servers will fail)"
     done
 
+    # CON-351: an install that did not finish. On a re-run an earlier run.start
+    # is still in the log, so this is what stops the worktree looking set up.
+    if [ ! -f "${SCRIPT_DIR}/lib/worktree-packages.sh" ]; then
+      fail "lib/worktree-packages.sh is missing (run \`concertino sync\`)"
+    elif [ -d "$WORKTREE_PATH" ]; then
+      # shellcheck disable=SC1091
+      source "${SCRIPT_DIR}/lib/worktree-packages.sh"
+      while read -r _kind _m; do
+        [ -z "$_m" ] || fail "package install unfinished for ${_m}: run setup-worktree.sh again for this ticket"
+      done <<< "$(pkg_pending "$WORKTREE_PATH")"
+    fi
+
     # -------------------------------------------------------------------
     # CON-136: a run that skipped the premise-validation step must not
     # reach Planning/Execution. Resolved against the main checkout, the
