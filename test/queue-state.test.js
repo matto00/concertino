@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const path = require('node:path');
 const { namedTickets } = require('../lib/queue/state');
 const { buildSnapshot } = require('../lib/cli/fleet');
 const F = require('./queue-fixture');
@@ -191,6 +192,22 @@ test('fleet --json carries the queue, and an unreadable queue as queue.error', a
   assert.match(broken.queue.error, /cannot read the queue file/);
   assert.ok(!('entries' in broken.queue));
   assert.deepStrictEqual(broken.runs.map((r) => r.ticket), ['CON-5']);
+});
+
+test('a queued row without a title gets the ticket document\'s, and the file is not written', () => {
+  const root = F.project();
+  F.add(root, 'CON-1');
+  F.add(root, 'CON-2', '--title', 'Kept');
+  for (const id of ['CON-1', 'CON-2']) {
+    const dir = path.join(root, '.concertino', 'runs', id, 'evidence');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ticket.md'), '# ' + id + ': From the document\n\nBody.\n');
+  }
+  const before = fs.readFileSync(F.queueFile(root), 'utf8');
+  const titles = F.show(root).entries.map((e) => e.title);
+  assert.deepStrictEqual(titles, [F.entry(root, 'CON-1').title, 'Kept']);
+  assert.match(titles[0], /From the document$/);
+  assert.strictEqual(fs.readFileSync(F.queueFile(root), 'utf8'), before);
 });
 
 test('text output lists state, ticket, title and reason, without control bytes', () => {
