@@ -290,5 +290,40 @@ check "13.4 unreadable config, merge rule missing: fails" "$(failed)" "nonzero"
 if grep -qF 'run `concertino sync`' "$ERR"; then bad "13.5 unreadable config: sync is not advised" "advised sync"; else ok "13.5 unreadable config: sync is not advised"; fi
 rm -rf "$REPO" "$ERR"
 
+# --- CON-323: --stack ---------------------------------------------------------
+FOUR_RULES="${THREE_RULES},\"Bash(scripts/concertino/merge-stack.sh:*)\""
+run_stack() { ERR="$(mktemp)"; OUT="$("$SCRIPT" "$1" --stack 2>"$ERR")"; RC=$?; }
+
+REPO="$(new_repo)"
+write_settings "$REPO" "$ALL_RULES"
+printf '%s' '{"agentMerge":{"enabled":true,"stacks":true}}' > "$REPO/concertino.config.json"
+run_stack "$REPO"
+check "14.1 --stack without the merge-stack.sh rule fails" "$(failed)" "nonzero"
+has "14.2 names it" "missing permission rule: Bash(scripts/concertino/merge-stack.sh:*)" "$ERR"
+has "14.3 stacks on: the fix is concertino sync" 'run `concertino sync` in the main checkout' "$ERR"
+run_check "$REPO"
+check "14.4 control: without --stack the same repo passes" "$RC" "0"
+write_settings "$REPO" "{\"permissions\":{\"allow\":[${FOUR_RULES}]}}"
+run_stack "$REPO"
+check "14.5 with the rule it passes" "$RC" "0"
+printf '%s' '{"permissions":{"allow":["Bash(scripts/concertino/merge-stack.sh:*)"]}}' > "$REPO/.claude/settings.local.json"
+write_settings "$REPO" "$ALL_RULES"
+run_stack "$REPO"
+check "14.6 the rule may sit in settings.local.json" "$RC" "0"
+rm -f "$REPO/.claude/settings.local.json"
+for rule in 'Bash(gh stack merge:*)' 'Bash(gh stack merge 3 --squash)' 'Bash(gh api:*)' 'Bash(gh api -X PUT:*)' 'Bash(gh api -X PUT repos/o/r/pulls/9/merge-async)'; do
+  for list in deny ask; do
+    write_settings "$REPO" "{\"permissions\":{\"allow\":[${FOUR_RULES}],\"${list}\":[\"${rule}\"]}}"
+    run_stack "$REPO"
+    check "14.7 a $list rule '$rule' refuses with --stack" "$(failed)" "nonzero"
+    run_check "$REPO"
+    check "14.8 and changes nothing without it" "$RC" "0"
+  done
+done
+write_settings "$REPO" "{\"permissions\":{\"allow\":[${FOUR_RULES}],\"deny\":[\"Bash(gh api repos:*)\",\"Bash(gh stack view:*)\"]}}"
+run_stack "$REPO"
+check "14.9 control: deny rules that cover neither pass" "$RC" "0"
+rm -rf "$REPO" "$ERR"
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

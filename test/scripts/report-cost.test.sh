@@ -30,10 +30,19 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; echo "       $2"; }
 check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]"; fi; }
 . "$ROOT/test/scripts/lib/assert.sh" || exit 1
 
+# The script resolves the main checkout from CLAUDE_PROJECT_DIR; an inherited
+# one, or an inherited ticket, would point the tests at a real project.
+unset CLAUDE_PROJECT_DIR CONCERTINO_TICKET
+
+# A repo with run directories for CON-1..CON-8 (usage is recorded only for a
+# ticket that has one) and dollar tracking on.
 new_repo() {
-  local d; d="$(mktemp -d)"
+  local d n; d="$(mktemp -d)"
   git -C "$d" init -q -b main
   git -C "$d" -c user.email=t@t.test -c user.name=t commit -q --allow-empty -m init
+  for n in 1 2 3 4 5 6 7 8; do mkdir -p "$d/.concertino/runs/CON-$n"; done
+  mkdir -p "$d/scripts/concertino"
+  echo 'CONCERTINO_COST_USD=1' > "$d/scripts/concertino/.concertino.env"
   printf '%s' "$d"
 }
 
@@ -73,7 +82,7 @@ write_transcript() {
 
 echo "report-cost.sh"
 
-# --- 1. CONCERTINO_TICKET unset: clean no-op --------------------------------
+# --- 1. no ticket evidence: clean no-op -------------------------------------
 REPO="$(new_repo)"
 TRANSCRIPT="$REPO/transcript.jsonl"
 write_transcript "$TRANSCRIPT" "100,50,0,0,claude-haiku-4-5-20251001"
@@ -81,7 +90,10 @@ PAYLOAD="{\"session_id\":\"s1\",\"hook_event_name\":\"SessionEnd\",\"transcript_
 ( cd "$REPO" && unset CONCERTINO_TICKET && printf '%s' "$PAYLOAD" | "$SCRIPT" )
 RC=$?
 check "1.1 exits 0 with CONCERTINO_TICKET unset" "$RC" "0"
-check "1.2 no .concertino/ directory ever created" "$([ -d "$REPO/.concertino" ] && echo yes || echo no)" "no"
+check "1.2 nothing is written to any run" "$(find "$REPO/.concertino" -type f | wc -l | tr -d ' ')" "0"
+rmdir "$REPO/.concertino/runs/CON-1"
+( cd "$REPO" && printf '%s' "$PAYLOAD" | CONCERTINO_TICKET=CON-1 "$SCRIPT" )
+check "1.3 a ticket without a run directory records nothing" "$([ -d "$REPO/.concertino/runs/CON-1" ] && echo yes || echo no)" "no"
 rm -rf "$REPO"
 
 # --- 2. SessionEnd, no agent_type -> role=orchestrator ----------------------

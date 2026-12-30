@@ -205,6 +205,9 @@ it prints one `FAIL <reason>` line per failed check to stderr.
   (`FAIL`) dominates exit 5, and exit 5 dominates exit 4 (`STALE`) — a
   protected-path match is never masked by a stale reviewed SHA, since
   clearing the staleness would just surface the same refusal again.
+  A `RESERVED <ticket>` line (CON-323) has the same exit and the same verdict:
+  the ticket was reserved when it was offered to a stack, so `ESCALATE` and a
+  human merges. Quote the line. You never offer the ticket yourself.
 - **Exit 6 (CON-236): the base moved — BASE-MOVED.** The script prints one
   `BASE-MOVED` line, then the base commits the branch lacks (`<sha>
   <subject>`), then one line on what to do. This is not a failure of the
@@ -267,6 +270,35 @@ with no `SPOT-CHECK` line the check is not done, and you do not merge.
 - `SPOT-CHECK NONE` — nothing is recorded: note it and rely on CI.
 
 ---
+
+## Auditing a stack (`STACK` input, CON-323)
+
+`TICKET_ID` is a `STACK-<n>`. It is not a ticket: never read it from the ticket
+provider; each member has its own `ticket.md`. `CHANGE_DIR` is the change directory wherever this
+role names it (the review directory, outside every branch): your report is
+`CHANGE_DIR/auditor-report.md`, and each ticket's `ticket.md` is in the change
+directory that `CHANGE_DIR/stack.md` names for it. The single-PR scripts refuse
+a stack; use these, from `WORKTREE_PATH`, with a 10 minute timeout.
+
+1. `scripts/concertino/check-stack-readiness.sh "$TICKET_ID" --audit` covers the
+   machine conditions for every member (it takes your lease). Its `HEADS` line
+   is the audited head of each PR: record it before you trace anything.
+2. Trace each ticket's acceptance criteria cold, on its own commit range: from
+   the `HEADS` entry below it (for the bottom one, the base that `stack.md` in
+   the review directory names) to its own. One section per ticket. One unmet
+   criterion in one ticket is `ESCALATE` for the whole stack. State the top
+   audited head as `head_sha` on your verdict.
+   Then step 5 above (spot-check one gate) applies unchanged, from the stack's
+   `WORKTREE_PATH` with this `TICKET_ID`.
+3. `scripts/concertino/merge-stack.sh "$TICKET_ID" "<the HEADS value>"`. It
+   merges every PR in one request, or none. Never run `merge-pr.sh`,
+   `gh pr merge` or `gh stack merge` for a stack.
+
+Exit codes of both scripts map to verdicts as in the table under "Merging"
+below (`MERGED` and `RACED` likewise; exit 3 may also mean the merge request is
+still pending, and the same call is run again, 3 runs at most). Exit 5 prints
+`PROTECTED ...` or `RESERVED <ticket>: ...`: `ESCALATE`, a human merges. You
+never offer a ticket again to lift a reservation.
 
 ## Verdict vocabulary
 
@@ -367,7 +399,7 @@ What the exit code means:
 | 1 | `FAIL <reason>` | `BLOCKER` for a reason that starts `could not query ... via gh` or `could not fetch`, for a missing permission rule or a deny or ask rule that covers `gh pr merge` (the owner's settings), when the script itself cannot run (missing, not executable), and when `gh pr merge` itself failed or the merge could not be confirmed. If the reason says the PR may have merged, say so in the report. `ESCALATE` for any other real condition (name the reason verbatim). |
 | 3 | `PENDING ...` | Run the same command again. Counted below. |
 | 4 | `STALE ...` | `STALE`. |
-| 5 | `PROTECTED ...` | `ESCALATE`: a human must merge. Name every path, or quote the line if it names a config value (`agentMerge.protectedPaths is present but not an array`). |
+| 5 | `PROTECTED ...` or `RESERVED ...` | `ESCALATE`: a human must merge. Name every path, or quote the line if it names a config value (`agentMerge.protectedPaths is present but not an array`) or a reserved ticket. |
 | 6 | `BASE-MOVED ...` | `BASE-MOVED`. |
 
 - **`RACED` after `MERGED` is still `MERGE`.** The PR is merged; the script

@@ -212,20 +212,22 @@ function readSettings(out) {
   return JSON.parse(fs.readFileSync(path.join(out, '.claude', 'settings.json'), 'utf8'));
 }
 
-test('mergeCostHookSettings: disabled (default) never creates .claude/settings.json', () => {
+const USAGE_COMMAND = '"$CLAUDE_PROJECT_DIR"/scripts/concertino/report-cost.sh';
+
+test('mergeCostHookSettings: tracking off never creates .claude/settings.json', () => {
   const out = tmpOut();
-  mergeCostHookSettings(withDefaults(baseConfig({})), out, false);
+  mergeCostHookSettings(baseConfig({ costTracking: { enabled: false, tokens: false } }), out, false);
   assert.equal(fs.existsSync(path.join(out, '.claude', 'settings.json')), false);
 });
 
-test('mergeCostHookSettings: enabled on a fresh sync writes both SessionEnd and SubagentStop hook entries', () => {
+test('mergeCostHookSettings: a fresh default sync writes the Stop, SessionEnd and SubagentStop hook entries', () => {
   const out = tmpOut();
-  mergeCostHookSettings(withDefaults(baseConfig({ costTracking: { enabled: true } })), out, false);
+  mergeCostHookSettings(withDefaults(baseConfig({})), out, false);
   const settings = readSettings(out);
-  for (const eventName of ['SessionEnd', 'SubagentStop']) {
+  for (const eventName of ['Stop', 'SessionEnd', 'SubagentStop']) {
     assert.ok(Array.isArray(settings.hooks[eventName]), `${eventName} should be an array`);
     const hasEntry = settings.hooks[eventName].some((e) =>
-      e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh'));
+      e.hooks.some((h) => h.command === USAGE_COMMAND));
     assert.ok(hasEntry, `${eventName} should carry the report-cost.sh command`);
   }
 });
@@ -241,8 +243,8 @@ test('mergeCostHookSettings: preserves pre-existing unrelated settings and hooks
   const settings = readSettings(out);
   assert.deepEqual(settings.permissions.allow, ['Bash(git *)']);
   assert.ok(settings.hooks.PreToolUse.some((e) => e.hooks.some((h) => h.command === 'some-other-hook.sh')));
-  assert.ok(settings.hooks.SessionEnd.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
-  assert.ok(settings.hooks.SubagentStop.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
+  assert.ok(settings.hooks.SessionEnd.some((e) => e.hooks.some((h) => h.command === USAGE_COMMAND)));
+  assert.ok(settings.hooks.SubagentStop.some((e) => e.hooks.some((h) => h.command === USAGE_COMMAND)));
 });
 
 test('mergeCostHookSettings: re-running does not duplicate the hook entry', () => {
@@ -251,9 +253,9 @@ test('mergeCostHookSettings: re-running does not duplicate the hook entry', () =
   mergeCostHookSettings(c, out, false);
   mergeCostHookSettings(c, out, false);
   const settings = readSettings(out);
-  for (const eventName of ['SessionEnd', 'SubagentStop']) {
+  for (const eventName of ['Stop', 'SessionEnd', 'SubagentStop']) {
     const matches = settings.hooks[eventName].filter((e) =>
-      e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh'));
+      e.hooks.some((h) => h.command === USAGE_COMMAND));
     assert.equal(matches.length, 1, `${eventName} should carry exactly one report-cost.sh entry after two syncs`);
   }
 });
@@ -268,8 +270,8 @@ test('emitClaude wires both mergeAgentMergeSettings and mergeCostHookSettings in
   silently(() => emitClaude(c, out, CORE, false));
   const settings = readSettings(out);
   assert.ok(settings.permissions.allow.includes('Bash(gh pr merge:*)'));
-  assert.ok(settings.hooks.SessionEnd.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
-  assert.ok(settings.hooks.SubagentStop.some((e) => e.hooks.some((h) => h.command === 'scripts/concertino/report-cost.sh')));
+  assert.ok(settings.hooks.SessionEnd.some((e) => e.hooks.some((h) => h.command === USAGE_COMMAND)));
+  assert.ok(settings.hooks.SubagentStop.some((e) => e.hooks.some((h) => h.command === USAGE_COMMAND)));
 });
 
 // ---------------------------------------------------------------------------
@@ -288,7 +290,8 @@ function writeSettings(out, obj, raw) {
 }
 function settingsText(out) { return fs.readFileSync(path.join(out, '.claude', 'settings.json'), 'utf8'); }
 // The agent guard (CON-261) also writes settings.json; off here so only the merge rules are in play.
-function mergeOn(on) { return baseConfig({ harnesses: ['claude-code'], agentGuard: { enabled: false }, agentMerge: { enabled: on, mergeMethod: 'squash' } }); }
+// Usage tracking is off so these see the merge rules alone.
+function mergeOn(on) { return baseConfig({ harnesses: ['claude-code'], agentGuard: { enabled: false }, costTracking: { enabled: false, tokens: false }, agentMerge: { enabled: on, mergeMethod: 'squash' } }); }
 
 test('CON-236 P1: agent-merge on adds all three rules, the merge script rule among them', () => {
   const out = tmpOut();

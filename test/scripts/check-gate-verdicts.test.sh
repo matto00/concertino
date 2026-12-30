@@ -807,6 +807,55 @@ has "D14 orchestrator: a gate run again after the archive uses the archived dire
 has "D15 executor: a skipped hook is disclosed" "$(cat "$ROOT/core/roles/executor.md")" "say so and"
 has "D16 auditor: condition 3 is the shared assertion" "$(cat "$ROOT/core/roles/auditor.md")" "check-gate-verdicts.sh"
 
+echo "CON-323: stack runs and offers (the stack cases against a built stack are in merge-stack.test.sh)"
+# A ticket run whose run.start claims members is judged as a ticket run.
+fresh_run start
+sed -i 's/"kind":"run.start",/"kind":"run.start","stack":"GV-900,GV-901",/' "$REPO/.concertino/runs/$TICKET/events.jsonl"
+run_gv "$WT" "$TICKET" openspec "$HEAD" origin/main
+check "K1 a ticket id with a stack field: its own gates are required" "$RC" "1"
+has "K1.1 the design gate" "$ERR" "gate=design verdict: MISSING"
+has "K1.2 the final gate" "$ERR" "gate=final verdict: MISSING"
+lacks "K1.3 no member is judged" "$ERR" "member GV-900"
+fresh_run start
+gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+offer_gv() { ERR="$("$SCRIPTS_DIR/check-gate-verdicts.sh" "$WT" "$TICKET" openspec "$1" origin/main "$2" 2>&1 >/dev/null)"; RC=$?; }
+offer_gv "$HEAD" offer
+check "K2 offer mode wants no final gate" "$RC" "0"
+run_gv "$WT" "$TICKET" openspec "$HEAD" origin/main
+check "K2.1 control: without the mode the final gate is missing" "$RC" "1"
+echo more > "$WT/later.txt"; git -C "$WT" add later.txt
+git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -m "after the evaluator"
+offer_gv "$(git -C "$WT" rev-parse HEAD)" offer
+check "K3 offer mode: the evaluator PASS must cover HEAD" "$RC" "4"
+offer_gv "$(git -C "$WT" rev-parse HEAD)" offer-in-stack
+check "K4 offer-in-stack: it need only exist" "$RC" "0"
+offer_gv "$HEAD" nonsense
+check "K5 an unknown mode refuses" "$RC" "1"
+fresh_run start
+gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+offer_gv "$HEAD" offer-in-stack
+check "K6 offer-in-stack still wants an evaluator PASS" "$RC" "1"
+
+echo "CON-323 review, item 4: a file git would quote is still compared (single-ticket run)"
+for name in 'é.txt' 'q"uote.txt' $'new\nline.txt' 'br[1].txt' ':colon.txt' 'back\slash.txt'; do
+  shown="${name//$'\n'/\\n}"
+  fresh_run start
+  echo one > "$WT/$name"
+  git -C "$WT" --literal-pathspecs add -- "$name"
+  git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -m "add it"
+  HEAD="$(git -C "$WT" rev-parse HEAD)"
+  gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+  gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+  gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
+  run_gv
+  check "Q0 [$shown] control: the reviewed commit passes" "$RC" "0"
+  echo two > "$WT/$name"
+  git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -am "change it after the review"
+  run_gv
+  check "Q1 [$shown] the change is stale" "$RC" "4"
+done
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

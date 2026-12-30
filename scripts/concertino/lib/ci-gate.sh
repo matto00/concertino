@@ -10,6 +10,12 @@
 # verdict. It never passes without a successful check, unless the main
 # checkout's concertino.config.json says `ci.hasChecks` is false.
 #
+# For a stack PR (CON-323) four more arguments, all of them or none:
+#   ci_gate_wait <WORKTREE_PATH> <PR> <head> <top|lower> <deadline epoch s> superseded
+# <head> replaces local HEAD (a lower PR's head is not checked out), <lower>
+# judges agentMerge.stackLowerChecks, the wait ends at the shared deadline, and
+# the workflow runs of the head are read so that superseded ones do not count.
+#
 # Returns, with the text in CI_GATE_MESSAGE:
 #   0  PASS    (NOTE lines, if any, are already on stderr)
 #   1  FAIL    CI_GATE_MESSAGE is the reason, without the "FAIL " prefix
@@ -67,6 +73,14 @@ ci_gate_wait() {
   interval="$(ci_gate_seconds CONCERTINO_CI_POLL_INTERVAL_SEC 20 1)"
   root="$(ci_gate_main_checkout "$worktree")" || root=""
 
+  local head="${3:-}" list="${4:-}" deadline="${5:-}" superseded="${6:-}" runs_file="" remaining
+  local -a extra=()
+  remaining="$wait_t"
+  if [ -n "$deadline" ]; then
+    remaining=$((deadline - $(date +%s)))
+    [ "$remaining" -lt 0 ] && remaining=0
+  fi
+
   while :; do
     errfile="$(mktemp)"
     raw="$(cd "$worktree" && gh pr view "$branch" --json statusCheckRollup,headRefOid 2>"$errfile")"
@@ -78,9 +92,23 @@ ci_gate_wait() {
     fi
     rm -f "$errfile"
 
-    local_head="$(cd "$worktree" && git rev-parse HEAD 2>/dev/null)"
-    out="$(printf '%s' "$raw" | node "${CI_GATE_DIR}/ci-rollup.cjs" judge --head "$local_head" --root "$root" --secs "$unsettled" 2>/dev/null)"
-    if [ $? -ne 0 ] || [ -z "$out" ]; then
+    local_head="$head"
+    [ -n "$local_head" ] || local_head="$(cd "$worktree" && git rev-parse HEAD 2>/dev/null)"
+    if [ -n "$superseded" ]; then
+      runs_file="$(mktemp)"
+      errfile="$(mktemp)"
+      if ! (cd "$worktree" && gh api "repos/{owner}/{repo}/actions/runs?head_sha=${local_head}&per_page=100") >"$runs_file" 2>"$errfile"; then
+        CI_GATE_MESSAGE="could not query the workflow runs via gh: $(tr '\n' ' ' < "$errfile" | cut -c1-200)"
+        rm -f "$runs_file" "$errfile"
+        return 1
+      fi
+      rm -f "$errfile"
+      extra=(--list "$list" --runs "$runs_file")
+    fi
+    out="$(printf '%s' "$raw" | node "${CI_GATE_DIR}/ci-rollup.cjs" judge --head "$local_head" --root "$root" --secs "$unsettled" ${extra+"${extra[@]}"} 2>/dev/null)"
+    rc=$?
+    [ -n "$runs_file" ] && rm -f "$runs_file"
+    if [ $rc -ne 0 ] || [ -z "$out" ]; then
       CI_GATE_MESSAGE="could not judge the CI checks: ci-rollup.cjs failed"
       return 1
     fi
@@ -100,7 +128,7 @@ ci_gate_wait() {
         ;;
       PENDING)
         unsettled=0
-        if [ "$elapsed" -ge "$wait_t" ]; then
+        if [ "$elapsed" -ge "$remaining" ]; then
           CI_GATE_MESSAGE="${msg} (still running after ${wait_t}s — not a failure; re-invoke)"
           return 3
         fi
@@ -112,7 +140,7 @@ ci_gate_wait() {
           CI_GATE_MESSAGE="${failmsg:-${msg}}"
           return 1
         fi
-        if [ "$elapsed" -ge "$wait_t" ]; then
+        if [ "$elapsed" -ge "$remaining" ]; then
           CI_GATE_MESSAGE="${msg} (nothing is running yet, after ${elapsed}s — not a failure; re-invoke)"
           return 3
         fi

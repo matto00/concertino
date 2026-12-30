@@ -686,7 +686,7 @@ test('Agent-merge section: enabled + claude-code + grant present -> ok, no warni
   try {
     const emitted = { ok: [], warn: [] };
     const { errors, warnings } = configLib.collectConfigIssues(
-      baseConfig({ agentMerge: { enabled: true, mergeMethod: 'squash' } }),
+      baseConfig({ agentMerge: { enabled: true, mergeMethod: 'squash' }, costTracking: { tokens: false } }),
       { out: dir, emit: { section: () => {}, ok: (l, v) => emitted.ok.push([l, v]), warn: (m) => emitted.warn.push(m) } },
     );
     assert.equal(errors.length, 0);
@@ -921,15 +921,15 @@ function costTrackingProject({ settings } = {}) {
 }
 
 const REPORT_COST_HOOK_ENTRY = { matcher: '', hooks: [{ type: 'command', command: 'scripts/concertino/report-cost.sh' }] };
-const BOTH_COST_HOOKS_SETTINGS = { hooks: { SessionEnd: [REPORT_COST_HOOK_ENTRY], SubagentStop: [REPORT_COST_HOOK_ENTRY] } };
-const ONE_COST_HOOK_SETTINGS = { hooks: { SessionEnd: [REPORT_COST_HOOK_ENTRY] } };
+const BOTH_COST_HOOKS_SETTINGS = { hooks: { Stop: [REPORT_COST_HOOK_ENTRY], SessionEnd: [REPORT_COST_HOOK_ENTRY], SubagentStop: [REPORT_COST_HOOK_ENTRY] } };
+const ONE_COST_HOOK_SETTINGS = { hooks: { Stop: [REPORT_COST_HOOK_ENTRY], SessionEnd: [REPORT_COST_HOOK_ENTRY] } };
 
-test('withDefaults gives costTracking.enabled=false by default', () => {
+test('withDefaults gives costTracking.enabled=false and tokens=true by default', () => {
   const c = withDefaults(baseConfig({}));
-  assert.deepEqual(c.costTracking, { enabled: false });
+  assert.deepEqual(c.costTracking, { enabled: false, tokens: true });
 });
 
-test('checkCostTrackingHook returns null (not applicable) when costTracking is disabled', () => {
+test('checkCostTrackingHook returns null (not applicable) when tracking is off', () => {
   assert.equal(configLib.checkCostTrackingHook(baseConfig({ costTracking: { enabled: false } }), __dirname), null);
 });
 
@@ -1423,4 +1423,26 @@ test('the schema declares ticketProvider.pushStateChanges as a boolean defaultin
   const prop = schema.properties.ticketProvider.properties.pushStateChanges;
   assert.equal(prop.type, 'boolean');
   assert.equal(prop.default, false);
+});
+
+// --- PR stacks (CON-323) -----------------------------------------------------
+
+test('agentMerge.stacks defaults to false and stackLowerChecks to unset', () => {
+  const cfg = configLib.withDefaults(baseConfig());
+  assert.equal(cfg.agentMerge.stacks, false);
+  assert.equal(cfg.agentMerge.stackLowerChecks, undefined);
+});
+
+test('validate reports a stacks value that is not a boolean, and lists that cannot be told apart', () => {
+  const paths = (agentMerge, ci) => configLib.collectConfigIssues(baseConfig({ agentMerge, ci }), { out: __dirname })
+    .errors.map((e) => e.path).filter((p) => p.startsWith('agentMerge.stack'));
+  assert.deepEqual(paths({ stacks: 'yes' }), ['agentMerge.stacks']);
+  assert.deepEqual(paths({ stackLowerChecks: ['ci-complete'] }, { requiredChecks: ['ci-complete'] }), ['agentMerge.stackLowerChecks']);
+  assert.deepEqual(paths({ stacks: true, stackLowerChecks: ['ci-complete'] }, { requiredChecks: ['ci-complete', 'ci-full'] }), []);
+});
+
+test('the schema declares the two stack keys', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'concertino.schema.json'), 'utf8'));
+  assert.equal(schema.properties.agentMerge.properties.stacks.default, false);
+  assert.equal(schema.properties.agentMerge.properties.stackLowerChecks.type, 'array');
 });

@@ -2,37 +2,27 @@
 
 ## Purpose
 Defines METRICS' fleet-wide spend today/week line — summed from `run.cost` telemetry — and its honest degradation (an explicit reporting-coverage fraction) whenever any run in the window lacks cost data.
+
 ## Requirements
+
 ### Requirement: METRICS reports fleet-wide spend today and this week
-`metricsFor()` (`lib/ui/screens/fleet/metrics.js`) SHALL compute
-`spendToday`/`spendWeek` totals in USD, summing every `run.cost` event across
-all runs whose event timestamp `t` falls within the "today" (UTC calendar
-day) or "this week" (rolling 7-day) window already used by
-`deliveredToday`/`deliveredWeek`, plus the reporting coverage for each window
-(the count of runs with at least one `run.cost` event in that window over the
-count of terminal runs — `status` `done` or `failed` — whose `endedAt` falls
-in that window).
+`metricsFor()` (`lib/ui/screens/fleet/metrics.js`) SHALL compute `spendToday`/`spendWeek` totals in USD, summing the `cost_usd` of every `run.cost` event whose `t` falls within the "today" (UTC calendar day) or "this week" (rolling 7-day) window, plus the reporting coverage for each window: the count of terminal runs (`done` or `failed`, ended in the window) with at least one `run.cost` event carrying `cost_usd` in it, over the count of terminal runs. A token-only event is not reporting.
 
 #### Scenario: Full coverage
-- **WHEN** every terminal run that ended today reported at least one
-  `run.cost` event
-- **THEN** METRICS' spend line shows `spend today: $X` with no coverage
-  caveat, where `X` is the sum of every `run.cost` event's `cost_usd` with
-  `t` inside today's window
+- **WHEN** every terminal run that ended today has a `cost_usd` event
+- **THEN** the line shows `spend today: $X` with no coverage caveat
 
 #### Scenario: Partial coverage
-- **WHEN** at least one terminal run that ended today reported no `run.cost`
-  event at all (non-Claude-Code harness, feature disabled, or a run predating
-  this feature)
-- **THEN** METRICS' spend line shows the coverage fraction explicitly (e.g.
-  `spend today: $X (N/M runs reporting)`), where `M` is the count of terminal
-  runs ended today and `N` is the count of those that reported at least one
-  `run.cost` event
+- **WHEN** at least one of them has none while another has
+- **THEN** the line shows the coverage fraction (`N/M runs reporting`)
+
+#### Scenario: Dollar tracking off
+- **WHEN** no terminal run in the window has a `cost_usd` event
+- **THEN** spend shows `n/a`, never `$0.00`
 
 #### Scenario: No terminal runs today
-- **WHEN** no run reached a terminal state (done or failed) today
-- **THEN** METRICS' spend line reports `n/a` for today, matching the existing
-  `avg delivery`/`success` lines' `n/a` convention for an empty window
+- **WHEN** no run reached a terminal state today
+- **THEN** the line reports `n/a` for today
 
 ### Requirement: Spend totals never fabricate a value for unreported runs
 METRICS SHALL NOT fabricate a spend value for a run that never reported
@@ -48,4 +38,3 @@ spend (which would understate coverage as accuracy).
   and one OpenCode run reporting no cost data
 - **THEN** METRICS' spend line shows `$1.50 (1/2 runs reporting)` for today,
   not `$1.50` alone and not `$0.75` (an averaged or silently-diluted figure)
-

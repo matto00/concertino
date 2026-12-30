@@ -459,6 +459,15 @@ if [ "$FORCE_TEARDOWN" -ne 1 ]; then
     fail "refusing to remove worktree — auditor lease held: ${LEASE_FILE} (script=${LEASE_SCRIPT} ticket=${LEASE_TICKET} pid=${LEASE_PID} acquired=${LEASE_TS}). The auditor may still be writing into this worktree. A plain re-run of 'cleanup.sh --phase4' often succeeds once it finishes; use --force-teardown only if the holder is confirmed stuck."
   fi
 
+  # --- CON-323: only `close` ends a stack. The run.end written below would let
+  # an open one be pruned later, with every hold on its pull requests.
+  if [[ "$T" =~ ^STACK-[0-9]+$ ]] && [ -f "${SCRIPT_DIR}/lib/stack.cjs" ]; then
+    _state="$(node "${SCRIPT_DIR}/lib/stack.cjs" state "$REPO_ROOT" "$T" 2>/dev/null)" || _state=unreadable
+    case "$_state" in
+      open|partial|unreadable) fail "refusing to remove worktree — ${T} is ${_state}, not closed: run stack.sh close ${T} first" ;;
+    esac
+  fi
+
   # --- Signal B: bounded settle-window probe, using worktree_holders above -
   # Bounded settle window (design.md Decision 3): re-probe every 250ms up to
   # 3s, refusing only if the holder set is non-empty at the moment the bound
@@ -684,6 +693,19 @@ if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
     DIFF_OK=1
   else
     DIFF_OK=0
+  fi
+  # CON-323: a ticket that landed as part of a stack never equals a base that
+  # holds the other tickets too. Its own stack.landed is the proof: that commit
+  # is in the base, and the branch is still at the head that was built in.
+  if [ "$DIFF_OK" -eq 1 ] && [ -n "$DIFF" ] && [ -f "${SCRIPT_DIR}/lib/stack.cjs" ]; then
+    _proof="$(node "${SCRIPT_DIR}/lib/stack.cjs" proof "$REPO_ROOT" "$T" 2>/dev/null)" || _proof=""
+    _landed="${_proof%% *}"
+    if [ -n "$_proof" ] \
+      && git_child -C "$REPO_ROOT" merge-base --is-ancestor "$_landed" "${BASE_REMOTE}/${BASE_BRANCH}" 2>/dev/null \
+      && [ "$(git_child -C "$REPO_ROOT" rev-parse "refs/heads/${BRANCH}" 2>/dev/null)" = "${_proof##* }" ]; then
+      echo "cleanup.sh: note: ${BRANCH} landed in a stack as ${_landed}" >&2
+      DIFF=""
+    fi
   fi
   if [ "$DIFF_OK" -eq 1 ] && [ -z "$DIFF" ]; then
     run_git "delete local branch ${BRANCH}" -- git_child -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null

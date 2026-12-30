@@ -8,7 +8,7 @@ set -euo pipefail
 # worktree / env-copy / port math (where hallucination creeps in). Idempotent:
 # re-running for an existing worktree reuses it.
 #
-# Usage:   setup-worktree.sh <TICKET_ID> <BRANCH> [SPEED] [HARNESS_OVERRIDE]
+# Usage:   setup-worktree.sh <TICKET_ID> <BRANCH> [SPEED] [HARNESS_OVERRIDE] [STACK_MEMBERS]
 # Example: setup-worktree.sh HEL-55 feature/panel-dup/HEL-55 fast
 #
 #   SPEED            optional; fast|default|slow (defaults to "default" when
@@ -111,6 +111,27 @@ TICKET_ID="${1:?usage: setup-worktree.sh <TICKET_ID> <BRANCH> [SPEED] [HARNESS_O
 BRANCH="${2:?usage: setup-worktree.sh <TICKET_ID> <BRANCH> [SPEED] [HARNESS_OVERRIDE]}"
 SPEED="${3:-default}"
 HARNESS_OVERRIDE="${4:-}"
+# CON-323: the members of a stack run, comma separated, bottom first. Only a
+# STACK-<n> id takes them, and it needs them. `stack.sh build` passes this (and
+# CONCERTINO_STACK_HUMAN=true for a stack that a human merges).
+STACK_MEMBERS="${5:-}"
+STACK_MEMBER_LIST=()
+if [[ "$TICKET_ID" =~ ^[Ss][Tt][Aa][Cc][Kk]-[0-9]+$ ]]; then
+  if [ -z "$STACK_MEMBERS" ]; then
+    echo "FAIL ${TICKET_ID} is a stack id: it needs its members, and is set up by stack.sh build" >&2
+    exit 1
+  fi
+  IFS=',' read -ra STACK_MEMBER_LIST <<< "$STACK_MEMBERS"
+  for _m in "${STACK_MEMBER_LIST[@]}"; do
+    if ! [[ "$_m" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] || [[ "$_m" =~ ^[Ss][Tt][Aa][Cc][Kk]-[0-9]+$ ]]; then
+      echo "FAIL invalid stack member '${_m}' in '${STACK_MEMBERS}'" >&2
+      exit 1
+    fi
+  done
+elif [ -n "$STACK_MEMBERS" ]; then
+  echo "FAIL only a STACK-<n> id takes members, not ${TICKET_ID}" >&2
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
@@ -346,12 +367,15 @@ fi
 # written below. A session that resumes a run from workflow-state.md does not
 # come through here; the orchestrator text tells it to run `dispatch` itself.
 if [ -f "${SCRIPT_DIR}/follow-up-policy.json" ]; then
-  _fu_rc=0
-  _fu_out="$(node "${SCRIPT_DIR}/follow-up-policy.cjs" dispatch "$TICKET_ID" 2>&1)" || _fu_rc=$?
-  if [ "$_fu_rc" -ne 0 ]; then
-    echo "FAIL ${_fu_out}" >&2
-    exit 1
-  fi
+  # CON-323: STACK-<n> is not a ticket, so its members are checked instead.
+  for _fu_ticket in "${STACK_MEMBER_LIST[@]:-$TICKET_ID}"; do
+    _fu_rc=0
+    _fu_out="$(node "${SCRIPT_DIR}/follow-up-policy.cjs" dispatch "$_fu_ticket" 2>&1)" || _fu_rc=$?
+    if [ "$_fu_rc" -ne 0 ]; then
+      echo "FAIL ${_fu_out}" >&2
+      exit 1
+    fi
+  done
 fi
 
 WORKTREE_BASE="${CONCERTINO_WORKTREE_BASE:-.concertino/worktrees}"
@@ -511,8 +535,15 @@ for M in ${CONCERTINO_LINK_MODULES:-}; do
     # Lockfile drift, missing/absent main modules, or a failed hardlink copy →
     # real install so the worktree gets its own correct modules.
     if [ -f "$WT_LOCK" ]; then
-      ( cd "${WORKTREE_PATH}/${P}" && npm ci >/dev/null 2>&1 ) \
-        || echo "note: 'npm ci' for ${M} failed — worktree may need a manual install" >&2
+      if ! ( cd "${WORKTREE_PATH}/${P}" && npm ci >/dev/null 2>&1 ); then
+        # CON-323: `stack.sh build` asks for this. A stack gets one full test
+        # run, and one against missing or wrong modules is worth nothing.
+        if [ "${CONCERTINO_STRICT_MODULES:-}" = true ]; then
+          echo "FAIL npm ci failed for ${M}" >&2
+          exit 1
+        fi
+        echo "note: 'npm ci' for ${M} failed — worktree may need a manual install" >&2
+      fi
     else
       echo "note: no ${P}/package-lock.json and no reusable main ${M} — leaving ${M} unpopulated" >&2
     fi
@@ -558,6 +589,8 @@ RUN_START_ARGS=(
 # digest that could not be computed for any reason must never fail run.start
 # or setup itself (design.md's graceful-degradation requirement).
 [ -n "$INSTRUMENTATION_DIGEST" ] && RUN_START_ARGS+=("instrumentation_digest=${INSTRUMENTATION_DIGEST}")
+[ -n "$STACK_MEMBERS" ] && RUN_START_ARGS+=("stack=${STACK_MEMBERS}")
+[ -n "$STACK_MEMBERS" ] && [ "${CONCERTINO_STACK_HUMAN:-}" = true ] && RUN_START_ARGS+=("human=true")
 
 CONCERTINO_ROLE=script "${SCRIPT_DIR}/emit-event.sh" run.start "${RUN_START_ARGS[@]}" >/dev/null || true
 

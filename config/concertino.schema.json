@@ -241,6 +241,12 @@
           "default": [],
           "description": "Path globs (matched with git's :(glob) pathspec magic against the run's diff) that the auditor may never merge on its own; a match forces the check to refuse and the auditor to escalate for human merge. Empty/unset preserves today's behavior.",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "stacks": { "type": "boolean", "default": false, "description": "Let the auditor merge a PR stack with merge-stack.sh (CON-323). Needs enabled and mergeMethod squash. Off: stacks can still be built, reviewed and checked, and a human merges them. See docs/ticket-stacks.md." },
+        "stackLowerChecks": {
+          "type": "array",
+          "description": "Check names a lower PR of a stack needs, for a repo whose CI runs in full only for the top PR (CON-323). ci.requiredChecks must then name at least one check that is not in this list. Unset: lower PRs are judged like any PR. See docs/ticket-stacks.md.",
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },
@@ -260,10 +266,11 @@
     },
     "costTracking": {
       "type": "object",
-      "description": "Whether `concertino sync` wires a SessionEnd/SubagentStop hook (report-cost.sh) that reports per-session Claude Code token/cost usage as run.cost events. Off by default — the checked-in pricing table (core/scripts/pricing-table.json) needs ongoing manual upkeep a project owner must opt into. Claude Code only in v1.",
+      "description": "Claude Code usage recording. `concertino sync` wires Stop, SessionEnd and SubagentStop hooks (report-cost.sh) that record run.cost events while `tokens` or `enabled` is true, and removes its own hooks when both are false. Token counts are on by default; dollar figures are off, because the checked-in pricing table (core/scripts/pricing-table.json) needs ongoing manual upkeep a project owner must opt into. Claude Code only.",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean", "default": false, "description": "When true, concertino sync additively wires the SessionEnd + SubagentStop hooks into .claude/settings.json." }
+        "enabled": { "type": "boolean", "default": false, "description": "Dollar cost. When true, run.cost events also carry cost_usd." },
+        "tokens": { "type": "boolean", "default": true, "description": "Token counts. When not set and `enabled` is written out, it takes the value of `enabled`." }
       }
     },
     "agentGuard": {

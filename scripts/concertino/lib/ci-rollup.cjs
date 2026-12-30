@@ -88,6 +88,98 @@ function loadCiConfig(root) {
   return { ci: r.value };
 }
 
+// CON-323: `agentMerge.stackLowerChecks`, the checks a lower PR of a stack
+// needs. It sits in `agentMerge` because older rendered scripts refuse unknown
+// keys in `ci` and ignore them there. Set, it must leave at least one name of
+// ci.requiredChecks out, or a light result could not be told from a full one.
+function validateStackLowerChecks(lower, requiredChecks) {
+  if (lower === undefined) return [];
+  if (!Array.isArray(lower) || lower.some((n) => typeof n !== 'string' || n === '' || n !== n.trim())) {
+    return ['agentMerge.stackLowerChecks must be an array of check names'];
+  }
+  if (!(requiredChecks || []).some((n) => lower.indexOf(n) === -1)) {
+    return ['agentMerge.stackLowerChecks is set, so ci.requiredChecks must name at least one check that is ' +
+      'not in it: otherwise a light result on a lower PR cannot be told from a full one'];
+  }
+  return [];
+}
+
+// { lower: [...] | null } or { error }. Call after loadCiConfig succeeded.
+function loadStackLowerChecks(root, ci) {
+  const file = path.join(root, 'concertino.config.json');
+  let cfg = {};
+  try {
+    cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (!e || e.code !== 'ENOENT') return { error: 'could not read ' + file + ': ' + (e && e.message) };
+  }
+  const am = cfg && cfg.agentMerge;
+  const lower = am ? am.stackLowerChecks : undefined;
+  const errors = validateStackLowerChecks(lower, ci.requiredChecks);
+  if (errors.length) return { error: 'invalid config in ' + file + ': ' + errors.join('; ') };
+  return { lower: lower === undefined ? null : lower.slice() };
+}
+
+// CON-323, stack PRs only: drop the check entries of superseded workflow runs.
+// A run is superseded when a run with a higher id exists for the same workflow,
+// head and event (linking a stack starts new runs on an unchanged head) AND
+// that newer run really ran a check: at least one entry that is not skipped or
+// neutral. A run that only skipped proves nothing, so it hides no older
+// failure. A run that is not superseded and is still running, or ended badly
+// with no check but skipped or neutral ones, is added as a check of its own, so
+// an older success never covers it. Entries of no listed run all count.
+//
+// answer: GitHub's `actions/runs?head_sha=` answer. Returns { entries } or
+// { error }.
+function dropSuperseded(entries, answer, head) {
+  const bad = (what) => ({ error: 'could not read the workflow runs of ' + short(head) + ': ' + what });
+  if (!answer || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== 'number') {
+    return bad('the response has no total_count and workflow_runs list');
+  }
+  if (answer.total_count > answer.workflow_runs.length) {
+    return bad(answer.total_count + ' runs, and only ' + answer.workflow_runs.length + ' were listed');
+  }
+  const keys = {};
+  for (const r of answer.workflow_runs) {
+    if (!r || typeof r.id !== 'number' || typeof r.workflow_id !== 'number' || typeof r.event !== 'string' ||
+        typeof r.status !== 'string' || r.head_sha !== head) {
+      return bad('a run lacks id, workflow_id, event, status or this head_sha');
+    }
+    keys[r.id] = r.workflow_id + ' ' + r.event;
+  }
+  const runOf = (e) => {
+    const m = /\/actions\/runs\/(\d+)(?:[/?]|$)/.exec((e && e.detailsUrl) || '');
+    return m ? Number(m[1]) : null;
+  };
+  // the newest run of each key that really ran a check
+  const ran = {};
+  entries.forEach((e) => {
+    const id = runOf(e);
+    if (id === null || keys[id] === undefined || classify(e).kind === 'neutral') return;
+    if (!ran[keys[id]] || id > ran[keys[id]]) ran[keys[id]] = id;
+  });
+  const superseded = (id) => ran[keys[id]] !== undefined && id < ran[keys[id]];
+  const seen = {};
+  const kept = entries.filter((e) => {
+    const id = runOf(e);
+    if (id === null || keys[id] === undefined) return true;
+    if (superseded(id)) return false;
+    // only a check that really ran shows how the run went
+    if (classify(e).kind !== 'neutral') seen[id] = true;
+    return true;
+  });
+  answer.workflow_runs.forEach((r) => {
+    if (superseded(r.id)) return;
+    const name = 'workflow ' + (r.name || r.workflow_id);
+    if (upper(r.status) !== 'COMPLETED') {
+      kept.push({ name, status: r.status });
+    } else if (!seen[r.id] && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].indexOf(upper(r.conclusion)) === -1) {
+      kept.push({ name, status: 'COMPLETED', conclusion: r.conclusion || 'UNREADABLE' });
+    }
+  });
+  return { entries: kept };
+}
+
 function upper(v) {
   return typeof v === 'string' ? v.toUpperCase() : '';
 }
@@ -146,7 +238,12 @@ function short(sha) {
 //   PENDING   something is running; `message` names it with its state
 //   UNSETTLED nothing is running but there is no verdict yet; the caller
 //             polls and, past its limit, fails with failMessage(secs)
-function judge(parsed, localHead, ci) {
+//
+// opts.runs (CON-323, stack PRs only): the workflow runs of the head. It turns
+// on the superseded-run rule, and a required check that is only SKIPPED is then
+// "not reported yet" (a stack PR that is not linked yet skips its jobs).
+function judge(parsed, localHead, ci, opts) {
+  const stack = !!(opts && opts.runs !== undefined);
   // null counts as an empty list; a missing key or any other type is a
   // query failure.
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) ||
@@ -162,7 +259,13 @@ function judge(parsed, localHead, ci) {
     );
   }
 
-  const list = (parsed.statusCheckRollup || []).map(classify);
+  let entries = parsed.statusCheckRollup || [];
+  if (stack) {
+    const r = dropSuperseded(entries, opts.runs, prHead);
+    if (r.error) return fail(r.error);
+    entries = r.entries;
+  }
+  const list = entries.map(classify);
   const by = (k) => list.filter((c) => c.kind === k);
   const failed = by('failed');
   const running = by('running');
@@ -183,15 +286,20 @@ function judge(parsed, localHead, ci) {
       '; this is not a test failure, re-run the cancelled jobs');
   }
 
+  const onlySkipped = [];
   for (let i = 0; i < ci.requiredChecks.length; i++) {
     const req = ci.requiredChecks[i];
-    const entries = list.filter((c) => c.name === req);
-    const notOk = entries.filter((c) => c.kind !== 'success');
+    const found = list.filter((c) => c.name === req);
+    const notOk = found.filter((c) => c.kind !== 'success');
     if (notOk.length) {
+      if (stack && notOk.length === found.length && found.every((c) => c.kind === 'neutral')) {
+        onlySkipped.push(req);
+        continue;
+      }
       return fail('required CI check did not succeed: ' + labels(notOk));
     }
   }
-  const absent = ci.requiredChecks.filter((req) => !list.some((c) => c.name === req));
+  const absent = ci.requiredChecks.filter((req) => onlySkipped.indexOf(req) !== -1 || !list.some((c) => c.name === req));
   if (absent.length) {
     return unsettled(
       'required check not reported yet: ' + absent.join(', '),
@@ -239,6 +347,8 @@ function readStdin() {
 
 // judge --head <sha> --root <main checkout> --secs <n>   (gh output on stdin)
 // Prints one JSON object: { verdict, message, failMessage?, notes }.
+// For a stack PR (CON-323): --runs <file with the workflow runs of the head>,
+// and --list top|lower (lower needs agentMerge.stackLowerChecks when set).
 function cli(argv) {
   const cmd = argv[0];
   const opt = {};
@@ -260,7 +370,26 @@ function cli(argv) {
     return;
   }
   const secs = parseInt(opt['--secs'] || '0', 10) || 0;
-  const r = judge(parsed, opt['--head'] || '', cfg.ci);
+  let ci = cfg.ci;
+  let opts;
+  if (opt['--runs'] !== undefined) {
+    const stackCfg = loadStackLowerChecks(opt['--root'], cfg.ci);
+    if (stackCfg.error) {
+      process.stdout.write(JSON.stringify(fail(stackCfg.error)) + '\n');
+      return;
+    }
+    if (opt['--list'] === 'lower' && stackCfg.lower !== null) {
+      ci = { requiredChecks: stackCfg.lower, hasChecks: cfg.ci.hasChecks };
+    }
+    let runs = null;
+    try {
+      runs = JSON.parse(fs.readFileSync(opt['--runs'], 'utf8'));
+    } catch {
+      runs = null;
+    }
+    opts = { runs };
+  }
+  const r = judge(parsed, opt['--head'] || '', ci, opts);
   const out = { verdict: r.verdict, message: r.message, notes: r.notes };
   if (r.verdict === 'UNSETTLED') out.failMessage = r.failMessage(secs);
   process.stdout.write(JSON.stringify(out) + '\n');
@@ -268,4 +397,4 @@ function cli(argv) {
 
 if (require.main === module) cli(process.argv.slice(2));
 
-module.exports = { validateCiConfig, loadCiConfig, judge, classify, defaultCi };
+module.exports = { validateCiConfig, loadCiConfig, judge, classify, defaultCi, validateStackLowerChecks, loadStackLowerChecks, dropSuperseded };

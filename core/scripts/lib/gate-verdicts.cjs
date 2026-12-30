@@ -106,14 +106,115 @@ function judge(allEvents, dirs, g) {
   if (g.answer && after.some((e, i) => answersWith(e, g.answer) && raisedBefore(after, i))) {
     return out('override', ev.verdict, ev.head_sha, g.answer);
   }
-  return out('fail', ev.verdict, '', problem);
+  // the reviewed commit of a refusal is what an offer compares with (CON-323)
+  return out('fail', ev.verdict, ev.head_sha, problem);
+}
+
+// The report path of the role's last verdict, or ''. For lib/stack.cjs, so that
+// verdict events are read in this file only.
+function lastReport(events, role) {
+  const found = events.filter((e) => e.kind === 'verdict' && e.role === role).pop();
+  return found && typeof found.ref === 'string' ? found.ref : '';
+}
+
+// "<verdict> <report>" of the last final-gate verdict, or ''. For lib/stack.cjs.
+// A CONFIRM without a valid report is named as that, never as a CONFIRM.
+function lastFinal(events, dirs) {
+  const found = events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final').pop();
+  if (!found) return '';
+  let verdict = oneLine(found.verdict, 40).replace(/ /g, '_');
+  if (verdict === 'CONFIRM' && reportProblem(found.ref, dirs)) verdict = 'CONFIRM_without_a_valid_report';
+  return verdict + ' ' + (oneLine(found.ref, 400) || 'none');
+}
+
+// CON-323: why a member's own final gate stops the stack that holds it, or ''.
+// It does when its latest verdict is not good (no CONFIRM with a valid report,
+// no owner's answer since) and came after the build, or is about the very commit
+// that was built in. An older refusal of older code does not: `build` let it
+// through and stack.md shows it to the stack's skeptic. A verdict or build
+// without a time counts as late. For lib/stack.cjs.
+function lateRefusal(events, dirs, builtAt, head) {
+  const found = events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final').pop();
+  if (!found) return '';
+  const [, , status, verdict, , text] = judge(events, dirs, GATES.find((g) => g.id === 'final')).split('|');
+  if (status !== 'fail') return '';
+  if (Number.isFinite(found.t) && Number.isFinite(builtAt) && found.t < builtAt && found.head_sha !== head) return '';
+  return verdict + ': ' + text;
+}
+
+// CON-323: the same for a refusal from before the ticket's run was restarted,
+// with `events` its whole delivery. The new run does not count it, so the stack's
+// skeptic must answer it: the stack was built after it (stack.md names it), and
+// its final gate spoke after that build. Else the reason, or ''.
+function untoldRefusal(events, dirs, stackEvents) {
+  const isFinal = (e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final';
+  const at = events.map(isFinal).lastIndexOf(true);
+  if (at === -1 || at > events.map((e) => e.kind).lastIndexOf('run.start')) return '';
+  const then = events.filter((e, i) => i < at || e.kind !== 'run.start');
+  const [, , status, verdict] = judge(then, dirs, GATES.find((g) => g.id === 'final')).split('|');
+  if (status !== 'fail' || verdict === 'MISSING') return '';
+  const told = stackEvents.find((e) => e.kind === 'stack.built' && e.t >= events[at].t);
+  if (told && stackEvents.some((e) => isFinal(e) && e.t >= told.t)) return '';
+  return verdict + ' before its run was restarted, and the stack\'s skeptic was not told: rebuild and review the stack again';
+}
+
+// CON-323: a run is a stack run only when its id is STACK-<n> AND its last
+// run.start names members, so no ticket run can borrow the rules.
+function stackMembers(events, ticket) {
+  if (!/^STACK-[0-9]+$/i.test(ticket)) return null;
+  const starts = events.filter((e) => e.kind === 'run.start');
+  const value = starts.length ? starts[starts.length - 1].stack : null;
+  if (typeof value !== 'string' || value === '') return null;
+  return value.split(',');
+}
+
+// The members that have no `### Ticket <ID>` line in the report at `ref`.
+function missingSections(ref, members) {
+  let text = '';
+  try { text = fs.readFileSync(ref, 'utf8'); } catch { return members; }
+  return members.filter((t) => !new RegExp('^### Ticket ' + t.replace(/[^A-Za-z0-9_-]/g, '\\$&') + '(?=$|[\\s:(])', 'm').test(text));
+}
+
+// For a stack run: STACK|<members>, then per member MEMBER|<ticket>|<the design
+// and evaluator gate lines, from the member's own log>, then the stack's own
+// evaluator and final lines. A report of the stack that leaves a member out
+// fails that gate.
+function judgeStack(events, dirs, runsDir, members) {
+  const lines = ['STACK|' + members.join(',')];
+  members.forEach((t) => {
+    const id = t.toUpperCase();
+    let own = [];
+    try {
+      if (/^[A-Z#][A-Z0-9_-]*[0-9]$/.test(id)) own = readEvents(path.join(runsDir, id, 'events.jsonl'));
+    } catch { own = []; }
+    const ownDirs = recordDirs(runsDir, id);
+    GATES.filter((g) => g.id !== 'final').forEach((g) => {
+      lines.push('MEMBER|' + oneLine(t, 40) + '|' + judge(own, ownDirs, g).slice('GATE|'.length));
+    });
+  });
+  GATES.filter((g) => g.id !== 'design').forEach((g) => {
+    let line = judge(events, dirs, g);
+    const parts = line.split('|');
+    if (parts[2] === 'ok') {
+      const at = events.filter((e) => e.kind === 'verdict' && e.role === g.role && (g.gate === null || e.gate === g.gate));
+      const missing = missingSections(at[at.length - 1].ref, members);
+      if (missing.length) {
+        line = ['GATE', g.id, 'fail', parts[3], '', 'the stack\'s report has no "### Ticket <ID>" section for ' +
+          missing.join(', ') + ': ' + oneLine(at[at.length - 1].ref)].join('|');
+      }
+    }
+    lines.push(line);
+  });
+  return lines;
 }
 
 if (require.main === module) {
   const [log, runsDir, ticket] = process.argv.slice(2);
   const events = readEvents(log);
   const dirs = recordDirs(runsDir, ticket);
-  GATES.forEach((g) => process.stdout.write(judge(events, dirs, g) + '\n'));
+  const members = stackMembers(events, ticket);
+  const lines = members ? judgeStack(events, dirs, runsDir, members) : GATES.map((g) => judge(events, dirs, g));
+  lines.forEach((line) => process.stdout.write(line + '\n'));
 }
 
-module.exports = { judge, reportProblem, GATES };
+module.exports = { judge, reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES };

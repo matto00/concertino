@@ -59,7 +59,7 @@ const FOREIGN = {
       { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo first' }, { type: 'command', command: 'echo second' }] },
       { matcher: 'Edit', hooks: [{ type: 'command', command: 'echo edit' }] },
     ],
-    SessionEnd: [{ matcher: '', hooks: [{ type: 'command', command: 'scripts/concertino/report-cost.sh' }] }],
+    SessionEnd: [{ matcher: '', hooks: [{ type: 'command', command: 'echo end' }] }],
   },
 };
 test('claude: other keys, events, groups and handlers survive in order, and ours is appended once', () => {
@@ -341,7 +341,7 @@ test('sync lists the guard files in the render manifest so worktrees receive the
   assert.ok(m2.rendered.includes('.claude/settings.json'));
 });
 test('sync merges into a project that already has hooks and keeps them', () => {
-  const dir = project();
+  const dir = project((c) => { c.costTracking = { tokens: false }; });
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
   const foreign = JSON.stringify(FOREIGN, null, 2) + '\n';
   fs.writeFileSync(path.join(dir, '.claude/settings.json'), foreign);
@@ -369,7 +369,7 @@ test('diff reports the same result as sync: unchanged after a sync, changed when
   assert.match(dirty.out, /hooks\.json/);
 });
 test('turning the guard off removes only what sync added', () => {
-  const dir = project();
+  const dir = project((c) => { c.costTracking = { tokens: false }; });
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.claude/settings.json'), JSON.stringify(FOREIGN, null, 2) + '\n');
   sync(dir);
