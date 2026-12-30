@@ -55,6 +55,9 @@ New runner, local, 3 files at a time:
 | --- | --- | --- | --- |
 | c061038 | 194 of 194 | 622 s | 1716 s |
 | 963d86f | 194 of 194 | 574 s | 1673 s |
+| 6de4cb9 (with `--shard`, run unsharded) | 194 of 194 | 742 s | not summed |
+
+The comparison above gives the same output for the run at 6de4cb9.
 
 ### Pre-shard CI run
 
