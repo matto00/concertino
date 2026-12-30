@@ -57,14 +57,22 @@ if [ ! -d "$WORKTREE_PATH" ]; then
 fi
 
 MERGE_BASE="$(git_child -C "$WORKTREE_PATH" merge-base HEAD "$BASE_REF" 2>/dev/null)" || MERGE_BASE=""
+# CON-323: the names are read NUL separated (git quotes special characters, and
+# a quoted ".husky/..." matched nothing) and with --no-renames (a hook moved
+# away is still a changed path). A diff that fails is an error, never "no".
+CHANGED_LIST="$(mktemp)" || { echo "FAIL could not create a temporary file" >&2; exit 1; }
+trap 'rm -f "$CHANGED_LIST"' EXIT
 if [ -n "$MERGE_BASE" ]; then
-  CHANGED_FILES="$(git_child -C "$WORKTREE_PATH" diff --name-only "${MERGE_BASE}...HEAD" 2>/dev/null)"
+  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "${MERGE_BASE}...HEAD" > "$CHANGED_LIST" 2>/dev/null; then
+    echo "FAIL could not resolve diff for ${WORKTREE_PATH} against ${BASE_REF}" >&2
+    exit 1
+  fi
 else
   # No resolvable merge-base (e.g. BASE_REF unreachable in this fixture/test
   # repo) — fall back to a direct two-dot diff against BASE_REF itself
   # rather than failing outright.
-  CHANGED_FILES="$(git_child -C "$WORKTREE_PATH" diff --name-only "${BASE_REF}" HEAD 2>/dev/null)"
-  if [ -z "$CHANGED_FILES" ]; then
+  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "${BASE_REF}" HEAD > "$CHANGED_LIST" 2>/dev/null \
+    || [ ! -s "$CHANGED_LIST" ]; then
     echo "FAIL could not resolve diff for ${WORKTREE_PATH} against ${BASE_REF}" >&2
     exit 1
   fi
@@ -123,12 +131,13 @@ FLAGGED=0
 HUSKY_LINES=""
 SCRIPT_LINES=""
 
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [ -z "$f" ] && continue
   case "$f" in
     .husky/*)
       FLAGGED=1
-      HUSKY_LINES="${HUSKY_LINES}HUSKY ${f}"$'\n'
+      # one line per path: a newline in a name must not forge another line
+      HUSKY_LINES="${HUSKY_LINES}HUSKY ${f//$'\n'/?}"$'\n'
       ;;
   esac
   if [ -n "$HOOK_SCRIPTS" ]; then
@@ -140,7 +149,7 @@ while IFS= read -r f; do
       fi
     done <<< "$HOOK_SCRIPTS"
   fi
-done <<< "$CHANGED_FILES"
+done < "$CHANGED_LIST"
 
 if [ "$FLAGGED" -eq 1 ]; then
   echo "GATECHAIN yes"

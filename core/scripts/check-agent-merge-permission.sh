@@ -61,14 +61,29 @@ set -uo pipefail
 # never a silent pass.
 # ===========================================================================
 
-WORKTREE_PATH="${1:?usage: check-agent-merge-permission.sh <WORKTREE_PATH>}"
+WORKTREE_PATH="${1:?usage: check-agent-merge-permission.sh <WORKTREE_PATH> [--stack]}"
+# CON-323: --stack also wants the merge-stack.sh rule (it may sit where the
+# merge-pr.sh rule may), and refuses a deny or ask rule that covers the stack
+# merge request or `gh stack merge`.
+STACK=0
+case "${2:-}" in
+  "") ;;
+  --stack) STACK=1 ;;
+  *) echo "FAIL unknown argument: ${2} (usage: check-agent-merge-permission.sh <WORKTREE_PATH> [--stack])" >&2; exit 1 ;;
+esac
 
 MERGE_SCRIPT_RULE='Bash(scripts/concertino/merge-pr.sh:*)'
+STACK_SCRIPT_RULE='Bash(scripts/concertino/merge-stack.sh:*)'
 REQUIRED_RULES=(
   'Bash(gh pr merge:*)'
   'Task(concertino-auditor)'
   "$MERGE_SCRIPT_RULE"
 )
+SCRIPT_RULES="$MERGE_SCRIPT_RULE"
+if [ "$STACK" -eq 1 ]; then
+  REQUIRED_RULES+=("$STACK_SCRIPT_RULE")
+  SCRIPT_RULES="${MERGE_SCRIPT_RULE} and ${STACK_SCRIPT_RULE}"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MERGE_SETTINGS="${SCRIPT_DIR}/lib/merge-settings.cjs"
@@ -112,13 +127,17 @@ fi
 CONFIG_ENABLED="false"
 if [ -f "${ROOT}/concertino.config.json" ] && command -v node >/dev/null 2>&1 && [ -f "$MERGE_SETTINGS" ]; then
   CONFIG_ENABLED="$(node "$MERGE_SETTINGS" enabled "${ROOT}/concertino.config.json" 2>/dev/null || echo false)"
+  # sync writes the stack rule only with agentMerge.stacks on too.
+  if [ "$STACK" -eq 1 ] && [ "$(node "$MERGE_SETTINGS" stacks "${ROOT}/concertino.config.json" 2>/dev/null || echo false)" != true ]; then
+    CONFIG_ENABLED="false"
+  fi
 fi
 
 SETTINGS="${ROOT}/.claude/settings.json"
 LOCAL_SETTINGS="${ROOT}/.claude/settings.local.json"
 
 add_by_hand() {
-  echo "FAIL fix: agent-merge is off in concertino.config.json, so \`concertino sync\` does not add these. Add the missing rule(s) by hand: ${MERGE_SCRIPT_RULE} may go in .claude/settings.local.json (sync never touches it), the others go in .claude/settings.json" >&2
+  echo "FAIL fix: agent-merge is off in concertino.config.json, so \`concertino sync\` does not add these. Add the missing rule(s) by hand: ${SCRIPT_RULES} may go in .claude/settings.local.json (sync never touches it), the others go in .claude/settings.json" >&2
 }
 
 if [ ! -f "$SETTINGS" ]; then
@@ -140,7 +159,7 @@ fi
 MISSING=0
 for rule in "${REQUIRED_RULES[@]}"; do
   present="$(jq --arg r "$rule" '[.permissions.allow[]? | select(. == $r)] | length > 0' "$SETTINGS" 2>/dev/null)"
-  if [ "$present" != "true" ] && [ "$rule" = "$MERGE_SCRIPT_RULE" ] && [ -f "$LOCAL_SETTINGS" ]; then
+  if [ "$present" != "true" ] && { [ "$rule" = "$MERGE_SCRIPT_RULE" ] || [ "$rule" = "$STACK_SCRIPT_RULE" ]; } && [ -f "$LOCAL_SETTINGS" ]; then
     present="$(jq --arg r "$rule" '[.permissions.allow[]? | select(. == $r)] | length > 0' "$LOCAL_SETTINGS" 2>/dev/null)"
   fi
   if [ "$present" != "true" ]; then
@@ -170,6 +189,19 @@ else
         *) fail "could not check deny and ask rules: ${scan_file} ${scan_kind} ${scan_detail}" ;;
       esac
     done <<< "$SCAN_OUT"
+  fi
+  if [ "$STACK" -eq 1 ]; then
+    STACK_SCAN_OUT="$(node "$MERGE_SETTINGS" scan-stack "${SCAN_FILES[@]}" 2>&1)"
+    if [ $? -ne 0 ]; then
+      SCAN_FAILED=1
+      while IFS=$'\t' read -r scan_file scan_kind scan_detail; do
+        [ -z "$scan_file" ] && continue
+        case "$scan_kind" in
+          DENY|ASK) fail "${scan_file} has a $(printf '%s' "$scan_kind" | tr 'A-Z' 'a-z') rule that covers the stack merge: ${scan_detail}" ;;
+          *) fail "could not check deny and ask rules for the stack merge: ${scan_file} ${scan_kind} ${scan_detail}" ;;
+        esac
+      done <<< "$STACK_SCAN_OUT"
+    fi
   fi
 fi
 

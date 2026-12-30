@@ -13,6 +13,7 @@ set -euo pipefail
 #   assert-phase.sh setup    <WORKTREE_PATH> [TICKET_ID]
 #   assert-phase.sh servers  <WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]
 #   assert-phase.sh delivery <WORKTREE_PATH> <BRANCH> [TICKET_ID]
+#   assert-phase.sh stack-offer <WORKTREE_PATH> <BRANCH> [TICKET_ID]   (CON-323)
 #   assert-phase.sh cleanup  <WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT> [TICKET_ID]
 #
 # [TICKET_ID], when passed, is used verbatim to tag every gate.result/
@@ -267,11 +268,14 @@ case "$PHASE" in
     fi
     ;;
 
-  delivery)
-    BRANCH="${3:?delivery assert needs <BRANCH>}"
+  delivery|stack-offer)
+    BRANCH="${3:?${PHASE} assert needs <BRANCH>}"
     TICKET_ID="${4:-}"
     GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
-    git_child -C "$WORKTREE_PATH" rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
+    # CON-323: an offer to a stack is the delivery assertion without "pushed"
+    # (a member's branch is never pushed) and without the final gate (the stack
+    # has one final gate for all members).
+    [ "$PHASE" = stack-offer ] || git_child -C "$WORKTREE_PATH" rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
         || fail "branch ${BRANCH} not pushed to origin"
     [ -z "$(git_child -C "$WORKTREE_PATH" status --porcelain)" ] \
         || fail "worktree has uncommitted changes"
@@ -373,7 +377,19 @@ case "$PHASE" in
         GV_BASE="${GV_REMOTE}/${GV_BRANCH}"
       fi
       GV_HEAD="$(git_child -C "$WORKTREE_PATH" rev-parse HEAD 2>/dev/null)" || GV_HEAD=""
-      if GV_OUT="$("${SCRIPT_DIR}/check-gate-verdicts.sh" "$WORKTREE_PATH" "$GATE_TICKET" "$GV_PREFIX" "$GV_HEAD" "$GV_BASE" 2>&1 >/dev/null)"; then
+      GV_MODE=""
+      if [ "$PHASE" = stack-offer ]; then
+        # Decided here, never by the caller: a ticket that an open built stack
+        # already holds is offered for its rebuild, which the stack reviews.
+        GV_MODE=offer
+        # The looser mode needs a positive answer: a readable record that lists
+        # the ticket. "Cannot tell", or a lookup that fails, stays strict.
+        if GV_MEMBER="$(node "${SCRIPT_DIR}/lib/stack.cjs" member-of "$GV_ROOT" "$GATE_TICKET" 2>/dev/null)" \
+          && printf '%s\n' "$GV_MEMBER" | grep -q '^holds STACK-[0-9]'; then
+          GV_MODE=offer-in-stack
+        fi
+      fi
+      if GV_OUT="$("${SCRIPT_DIR}/check-gate-verdicts.sh" "$WORKTREE_PATH" "$GATE_TICKET" "$GV_PREFIX" "$GV_HEAD" "$GV_BASE" "$GV_MODE" 2>&1 >/dev/null)"; then
         GV_RC=0
       else
         GV_RC=$?
@@ -403,7 +419,7 @@ case "$PHASE" in
     # -----------------------------------------------------------------------
     STALE_REMOTE="${CONCERTINO_BASE_REMOTE:-origin}"
     STALE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
-    if git_child -C "$WORKTREE_PATH" fetch --quiet "$STALE_REMOTE" "$STALE_BRANCH" 2>/dev/null; then
+    if [ "$PHASE" = delivery ] && git_child -C "$WORKTREE_PATH" fetch --quiet "$STALE_REMOTE" "$STALE_BRANCH" 2>/dev/null; then
       STALE_REMOTE_TIP="$(git_child -C "$WORKTREE_PATH" rev-parse "${STALE_REMOTE}/${STALE_BRANCH}" 2>/dev/null)" || STALE_REMOTE_TIP=""
       if [ -n "$STALE_REMOTE_TIP" ]; then
         STALE_MERGE_BASE="$(git_child -C "$WORKTREE_PATH" merge-base HEAD "$STALE_REMOTE_TIP" 2>/dev/null)" || STALE_MERGE_BASE=""
@@ -448,7 +464,7 @@ case "$PHASE" in
     ;;
 
   *)
-    echo "FAIL unknown phase '$PHASE' (expected: setup|servers|delivery|cleanup)" >&2
+    echo "FAIL unknown phase '$PHASE' (expected: setup|servers|delivery|stack-offer|cleanup)" >&2
     exit 2
     ;;
 esac

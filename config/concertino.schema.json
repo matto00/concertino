@@ -241,6 +241,12 @@
           "default": [],
           "description": "Path globs (matched with git's :(glob) pathspec magic against the run's diff) that the auditor may never merge on its own; a match forces the check to refuse and the auditor to escalate for human merge. Empty/unset preserves today's behavior.",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "stacks": { "type": "boolean", "default": false, "description": "Let the auditor merge a PR stack with merge-stack.sh (CON-323). Needs enabled and mergeMethod squash. Off: stacks can still be built, reviewed and checked, and a human merges them. See docs/ticket-stacks.md." },
+        "stackLowerChecks": {
+          "type": "array",
+          "description": "Check names a lower PR of a stack needs, for a repo whose CI runs in full only for the top PR (CON-323). ci.requiredChecks must then name at least one check that is not in this list. Unset: lower PRs are judged like any PR. See docs/ticket-stacks.md.",
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     },

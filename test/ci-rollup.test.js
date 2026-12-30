@@ -286,3 +286,138 @@ test('cli: UNSETTLED carries the fail message with the elapsed seconds; PASS car
   assert.equal(pass.verdict, 'PASS');
   assert.ok(pass.notes.length > 0);
 });
+
+// --- CON-323: PR stacks --------------------------------------------------------
+
+const STACK_CI = { requiredChecks: ['ci-complete', 'ci-full'], hasChecks: true };
+const runOf = (id, over) => Object.assign({ id, workflow_id: 1, event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: HEAD }, over);
+const entry = (id, name, conclusion) => ({ name, status: 'COMPLETED', conclusion, detailsUrl: 'https://github.com/o/r/actions/runs/' + id + '/job/9' });
+const stackJudge = (checks, runs, ci) => rollup.judge({ statusCheckRollup: checks, headRefOid: HEAD }, HEAD, ci || STACK_CI,
+  { runs: { total_count: runs.length, workflow_runs: runs } });
+const full = (id) => [entry(id, 'ci-complete', 'SUCCESS'), entry(id, 'ci-full', 'SUCCESS')];
+
+test('stack: a superseded cancelled run does not count, even with a failed summary check', () => {
+  const r = stackJudge([entry(1, 'ci-complete', 'FAILURE'), ...full(2)], [runOf(1, { conclusion: 'cancelled' }), runOf(2)]);
+  assert.equal(r.verdict, 'PASS');
+});
+
+test('stack: without the rule the same answer fails, as the single-ticket path does', () => {
+  const r = rollup.judge({ statusCheckRollup: [entry(1, 'ci-complete', 'FAILURE'), ...full(2)], headRefOid: HEAD }, HEAD, STACK_CI);
+  assert.equal(r.verdict, 'FAIL');
+});
+
+test('stack: runs of another workflow or event do not supersede each other', () => {
+  for (const other of [{ workflow_id: 2 }, { event: 'push' }]) {
+    const r = stackJudge([entry(1, 'lint', 'FAILURE'), ...full(2)], [runOf(1, { conclusion: 'failure' }), runOf(2, other)]);
+    assert.equal(r.verdict, 'FAIL', JSON.stringify(other));
+  }
+});
+
+test('stack: an older full success does not cover a newer light run', () => {
+  assert.equal(stackJudge([...full(1), entry(2, 'ci-complete', 'SUCCESS')], [runOf(1), runOf(2)]).verdict, 'UNSETTLED');
+});
+
+test('stack: an entry of no workflow run counts', () => {
+  const r = stackJudge([...full(1), { context: 'external', state: 'FAILURE' }], [runOf(1)]);
+  assert.equal(r.verdict, 'FAIL');
+});
+
+test('stack: a required check that is only skipped is not reported yet', () => {
+  const skipped = [entry(1, 'ci-complete', 'SKIPPED'), entry(1, 'ci-full', 'SKIPPED')];
+  assert.equal(stackJudge(skipped, [runOf(1, { conclusion: 'skipped' })]).verdict, 'UNSETTLED');
+  assert.equal(rollup.judge({ statusCheckRollup: skipped, headRefOid: HEAD }, HEAD, STACK_CI).verdict, 'FAIL');
+});
+
+test('stack: unreadable or incomplete workflow runs refuse', () => {
+  const bad = [null, {}, { workflow_runs: [] }, { total_count: 5, workflow_runs: [runOf(1)] },
+    { total_count: 1, workflow_runs: [runOf(1, { workflow_id: undefined })] },
+    { total_count: 1, workflow_runs: [runOf(1, { head_sha: 'b'.repeat(40) })] }];
+  bad.forEach((runs) => {
+    const r = rollup.judge({ statusCheckRollup: full(1), headRefOid: HEAD }, HEAD, STACK_CI, { runs });
+    assert.equal(r.verdict, 'FAIL', JSON.stringify(runs));
+  });
+});
+
+test('validateStackLowerChecks: unset is fine; set, one required check must be left out', () => {
+  assert.deepEqual(rollup.validateStackLowerChecks(undefined, []), []);
+  assert.deepEqual(rollup.validateStackLowerChecks(['ci-complete'], ['ci-complete', 'ci-full']), []);
+  for (const [lower, required] of [[['ci-complete'], ['ci-complete']], [['a'], []], ['a', ['b']], [[''], ['b']]]) {
+    assert.equal(rollup.validateStackLowerChecks(lower, required).length, 1, JSON.stringify([lower, required]));
+  }
+});
+
+test('stack: probe PR 12 (two workflows, each cancelled and then succeeded)', () => {
+  const run = (id, wf, conclusion) => runOf(id, { workflow_id: wf, conclusion });
+  const runs = [run(52171100441, 470771605, 'cancelled'), run(52171100430, 470771604, 'cancelled'),
+    run(52171100861, 470771604, 'success'), run(52171100924, 470771605, 'success')];
+  const checks = [entry(52171100441, 'probe', 'CANCELLED'), entry(52171100430, 'probe-stacked', 'CANCELLED'),
+    entry(52171100924, 'probe', 'SUCCESS'), entry(52171100861, 'probe-stacked', 'SUCCESS')];
+  const ci = { requiredChecks: ['probe', 'probe-stacked'], hasChecks: true };
+  assert.equal(stackJudge(checks, runs, ci).verdict, 'PASS');
+  assert.equal(rollup.judge({ statusCheckRollup: checks, headRefOid: HEAD }, HEAD, ci).verdict, 'FAIL');
+});
+
+// The rule of design.md D9 as a table: one workflow, an older and a newer run,
+// each in one of six states. The expected verdicts were written from the rule:
+// a newer run that reported a check other than skipped or neutral is judged
+// alone; otherwise both count, the newer by how it ended.
+const STATES = {
+  success: { run: { conclusion: 'success' }, check: 'SUCCESS' },
+  failure: { run: { conclusion: 'failure' }, check: 'FAILURE' },
+  cancelled: { run: { conclusion: 'cancelled' }, check: 'CANCELLED' },
+  running: { run: { status: 'in_progress', conclusion: null }, check: null, status: 'IN_PROGRESS' },
+  skipped: { run: { conclusion: 'skipped' }, check: 'SKIPPED' },
+  // ended badly without reporting a check
+  none: { run: { conclusion: 'startup_failure' } },
+};
+const ORDER = ['success', 'failure', 'cancelled', 'running', 'skipped', 'none'];
+// rows: the older run; columns: the newer run, in ORDER
+//             success  failure  cancelled running    skipped      none
+const TABLE = {
+  success:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'PASS',      'FAIL'],
+  failure:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
+  cancelled: ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
+  running:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'PENDING',   'FAIL'],
+  skipped:   ['PASS', 'FAIL', 'FAIL', 'PENDING', 'UNSETTLED', 'FAIL'],
+  none:      ['PASS', 'FAIL', 'FAIL', 'PENDING', 'FAIL',      'FAIL'],
+};
+const checksOf = (id, s) => (s.check === undefined ? []
+  : [s.status ? { name: 'job', status: s.status, conclusion: '', detailsUrl: entry(id, 'job', '').detailsUrl } : entry(id, 'job', s.check)]);
+
+test('stack: every pair of an older and a newer run (36 cases)', () => {
+  let cases = 0;
+  ORDER.forEach((older) => ORDER.forEach((newer, column) => {
+    const r = stackJudge([...checksOf(1, STATES[older]), ...checksOf(2, STATES[newer])],
+      [runOf(1, STATES[older].run), runOf(2, STATES[newer].run)], { requiredChecks: [], hasChecks: true });
+    assert.equal(r.verdict, TABLE[older][column], 'older ' + older + ', newer ' + newer);
+    cases += 1;
+  }));
+  assert.equal(cases, 36);
+});
+
+test('stack: a newer run that ended badly with only skipped checks keeps its bad end', () => {
+  for (const conclusion of ['failure', 'cancelled']) {
+    const r = stackJudge([entry(1, 'job', 'SUCCESS'), entry(2, 'other', 'SKIPPED')],
+      [runOf(1), runOf(2, { conclusion })], { requiredChecks: [], hasChecks: true });
+    assert.equal(r.verdict, 'FAIL', conclusion);
+  }
+});
+
+test('stack: a run between a failure and a skipped-only run supersedes the failure', () => {
+  const r = stackJudge([entry(1, 'lint', 'FAILURE'), entry(2, 'ci-complete', 'SUCCESS'), entry(3, 'lint', 'SKIPPED')],
+    [runOf(1, { conclusion: 'failure' }), runOf(2), runOf(3, { conclusion: 'skipped' })], { requiredChecks: ['ci-complete'], hasChecks: true });
+  assert.equal(r.verdict, 'PASS');
+});
+
+test('stack: the Helio bottom PR (a wait run that skipped everything, then the light run)', () => {
+  const wait = [entry(1, 'frontend', 'SKIPPED'), entry(1, 'ci-full', 'SKIPPED'), entry(1, 'ci-complete', 'SKIPPED')];
+  const light = [entry(2, 'frontend', 'SKIPPED'), entry(2, 'ci-full', 'SKIPPED'), entry(2, 'ci-complete', 'SUCCESS')];
+  const r = stackJudge([...wait, ...light], [runOf(1, { conclusion: 'skipped' }), runOf(2)], { requiredChecks: ['ci-complete'], hasChecks: true });
+  assert.equal(r.verdict, 'PASS');
+});
+
+test('stack: the new keys do not disturb how the ci block is read (older lanes refuse unknown ci keys only)', () => {
+  const root = tmpRoot(JSON.stringify({ agentMerge: { stacks: true, stackLowerChecks: ['ci-complete'] }, ci: { requiredChecks: ['ci-complete', 'ci-full'] } }));
+  assert.equal(rollup.loadCiConfig(root).error, undefined);
+  assert.ok(rollup.validateCiConfig({ stackLowerChecks: ['ci-complete'] }).errors.length > 0, 'the key must not sit in ci');
+});

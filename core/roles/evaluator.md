@@ -93,6 +93,21 @@ Every run (including resume):
 
 ---
 
+## Reviewing a stack (`STACK` input, CON-323)
+
+You review several finished tickets as one build, once. `STACK-<n>` is not a
+ticket: never read it from the ticket provider; each member has its own
+`ticket.md`. `CHANGE_DIR` is the change directory wherever this role names it; read `stack.md` there first: per
+ticket its commit range, its `ticket.md` and `design.md`, and its own evaluator
+report. Do Phases 1 and 2 for each ticket against its own range
+(`git diff <below> <commit>`), then look at the top for clashes between them.
+The report has one heading `### Ticket <ID>` per member, exactly (a script
+refuses a report that leaves one out), and each change request names its ticket.
+
+Phase 2's gate calls are made **once**, on the top: from `WORKTREE_PATH`, with
+`TICKET_ID=STACK-<n>`, so they are recorded under the stack's run. State
+`head_sha` (the stack worktree's `HEAD`) on your verdict.
+
 ## Phase 1: Spec Review
 
 Verify the implementation matches the plan and the ticket. For each, mark PASS or
