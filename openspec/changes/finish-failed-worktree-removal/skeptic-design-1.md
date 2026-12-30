@@ -1,0 +1,28 @@
+## Skeptic Report — design gate (round 1, skeptic-design-1.md)
+
+### What I verified (with evidence)
+- `prior-reports.sh` printed `READY count=0`: no earlier design report.
+- Read `ticket.md`, `proposal.md`, `design.md`, `tasks.md`, both spec deltas, and Linear CON-274 (description and both comments). The ticket ACs match the description plus the driver constraints as recorded. The self-referential-cwd variant in the first comment is CON-269, listed as out of scope.
+- `core/scripts/cleanup.sh`, read in full. The claims about removal hold: branch from `worktree list --porcelain` (lines 629-640), `run_git "remove worktree"` exits through `fail()` (line 642), the `-d` re-probe (lines 646-649), `recorded_branch` (lines 604-622), `worktree_holders` (lines 385-431, returns 0 with no output without `/proc`, so the plan's separate `/proc` check is needed), and `_env_file`/`REPO_ROOT` as the design uses them.
+- "A re-run cannot help" holds: with the folder present, lines 231-238 require it to be its own work-tree top level.
+- `setup-worktree.sh:387,423` builds worktree paths as `${REPO_ROOT}/${CONCERTINO_WORKTREE_BASE:-.concertino/worktrees}/${BRANCH}`, matching condition 7.
+- Spec deltas against `openspec/specs/cleanup-failure-visibility`, `cleanup-branch-deletion`, `phase4-teardown-safety`, `main-fast-forward`: each MODIFIED requirement keeps the binding spec's scenarios, and I found no contradiction with the two unmodified specs. `openspec validate finish-failed-worktree-removal --type change` printed "valid".
+- `workflow-state.md` is normally a tracked file at delivery: 171 `openspec/changes/archive/*/workflow-state.md` are tracked (of 176 archived `ticket.md`).
+- Probe of condition 4's filter in a scratch repository under the session scratchpad (path removed before commit): unfiltered `git status` printed ` M openspec/changes/archive/old/design.md` and `?? openspec/changes/other/`; with `':(exclude)openspec/changes/'` it printed nothing.
+
+### Stated selection criterion
+"Rejected: it would extend deletion to worktrees with uncommitted work after a partial failure, and to any path a caller passes." and "That is the intended direction of error." (`design.md`; the second refers to leaving a folder in place). `ticket.md`: "Default to not deleting."
+
+### Verdict: REFUTE
+
+### Change Requests
+1. Condition 4's exclusion of all of `openspec/changes/` lets the fallback delete uncommitted work, which contradicts the design's own reason for rejecting the unguarded `rm -rf` and the ticket's "default to not deleting" (design.md decision 2 condition 4; `specs/cleanup-failure-visibility/spec.md`, "no uncommitted or untracked changes outside `openspec/changes/`", and the "Uncommitted work" scenario).
+   - The reason given covers one file, the run's `workflow-state.md`. The exclusion covers the whole tracked tree: modified, staged or deleted archive files of any ticket, any other change folder a person or agent drafted in this worktree, and this ticket's own artifacts restored and revised by the Phase 4 `fold-in` path (`core/roles/orchestrator.md`, "Triaging a suggested follow-up", step 5). For a `design` ticket all the work is under that folder. The probe above shows both a modified tracked file and an untracked change folder passing the filter.
+   - Narrow the allowance to what the run itself is known to leave uncommitted, and name it exactly: for example only entries whose basename is `workflow-state.md` under `openspec/changes/` (listed with `--untracked-files=all`, since `normal` collapses an untracked folder into one line). If other run files (reports written after the last commit) must also be allowed, list them, allow them only when untracked and only inside this ticket's own change folder, and say how that folder is identified.
+   - Update the spec condition and the Planner Note to match. Add to the delta and task 2.2 a case where a modified tracked file under `openspec/changes/`, and one where an untracked file in another change folder, each leave the folder in place.
+2. The case "git fails and the folder is already gone" is undefined and can be read two ways. Decision 1 says "If git fails ... and the folder is not removed by the fallback: ... set `WT_OK=fail`", and condition 6 cannot hold for an absent path, so one reading fails the run with a message naming a folder that does not exist. The new requirement is keyed to "When the worktree folder remains", and the MODIFIED exit requirement excuses a git failure only when the fallback finishes, so the other reading (`worktree=ok` because the postcondition is met, or exit non-zero while still deleting the branch) is also open. This is reachable when the work tree is deleted and only removing git's admin directory fails. State the `worktree` value, exit status, branch deletion and `run.end` behaviour for it in decision 1 and in the spec, with a scenario.
+
+### Non-blocking notes
+- Condition 8: `/proc/self/mountinfo` writes space, tab, newline and backslash in mount points as octal escapes (`\040` and so on). Comparing the raw field with the path fails open for such a path. Say that the field is decoded (or that a path containing those characters does not qualify).
+- `git status` does not report changes to files marked `assume-unchanged` or `skip-worktree`. Either name this in Risks or refuse when `git ls-files -v` shows such entries.
+- When the folder remains because git refused outright (a locked worktree, for instance), git still lists it. "Check and remove it by hand, then re-run" is poor advice there: the lock survives `prune`. Consider a message for the still-registered case.

@@ -45,6 +45,12 @@ set -euo pipefail
 # — a stale base is a risk for the NEXT run, never a reason to leave THIS
 # already-merged ticket's worktree/branch teardown incomplete.
 #
+# CON-274: a worktree folder that is still there after `git worktree remove` is
+# the one failure that does not exit at once: no branch is deleted, the
+# fast-forward still runs, and the script then exits non-zero with no run.end.
+# When git failed, the script deletes what is left only if it can show that is
+# safe (wt_precheck and wt_postcheck); otherwise it names the path and why.
+#
 # CON-211: the repository acted on is derived from WORKTREE_PATH, never from
 # the caller's cwd, and verified before any side effect; an underivable root
 # fails with every RESULT field `not-attempted` and nothing touched. GIT_* is
@@ -627,6 +633,241 @@ keep_branch() {
   echo "cleanup.sh: note: not deleting a branch for ${T}: $1" >&2
 }
 
+# ---------------------------------------------------------------------------
+# CON-274: `git worktree remove --force` can unregister a worktree and still
+# leave files behind. The script finishes such a removal with `rm -rf` only
+# when every condition below holds; one that cannot be evaluated does not hold.
+# wt_precheck (before git removes anything) and wt_postcheck (after git failed)
+# return 1 with WT_UNSAFE naming the first unmet one. Both run with `set -e`
+# suspended (their callers test them), so every command is checked here.
+# ---------------------------------------------------------------------------
+
+# wt_remains: anything at all at the path, a dangling link included.
+wt_remains() { [ -e "$WORKTREE_PATH" ] || [ -L "$WORKTREE_PATH" ]; }
+
+# wt_scan FILE: reads `git worktree list` afresh (through FILE) and sets
+# WT_LISTED, WT_LISTED_BRANCH and WT_NESTED. Returns 1 if it cannot be read.
+wt_scan() {
+  local field wt="" seen=0
+  WT_LISTED=0
+  WT_LISTED_BRANCH=""
+  WT_NESTED=""
+  git_child -C "$REPO_ROOT" worktree list --porcelain -z > "$1" 2>/dev/null || return 1
+  while IFS= read -r -d '' field; do
+    case "$field" in
+      "worktree "*)
+        wt="${field#worktree }"
+        seen=1
+        case "$wt" in
+          "$WORKTREE_PATH") WT_LISTED=1 ;;
+          "$WORKTREE_PATH"/*) WT_NESTED="$wt" ;;
+        esac
+        ;;
+      "branch refs/heads/"*)
+        if [ "$wt" = "$WORKTREE_PATH" ]; then
+          WT_LISTED_BRANCH="${field#branch refs/heads/}"
+        fi
+        ;;
+    esac
+  done < "$1"
+  # The list always names at least the main checkout.
+  [ "$seen" -eq 1 ]
+}
+
+wt_precheck() {
+  local tmp err rc
+  WT_UNSAFE=""
+  if [ "$FORCE_TEARDOWN" -eq 1 ]; then
+    WT_UNSAFE="--force-teardown was given, so the teardown guards were not required to pass"
+    return 1
+  fi
+  tmp="$(mktemp)" && err="$(mktemp)" || { WT_UNSAFE="no temporary file could be created"; return 1; }
+  rc=0
+  _wt_precheck "$tmp" "$err" || rc=1
+  rm -f "$tmp" "$err"
+  return "$rc"
+}
+
+_wt_precheck() {
+  local tmp="$1" err="$2" id log recorded entry xy p persisted rc
+  wt_scan "$tmp" || { WT_UNSAFE="git worktree list failed before the removal"; return 1; }
+  if [ "$WT_LISTED" -ne 1 ] || [ -z "$WT_LISTED_BRANCH" ]; then
+    WT_UNSAFE="git did not list it as a worktree with a branch checked out"
+    return 1
+  fi
+  [ -z "$WT_NESTED" ] || { WT_UNSAFE="another worktree lies beneath it: ${WT_NESTED}"; return 1; }
+
+  id="$(lease_canonicalize "$T")"
+  log="${REPO_ROOT}/.concertino/runs/${id}/events.jsonl"
+  recorded="$(recorded_branch "$log" "$id" "$WORKTREE_PATH")" \
+    || { WT_UNSAFE="the run log ${log} does not record exactly one branch for this path"; return 1; }
+  [ "$recorded" = "$WT_LISTED_BRANCH" ] \
+    || { WT_UNSAFE="the checked-out branch ${WT_LISTED_BRANCH} is not the recorded one (${recorded})"; return 1; }
+
+  # The -c settings override configuration that hides changes from status. An
+  # override can also hide one (ignoreCase, with an ignore negation that differs
+  # in case), so status is read without them too and every entry of both counts.
+  # Anything on stderr means git may not have seen everything (an unreadable
+  # folder is only a warning, and its files are then not listed).
+  local -a status=(status --porcelain -z --no-renames --untracked-files=all --ignore-submodules=none)
+  if ! git_child -C "$WORKTREE_PATH" -c core.fileMode=true -c core.ignoreCase=false \
+      -c core.fsmonitor=false -c core.untrackedCache=false \
+      -c core.trustctime=true -c core.checkStat=default "${status[@]}" > "$tmp" 2> "$err" || [ -s "$err" ] \
+    || ! git_child -C "$WORKTREE_PATH" "${status[@]}" >> "$tmp" 2> "$err" || [ -s "$err" ]; then
+    WT_UNSAFE="git status failed or warned before the removal: $(head -n 1 "$err")"
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    xy="${entry:0:2}"
+    p="${entry:3}"
+    case "$p" in
+      openspec/changes/workflow-state.md|openspec/changes/*/workflow-state.md) continue ;;
+      openspec/changes/*)
+        persisted="${REPO_ROOT}/.concertino/runs/${id}/evidence/${p}"
+        if [ "$xy" = "??" ] \
+          && [ -f "${WORKTREE_PATH}/${p}" ] && [ ! -L "${WORKTREE_PATH}/${p}" ] \
+          && [ -f "$persisted" ] && [ ! -L "$persisted" ] \
+          && cmp -s -- "${WORKTREE_PATH}/${p}" "$persisted"; then
+          continue
+        fi
+        ;;
+    esac
+    WT_UNSAFE="uncommitted change before the removal: ${xy} ${p}"
+    return 1
+  done < "$tmp" || { WT_UNSAFE="the git status output could not be read"; return 1; }
+
+  # status does not report changes to assume-unchanged (lower-case tag) or
+  # skip-worktree (S) files.
+  git_child -C "$WORKTREE_PATH" ls-files -v -z > "$tmp" 2>/dev/null \
+    || { WT_UNSAFE="git ls-files failed before the removal"; return 1; }
+  rc=0
+  LC_ALL=C grep -z -q '^[a-zS]' "$tmp" || rc=$?
+  case "$rc" in
+    1) ;;
+    0) WT_UNSAFE="files are marked assume-unchanged or skip-worktree"; return 1 ;;
+    *) WT_UNSAFE="the git ls-files output could not be checked"; return 1 ;;
+  esac
+
+  # A submodule's own flags and settings can hide work from the status above,
+  # and an uninitialised one's folder is not looked into at all.
+  git_child -C "$WORKTREE_PATH" ls-files -s -z > "$tmp" 2>/dev/null \
+    || { WT_UNSAFE="the submodules could not be listed"; return 1; }
+  while IFS= read -r -d '' entry; do
+    [[ "$entry" == 160000\ * ]] || continue
+    p="${entry#*$'\t'}"
+    persisted="${WORKTREE_PATH}/${p}"
+    [ -e "$persisted" ] || [ -L "$persisted" ] || continue
+    if [ -L "$persisted" ] || [ ! -d "$persisted" ] \
+      || ! xy="$(find "$persisted" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" || [ -n "$xy" ]; then
+      WT_UNSAFE="a submodule folder is not empty, so work in it could be hidden: ${p}"
+      return 1
+    fi
+  done < "$tmp" || { WT_UNSAFE="the submodule list could not be read"; return 1; }
+
+  # A clean filter decides what status compares, so it can hide any edit.
+  git_child -C "$WORKTREE_PATH" ls-files -z > "$tmp" 2>/dev/null \
+    && git_child -C "$WORKTREE_PATH" check-attr --stdin -z filter < "$tmp" > "$err" 2>/dev/null \
+    || { WT_UNSAFE="the filter attributes could not be read"; return 1; }
+  while IFS= read -r -d '' p && IFS= read -r -d '' entry && IFS= read -r -d '' xy; do
+    case "$xy" in
+      unspecified|unset) ;;
+      *) WT_UNSAFE="a tracked file has a filter attribute, which can hide edits: ${p}"; return 1 ;;
+    esac
+  done < "$err" || { WT_UNSAFE="the filter attributes could not be read"; return 1; }
+  return 0
+}
+
+wt_postcheck() {
+  local tmp rc
+  tmp="$(mktemp)" || { WT_UNSAFE="no temporary file could be created"; return 1; }
+  rc=0
+  _wt_postcheck "$tmp" || rc=1
+  rm -f "$tmp"
+  return "$rc"
+}
+
+_wt_postcheck() {
+  local tmp="$1" real base field mp n=0
+  wt_scan "$tmp" || { WT_UNSAFE="git worktree list failed after the removal"; return 1; }
+  [ "$WT_LISTED" -eq 0 ] || { WT_UNSAFE="git still lists it as a worktree"; return 1; }
+  [ -z "$WT_NESTED" ] || { WT_UNSAFE="another worktree lies beneath it: ${WT_NESTED}"; return 1; }
+
+  if [ -L "$WORKTREE_PATH" ] || [ ! -d "$WORKTREE_PATH" ]; then
+    WT_UNSAFE="the path is not a plain directory"
+    return 1
+  fi
+  real="$(_canon_dir "$WORKTREE_PATH")" && [ "$real" = "$WORKTREE_PATH" ] \
+    || { WT_UNSAFE="the path does not resolve to itself"; return 1; }
+
+  base="${REPO_ROOT}/${CONCERTINO_WORKTREE_BASE:-.concertino/worktrees}"
+  base="$(_canon_dir "$base")" || { WT_UNSAFE="the worktree folder ${base} cannot be entered"; return 1; }
+  case "${REPO_ROOT}/" in
+    "${base%/}/"*) WT_UNSAFE="the worktree folder ${base} holds the main checkout"; return 1 ;;
+    "${WORKTREE_PATH}/"*) WT_UNSAFE="the path holds the main checkout"; return 1 ;;
+  esac
+  case "$WORKTREE_PATH" in
+    "${base%/}"/?*) ;;
+    *) WT_UNSAFE="it does not lie inside the worktree folder ${base}"; return 1 ;;
+  esac
+
+  # `rm -rf` would delete through a mount point.
+  cat /proc/self/mountinfo > "$tmp" 2>/dev/null \
+    || { WT_UNSAFE="/proc/self/mountinfo cannot be read"; return 1; }
+  while read -r _ _ _ _ field _; do
+    n=$((n + 1))
+    printf -v mp '%b' "$field"
+    case "$mp" in
+      "$WORKTREE_PATH"|"$WORKTREE_PATH"/*) WT_UNSAFE="a mount point is at or beneath it: ${mp}"; return 1 ;;
+    esac
+  done < "$tmp"
+  [ "$n" -gt 0 ] || { WT_UNSAFE="/proc/self/mountinfo cannot be read"; return 1; }
+
+  if [ ! -d /proc ] || ! readlink /proc/self/cwd >/dev/null 2>&1; then
+    WT_UNSAFE="process working directories cannot be read from /proc"
+    return 1
+  fi
+  worktree_holders "$WORKTREE_PATH" > "$tmp" \
+    || { WT_UNSAFE="processes working in it could not be looked up"; return 1; }
+  [ ! -s "$tmp" ] || { WT_UNSAFE="a process has its working directory in it: $(head -n 1 "$tmp")"; return 1; }
+  return 0
+}
+
+# remove_worktree: sets WT_OK. A folder that remains does not end the script
+# here: the fast-forward still runs, and the script fails after it.
+remove_worktree() {
+  local errf rc=0 label=FAILED
+  wt_precheck || true
+  errf="$(mktemp)"
+  git_child -C "$REPO_ROOT" worktree remove "$WORKTREE_PATH" --force >/dev/null 2>"$errf" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    wt_remains || label="note: nothing is left on disk, although this failed:"
+    echo "cleanup.sh: ${label} remove worktree: git -C ${REPO_ROOT} worktree remove ${WORKTREE_PATH} --force" >&2
+    sed 's/^/  /' "$errf" >&2
+    if wt_remains && [ -z "$WT_UNSAFE" ] && wt_postcheck; then
+      echo "cleanup.sh: note: removing what is left of the unregistered worktree: ${WORKTREE_PATH}" >&2
+      rm -rf -- "$WORKTREE_PATH" || WT_UNSAFE="rm -rf could not remove everything"
+    fi
+  else
+    WT_UNSAFE="git reported success, so something may have re-created it"
+  fi
+  rm -f "$errf"
+
+  if ! wt_remains; then
+    WT_OK=ok
+    return 0
+  fi
+  WT_OK=fail
+  echo "cleanup.sh: worktree still present after removal: ${WORKTREE_PATH}" >&2
+  echo "  not deleted by this script: ${WT_UNSAFE:-it came back after rm -rf}" >&2
+  errf="$(mktemp)"
+  if wt_scan "$errf" && [ "$WT_LISTED" -eq 0 ]; then
+    echo "  git no longer lists it: check the folder, remove it by hand, then re-run this command" >&2
+  else
+    echo "  git may still list it: resolve what stops 'git worktree remove', then re-run this command" >&2
+  fi
+  rm -f "$errf"
+}
+
 if [ -d "$WORKTREE_PATH" ]; then
   _wt=""
   while IFS= read -r line; do
@@ -640,15 +881,9 @@ if [ -d "$WORKTREE_PATH" ]; then
     esac
   done < <(git_child -C "$REPO_ROOT" worktree list --porcelain)
 
-  run_git "remove worktree" -- git_child -C "$REPO_ROOT" worktree remove "$WORKTREE_PATH" --force >/dev/null
-  # Re-probe IMMEDIATELY — a `worktree remove` that returns 0 but leaves a
-  # non-empty directory behind must still be caught here, driving the exit
-  # code right away rather than merely being reported at the end.
-  if [ -d "$WORKTREE_PATH" ]; then
-    WT_OK=fail
-    fail "worktree still present after removal: $WORKTREE_PATH"
-  fi
-  WT_OK=ok
+  # Probes the path IMMEDIATELY — a `worktree remove` that returns 0 but leaves
+  # a directory behind sets WT_OK=fail just as a failed one does.
+  remove_worktree
 else
   # Already absent — the postcondition this field tracks is already true.
   WT_OK=ok
@@ -686,7 +921,7 @@ git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged
 # mirrors the same "unresolvable → report, don't force" posture the
 # fast-forward step below already uses.
 # ---------------------------------------------------------------------------
-if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
+if [ "$WT_OK" != fail ] && [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
   git_child -C "$REPO_ROOT" fetch --quiet "$BASE_REMOTE" "$BASE_BRANCH" 2>/dev/null || true
   # refs/heads/ so that a tag sharing the name is never what gets compared
   # here, or deleted on the remote below (CON-205).
@@ -1118,6 +1353,12 @@ if [ "$FF_STATUS" = "updated" ]; then
       echo "note: main fast-forwarded — re-render failed or no \`concertino\` found, run \`concertino sync\` manually" >&2
     fi
   fi
+fi
+
+# CON-274: the folder is still there, so the run is not finished: no run.end, no
+# READY line.
+if [ "$WT_OK" = fail ]; then
+  fail "worktree still present after removal: ${WORKTREE_PATH} (run.end not recorded)"
 fi
 
 # run.end is the run's terminal marker — the dashboard defines "terminal" as
