@@ -76,7 +76,8 @@ config change** — it's the single build step.
 What gets written:
 
 - **Claude Code:** `.claude/agents/concertino-{orchestrator,executor,evaluator,skeptic,auditor}.md`
-  and `.claude/commands/concertino-deliver.md`.
+  `.claude/commands/concertino-deliver.md`, and the ticket definition as
+  `.claude/commands/concertino-ticket.md` and `.concertino/ticket.md`.
 - **Codex:** a `<!-- CONCERTINO:BEGIN -->…<!-- CONCERTINO:END -->` block in `AGENTS.md`
   (replaced in place on re-sync, so your other AGENTS.md content is preserved)
   holding the overview, the Iron Laws and an **index** of the five role specs —

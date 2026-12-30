@@ -192,13 +192,18 @@ Under `ticketProvider.kind: "linear"` or `"github"`, this SHALL be filing a new 
 that provider's create action (the Linear create tool named in `core/scripts/lib/linear-tools.cjs` (`CreateIssue`) on Linear, or `gh issue create` on GitHub),
 and a GitHub project SHALL name no Linear tool.
 
-Under `ticketProvider.kind: "local"`, the orchestrator SHALL instead:
-1. Derive `<prefix>` from `$TICKET_ID` by stripping its trailing `-<digits>` (e.g. `CON-91` →
-   `CON`).
+On Claude Code the orchestrator text SHALL name that action and SHALL tell the orchestrator to read
+the rendered ticket definition (`.concertino/ticket.md`) before filing and to follow
+its format and its follow-up rules with `$TICKET_ID` as the origin, instead of restating them. The
+renders for harnesses that get no ticket command keep the filing rules inline.
+
+Under `ticketProvider.kind: "local"`, the filing rules, in the ticket definition or inline, SHALL be:
+1. Derive `<prefix>` from the origin ticket id by stripping its trailing `-<digits>` (e.g. `CON-91`
+   → `CON`).
 2. Run `scripts/concertino/next-ticket-id.sh <tickets-dir> <prefix>` (this project's rendered copy
    of the canonical `core/scripts/next-ticket-id.sh`) to allocate the next free id.
 3. Write the returned `path` with frontmatter `title:` (a short title drawn from `description`) and
-   `state: backlog`, and a body summarizing `description` plus a line linking back to `$TICKET_ID` —
+   `state: backlog`, and a body summarizing `description` plus a line linking back to the origin —
    the same frontmatter shape `tickets/$TICKET_ID.md` already documents (CON-44).
 
 #### Scenario: Standalone under linear/github produces a filed remote ticket, not just a recorded answer

@@ -73,7 +73,7 @@ In your project repo:
 concertino init
 ```
 
-Then in Claude Code: `/concertino-deliver <TICKET_ID>`.
+Then in Claude Code: `/concertino-deliver <TICKET_ID>`. To file a ticket in the format agents deliver from: `/concertino-ticket <description>`.
 
 Prefer a starting profile over the prompts? `concertino init --example=helio` (or `--example=generic`, or `--example=opencode-ollama` to start from an OpenCode + local-Ollama profile, or `--yes` for non-interactive defaults with gate auto-detection).
 

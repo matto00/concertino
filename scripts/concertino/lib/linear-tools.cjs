@@ -15,6 +15,9 @@ const TOOLS = Object.freeze({ read: 'RetrieveEntities', update: 'UpdateIssue', c
 const READ_TOOLS = Object.freeze([TOOLS.read]);
 const WRITE_TOOLS = Object.freeze([TOOLS.update, TOOLS.comment, TOOLS.create]);
 
+// CON-332: the ticket definition names it for the duplicate check. No role is given it.
+const SEARCH_TOOL = 'SearchEntities';
+
 // 'write' is the read tools plus the write tools. A role not listed gets none.
 const ROLE_ACCESS = Object.freeze({ orchestrator: 'write', executor: 'none', evaluator: 'read', skeptic: 'read', auditor: 'read' });
 
@@ -47,6 +50,6 @@ const SAMPLE_SERVERS = [SERVER, 'claude_ai_Linear', '00000000-0000-0000-0000-000
 const SAMPLE_FILING_NAMES = Object.freeze([].concat(...SAMPLE_SERVERS.map((s) => FILING_TOOLS.map((t) => 'mcp__' + s + '__' + t))));
 
 module.exports = {
-  SERVER, TOOLS, READ_TOOLS, WRITE_TOOLS, ROLE_ACCESS, FILING_TOOLS,
+  SERVER, TOOLS, SEARCH_TOOL, READ_TOOLS, WRITE_TOOLS, ROLE_ACCESS, FILING_TOOLS,
   toolName, toolsForRole, filingTool, FILING_MATCHER_SOURCE, SAMPLE_FILING_NAMES,
 };

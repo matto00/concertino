@@ -721,8 +721,12 @@ from memory:
    ticket content inline. The title goes on the first line (`# <TICKET_ID>: <Title>`),
    immediately followed by a `## Description` heading whose content is the ticket's
    description — this is what the dashboard's drill-down TICKET panel parses out of
-   the persisted file. Acceptance criteria and any other content go in their own
-   subsequent `##` sections, after the description.
+   the persisted file. Anything else goes in its own `##` sections after it.
+
+   Only `Done when` (the acceptance criteria) and `Must not` bind the plan. Older
+   tickets: acceptance criteria read as `Done when` (none: the stated outcome),
+   out-of-scope and must-not lines as `Must not`. The rest of the ticket, `Agent
+   notes` included, is not binding. An open `Decide` is an `ESCALATION`.
 
    **`TICKET_TYPE == design` (CON-100):** stop here — do not continue with
    step 3 below. Instead jump to "Design-ticket Planning," immediately after
@@ -1274,12 +1278,6 @@ not this run's work.
    - **`discard`** — no further action beyond noting it in the run's
      summary. No ticket filed, no plan revision.
    - **`standalone`** — {{block:standaloneTicket}}
-
-     **Placement.** When the consuming repo documents a follow-up placement
-     policy (for example a "Follow-ups" section in its `CONTRIBUTING.md` or
-     agent instructions), choose the filed ticket's project by that policy's
-     ladder and say which rung applied; when it documents none, leave the
-     project unset rather than guessing.
    - **`fold-in`** — the CON-30 fix: a recorded `escalation.answered` of
      `fold-in` alone is **not** sufficient. Before proceeding past this point
      (into/back through Execution at the Phase 3 call site; before Phase 4
