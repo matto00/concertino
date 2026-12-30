@@ -487,8 +487,7 @@ Never let telemetry block delivery: if a call fails, continue.
    covers ambiguity present *at drafting time* — a ticket that was never
    well-specified. This step covers a well-drafted ticket that has since
    become *untrue* — facts changed after filing. Adjacent, never merged.
-3. **Derive a branch name:** `[feature|task|bug]/[3-5-word-description]/[ticket-id]`
-   (`feature/` net-new behavior; `task/` tests/tooling/infra; `bug/` regressions).
+{{block:branchNaming}}
 4. **Create the worktree** by calling the canonical script (do not hand-roll
    `git worktree` / env-copy / port math — the script is the source of truth),
    passing `SPEED` (or `default` if unset) as the third argument and any
