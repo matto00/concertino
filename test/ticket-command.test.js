@@ -137,6 +137,27 @@ test('each provider names only its own way to file', () => {
   for (const t of [github, local]) assert.doesNotMatch(t, /mcp__|CreateIssue|isRelatedTo|Linear/);
 });
 
+test('free text in a shell command has its rule: search words and label names', () => {
+  const quote = "`'\\''`";
+  for (const [name, dir] of Object.entries(RENDERS)) {
+    const t = rd(dir, REFERENCE);
+    if (name.startsWith('github')) {
+      const search = t.split('\n').find((l) => l.includes("gh issue list --search '<words>'"));
+      assert.match(search, /only letters, digits, spaces and hyphens, everything else left out/, name);
+      assert.ok(t.includes("`--label '<name>'` for each label"), name);
+      assert.ok(t.includes('inside the title or a label name as ' + quote), name);
+      assert.doesNotMatch(t, /label "<name>"/, name);
+    }
+    if (name.endsWith('+policy')) {
+      const step = t.split('\n').find((l) => l.includes('follow-up-policy.cjs labels priority='));
+      assert.ok(step.includes("labels='<JSON array of the other labels>'"), name);
+      assert.ok(step.includes('inside a label name as ' + quote), name);
+    }
+  }
+  const correction = rd(RENDERS['github+policy'], REFERENCE);
+  for (const needle of ["--add-label '<name>'", "--remove-label '<name>'"]) assert.ok(correction.includes(needle), needle);
+});
+
 test('the follow-up label is named when set and none is invented when unset', () => {
   assert.ok(rd(RENDERS['linear+label'], REFERENCE).includes('labels: [{"name": "Follow-up"}]'));
   assert.ok(rd(RENDERS['github+label'], REFERENCE).includes("--label 'Follow-up'"));
