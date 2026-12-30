@@ -6,13 +6,13 @@ WORKTREE_PATH: .concertino/worktrees/feature/fleet-pane-up-next/CON-337
 BRANCH: feature/fleet-pane-up-next/CON-337
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Delivery
 EXECUTOR_RUNS: 2
 EVAL_CYCLES: 0
 DEV_PORT: 5584
 BACKEND_PORT: 8491
 LAST_EVAL_VERDICT: PASS
-LAST_EVAL_REPORT: openspec/changes/fleet-pane-up-next/evaluation-1.md
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-30-fleet-pane-up-next/evaluation-2.md
 SKEPTIC_CYCLE: 0
 LAST_SKEPTIC_VERDICT: CONFIRM
 AGENT_MERGE: true
@@ -29,5 +29,5 @@ SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 2
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 3
