@@ -12,7 +12,7 @@ EVAL_CYCLES: 0
 DEV_PORT: 5584
 BACKEND_PORT: 8491
 LAST_EVAL_VERDICT: PASS
-LAST_EVAL_REPORT: openspec/changes/archive/2026-12-30-fleet-pane-up-next/evaluation-2.md
+LAST_EVAL_REPORT: openspec/changes/archive/2026-12-30-fleet-pane-up-next/evaluation-3.md
 SKEPTIC_CYCLE: 0
 LAST_SKEPTIC_VERDICT: CONFIRM
 AGENT_MERGE: true
@@ -29,5 +29,5 @@ SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 3
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 4
