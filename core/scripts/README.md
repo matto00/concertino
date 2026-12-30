@@ -174,7 +174,8 @@ file — so they stay generic and the config is the single source of truth.
   (exit 0), or one `FAIL ...` line per missing or refused gate (exit 1, every
   gate named in one run), or `STALE <role> ...` (exit 4, the reviewed code moved
   since; the evaluator and final verdicts must cover the code being shipped, the
-  comparison of CON-166, planning files under `ARCHIVE_PREFIX` ignored). Exit 1
+  comparison of CON-166, planning files under `ARCHIVE_PREFIX` ignored except spec deltas and binding
+  specs, CON-329, `lib/spec-review.cjs`). Exit 1
   wins over 4. An owner's recorded `escalation.answered` of
   `proceed-to-execution` after the latest design-gate verdict, or
   `proceed-to-delivery` after the latest final-gate verdict, clears that gate

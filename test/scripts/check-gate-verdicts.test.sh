@@ -856,6 +856,24 @@ for name in 'é.txt' 'q"uote.txt' $'new\nline.txt' 'br[1].txt' ':colon.txt' 'bac
   check "Q1 [$shown] the change is stale" "$RC" "4"
 done
 
+echo "CON-329: spec material under the planning root is reviewed source"
+fresh_run start
+mkdir -p "$WT/openspec/changes/x/specs/cap"
+printf '## ADDED Requirements\n\n### Requirement: A\nThe tool SHALL a.\n' > "$WT/openspec/changes/x/specs/cap/spec.md"
+git -C "$WT" add openspec
+git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -m "plan"
+HEAD="$(git -C "$WT" rev-parse HEAD)"
+gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
+run_gv
+check "P0 control: the reviewed commit passes" "$RC" "0"
+printf 'The tool SHALL also b.\n' >> "$WT/openspec/changes/x/specs/cap/spec.md"
+git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -am "edit the delta after the review"
+run_gv
+check "P1 a delta edited after the final review: exit 4" "$RC" "4"
+has "P1.1 names the file" "$ERR" "changed=openspec/changes/x/specs/cap/spec.md"
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]
