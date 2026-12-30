@@ -1,0 +1,35 @@
+# Workflow State — CON-359
+
+TICKET_ID: CON-359
+CHANGE_NAME: merge-checks-see-submodules
+WORKTREE_PATH: .concertino/worktrees/bug/merge-checks-see-submodules/CON-359
+BRANCH: bug/merge-checks-see-submodules/CON-359
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+EXECUTOR_RUNS: 3
+EVAL_CYCLES: 0
+DEV_PORT: 5606
+BACKEND_PORT: 8513
+EXECUTOR_AGENT_ID: adc10b29e548af6ac
+EVALUATOR_AGENT_ID: —
+LAST_EVAL_VERDICT: —
+LAST_EVAL_REPORT: —
+SKEPTIC_CYCLE: 1
+LAST_SKEPTIC_VERDICT: REFUTE
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 3
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 4

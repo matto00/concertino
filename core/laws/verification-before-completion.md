@@ -45,7 +45,7 @@ the LIVE-resolved review base (CON-152 — never a hand-typed
 ```bash
 BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
   || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-git diff --name-only "$BASE_SHA"...HEAD
+git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
 ```
 
 (fields from `workflow-state.md`; the script falls back to its own config

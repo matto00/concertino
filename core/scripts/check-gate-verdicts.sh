@@ -247,15 +247,15 @@ stale_check() {
   if [ "$IS_STACK" = yes ]; then
     commits="$(git_child -C "$WORKTREE_PATH" rev-list "${ranges[0]}" 2>/dev/null)" || rc_r=1
     for c in $commits; do
-      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only "$c" >> "$LIST_FILE" 2>/dev/null || rc_r=1
+      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only --ignore-submodules=none "$c" >> "$LIST_FILE" 2>/dev/null || rc_r=1
     done
     commits="$(git_child -C "$WORKTREE_PATH" rev-list "${ranges[1]}" 2>/dev/null)" || rc_h=1
     for c in $commits; do
-      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only "$c" >> "$LIST_FILE" 2>/dev/null || rc_h=1
+      git_child -C "$WORKTREE_PATH" diff-tree -r -z --no-renames --no-commit-id --name-only --ignore-submodules=none "$c" >> "$LIST_FILE" 2>/dev/null || rc_h=1
     done
   else
-    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "$mb_r" "$reviewed" >> "$LIST_FILE" 2>/dev/null || rc_r=1
-    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "$mb_h" "$HEAD_SHA" >> "$LIST_FILE" 2>/dev/null || rc_h=1
+    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only --ignore-submodules=none "$mb_r" "$reviewed" >> "$LIST_FILE" 2>/dev/null || rc_r=1
+    git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only --ignore-submodules=none "$mb_h" "$HEAD_SHA" >> "$LIST_FILE" 2>/dev/null || rc_h=1
   fi
   if [ "$rc_r" -ne 0 ]; then
     STALE=1
@@ -279,7 +279,7 @@ stale_check() {
   [ "${#patharr[@]}" -eq 0 ] && return
   # A list too long for one command makes it fail, which refuses.
   local diff_out
-  diff_out="$(git_child -C "$WORKTREE_PATH" diff --name-only --no-renames "$reviewed" "$HEAD_SHA" -- "${patharr[@]}" ":(exclude)${ARCHIVE_PREFIX}/*" 2>&1)"; rc=$?
+  diff_out="$(git_child -C "$WORKTREE_PATH" diff --name-only --no-renames --ignore-submodules=none "$reviewed" "$HEAD_SHA" -- "${patharr[@]}" ":(exclude)${ARCHIVE_PREFIX}/*" 2>&1)"; rc=$?
   if [ $rc -ne 0 ]; then
     STALE=1
     echo "STALE ${role} could not diff reviewed against head over the branch's own paths (git error)" >&2

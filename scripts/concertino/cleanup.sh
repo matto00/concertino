@@ -690,7 +690,7 @@ if [ -n "$BRANCH" ] && [ "$BRANCH" != "$BASE_BRANCH" ]; then
   git_child -C "$REPO_ROOT" fetch --quiet "$BASE_REMOTE" "$BASE_BRANCH" 2>/dev/null || true
   # refs/heads/ so that a tag sharing the name is never what gets compared
   # here, or deleted on the remote below (CON-205).
-  if DIFF="$(git_child -C "$REPO_ROOT" diff "${BASE_REMOTE}/${BASE_BRANCH}" "refs/heads/${BRANCH}" 2>/dev/null)"; then
+  if DIFF="$(git_child -C "$REPO_ROOT" diff --ignore-submodules=none "${BASE_REMOTE}/${BASE_BRANCH}" "refs/heads/${BRANCH}" 2>/dev/null)"; then
     DIFF_OK=1
   else
     DIFF_OK=0
