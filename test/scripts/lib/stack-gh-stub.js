@@ -64,7 +64,7 @@ function headOf(pr) {
 // One workflow run with one check on a head.
 function addRun(sha) {
   const id = ++state.run;
-  (state.runs[sha] = state.runs[sha] || []).push({ id, workflow_id: 1, name: 'CI', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: sha, created_at: now() });
+  (state.runs[sha] = state.runs[sha] || []).push({ id, workflow_id: 1, name: 'CI', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: sha, run_attempt: 1, created_at: now() });
   (state.checks[sha] = state.checks[sha] || []).push({ __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/' + id + '/job/1' });
 }
 

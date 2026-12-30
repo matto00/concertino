@@ -116,6 +116,29 @@ Every PR is judged as a single ticket's would be. It must be `CLEAN` and
 made again just before the merge request. A state that is unknown to the
 script, or a missing answer, refuses.
 
+### When a newer CI run replaces an older one
+
+One difference from a single ticket: linking a stack starts new CI runs on an
+unchanged head. A run is older when a run with a higher id, of the same
+workflow, head and event, ran at least one check.
+
+- An older run's successful, skipped and neutral checks are ignored. An older
+  success never stands in for a check that a newer light run skipped.
+- An older failed, cancelled or running check is ignored only when the same
+  check ran again: a newer run has a check of that name, as often as the older
+  run had it, none of them skipped or neutral. A cancelled older run gets no
+  exception.
+- A check without a name is never ignored. Nor is a failed, cancelled or running
+  check of a run that was re-run (more than one attempt).
+- An older run still in progress is waited for. One that ended badly without
+  running any check counts, unless it was cancelled and never re-run.
+
+When a stack is refused for a check of an older run, the message names it.
+Re-run that job or run in GitHub until it passes. That is not always enough: the
+success of an older run is still ignored, so a required check that the newer run
+skipped is then "not reported yet". It needs a new head (a fix or a moved base,
+then `stack.sh rebuild`), or a newer run that really runs it.
+
 A stack is one commit per ticket, each with one parent. A merge commit on the
 stack's branch is refused.
 
@@ -439,9 +462,14 @@ open until the first real stack:
   With rulesets the state may differ.
 - **A cancelled older `ci-complete`.** Linking starts new runs. An older run
   that was cancelled leaves a failed `ci-complete` on the same commit. Our check
-  ignores it. Whether GitHub's required check does too is unknown. If GitHub
-  refuses the merge for this, nothing lands. Re-run the cancelled run in the
-  web page; that replaces the result.
+  ignores it when the newer run ran `ci-complete` again. Whether GitHub's
+  required check does too is unknown. If GitHub refuses the merge for this,
+  nothing lands. Re-run the cancelled run in the web page; that replaces the
+  result.
+- **Cancelled test jobs on a lower PR.** If a run cancelled by linking leaves a
+  test job `cancelled` that the lower PR's light run only skips, our check
+  refuses that PR. Re-running the cancelled run in the web page may clear it.
+  Neither the case nor the re-run was tried.
 - **Documented, not seen.** GitHub's REST API description
   (`github/rest-api-description`) documents the event fields used in the
   conditions above (`pull_request.stack.position` and `.size`), and the answer to
@@ -464,7 +492,9 @@ open until the first real stack:
      know why;
    - the lower PR's `ci-complete` succeeded with the test jobs skipped;
    - the top PR has `ci-full`;
-   - no `ci-complete` on either head is `failure` from a cancelled run.
+   - no `ci-complete` on either head is `failure` from a cancelled run;
+   - no job on the lower PR is left `cancelled` that its light run skipped (our
+     check refuses that).
 6. Let it merge. If GitHub refuses, note the exact message. Nothing has landed.
 7. Check that the base has one commit per ticket, and that the base's own CI
    run is green.
