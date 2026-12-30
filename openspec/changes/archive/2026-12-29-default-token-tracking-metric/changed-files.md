@@ -28,6 +28,13 @@
 
 - `lib/cli/claude-settings.js`, `lib/config.js`: one import line and one export line, both sides' names kept.
 
+## Stack handling (evaluation-6.md)
+
+- `openspec/specs/token-metrics/spec.md` — a stack run is not a ticket; a stacked ticket is unknown
+- `openspec/changes/archive/2026-12-29-default-token-tracking-metric/design.md` — D9
+- `lib/token-metrics.js`, `lib/cli/report-tokens.js`, `test/token-metrics.test.js`, `docs/config-reference.md` — the same rule, its report line and tests
+- `core/scripts/lib/usage.cjs`, `scripts/concertino/lib/usage.cjs`, `test/usage-record.test.js` — a stack's orchestrator stays booked to its stack
+
 ## Probe (task 2.3)
 
 A throwaway project synced with no `costTracking` key; `claude -p` with a small model ran a delivery command that spawned a sub-agent, resumed it, and marked the ticket delivered, then one more typed prompt in the same session.

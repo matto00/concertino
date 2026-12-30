@@ -844,6 +844,22 @@ many such agents there are and which tickets they made unknown. This errs
 towards unknown: a role agent you start by hand, or one lost by a parallel
 run, does the same to every ticket running at that time.
 
+### PR stacks
+
+A [stack](ticket-stacks.md) is reviewed once, under its own `STACK-<n>` run.
+That run is not a ticket: it is in no ticket count or average, and `report
+tokens` shows its usage on its own line. The usage is not shared among the
+members, so a ticket that landed through a stack is **unknown**, with the stack
+named. A ticket that was offered to a stack and then delivered alone is judged
+on its own records once its own final gate has passed after the last offer;
+without that it is unknown, because a landing that was never recorded looks
+the same.
+
+The stack's orchestrator gets no `TICKET_ID`. With the `STACK` input in its
+prompt it takes the first `STACK-<n>` its own calls or paths name, members
+named beside it or not, so one that rebuilds under a new number stays on the
+first.
+
 ### Limits
 
 - Claude Code only. Codex and OpenCode runs have no usage records.

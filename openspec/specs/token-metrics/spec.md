@@ -5,6 +5,17 @@ Defines tokens per merged ticket, by role and speed: which tickets count, when a
 
 ## Requirements
 
+### Requirement: A PR stack run is not a ticket, and a stacked ticket is unknown
+A run whose id is `STACK-<n>` and whose last `run.start` names `stack=` members SHALL NOT be counted as a ticket. Its usage SHALL be reported on its own and SHALL NOT be shared among its members. A ticket with a `stack.landed` record SHALL be unknown, naming the stack. A ticket with a `stack.offer` and no such record SHALL be unknown unless its own final gate passed after the last offer.
+
+#### Scenario: A landed stack
+- **WHEN** two members landed through `STACK-1` and were cleaned up with it
+- **THEN** both are unknown, `STACK-1` is in no ticket count, and the report shows its usage on its own line
+
+#### Scenario: A ticket that left a stack
+- **WHEN** a ticket offered to a closed stack then passes its own final gate and is delivered
+- **THEN** it is judged on its own records
+
 ### Requirement: An unattributed role agent is visible
 A `concertino-<role>` sub-agent whose ticket cannot be found SHALL leave a trace of ids, counts and times only. The report SHALL state how many such agents exist, and a ticket whose run span overlaps one SHALL be unknown unless that agent was later attributed.
 

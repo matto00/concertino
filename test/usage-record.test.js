@@ -375,6 +375,27 @@ test('a later firing that attributes the agent clears its trace; other agents le
   assert.ok(!fs.existsSync(path.join(other, '.concertino', 'usage-unattributed.jsonl')));
 });
 
+test('a stack orchestrator stays booked to its stack when it names its members', () => {
+  const dir = repo(['CON-1', 'CON-2', 'STACK-1', 'STACK-2']);
+  const inStack = (n) => bash(`git -C .concertino/worktrees/stack/STACK-${n}/work log`);
+  const p = writeTranscript(dir, 'a.jsonl', [resumePrompt('STACK=CON-1,CON-2. Deliver it.'), msg('a', [1, 0, 0, 1], { block: inStack(1) })]);
+  fire(dir, sub(p, 'concertino-orchestrator'));
+  append(p, [
+    msg('b', [2, 0, 0, 2], { block: bash('scripts/concertino/cleanup.sh --phase4 /r/.concertino/worktrees/feature/a/CON-1 1 2 CON-1') }),
+    msg('c', [4, 0, 0, 4], { block: inStack(2) }),
+  ]);
+  fire(dir, sub(p, 'concertino-orchestrator'));
+  assert.deepEqual(totals(dir, 'STACK-1'), [7, 0, 0, 7]);
+  assert.equal(events(dir, 'CON-1').length + events(dir, 'STACK-2').length, 0);
+  assert.ok(!fs.existsSync(path.join(dir, '.concertino', 'usage-unattributed.jsonl')));
+});
+
+test('a stack reviewer is booked to the stack by its TICKET_ID', () => {
+  const dir = repo(['STACK-1']);
+  fire(dir, sub(writeTranscript(dir, 'a.jsonl', [prompt('TICKET_ID=STACK-1, STACK=CON-1,CON-2'), msg('a', [1, 0, 0, 1])]), 'concertino-evaluator'));
+  assert.deepEqual(events(dir, 'STACK-1').map((e) => e.role), ['evaluator']);
+});
+
 test('usage from before the run directory exists is picked up later', () => {
   const dir = repo([]);
   fs.mkdirSync(path.join(dir, '.concertino', 'runs'), { recursive: true });

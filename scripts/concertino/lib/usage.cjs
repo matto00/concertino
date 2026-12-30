@@ -32,6 +32,8 @@ const SETUP_RE = new RegExp('setup-worktree\\.sh["\']?[ \\t]+["\']?(' + TICKET +
 const COMMAND_RE = /<command-name>\/?concertino-(?:deliver|address-failure)<\/command-name>/;
 const EMIT_TICKET_RE = new RegExp('emit-event\\.sh["\']?[ \\t]+[^\\n;&|]*?(?<![A-Za-z0-9_])ticket=["\']?(' + TICKET + ')(?![A-Za-z0-9_-])', 'g');
 const PATH_RE = /[^\s"'`()<>=,;]*\/[^\s"'`()<>=,;]*/g;
+const STACK_INPUT_RE = /(?<![A-Za-z0-9_])STACK[`*"']*[ \t]*[=:]/;
+const STACK_ID_RE = /^STACK-[0-9]+$/;
 
 const LOCK_STALE_MS = 30000;
 const LOCK_WAIT_MS = 45000;
@@ -161,28 +163,34 @@ function segmentTracker(runsDir, hasRun = (ticket) => fs.existsSync(path.join(ru
 // What else a role agent says about its own ticket: `ticket=` on its
 // emit-event.sh calls, and the worktree or workflow-state.md paths in its
 // prompt and tool calls. Prose mentions do not count, and naming several
-// tickets (of those with a run directory) names none.
+// tickets (of those with a run directory) names none. A PR stack's
+// orchestrator (CON-323, given the STACK input) names its members too: it takes
+// the first stack it named, which a longer transcript cannot change.
 function ticketFromOwnEvidence(entries, hasRun) {
   const first = entries.find((l) => l.entry.type === 'user');
-  const texts = first ? [textOf(first.entry)] : [];
+  const prompt = first ? textOf(first.entry) : '';
   const named = new Set();
+  const scan = (text) => {
+    for (const found of text.match(PATH_RE) || []) {
+      const file = found.replace(/[.:]+$/, '');
+      if (!/worktrees\/|workflow-state\.md$/.test(file)) continue;
+      for (const part of file.split('/')) if (TICKET_RE.test(part)) named.add(part);
+    }
+  };
+  scan(prompt);
   for (const { entry } of entries) {
     const content = entry.type === 'assistant' && entry.message && entry.message.content;
     for (const block of Array.isArray(content) ? content : []) {
       if (!block || block.type !== 'tool_use' || !block.input) continue;
       const command = String(block.input.command || '').replace(/\\\n/g, ' ');
       for (const m of command.matchAll(EMIT_TICKET_RE)) named.add(m[1]);
-      texts.push(command, String(block.input.file_path || ''));
-    }
-  }
-  for (const text of texts) {
-    for (const found of text.match(PATH_RE) || []) {
-      const file = found.replace(/[.:]+$/, '');
-      if (!/worktrees\/|workflow-state\.md$/.test(file)) continue;
-      for (const part of file.split('/')) if (TICKET_RE.test(part)) named.add(part);
+      scan(command);
+      scan(String(block.input.file_path || ''));
     }
   }
   const tickets = [...named].filter(hasRun);
+  const stack = STACK_INPUT_RE.test(prompt) && tickets.find((t) => STACK_ID_RE.test(t));
+  if (stack) return stack;
   return tickets.length === 1 ? tickets[0] : null;
 }
 
