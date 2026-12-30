@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const F = require('./support/form-answers');
+const { answerForm } = require('./support/verified-answer');
 const store = require('../lib/ui/store');
 const E = require('../lib/ui/escalations');
 const { reduce } = require('../lib/ui/reducer');
@@ -14,6 +15,10 @@ const { judge } = require('../core/scripts/lib/gate-verdicts.cjs');
 
 // CON-335 design decision 1: a form record closes nothing and passes no gate.
 // One test per reader of the log that closes or clears on escalation.answered.
+
+// judge() runs in this process, so verify() reads the test's own config folder.
+const CONFIG = F.ENV.CLAUDE_CONFIG_DIR;
+process.env.CLAUDE_CONFIG_DIR = CONFIG;
 
 const GATES = {
   'proceed-to-execution': { id: 'design', role: 'skeptic', gate: 'design', ok: 'CONFIRM', answer: 'proceed-to-execution' },
@@ -35,17 +40,19 @@ function recorded(token = 'proceed-to-delivery') {
 const runOf = (root) => reduce(store.readAll(root), new Map(), Date.now()).find((r) => r.ticket === 'CON-1');
 
 for (const token of Object.keys(GATES)) {
-  test('gate-verdicts: ' + token + ' recorded by the hook does not pass the gate; concertino answer then does', () => {
+  test('gate-verdicts: ' + token + ' recorded by the hook does not pass the gate without a transcript, nor after'
+    + ' concertino answer', () => {
     const { root, id } = recorded(token);
     const g = GATES[token];
-    const verdict = () => judge(F.events(root, 'CON-1'), [], g).split('|')[2];
+    const run = { root, ticket: 'CON-1' };
+    const verdict = () => judge(F.events(root, 'CON-1'), [], g, run).split('|')[2];
     assert.strictEqual(verdict(), 'fail');
-    // The skip itself, on a record that did carry an answer.
-    const faked = F.events(root, 'CON-1').map((e) => (e.answer_source === 'form-hook' ? Object.assign({}, e, { answer: token }) : e));
-    assert.strictEqual(judge(faked, [], g).split('|')[2], 'fail');
     const r = F.cli(root, ['answer', 'CON-1', token, '--escalation-id', id]);
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert.strictEqual(verdict(), 'override');
+    assert.strictEqual(verdict(), 'fail');
+    // Positive control: a verified form answer about a later question clears it.
+    answerForm(root, 'CON-1', { options: [token, 'halt'], config: CONFIG });
+    assert.strictEqual(judge(F.events(root, 'CON-1'), [], g, run).split('|')[2], 'override');
   });
 }
 

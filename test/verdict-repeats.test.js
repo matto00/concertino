@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { mkTmpDir } = require('./support/tmp');
+const { answerForm } = require('./support/verified-answer');
 const R = require('../core/scripts/lib/verdict-repeats.cjs');
 const { judge, GATES } = require('../core/scripts/lib/gate-verdicts.cjs');
 const { metricsFor } = require('../lib/ui/screens/fleet');
@@ -76,17 +77,33 @@ function fixture() {
   return { dir, dirs: [fs.realpathSync(run)], report: path.join(fs.realpathSync(run), 'skeptic-1.md') };
 }
 const FINAL = GATES.find((g) => g.id === 'final');
-const answered = (t, answer) => ({ t, kind: 'escalation.answered', answer });
 
 test('judge: REFUTE, the owner override, then a late retry of that REFUTE keeps the override', () => {
   const f = fixture();
   try {
     const refute = { verdict: 'REFUTE', ref: f.report };
-    const evs = [start(1), v(1000, refute), answered(3000, 'proceed-to-delivery'), v(6000, refute)];
-    const line = judge(evs, f.dirs, FINAL);
-    assert.match(line, /^GATE\|final\|override\|REFUTE\|/);
-    // the same log with the repeat removed answers the same
-    assert.strictEqual(line, judge(evs.slice(0, 3), f.dirs, FINAL));
+    // CON-339: the override is a verified form answer, so the log is on disk.
+    const run = path.join(f.dir, '.concertino', 'runs', 'CON-1');
+    fs.mkdirSync(run, { recursive: true });
+    const log = path.join(run, 'events.jsonl');
+    const read = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    fs.writeFileSync(log, [start(1), v(1000, refute)].map((e) => JSON.stringify(e) + '\n').join(''));
+    const config = path.join(f.dir, 'claude');
+    answerForm(f.dir, 'CON-1', { options: ['proceed-to-delivery', 'halt'], config, at: 3000 });
+    fs.appendFileSync(log, JSON.stringify(v(6000, refute)) + '\n');
+    const evs = read();
+    const own = { root: f.dir, ticket: 'CON-1' };
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = config;
+    try {
+      const line = judge(evs, f.dirs, FINAL, own);
+      assert.match(line, /^GATE\|final\|override\|REFUTE\|/);
+      // the same log with the repeat removed answers the same
+      assert.strictEqual(line, judge(evs.slice(0, 3), f.dirs, FINAL, own));
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = before;
+    }
   } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
 });
 

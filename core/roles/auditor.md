@@ -113,9 +113,10 @@ below), **this run's own gates passed** (CON-185: judged by
 check share: from the run's last `run.start` on, the latest verdict of each
 gate is a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate
 skeptic `CONFIRM`, each with a report that exists, and the last two cover the
-code being merged; a human's recorded `proceed-to-execution` or
-`proceed-to-delivery` answer clears a refused design or final gate, never a
-gate that did not run and never the evaluator (an answer with
+code being merged; only the owner's verified form answer
+(`proceed-to-execution`, `proceed-past-evaluation` or `proceed-to-delivery`,
+checked against Claude Code's transcript by the script) clears a refused gate,
+never a gate that did not run, and no `escalation.answered` line does (one with
 `answer_source=driver` is the driver session's ruling, not the owner's: it
 clears nothing, and your report names it as a driver ruling); every gate that is missing is
 named in one run, as a `FAIL` line such as `skeptic gate not confirmed (latest

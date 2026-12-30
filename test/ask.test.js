@@ -27,19 +27,20 @@ test('ask prints the exact form input and registers it', () => {
   assert.deepStrictEqual(Object.keys(out), ['questions', 'metadata']);
   assert.deepStrictEqual(out.metadata, { source: 'concertino:' + root });
   const [question] = out.questions;
-  assert.match(question.question, /^Which way\? \[CON-1 [0-9a-f]{6}\]$/);
+  assert.match(question.question, /^Which way\? \[CON-1 [0-9a-f]{12}\]$/);
   assert.deepStrictEqual(Object.assign({}, question, { question: '' }), {
     question: '',
     header: 'CON-1',
     options: [
-      { label: 'Ship it', description: require('../lib/ask/policy.json').gatePassing['proceed-to-delivery'].description },
+      { label: 'Ship it', description: require('../core/scripts/lib/answer-policy.json').gatePassing['proceed-to-delivery'].description },
       { label: 'Stop', description: 'The run stops here.' },
     ],
     multiSelect: false,
   });
   const reg = JSON.parse(fs.readFileSync(path.join(asksDir(root), id + '.json'), 'utf8'));
-  assert.deepStrictEqual(reg.parts, [{ question, map: { 'Ship it': 'proceed-to-delivery', Stop: 'halt' } }]);
-  assert.strictEqual(reg.headSha, F.git(path.join(root, '.concertino', 'worktrees', 'CON-1'), 'rev-parse', 'HEAD'));
+  const head = F.git(path.join(root, '.concertino', 'worktrees', 'CON-1'), 'rev-parse', 'HEAD');
+  assert.deepStrictEqual(reg.parts, [{ index: 0, headSha: head, question, map: { 'Ship it': 'proceed-to-delivery', Stop: 'halt' } }]);
+  assert.strictEqual(reg.headSha, head);
 });
 
 test('an option without --means gets the neutral description', () => {
@@ -86,7 +87,7 @@ test('sub-questions take one group each, in order; more than four are refused', 
   refused(root, two, group(1), /2 question\(s\)/);
   const out = F.ask(root, two, [...group(1), ...group(2)]);
   assert.strictEqual(out.questions.length, 2);
-  assert.notStrictEqual(out.questions[0].question.slice(-8), out.questions[1].question.slice(-8));
+  assert.notStrictEqual(out.questions[0].question.slice(-14), out.questions[1].question.slice(-14));
   fs.rmSync(asksDir(root), { recursive: true });
   const five = F.escalate(root, 'CON-2', { subs: [1, 2, 3, 4, 5].map(sub) });
   refused(root, five, [1, 2, 3, 4, 5].flatMap(group), /the form holds 4/);
@@ -117,13 +118,15 @@ test('the same text and options cannot come to mean other options', () => {
   const id = F.escalate(root, 'CON-1', { options: 'a,b' });
   const form = (x, y, wording = 'Which way?') => ['--question', wording, '--option', 'One=' + x, '--means', 'm1',
     '--option', 'Two=' + y, '--means', 'm2'];
-  F.ask(root, id, form('a', 'b'));
-  F.ask(root, id, form('a', 'b'));
-  const remap = () => F.cli(root, ['ask', id, ...form('b', 'a')]);
-  assert.match(remap().stderr, /another label-to-option/);
-  // Still refused after an ask with other wording in between.
+  const text = (x, y) => F.ask(root, id, form(x, y)).questions[0].question;
+  const first = text('a', 'b');
+  assert.strictEqual(text('a', 'b'), first);
+  // The question's code is over the mapping, so a remap has another text.
+  assert.notStrictEqual(text('b', 'a'), first);
+  // Every earlier wording stays registered, so an answer to it still verifies.
   F.ask(root, id, form('a', 'b', 'And now?'));
-  assert.strictEqual(remap().status, 1);
+  const reg = JSON.parse(fs.readFileSync(path.join(asksDir(root), id + '.json'), 'utf8'));
+  assert.ok(reg.history.some((p) => p.question.question === first));
 });
 
 test('ask refuses a rendered copy that predates form records, in the checkout or the worktree', () => {

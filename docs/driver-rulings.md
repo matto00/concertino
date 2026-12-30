@@ -12,14 +12,14 @@ recorded, 1 refused, 2 already answered. Every refusal records nothing.
 
 ## What the driver may rule
 
-`lib/ask/policy.json` decides, by the exact set of options the escalation offers. Anything it does not list is the
-owner's.
+`core/scripts/lib/answer-policy.json` decides, by the exact set of options the escalation offers. Anything it does not
+list is the owner's.
 
 | Options offered | The driver may choose |
 | --- | --- |
 | `fold-in`, `standalone`, `discard` | any of the three |
 | `proceed-to-execution`, `extend-design-gate`, `halt` | `extend-design-gate`, once |
-| `extend-evaluator-gate`, `halt` | `extend-evaluator-gate`, once |
+| `proceed-past-evaluation`, `extend-evaluator-gate`, `halt` | `extend-evaluator-gate`, once |
 | `proceed-to-delivery`, `extend-final-gate`, `halt` | `extend-final-gate`, once |
 
 "Once" is per gate per run: after any answer to a question offering that extra round, by anyone, the next one is the
@@ -30,7 +30,8 @@ answered in a form, and a split between two final reviewers (it offers `proceed-
 `halt`, which matches no rule). A split answered `rework-after-split` does not count as the final gate's extra round, so
 a later final-gate budget escalation in the same run can still get the driver's one round.
 
-A driver ruling clears no gate.
+A driver ruling clears no gate. Only the owner's verified form answer does (docs/form-answers.md), and `concertino
+verify` exits 10, not 0, for a ruling.
 
 ## Stack runs
 

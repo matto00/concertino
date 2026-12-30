@@ -1,7 +1,7 @@
 # form-answer-record Specification
 
 ## Purpose
-Records the owner's answer to an escalation form by a plugin hook, beside the current answer paths and without clearing any gate.
+Records the owner's answer to an escalation form by a plugin hook, beside the current answer paths. A record clears no gate by itself; it counts only once it is verified against the session transcript.
 
 ## Requirements
 

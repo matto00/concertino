@@ -25,10 +25,17 @@ set -uo pipefail
 #   evaluator      role=evaluator             PASS
 #   final gate     role=skeptic gate=final    CONFIRM
 # each with a `ref` naming a non-empty file inside the run's own record
-# (lib/gate-verdicts.cjs). A verdict without one counts as none. A human's
-# recorded answer after the latest verdict of the design gate
-# (`proceed-to-execution`) or the final gate (`proceed-to-delivery`) clears
-# that gate, never a gate with no verdict, and the evaluator has no override.
+# (lib/gate-verdicts.cjs). A verdict without one counts as none.
+#
+# A refused gate is cleared only by the owner's form answer (CON-339), verified
+# against Claude Code's transcript on every run of this script: the design gate
+# by `proceed-to-execution`, the evaluator by `proceed-past-evaluation`, the
+# final gate by `proceed-to-delivery`, for the latest question offering that
+# option after the verdict. No log line, `answer_source` or saved result counts,
+# and a gate with no verdict is never cleared. For the evaluator and final gates
+# the code at HEAD is compared, as below, with both the commit the question was
+# about and the commit the refusing review read. An evaluator override is not
+# carried into a stack: that ticket is delivered on its own.
 #
 # The evaluator and final verdicts must also cover the code being shipped: the
 # paths this branch touched are compared at the reviewed SHA and at HEAD,
@@ -41,7 +48,7 @@ set -uo pipefail
 # Output: `PASS` on stdout, exit 0. Otherwise one stderr line per problem:
 #   FAIL ...   exit 1 (a gate is missing or refused; every such gate is named)
 #   STALE ...  exit 4 (the reviewed code moved; run that gate again)
-# Exit 1 wins over 4. NOTE lines say when a human cleared a gate.
+# Exit 1 wins over 4. NOTE lines say when the owner cleared a gate.
 #
 # There is no setting that turns a gate off. A later one is reported here.
 #
@@ -116,9 +123,10 @@ SEEN=0
 EXPECTED=3
 IS_STACK=no
 MEMBERS_SEEN=0
-EVAL_SHA=""; EVAL_OK=no
-FINAL_SHA=""; FINAL_OK=no; FINAL_OVERRIDE=no
+EVAL_SHA=""; EVAL_OK=no; EVAL_ANSWERED=""
+FINAL_SHA=""; FINAL_OK=no; FINAL_ANSWERED=""; FINAL_OVERRIDE=no
 OWN_VERDICT=""; OWN_SHA=""
+NOT_IN_STACK="the owner's answer cannot be carried into a stack: deliver it as a single ticket"
 while IFS='|' read -r tag rest; do
   case "$tag" in
     STACK)
@@ -138,12 +146,19 @@ while IFS='|' read -r tag rest; do
           echo "NOTE member ${member}: skeptic design gate cleared by owner override (${text} answered after the latest role=skeptic gate=design verdict: ${verdict}) — not a skeptic CONFIRM" >&2 ;;
         evaluator:fail)
           fail "member ${member}: evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${text}" ;;
+        evaluator:override)
+          fail "member ${member}: evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${NOT_IN_STACK}" ;;
       esac
       continue
       ;;
     GATE) IFS='|' read -r gate status verdict sha text <<< "$rest" ;;
     *) continue ;;
   esac
+  # An override line ends `<option>|<commit the answer was about>`.
+  answered=""
+  if [ "$status" = override ]; then
+    answered="${text##*|}"; text="${text%|*}"
+  fi
   SEEN=$((SEEN + 1))
   if [ -n "$MODE" ] && [ "$gate" = final ]; then
     # An offer needs no final gate, but a ticket's own refusal is not dropped:
@@ -154,6 +169,9 @@ while IFS='|' read -r tag rest; do
       fail "the ticket's latest final-gate verdict is a CONFIRM without a valid report: ${text}"
     elif [ "$status" = fail ] && [ "$verdict" != MISSING ]; then
       OWN_VERDICT="$verdict"; OWN_SHA="$sha"
+    elif [ "$status" = override ]; then
+      # Compared after the loop: stale, it clears nothing.
+      FINAL_OVERRIDE=yes; FINAL_SHA="$sha"; FINAL_ANSWERED="$answered"; OWN_VERDICT="$verdict"
     fi
     continue
   fi
@@ -166,10 +184,17 @@ while IFS='|' read -r tag rest; do
       fail "evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${text}" ;;
     evaluator:ok)
       EVAL_OK=yes; EVAL_SHA="$sha" ;;
+    evaluator:override)
+      if [ -n "$MODE" ]; then
+        fail "evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${NOT_IN_STACK}"
+      else
+        EVAL_OK=yes; EVAL_SHA="$sha"; EVAL_ANSWERED="$answered"
+        echo "NOTE evaluator gate cleared by owner override (${text} answered after the latest role=evaluator verdict: ${verdict}) — not an evaluator PASS" >&2
+      fi ;;
     final:fail)
       fail "skeptic gate not confirmed (latest role=skeptic gate=final verdict: ${verdict}): ${text}" ;;
     final:override)
-      FINAL_OVERRIDE=yes
+      FINAL_OK=yes; FINAL_SHA="$sha"; FINAL_ANSWERED="$answered"
       echo "NOTE skeptic gate cleared by owner override (${text} answered after the latest role=skeptic verdict: ${verdict}) — not a skeptic CONFIRM" >&2 ;;
     final:ok)
       FINAL_OK=yes; FINAL_SHA="$sha" ;;
@@ -306,14 +331,46 @@ stale_check() {
   fi
 }
 
+# covered <role> <reviewed_sha> <answered_sha>: the code is compared with what
+# the review read and, after an owner override, with what the answer was about.
+covered() {
+  local before="$STALE" after_review
+  STALE=0
+  stale_check "$1" "$2"
+  after_review="$STALE"
+  if [ -n "$3" ]; then
+    [ "$3" = "$2" ] || stale_check "$1" "$3"
+    # Say what can still clear it (CON-339): every answer is compared with the
+    # refused commit too.
+    if [ "$after_review" -ne 0 ]; then
+      echo "NOTE ${1}: HEAD is not covered by the refusing review, so a new answer cannot help: run that gate again (extend it first if its rounds are spent)" >&2
+    elif [ "$STALE" -ne 0 ]; then
+      echo "NOTE ${1}: the owner's answer was about other code than HEAD: raise the question again, or run that gate again" >&2
+    fi
+  fi
+  [ "$before" -eq 0 ] || STALE=1
+}
+
 # Only when every gate is otherwise good: exit 1 wins over 4, and a verdict
 # that already fails has no reviewed SHA worth comparing.
 if [ "$FAILED" -eq 0 ]; then
-  [ "$EVAL_OK" = yes ] && [ "$MODE" != offer-in-stack ] && stale_check evaluator "$EVAL_SHA"
-  if [ "$FINAL_OK" = yes ]; then
-    stale_check skeptic "$FINAL_SHA"
-  elif [ "$FINAL_OVERRIDE" = yes ]; then
-    echo "NOTE skeptic content check not performed — skeptic gate cleared by owner override" >&2
+  [ "$EVAL_OK" = yes ] && [ "$MODE" != offer-in-stack ] && covered evaluator "$EVAL_SHA" "$EVAL_ANSWERED"
+  [ "$FINAL_OK" = yes ] && covered skeptic "$FINAL_SHA" "$FINAL_ANSWERED"
+fi
+
+# An offer only: the owner's override of the ticket's own final gate counts when
+# it covers the offered code, else the refusal it failed to clear stands.
+if [ "$FINAL_OVERRIDE" = yes ]; then
+  LIST_FILE="${LIST_FILE:-$(mktemp)}"
+  if [ -z "$(STALE=0; covered skeptic "$FINAL_SHA" "$FINAL_ANSWERED" 2>&1)" ]; then
+    OWN_VERDICT=""
+  elif [ "$OWN_VERDICT" = CONFIRM ]; then
+    # A CONFIRM the owner had to clear has no valid report, so there is no
+    # refusal for the stack's skeptic to answer: it refuses here, as uncleared.
+    fail "the ticket's latest final-gate verdict is a CONFIRM without a valid report, and the owner's answer does not cover this code"
+    OWN_VERDICT=""
+  else
+    OWN_SHA="$FINAL_SHA"
   fi
 fi
 

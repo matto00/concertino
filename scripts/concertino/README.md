@@ -182,17 +182,22 @@ file — so they stay generic and the config is the single source of truth.
   since; the evaluator and final verdicts must cover the code being shipped, the
   comparison of CON-166, planning files under `ARCHIVE_PREFIX` ignored except spec deltas and binding
   specs, CON-329, `lib/spec-review.cjs`). Exit 1
-  wins over 4. An owner's recorded `escalation.answered` of
-  `proceed-to-execution` after the latest design-gate verdict, or
-  `proceed-to-delivery` after the latest final-gate verdict, clears that gate
-  (a `NOTE` says so). A driver ruling (`answer_source=driver`, `concertino rule`)
-  is not the owner's and clears nothing. The token is the whole `answer`, or exactly one element of
-  `sub_answers` (a multi-part escalation; the writer stores the JSON array as a
-  string), never a longer text that contains it. An answer that names an escalation
-  (`escalation_id`) counts only when that escalation was raised after the verdict
-  as well, so a late answer to an older question clears nothing. An answer clears nothing when the run has no verdict of
-  that gate, and **the evaluator gate has no override**: the owner can grant more
-  rounds, but a PR is not opened or merged on an evaluator `FAIL`. A second
+  wins over 4. A refused gate is cleared only by the owner's verified form answer
+  (CON-339, `lib/answer-verify.cjs`, docs/form-answers.md): the design gate by
+  `proceed-to-execution`, the evaluator gate by `proceed-past-evaluation`, the
+  final gate by `proceed-to-delivery` (a `NOTE` says so). It is checked against
+  Claude Code's transcript on every run of the script. No log line, whatever its
+  `answer_source`, and no saved result counts: not a driver ruling, not
+  `concertino answer` or the dashboard. The answer is the one to the latest
+  question offering that option raised after the gate's latest verdict, given
+  after the verdict; a `FAIL` line says why none cleared it. An answer among
+  several questions counts for its own question only. An answer clears
+  nothing when the run has no verdict of that gate. For the evaluator and final
+  gates the code at `HEAD` is compared with both the commit the question was
+  about and the commit the refusing review read; the design override, like the
+  design `CONFIRM`, is not compared. An evaluator override is not carried into a
+  stack: that ticket is delivered on its own. This does not stop an agent that
+  sets out to forge the record and the transcript. A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new
   `run.start`, after which the three gates run again. There is no setting that
   turns a gate off. Limits, stated plainly: the design verdict is not compared

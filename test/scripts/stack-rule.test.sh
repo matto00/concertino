@@ -250,7 +250,7 @@ two
 stack build CON-1 CON-2
 reviews STACK-1
 own_final CON-1 REFUTE
-emit CON-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+owner CON-1 proceed-to-delivery
 restart CON-1; offer CON-1
 stack open STACK-1
 check "c7 control: cleared by the owner before the restart" "$RC" "0"
@@ -416,7 +416,24 @@ check "h1 the stack's refusal is not cleared by a form-hook record" "$([ "$RC" -
 has "h1.1 it is the final gate that refuses" "REFUTE" "$ERR"
 answer STACK-1
 stack open STACK-1
-check "h2 control: the owner's answer clears it" "$RC" "0"
+check "h1.2 nor by an answer line with no source" "$([ "$RC" -ne 0 ] && echo refused):$(pr_creates)" "refused:0"
+owner STACK-1 proceed-to-delivery
+stack open STACK-1
+check "h2 control: the owner's verified answer clears it" "$RC" "0"
+done_world
+two
+stack build CON-1 CON-2
+reviews STACK-1
+own_final CON-1 REFUTE
+owner CON-1 proceed-to-delivery 1111111111111111111111111111111111111111
+stack open STACK-1
+check "i1 an answer about another commit than the built one does not count (CON-339)" "$RC:$(pr_creates)" "1:0"
+has "i1.1 names the ticket" "CON-1" "$ERR"
+owner CON-1 proceed-to-delivery
+stack open STACK-1
+check "i2 control: one about the built commit does" "$RC" "0"
+ready STACK-1
+check "i2.1 and is ready" "$RC" "0"
 done_world
 mk_world
 mk_member CON-1 one.txt one
@@ -427,7 +444,13 @@ check "h3 a member's refusal is not cleared by a form-hook record" "$RC" "1"
 has "h3.1 and is named" "REFUTE" "$ERR"
 answer CON-1
 offer CON-1
-check "h4 control: the owner's answer clears it" "$RC" "0"
+check "h3.2 nor by an answer line with no source" "$RC" "1"
+owner CON-1 proceed-to-delivery 1111111111111111111111111111111111111111
+offer CON-1
+check "h3.3 nor by an answer about a commit that is not the offered one" "$RC" "1"
+owner CON-1 proceed-to-delivery
+offer CON-1
+check "h4 control: the owner's verified answer clears it" "$RC" "0"
 done_world
 
 echo "  $PASS passed, $FAIL failed"
