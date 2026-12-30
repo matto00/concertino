@@ -44,7 +44,9 @@ Calling `next` twice gives the same action. Calling it after a crash or in a new
 no separate resume procedure.
 
 It also fixes order. After any code change, the evaluator comes before the skeptic, and the PR check comes after both.
-Skipping that caused most of helio's STALE results: 31 of 40 were an evaluator pass that newer code had overtaken.
+Scripts have stopped a skipped order since late December, so it is no longer a main cause of STALE results.
+
+Recording the facts that `next` reads comes before `next` itself (owner, 2026-12-29; CON-361).
 
 ## Where state comes from
 

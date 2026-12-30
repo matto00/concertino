@@ -299,7 +299,7 @@ file — so they stay generic and the config is the single source of truth.
 | `fixtures.sh` | The per-run fixture ledger (CON-157): records the dev-datastore items a run creates or modifies, and removes the created ones by exact id through the project's `devData` commands, confirming each. A row nobody recorded is found only by the project's `probe`; without one it stays unreported. See `docs/config-reference.md` | `record <TICKET> created\|modified <kind> <id> [note]` \| `check <TICKET>` \| `teardown <TICKET>` \| `release <TICKET> <kind> <id> <reason>` |
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
-| `report-cost.sh` | Stop + SessionEnd + SubagentStop hook (CON-265): records a transcript's token counts as `run.cost` events, once per message (`lib/usage.cjs`); dollars only with `CONCERTINO_COST_USD=1`. Wired by `concertino sync` unless `costTracking` is off; see `docs/config-reference.md` | reads a hook payload on stdin |
+| `report-cost.sh` | Stop + SessionEnd + SubagentStop hook (CON-265): records a transcript's token counts as `run.cost` events, once per message (`lib/usage.cjs`); dollars only with `CONCERTINO_COST_USD=1`. On `SubagentStop` of a concertino role agent it also records `agent.return` (CON-361), with no transcript text. Wired by `concertino sync` unless `costTracking` is off; see `docs/config-reference.md` | reads a hook payload on stdin |
 | `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. With the follow-up policy set it also judges Linear filing calls (CON-295, names in `lib/linear-tools.cjs`). Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
 | `yield-guard.cjs` | PostToolUse + SubagentStop hook (CON-146): stops an orchestrator sub-agent ending its turn while an agent it launched or resumed is running. Ships always; wired by `concertino sync` only with `yieldGuard.enabled`; see `docs/yield-guard.md` | reads a hook payload on stdin; `--max-wait-minutes=N` |
 | `env-keys.cjs` | Print the key names of an env file, never the values | `<FILE>` |
@@ -313,6 +313,22 @@ file — so they stay generic and the config is the single source of truth.
 | `await-commit.sh` | Delivery's commit wait (CON-225): `start` records HEAD in a fresh state directory, the caller launches the commit so its exit status lands there, `wait` (bounded, wall clock, built on `await-sentinel.sh`) succeeds only if the status is 0 AND HEAD moved. Exit 0 `READY`, 1 `FAIL`, 2 `FAIL` (usage or unreadable state), 3 `PENDING`; never runs or re-runs the commit | `start <WORKTREE_PATH>` \| `wait <STATE_DIR> <TIMEOUT_SEC>` |
 | `prior-reports.sh` | Print every earlier design-gate skeptic report, verbatim and in round order, for the next round to disposition (CON-199). `FAIL` with nothing on stdout on a missing directory or an unreadable or empty report | `<change-dir> skeptic-design` |
 | `watchdog.sh`        | Two-signal fleet staleness watchdog (CON-177): polls transcript mtimes and exits (nonzero, diagnose-first text) on a stall; stands down silently when no lane is tracked live | `<tasks-dir> <lanes-file>` |
+
+### Run facts (CON-361)
+
+The log says which agents are out, which came back and which question each
+answer belongs to:
+
+| Event | Written by | Fields |
+| --- | --- | --- |
+| `agent.spawn`, `agent.resume` | orchestrator | `agent`, `gate=design\|evaluator\|final\|merge` (filled for the evaluator and auditor); `agent_id` on a resume; `reason` after the `pr` event |
+| `agent.return` | `report-cost.sh` (`role=script`); the orchestrator when a call errors or returns nothing | `agent`, `agent_id`, `outcome=finished\|error\|empty` |
+| `budget.grant` | orchestrator | `gate`, `rounds`, `reason`, `escalation_id` |
+
+`lib/run-facts.cjs <main checkout> <TICKET>` joins them and prints one
+`RUN-FACT missing: ...` line per gap. It always exits 0. `cleanup.sh` runs it
+before `run.end` and records a `gate.warning gate=run-facts` when it names any.
+Ids and returns exist only on Claude Code with cost tracking on.
 
 `resolve-speed.sh` reads `scripts/concertino/speeds.json` (rendered by
 `concertino sync` alongside `.concertino.env`, from the config's `budgets`/

@@ -74,9 +74,7 @@ to completion **within your own turn**, no matter which context you are
 running in. If your harness genuinely cannot wait for a sub-agent inline, do
 not return control speculatively: poll for the artefact the sub-agent was
 told to produce (its report path, or a new commit on the branch), or
-escalate. The spawn/resume instructions below each restate this at the point
-you need it, so the rule survives even if you only ever see one of them in
-isolation.
+escalate. The spawn/resume instructions below each name that artefact.
 
 **Never poll with an open-ended, self-written backgrounded loop (CON-178).**
 An ad-hoc `until [ -f "$SENTINEL" ]; do sleep N; done` shell, launched in the
@@ -331,6 +329,13 @@ Also emit:
 - `agent.spawn role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you spawn one of these two,
 - `agent.spawn role=orchestrator agent=<skeptic|auditor>` when you spawn one of the others,
 - `agent.resume role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you resume one.
+
+Each spawn and resume also states `gate=`, where the work goes: skeptic
+`design|final`, evaluator `evaluator`, auditor `merge`, executor `evaluator` (or
+`final` when fixing a final-gate `REFUTE`). A resume states `agent_id=`. After
+`pr`, an executor, evaluator or skeptic spawn or resume states `reason=`. If the call
+errors or returns nothing, emit
+`agent.return role=orchestrator agent=<role> outcome=<error|empty>` (`agent_id=` if known).
 
 On an executor or evaluator spawn or resume, send the values **after** any
 increment (add 1 to `EXECUTOR_RUNS`, then emit): the event is what puts the new
@@ -782,11 +787,8 @@ from memory:
    `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
    "Per-spawn model overrides" below for the full contract this relies on; on
    Codex or OpenCode there is no equivalent per-spawn call (see that same section).
-   **Wait for its verdict inside this turn before proceeding** — free if you're
-   the top-level session, fatal if you're a sub-agent (you'd never see the
-   verdict, and the skeptic you just spawned is orphaned). If the harness
-   can't wait inline, poll for the skeptic's report file instead of returning
-   control, or escalate.
+   **Wait for its verdict inside this turn before proceeding**; if the harness
+   can't wait inline, poll for the skeptic's report file, or escalate.
    - **CONFIRM** → proceed.
    - **REFUTE** → read the report and treat each numbered required revision as a
      **checklist**: revise the artifacts so every item is addressed, then re-run the
@@ -937,16 +939,9 @@ Read `DEV_PORT`/`BACKEND_PORT` from `workflow-state.md` (they were derived by
 setup again: a second `setup-worktree.sh` writes a new `run.start`, and every
 verdict recorded before it stops counting (CON-185).
 
-**Each spawn below is a single blocking call — issue it and consume its
-return value directly; there is no separate report to wait for afterward,
-and the sub-agent cannot send you one (see "Harness resume model" above).**
-Make the call within this same turn before moving on — harmless if you're
-the top-level session, fatal if you're a sub-agent (a suspended you would
-never see the result, and the child you spawned dies with you). If the
-harness can't wait inline, or you otherwise find yourself not holding a
-result, poll for the executor's commit or the evaluator's report path
-instead of returning control, or escalate — never end the turn believing
-one is still on its way.
+**Each spawn below is one blocking call** ("Harness resume model"). Without a
+result, poll for the executor's commit or the evaluator's report path, or
+escalate.
 
 1. Add 1 to `EXECUTOR_RUNS`, then spawn the **executor**: `CHANGE_NAME`, `WORKTREE_PATH`, `TICKET_ID`, `BRANCH`. First run —
    implement the change.
@@ -969,24 +964,15 @@ Re-use the same ports. A warm `SendMessage` resume carries `WORKTREE_PATH`/`BRAN
 `CHANGE_NAME`/`TICKET_ID` forward implicitly (already-bound in the resumed agent's
 own session) — no need to re-pass them. If `SendMessage` is unavailable, see
 "Harness resume model" above: the cold fallback spawn does **not** inherit them and
-must be given `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, and `BRANCH` explicitly. **The same rule applies to a resume as to a fresh
-spawn: the call you use to resume a sub-agent is a blocking call whose
-return value *is* the sub-agent's result** — issue it within this turn and
-consume what it returns; there is no notification to wait for afterward on
-this ordinary resume path (see "Harness resume model" above for the
-harness-specific mechanics of what that call is). As a sub-agent, ending your
-turn on a resume is exactly as fatal as on a
-spawn — you receive no notification when suspended, and the resumed agent
-does not survive you either. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
+must be given `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, and `BRANCH` explicitly. A resume is one blocking call too. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
 first): *Executor run N. Address change requests in
 `EVALUATION_REPORT_PATH=<path>`, then commit and run the gates.* After it returns,
 resume the **evaluator**: *`EVAL_CYCLES=<n>`. Re-evaluate — the executor
 addressed your change requests.* (Resuming a warm agent
 carries no per-spawn `model` parameter to (re)set — the model was already
 pinned at that agent's original fresh spawn above, for the whole of its warm
-lifetime.) If the harness can't wait inline on a resume, or you otherwise
-find yourself not holding a result, poll for the new commit or the
-evaluator's report instead of returning control, or escalate.
+lifetime.) Without a result, poll for the new commit or the evaluator's
+report, or escalate.
 
 ### A verdict counts only with its record (CON-185)
 
@@ -1057,12 +1043,8 @@ reviewer can't inherit the loop's blind spots): `GATE=final`, `WORKTREE_PATH`,
 Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
 `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
 "Per-spawn model overrides" below. **The spawn call blocks and its return
-value is the verdict** — issue it within this turn and consume what it
-returns directly; free at the top level, fatal as a sub-agent (a suspended
-you gets no notification, and the skeptic you spawned is orphaned). If you
-can't wait inline, or you otherwise find yourself not holding a verdict,
-poll for the skeptic's report file, or escalate — on this ordinary spawn
-path there is no other way the verdict reaches you.
+value is the verdict**; if you are not holding one, poll for the skeptic's
+report file, or escalate.
 
 - **CONFIRM** → **if `SECOND_FINAL_GATE_SKEPTIC` (from `workflow-state.md`) is
   `true`** — `slow` speed only — see "`slow`-only: second final-gate skeptic"
@@ -1106,9 +1088,8 @@ path there is no other way the verdict reaches you.
   own record of its own review, never the orchestrator's summary of one. Your
   own accounting of a verdict stays what it already is: record it in
   `workflow-state.md`, never as an additional `emit-event.sh verdict` call.
-  If the harness can't wait inline on either the executor resume or the
-  skeptic re-spawn, poll for the executor's new commit / the skeptic's report
-  file instead of returning control, or escalate.
+  Without a result from either, poll for the executor's new commit or the
+  skeptic's report file, or escalate.
 - **BLOCKER** → environmental; surface to human, wait for direction.
 - **Methodology-carryover (CON-161): record every CONFIRM/REFUTE verdict
   immediately, before resuming the executor or re-running the gate — never
@@ -1672,13 +1653,9 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
      Then spawn the **auditor fresh** (cold — never
      resumed, matching the skeptic's pattern) with `WORKTREE_PATH,
-     CHANGE_NAME, TICKET_ID, BRANCH, PR_URL`. Emit
-     `agent.spawn role=orchestrator agent=auditor` at the spawn point.
-     **Wait for its verdict inside this same turn before proceeding** — free
-     if you're the top-level session, fatal if you're a sub-agent (you'd
-     never see the verdict, and the auditor you just spawned is orphaned).
-     If the harness can't wait inline, poll for the auditor's report file
-     instead of returning control, or escalate.
+     CHANGE_NAME, TICKET_ID, BRANCH, PR_URL`.
+     **Wait for its verdict inside this same turn before proceeding**; if the
+     harness can't wait inline, poll for the auditor's report file, or escalate.
      - **`MERGE`** → the PR is already merged. Present the (now-merged) PR +
        summary to the human as before, but proceed **directly into Phase 4**
        — the auditor's `MERGE` verdict, **consumed as this spawn call's own
@@ -1830,7 +1807,8 @@ holder only.
    "what shipped + merged PR link") lists every question in
    `DESIGN_QUESTIONS`, its answer, and the resulting action: `fold-in` → the
    merged PR link, `standalone` → the new ticket's id, `discard` → no action.
-   In every case (CON-157), include the `MODIFIED`, `EXEMPT` and `RELEASED`
+   In every case, include any `RUN-FACT` lines `cleanup.sh` printed, and
+   (CON-157) the `MODIFIED`, `EXEMPT` and `RELEASED`
    lines `cleanup.sh` printed for the fixture ledger (or
    `scripts/concertino/fixtures.sh check "$TICKET_ID"` prints): rows this run
    changed and did not revert, and rows it left in place, with the reason.
@@ -2405,7 +2383,8 @@ child):
 `answer_source=driver` is the driver session's ruling, not the owner's. Act on
 it, and name it "driver ruling" wherever you report it. An `extend-*` answer
 grants exactly **one** round of that gate, whoever gave it (for the evaluator,
-raise `EXECUTION_CYCLES` by 1). A driver ruling never passes a gate and never
+raise `EXECUTION_CYCLES` by 1). Record every grant: `budget.grant role=orchestrator
+gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A driver ruling never passes a gate and never
 grants a second round: the next such question is the owner's.
 
 **Resuming the bubbled orchestrator, once resolved:** `SendMessage` the
