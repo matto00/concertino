@@ -88,6 +88,11 @@ file — so they stay generic and the config is the single source of truth.
   fingerprint and is reused after the rebuild. Changes to git-ignored inputs
   (env files, dependencies, build output) and uncommitted content inside
   submodules are not detected either.
+- `lib/worktree-packages.sh` is how `setup-worktree.sh` and `stack.sh` install
+  the folders of `worktree.linkModules`, and `lib/installed-tree.cjs` checks the
+  main checkout's installed versions against the lock file before a copy
+  (CON-351). A pending install is marked in the worktree's git directory, and
+  `assert-phase.sh setup` fails on one.
 - `lib/ticket-state.sh` is shared by `set-ticket-state.sh` and `cleanup.sh`
   (CON-232): the per-repository lock
   (`<git common dir>/concertino-ticket-state.lock`, a file made with bash `noclobber`, waited on for

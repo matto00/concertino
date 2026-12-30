@@ -1,0 +1,20 @@
+- `core/scripts/lib/installed-tree.cjs` — check of an installed tree against its lock file
+- `core/scripts/lib/worktree-packages.sh` — shared install, markers and lock file choice
+- `core/scripts/setup-worktree.sh` — named folders install or fail, warnings, scratch guard
+- `core/scripts/stack.sh` — rebuild installs through the shared library; strict flag removed
+- `core/scripts/assert-phase.sh` — `setup` fails on a pending install
+- `core/scripts/README.md` — short note on the two new libraries
+- `scripts/concertino/lib/installed-tree.cjs` — rendered copy
+- `scripts/concertino/lib/worktree-packages.sh` — rendered copy
+- `scripts/concertino/setup-worktree.sh` — rendered copy
+- `scripts/concertino/stack.sh` — rendered copy
+- `scripts/concertino/assert-phase.sh` — rendered copy
+- `scripts/concertino/README.md` — rendered copy
+- `config/concertino.schema.json` — `linkModules` description
+- `docs/config-reference.md` — `linkModules` behaviour and measured times
+- `docs/ticket-stacks.md` — pointer to the setup behaviour
+- `package.json` — new test file in the `test` script
+- `test/scripts/worktree-packages.test.sh` — new tests
+- `test/scripts/stack.test.sh` — JSON lock fixtures, unfinished, stale and shrinkwrap cases
+- `test/scripts/harness-identity.test.sh` — copies the new library
+- `test/scripts/instrumentation-digest.test.sh` — copies the new library
