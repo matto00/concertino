@@ -1360,6 +1360,20 @@ if [ "$WT_OK" = fail ]; then
   fail "worktree still present after removal: ${WORKTREE_PATH} (run.end not recorded)"
 fi
 
+# CON-361: name the facts this run's log is missing, so a forgotten record is
+# seen. A warning only: it never changes the exit status. Resolved like the
+# helpers above, but by -f: the worktree's own copy of it is gone by now.
+RUN_FACTS_CJS="${REPO_ROOT}/scripts/concertino/lib/run-facts.cjs"
+[ -f "$RUN_FACTS_CJS" ] || RUN_FACTS_CJS="${SCRIPT_DIR}/lib/run-facts.cjs"
+if [ -f "$RUN_FACTS_CJS" ]; then
+  RUN_FACTS="$(node "$RUN_FACTS_CJS" "$REPO_ROOT" "$T" 2>/dev/null)" || RUN_FACTS=""
+  if [ -n "$RUN_FACTS" ]; then
+    printf '%s\n' "$RUN_FACTS" >&2
+    CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning ticket="$T" gate=run-facts resolved=false \
+      "reason=$(printf '%s\n' "$RUN_FACTS" | wc -l | tr -d ' ') run facts missing" >/dev/null || true
+  fi
+fi
+
 # run.end is the run's terminal marker — the dashboard defines "terminal" as
 # "has emitted run.end" (lib/ui/retention.js) — so the write must always be
 # ATTEMPTED, never pre-gated here on a ticket-shape regex whose silent failure

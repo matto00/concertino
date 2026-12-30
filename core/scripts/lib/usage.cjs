@@ -226,6 +226,49 @@ function roleOf(agentType) {
   return ROLES.includes(stripped) ? stripped : null;
 }
 
+// How a sub-agent's last turn ended (CON-361): `error`, `finished` (it ended
+// with output, which says nothing about the task) or `empty`. Reads what follows
+// the last prompt; a resume's prompt is an `isMeta` entry with an `origin`.
+function outcomeOf(entries, lastMessage) {
+  let turn = [];
+  for (const { entry } of entries) {
+    const c = entry.message && entry.message.content;
+    const toolResult = Array.isArray(c) && c.some((b) => b && b.type === 'tool_result');
+    const text = textOf(entry);
+    const prompt = entry.type === 'user' && !toolResult && !entry.isCompactSummary
+      && (!entry.isMeta || !!entry.origin)
+      && !text.startsWith('<system-reminder') && !text.startsWith('[Request interrupted');
+    if (prompt) turn = [];
+    else turn.push(entry);
+  }
+  const said = turn.filter((e) => e.type === 'assistant' && e.message);
+  const last = said[said.length - 1];
+  if (last && last.isApiErrorMessage) return 'error';
+  const after = turn.slice(turn.lastIndexOf(last) + 1);
+  if (after.some((e) => e.type === 'user' && textOf(e).startsWith('[Request interrupted'))) return 'error';
+  const blocks = (e) => (Array.isArray(e.message.content) ? e.message.content : []);
+  if (said.some((e) => blocks(e).some((b) => b && b.type === 'tool_use' && b.name === 'SubagentHandback'))) return 'finished';
+  // One message is written as one line per content block, sharing its id.
+  const wrote = last && said.some((e) => (e === last || (last.message.id && e.message.id === last.message.id)) && textOf(e).trim());
+  return wrote || String(lastMessage || '').trim() ? 'finished' : 'empty';
+}
+
+// What emit-event.sh needs from this process to write `agent.return`, by name:
+// the tools on the path, git's home, and the two values it stamps on an event.
+const RETURN_PASSTHROUGH = ['PATH', 'HOME', 'CONCERTINO_PROJECT', 'CLAUDE_CODE_SESSION_ID'];
+
+// `agent.return`, for a concertino role agent only.
+function recordReturn({ root, emit, ticket, role, agentId, outcome }) {
+  const env = {};
+  for (const name of RETURN_PASSTHROUGH) {
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  }
+  try {
+    execFileSync(emit, ['agent.return', 'ticket=' + ticket, 'role=script', 'agent=' + role,
+      'agent_id=' + agentId, 'outcome=' + outcome], { cwd: root, env, stdio: 'ignore', timeout: 20000 });
+  } catch { /* telemetry never fails a session */ }
+}
+
 function readEntries(file) {
   try { return parseLines(fs.readFileSync(file, 'utf8')); } catch { return []; }
 }
@@ -403,6 +446,9 @@ function run(payload, [root, emit, pricingPath, dollars]) {
     // Concertino's own agents only; a helper's loss shows through its spawner.
     lost = !!role && agentType.startsWith('concertino-') && !(ticket && hasRun(ticket));
     ticketAt = () => ticket;
+    if (role && agentType.startsWith('concertino-') && ticket && hasRun(ticket)) {
+      recordReturn({ root, emit, ticket, role, agentId: meta.agentId, outcome: outcomeOf(entries, payload.last_assistant_message) });
+    }
   } else {
     ticketAt = envTicket ? () => envTicket : segmentTracker(runsDir);
   }
@@ -435,4 +481,4 @@ if (require.main === module) {
   process.exit(0);
 }
 
-module.exports = { deliveryCommand, isTypedPrompt, ticketFromAssignment, ticketFromSetupCall, countMessages, spawnerOf, subagentTicket, ticketFromOwnEvidence };
+module.exports = { deliveryCommand, isTypedPrompt, ticketFromAssignment, ticketFromSetupCall, countMessages, spawnerOf, subagentTicket, ticketFromOwnEvidence, outcomeOf };
