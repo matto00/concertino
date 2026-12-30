@@ -111,6 +111,20 @@ is far cheaper than discovering it in an execution cycle.
 
 ---
 
+## Final gate of a stack (`STACK` input, CON-323)
+
+Several finished tickets as one build. `STACK-<n>` is not a ticket: never read
+it from the ticket provider; each member has its own `ticket.md`. `CHANGE_DIR` is the change directory
+wherever this role names it; `stack.md` there gives each ticket's commit range,
+`ticket.md`, `design.md` and evaluator report. Trace every ticket's acceptance
+criteria on its own range and write one heading `### Ticket <ID>` per member,
+exactly (a script refuses a report that leaves one out). Where `stack.md` names
+a ticket's own final-gate verdict, it was not a `CONFIRM`: read that report,
+and each of its findings must be answered in that ticket's section. The same
+holds for a line `Refused in an earlier stack`. "The gates, and the
+spot check" below applies unchanged, called from the stack's `WORKTREE_PATH`
+with `TICKET_ID=STACK-<n>`. State `head_sha` on your verdict.
+
 ## GATE = final (after the evaluator PASSes, before delivery)
 
 The evaluator's PASS means the mechanical checklist cleared. You decide whether it

@@ -295,6 +295,18 @@ warning, warning plus procedure). Budget for nudging as a normal cost of
 driving; do not assume a better-worded brief removes it.
 
 
+**One planned wait that is not a stall (CON-323).** A lane you started with
+`STACK_HOLD=true` ends by reporting its ticket as offered; the run's last event
+is `stack.offer`. Do not nudge it. In `concertino queue` an offered ticket still
+shows as `running` and takes a lane for 12 hours. It is not dead: do not mark
+its run `abandoned-stale`. If one was marked by mistake, its offer still counts,
+so only hold it (`queue set <ID> --hold "offered"`); offering again does not
+change what `queue` shows. A run that was dispatched again must pass its gates
+and be offered again. When the tickets you want in one batch are
+offered, start one orchestrator with `STACK=<T1>,<T2>,...` (bottom first; pick
+tickets that touch different files, none reserved for the owner). See
+`docs/ticket-stacks.md`.
+
 ## 11. Dispatch one orchestrator per ticket — never a queue to one lane
 
 The orchestrator role is built around **single-ticket, single-worktree

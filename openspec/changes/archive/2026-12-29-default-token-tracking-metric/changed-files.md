@@ -24,6 +24,10 @@
 - `lib/ui/watch.js`, `lib/ui/screens/fleet/render.js` — pass the traces to METRICS
 - `test/completion.test.js`, `test/scripts/agent-guard-render.test.sh` — updated
 
+## Merge of origin/main (CON-323)
+
+- `lib/cli/claude-settings.js`, `lib/config.js`: one import line and one export line, both sides' names kept.
+
 ## Probe (task 2.3)
 
 A throwaway project synced with no `costTracking` key; `claude -p` with a small model ran a delivery command that spawned a sub-agent, resumed it, and marked the ticket delivered, then one more typed prompt in the same session.

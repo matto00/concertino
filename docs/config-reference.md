@@ -647,6 +647,8 @@ so part 2 is a no-op on those harnesses — part 1 alone is sufficient there.
 | `enabled` | boolean | `false` | Project-level default. `false` preserves today's human-confirms-merge flow for every run that doesn't explicitly override it. |
 | `mergeMethod` | `squash` \| `merge` \| `rebase` | `squash` | Passed to `gh pr merge --<mergeMethod>` by `merge-pr.sh` when the auditor merges. |
 | `protectedPaths` | array of strings | `[]` | Path globs that force a human merge even when every other check passes (CON-193). See below. |
+| `stacks` | boolean | `false` | Let the auditor merge a PR stack with `merge-stack.sh` (CON-323). Needs `enabled` and `mergeMethod: squash`; sync then also adds `Bash(scripts/concertino/merge-stack.sh:*)`. Off: a human merges stacks. See [ticket stacks](ticket-stacks.md). |
+| `stackLowerChecks` | array of strings | unset | Checks a lower PR of a stack needs, for a repo whose CI runs in full only for the top PR. `ci.requiredChecks` must then name a check that is not in this list. Unset: lower PRs are judged like any PR. See [ticket stacks](ticket-stacks.md). |
 
 ### `agentMerge.protectedPaths`
 

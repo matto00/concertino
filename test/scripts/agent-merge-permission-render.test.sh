@@ -246,5 +246,25 @@ node "$ROOT/bin/concertino" doctor --out="$OUT" --config="$OUT/concertino.config
 hasnt "g.1 doctor prints no Agent-merge section when disabled" 'Agent-merge' "$DOCTOR_OUT"
 rm -rf "$OUT"
 
+# CON-323: the stack merge rule is written only with enabled AND stacks on, and
+# taken out again when either goes off.
+OUT="$(mktemp -d)"
+git -C "$OUT" init -q -b main
+git -C "$OUT" -c user.email=t@t.test -c user.name=t commit -q --allow-empty -m init
+sync_with() { write_config "$OUT" "$1"; node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync-out.txt" 2>&1; }
+STACK_RULE='Bash(scripts/concertino/merge-stack.sh:*)'
+SETTINGS="$OUT/.claude/settings.json"
+sync_with 'cfg.agentMerge = { enabled: true };'
+hasnt "h.1 stacks unset: no stack rule" "$STACK_RULE" "$SETTINGS"
+sync_with 'cfg.agentMerge = { enabled: true, stacks: true };'
+has "h.2 enabled and stacks: the rule is written" "$STACK_RULE" "$SETTINGS"
+sync_with 'cfg.agentMerge = { enabled: true, stacks: false };'
+hasnt "h.3 stacks off: it is removed" "$STACK_RULE" "$SETTINGS"
+has "h.4 the single-ticket rule stays" 'Bash(scripts/concertino/merge-pr.sh:*)' "$SETTINGS"
+sync_with 'cfg.agentMerge = { enabled: true, stacks: true };'
+sync_with 'cfg.agentMerge = { enabled: false, stacks: true };'
+hasnt "h.5 agent-merge off: it is removed" "$STACK_RULE" "$SETTINGS"
+rm -rf "$OUT"
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

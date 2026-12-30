@@ -56,6 +56,9 @@ that completes and one that dies mid-stream when the context fills.
    agent-merge is disabled, skip this stage entirely — Phase 4 proceeds only
    after a human confirms the merge, exactly as before.
 
+A PR stack of finished tickets (`STACK` or `STACK_HOLD` input) follows "Stack delivery" in the
+Orchestrator spec instead; its merge step is `merge-stack.sh`, never `merge-pr.sh`.
+
 Respect the circuit-breaker budgets in the Orchestrator spec; when a budget is
 exhausted, stop and ask the human. Persist `workflow-state.md` after every phase so
 a fresh session can resume.

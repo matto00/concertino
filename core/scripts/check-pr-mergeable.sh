@@ -71,6 +71,8 @@ source "${SCRIPT_DIR}/lib/pr-reconcile.sh"
 source "${SCRIPT_DIR}/lib/ci-gate.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/find-run.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/stack-run.sh" || { echo "FAIL lib/stack-run.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 USAGE="usage: check-pr-mergeable.sh <WORKTREE_PATH> <BRANCH> [--update-base]"
 UPDATE_BASE=0
@@ -101,6 +103,25 @@ fail() {
   echo "FAIL $*" >&2
   exit 1
 }
+
+# CON-323: the branch of a stack run is refused before anything is asked of
+# GitHub or pushed. A run that cannot be looked up is reported at step 0b.
+STACK_COMMON="$(git -C "$WORKTREE_PATH" rev-parse --git-common-dir 2>/dev/null)"
+case "$STACK_COMMON" in
+  "") STACK_ROOT="" ;;
+  /*) STACK_ROOT="$(cd "$(dirname "$STACK_COMMON")" 2>/dev/null && pwd)" ;;
+  *)  STACK_ROOT="$(cd "$WORKTREE_PATH" && cd "$STACK_COMMON" 2>/dev/null && cd .. && pwd)" ;;
+esac
+if [[ "$BRANCH" =~ ^stack/(STACK-[0-9]+)/ ]]; then
+  # A branch of this shape is only ever a stack's, whatever can be read.
+  fail "$(stack_run_refusal "${BASH_REMATCH[1]}")"
+fi
+if [ -n "$STACK_ROOT" ]; then
+  STACK_TICKET="$(find_run_by_branch "${STACK_ROOT}/.concertino/runs" "$BRANCH" "$WORKTREE_PATH" 2>/dev/null)" || STACK_TICKET=""
+  if stack_run_members "$STACK_ROOT" "$STACK_TICKET" >/dev/null; then
+    fail "$(stack_run_refusal "$STACK_TICKET")"
+  fi
+fi
 
 # --- 0: reconcile a BEHIND branch once, before checking anything else ------
 if [ "$UPDATE_BASE" -eq 1 ]; then

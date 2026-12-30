@@ -280,6 +280,7 @@ deployed_script_dir() {
   mkdir -p "$dir/scripts/concertino/lib"
   cp "$SCRIPT" "$dir/scripts/concertino/check-merge-readiness.sh"
   cp "$SCRIPTS_DIR/lib/auditor-lease.sh" "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/protected-paths.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$dir/scripts/concertino/lib/"
   # CON-185: the gate verdict check and what it runs (the full list).
   cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
   cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
@@ -1772,6 +1773,36 @@ for spec in 'string:"secrets/**"' 'object:{"a":"secrets/**"}' 'number:42' \
   rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 done
 
+# CON-323: jq failing after node succeeded must refuse, never load no patterns.
+JQFAIL="$(mktemp -d)"
+printf '#!/usr/bin/env bash\ncase "$*" in *"$JQ_FAIL_ON"*) exit 5 ;; esac\nexec %q "$@"\n' "$(command -v jq)" > "$JQFAIL/jq"
+chmod +x "$JQFAIL/jq"
+n=0
+for filter in '.patterns[]?' '.ok'; do
+  n=$((n+1))
+  # a branch with one commit on a protected file, reviewed at that commit
+  REPO="$(new_repo)"
+  mkdir -p "$REPO/secrets"; echo s > "$REPO/secrets/x"
+  git -C "$REPO" add secrets/x
+  git -C "$REPO" -c user.email=t@t.test -c user.name=t commit -q -m protected
+  HS="$(head_sha_of "$REPO")"
+  write_events "$REPO" "TEST-J$n" "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+  printf '{"agentMerge":{"enabled":true,"protectedPaths":["secrets/**"]}}' > "$REPO/concertino.config.json"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+  run_check "$REPO" "branch-p21-$n" "TEST-J$n"
+  check "J$n.0 control: with jq working the match is exit 5" "$RC" "5"
+  rm -f "$ERR"
+  JQ_FAIL_ON="$filter" PATH="$JQFAIL:$PATH" run_check "$REPO" "branch-p21-$n" "TEST-J$n"
+  check "J$n.1 jq failing on $filter: exit 1" "$RC" "1"
+  check "J$n.2 and no PASS" "$OUT" ""
+  has "J$n.3 says so" "protectedPaths" "$ERR"
+  rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
+done
+rm -rf "$JQFAIL"
+
 # A long value is cut, and the refusal stays on one line.
 pp_case TEST-P22 "\"$(printf 'x%.0s' {1..1000})\\nsecond\""
 run_check "$REPO" branch-p22 TEST-P22
@@ -2079,6 +2110,66 @@ run_check "$REPO" feature-bm TEST-M9
 if [ "$RC" -eq 0 ]; then (cd "$REPO" && gh pr merge feature-bm --squash >/dev/null 2>&1); fi
 check "M9.1 readiness then merge: no merge call for a head that lacks the base" "$(merge_calls)" "0"
 bm_done
+
+# CON-323: a ticket reserved at its last stack offer is not merged here either.
+rsv_case() { # <ticket>
+  REPO="$(new_repo)"
+  HS="$(head_sha_of "$REPO")"
+  write_events "$REPO" "$1" "$(eval_pass "$HS")" "$(skeptic_confirm "$HS")"
+  RSV_LOG="$REPO/.concertino/runs/$1/events.jsonl"
+  GH_MOCK_DIR="$(mktemp -d)"
+  printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+  merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+  export GH_MOCK_DIR
+}
+rsv_offer() { printf '{"t":3,"kind":"stack.offer","agent_merge":%s,"head":"%s"}\n' "$1" "$HS" >> "$RSV_LOG"; }
+rsv_done() { rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"; }
+
+rsv_case TEST-R1
+rsv_offer false
+run_check "$REPO" branch-r1 TEST-R1
+check "R1.1 reserved at its last offer: exit 5" "$RC" "5"
+has "R1.2 says RESERVED and the ticket" "RESERVED TEST-R1" "$ERR"
+has "R1.3 names what frees it" "released" "$ERR"
+check "R1.4 prints no PASS" "$OUT" ""
+rm -f "$ERR"
+# a restarted run is still the same delivery; a delivery that ended is not
+printf '{"t":4,"kind":"run.end","status":"escalated"}\n' >> "$RSV_LOG"
+run_check "$REPO" branch-r1 TEST-R1
+check "R2.1 a run.end that did not deliver ends nothing" "$RC" "5"
+rm -f "$ERR"
+rsv_offer true
+run_check "$REPO" branch-r1 TEST-R1
+check "R3.1 released (the later offer): PASS" "$RC:$OUT" "0:PASS"
+rsv_done
+
+rsv_case TEST-R4
+sed -i.bak '1a {"t":0,"kind":"stack.offer","agent_merge":false}\n{"t":0,"kind":"run.end","status":"delivered"}\n{"t":0,"kind":"run.start"}' "$RSV_LOG"
+# the gates of the new run
+HS2="$HS"; write_after="$(grep '"kind":"verdict"' "$RSV_LOG")"; printf '%s\n' "$write_after" >> "$RSV_LOG"
+run_check "$REPO" branch-r4 TEST-R4
+check "R4.1 a reservation of an earlier delivery does not hold" "$RC:$OUT" "0:PASS"
+rsv_done
+
+rsv_case TEST-R5
+rsv_offer true
+run_check "$REPO" branch-r5 TEST-R5
+check "R5.1 an offer that did not reserve: PASS" "$RC:$OUT" "0:PASS"
+rm -f "$ERR"
+NODEFAIL="$(mktemp -d)"
+printf '#!/usr/bin/env bash\ncase "$*" in *"stack.cjs last-offer"*) exit 1 ;; esac\nexec %q "$@"\n' "$(command -v node)" > "$NODEFAIL/node"
+chmod +x "$NODEFAIL/node"
+PATH="$NODEFAIL:$PATH" run_check "$REPO" branch-r5 TEST-R5
+check "R5.2 an offer that cannot be read: exit 1" "$RC" "1"
+has "R5.3 says it is not known whether it is reserved" "not known whether it is reserved" "$ERR"
+rsv_done
+rm -rf "$NODEFAIL"
+
+rsv_case TEST-R6
+run_check "$REPO" branch-r6 TEST-R6
+check "R6.1 control: never offered, unchanged" "$RC:$OUT" "0:PASS"
+lacks "R6.2 and nothing about a reservation" "RESERVED" "$ERR"
+rsv_done
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
