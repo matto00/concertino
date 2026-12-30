@@ -40,8 +40,11 @@ const HINTS = {
   'test/scripts/stack-review-landing.test.sh': 180,
   'test/scripts/stack-rule.test.sh': 160,
   'test/scripts/stack-review-races.test.sh': 140,
-  'test/scripts/watch-smoke.test.sh': 110,
+  'test/scripts/start-servers-freshness.test.sh': 110,
   'test/scripts/stack.test.sh': 75,
+  'test/scripts/cleanup.test.sh': 60,
+  'test/scripts/watchdog.test.sh': 55,
+  'test/scripts/escalation-loop.test.sh': 50,
 };
 
 const TIMEOUT_SEC = 900;
