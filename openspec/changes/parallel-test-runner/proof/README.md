@@ -1,17 +1,22 @@
 # CON-362 proof (design.md D9)
 
-Baseline: CI run 52685591022 on main, commit 1b4cb07 (the merge-base), job
-`test (22)`. Local runs: `npm test` on Node 22.23.2, restricted to 3 cores
-(`taskset`, `nice -n 19`) on a machine that was also running other work.
+## Final comparison (merged head 932f7db against main 1b968bc)
 
-## Files (`files-old.txt`, `files-new.txt`)
+Baseline: CI run 52699695224 on main (old chain). New: CI run 52703492180.
 
-`files-old.txt` is the old chain with its globs expanded (119 JS, 71 shell,
-190 files). `files-new.txt` is `node test/run.js --list` (194 files).
+- Files: `files-old.txt` is main's old chain with its JS files expanded (120 JS,
+  71 shell, 191 files). `files-new.txt` is `node test/run.js --list` (195).
+  The only differences: `test/scripts/stack-review.test.sh` is replaced by the
+  four `test/scripts/stack-review-*.test.sh` files, and `test/runner.test.js`
+  is new.
+- `test (22)`: 5130 Node tests pass in both; 6225 shell check lines in both,
+  none only on one side (74 shell files, 73 print check lines).
+- `test (16)`: 120 test files before, 121 now (the added one is
+  `runner.test.js`). Node 16 counts files, not cases.
 
-- Only in old: `test/scripts/stack-review.test.sh` (split, below).
-- Only in new: the four `test/scripts/stack-review-*.test.sh` files and
-  `test/runner.test.js`.
+The sections below were recorded before main was merged, against CI run
+52685591022 (commit 1b4cb07), with local runs on Node 22.23.2 restricted to 3
+cores (`taskset`, `nice -n 19`) on a machine that was also running other work.
 
 ## stack-review split
 
@@ -80,8 +85,31 @@ Estimated runner wall time per shard, from that run's per-file times at 4 jobs:
 | 1/2 | 94 | 390 s | 369 s |
 | 2/2 | 100 | 362 s | 351 s |
 
-CI times of the sharded workflow and the rest of the five runs without a failure
-are taken from the CI runs of the PR branch; they are not recorded here yet.
+### Sharded CI runs
+
+Time from the start of a version's first part to the end of its required check.
+All were green. Waiting for a free runner is not included (up to 8 minutes on
+the first run, when other work held the runners).
+
+| run | commit | test (16) | test (22) |
+| --- | --- | --- | --- |
+| 52696306051, attempt 1 | c51c2e6 | 8m11s | 7m17s |
+| 52696306051, attempt 2 | c51c2e6 | 7m57s | 7m01s |
+| 52703492180, attempt 1 | 932f7db (main merged) | 7m27s | 7m20s |
+| 52703492180, attempt 2 | 932f7db (main merged) | 6m35s | 7m01s |
+
+## Runs without a failure
+
+Counted only from commit 3a388cd, after the one failure below:
+
+| where | commit | files passed | wall time |
+| --- | --- | --- | --- |
+| local, 3 at a time | 3a388cd | 194 of 194 | 922 s |
+| local, 3 at a time | 932f7db | 195 of 195 | 877 s |
+| CI 52703492180, attempt 1, both versions | 932f7db | 195 of 195 | see above |
+| CI 52703492180, attempt 2, both versions | 932f7db | 195 of 195 | see above |
+
+That is six full passes of the suite (each CI attempt runs it once per version).
 
 ## Slowest files (local, two runs, seconds)
 

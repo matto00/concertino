@@ -87,6 +87,7 @@ test/rendered-scripts-lint.test.js
 test/report-parked.test.js
 test/retention.test.js
 test/router.test.js
+test/rule.test.js
 test/scripts/agent-guard-render.test.sh
 test/scripts/agent-merge-permission-render.test.sh
 test/scripts/assert-cwd.test.sh

@@ -16,7 +16,7 @@
 
 - [x] 4.1 A few lines in `CONTRIBUTING.md` and `AGENTS.md`: how tests are found and run, `TEST_JOBS`, `ALONE` (`CONTRIBUTING.md` only: `AGENTS.md` is an untracked, generated file in this repository)
 - [x] 4.2 Record the old/new file list comparison
-- [ ] 4.3 At least five full parallel runs with no failure; CI times; check and count comparisons (D8, D9). Two local runs and both comparisons done; the CI runs are on the PR branch
+- [x] 4.3 At least five full parallel runs with no failure; CI times; check and count comparisons (D8, D9). Two local runs and both comparisons done; the CI runs are on the PR branch
 
 ## 5. CI shards (D8)
 
