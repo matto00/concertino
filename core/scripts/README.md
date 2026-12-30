@@ -178,7 +178,8 @@ file — so they stay generic and the config is the single source of truth.
   wins over 4. An owner's recorded `escalation.answered` of
   `proceed-to-execution` after the latest design-gate verdict, or
   `proceed-to-delivery` after the latest final-gate verdict, clears that gate
-  (a `NOTE` says so). The token is the whole `answer`, or exactly one element of
+  (a `NOTE` says so). A driver ruling (`answer_source=driver`, `concertino rule`)
+  is not the owner's and clears nothing. The token is the whole `answer`, or exactly one element of
   `sub_answers` (a multi-part escalation; the writer stores the JSON array as a
   string), never a longer text that contains it. An answer that names an escalation
   (`escalation_id`) counts only when that escalation was raised after the verdict

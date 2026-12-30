@@ -792,7 +792,7 @@ ORCH="$(cat "$ROOT/core/roles/orchestrator.md")"
 has "D7 orchestrator: a verdict with no record is no verdict" "$ORCH" "A verdict counts only with its record"
 has "D8 orchestrator: never emits the verdict itself" "$ORCH" "Never emit the \`verdict\`"
 has "D9 orchestrator: the design gate's three options" "$ORCH" "options=proceed-to-execution,extend-design-gate,halt"
-has "D10 orchestrator: the second final skeptic split names the final options" "$ORCH" "options=proceed-to-delivery,extend-final-gate,halt\`**, the final gate's"
+has "D10 orchestrator: the second final skeptic split names its own options" "$ORCH" "options=proceed-to-delivery,rework-after-split,halt\`** (CON-340)"
 has "D11 orchestrator: the evaluator reviews a fix before the final skeptic" "$ORCH" "executor, evaluator,"
 has "D17 orchestrator: after both skeptics REFUTE the evaluator must PASS before the skeptics run again" "$ORCH" "then resume the evaluator, which
    must \`PASS\` the fixed code (CON-185), and only then re-run **both** skeptics"

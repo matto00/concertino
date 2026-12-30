@@ -1,8 +1,35 @@
 {
-  "proceed-to-execution": {
-    "description": "Passes the design gate although its review did not confirm: implementation starts on the design as it stands."
+  "gatePassing": {
+    "proceed-to-execution": {
+      "description": "Passes the design gate although its review did not confirm: implementation starts on the design as it stands."
+    },
+    "proceed-to-delivery": {
+      "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
+    }
   },
-  "proceed-to-delivery": {
-    "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
-  }
+  "driver": [
+    {
+      "id": "follow-up",
+      "options": ["fold-in", "standalone", "discard"],
+      "rule": ["fold-in", "standalone", "discard"]
+    },
+    {
+      "id": "extra-round-design",
+      "options": ["proceed-to-execution", "extend-design-gate", "halt"],
+      "rule": ["extend-design-gate"],
+      "oncePerRun": true
+    },
+    {
+      "id": "extra-round-evaluator",
+      "options": ["extend-evaluator-gate", "halt"],
+      "rule": ["extend-evaluator-gate"],
+      "oncePerRun": true
+    },
+    {
+      "id": "extra-round-final",
+      "options": ["proceed-to-delivery", "extend-final-gate", "halt"],
+      "rule": ["extend-final-gate"],
+      "oncePerRun": true
+    }
+  ]
 }

@@ -119,14 +119,23 @@ function loadStackLowerChecks(root, ci) {
   return { lower: lower === undefined ? null : lower.slice() };
 }
 
-// CON-323, stack PRs only: drop the check entries of superseded workflow runs.
+// CON-323, stack PRs only: leave out what a newer workflow run replaced.
 // A run is superseded when a run with a higher id exists for the same workflow,
 // head and event (linking a stack starts new runs on an unchanged head) AND
 // that newer run really ran a check: at least one entry that is not skipped or
-// neutral. A run that only skipped proves nothing, so it hides no older
-// failure. A run that is not superseded and is still running, or ended badly
-// with no check but skipped or neutral ones, is added as a check of its own, so
-// an older success never covers it. Entries of no listed run all count.
+// neutral. From a superseded run, successful and neutral entries are left out,
+// so an older success never covers a newer light run.
+//
+// CON-358: its failed, cancelled and running entries are left out only when the
+// same check ran again: a newer run of that workflow, head and event has at
+// least as many entries of that name as the older run has, none of them skipped
+// or neutral. An entry without a name is never left out, and nor is one of a run
+// with more than one attempt (it may have run after the newer run).
+//
+// A run that is still not completed is added as a running check of its own. One
+// that ended badly with no check but skipped or neutral ones is added too,
+// unless it is superseded, cancelled and had one attempt. Entries of no listed
+// run all count.
 //
 // answer: GitHub's `actions/runs?head_sha=` answer. Returns { entries } or
 // { error }.
@@ -139,40 +148,63 @@ function dropSuperseded(entries, answer, head) {
     return bad(answer.total_count + ' runs, and only ' + answer.workflow_runs.length + ' were listed');
   }
   const keys = {};
+  const once = {}; // run id -> the run had one attempt
   for (const r of answer.workflow_runs) {
     if (!r || typeof r.id !== 'number' || typeof r.workflow_id !== 'number' || typeof r.event !== 'string' ||
-        typeof r.status !== 'string' || r.head_sha !== head) {
-      return bad('a run lacks id, workflow_id, event, status or this head_sha');
+        typeof r.status !== 'string' || typeof r.run_attempt !== 'number' || r.head_sha !== head) {
+      return bad('a run lacks id, workflow_id, event, status, run_attempt or this head_sha');
     }
     keys[r.id] = r.workflow_id + ' ' + r.event;
+    once[r.id] = r.run_attempt === 1;
   }
   const runOf = (e) => {
     const m = /\/actions\/runs\/(\d+)(?:[/?]|$)/.exec((e && e.detailsUrl) || '');
     return m ? Number(m[1]) : null;
   };
+  const nameOf = (e) => (e && typeof e.name === 'string' && e.name ? e.name : null);
   // the newest run of each key that really ran a check
   const ran = {};
+  // only a check that really ran shows how a run went
+  const seen = {};
+  // run id -> check name -> how many entries, and whether one did not run
+  const named = new Map();
   entries.forEach((e) => {
     const id = runOf(e);
-    if (id === null || keys[id] === undefined || classify(e).kind === 'neutral') return;
-    if (!ran[keys[id]] || id > ran[keys[id]]) ran[keys[id]] = id;
+    if (id === null || keys[id] === undefined) return;
+    const didRun = classify(e).kind !== 'neutral';
+    if (didRun) {
+      seen[id] = true;
+      if (!ran[keys[id]] || id > ran[keys[id]]) ran[keys[id]] = id;
+    }
+    const name = nameOf(e);
+    if (name === null) return;
+    if (!named.has(id)) named.set(id, new Map());
+    const n = named.get(id).get(name) || { count: 0, allRan: true };
+    named.get(id).set(name, { count: n.count + 1, allRan: n.allRan && didRun });
   });
   const superseded = (id) => ran[keys[id]] !== undefined && id < ran[keys[id]];
-  const seen = {};
+  const ranAgain = (id, name) => {
+    const need = named.get(id).get(name).count;
+    return Array.from(named).some(([other, checks]) => {
+      const n = checks.get(name);
+      return other > id && keys[other] === keys[id] && !!n && n.allRan && n.count >= need;
+    });
+  };
   const kept = entries.filter((e) => {
     const id = runOf(e);
-    if (id === null || keys[id] === undefined) return true;
-    if (superseded(id)) return false;
-    // only a check that really ran shows how the run went
-    if (classify(e).kind !== 'neutral') seen[id] = true;
-    return true;
+    if (id === null || keys[id] === undefined || !superseded(id)) return true;
+    const kind = classify(e).kind;
+    if (kind === 'success' || kind === 'neutral') return false;
+    const name = nameOf(e);
+    return !once[id] || name === null || !ranAgain(id, name);
   });
   answer.workflow_runs.forEach((r) => {
-    if (superseded(r.id)) return;
     const name = 'workflow ' + (r.name || r.workflow_id);
+    const conclusion = upper(r.conclusion);
     if (upper(r.status) !== 'COMPLETED') {
       kept.push({ name, status: r.status });
-    } else if (!seen[r.id] && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].indexOf(upper(r.conclusion)) === -1) {
+    } else if (!seen[r.id] && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].indexOf(conclusion) === -1 &&
+        !(superseded(r.id) && conclusion === 'CANCELLED' && once[r.id])) {
       kept.push({ name, status: 'COMPLETED', conclusion: r.conclusion || 'UNREADABLE' });
     }
   });

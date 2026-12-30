@@ -338,7 +338,7 @@ test('multi-part: the parts already stored count toward the size limit', () => {
 
 // --- --channel on an older raise ------------------------------------------------
 
-for (const [channel, source] of [['dashboard', 'human'], ['cli', 'human'], ['chat', 'human'], ['self-approved', 'agent-default']]) {
+for (const [channel, source] of [['dashboard', 'human'], ['cli', 'human'], ['chat', 'human']]) {
   test('--channel=' + channel + ' by id on an older raise is recorded with that channel', () => {
     const { root, x } = two();
     const r = F.answer(root, [T, 'a', '--escalation-id', x, '--channel=' + channel]);
