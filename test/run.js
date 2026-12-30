@@ -63,7 +63,7 @@ const HINTS = {
 // Seconds assumed for a file without a hint.
 const OTHER_SEC = 3;
 
-const TIMEOUT_SEC = 900;
+const TIMEOUT_SEC = 1200;
 const GRACE_SEC = 15;
 const MAX_JOBS = 4;
 const SIGNALS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };

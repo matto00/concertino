@@ -96,9 +96,9 @@ are taken from the CI runs of the PR branch; they are not recorded here yet.
 | test/scripts/start-servers-freshness.test.sh | 114 | 101 |
 | test/scripts/cleanup.test.sh | 61 | 65 |
 
-The time limit per file is 900 s. The slowest file in the old CI logs, other
-than the unsplit stack-review (about 11 min), is about 200 s (attributed by
-order, so approximate), which leaves more than 4x.
+The time limit per file is 1200 s. The slowest files measured are in the sharded
+CI run 52696306051, attempt 1 (commit c51c2e6, 4 files at a time, `test (16)`):
+`merge-stack` 359 s and `stack-review-reservations` 352 s. That leaves 3.3x.
 
 ## Shared state (design.md D7)
 
