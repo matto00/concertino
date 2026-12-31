@@ -317,6 +317,44 @@ test('what core.ignoreCase brings out of an ignore rule still counts', () => {
   assert.deepStrictEqual(state(recorded(w, FINAL)), [false, 'keep.tmp']);
 });
 
+// A repository told to compare little, with src/a.js recorded in the index under
+// an old mtime. git compares ctime in whole seconds, so a second passes before
+// the caller changes anything.
+function littleCompared() {
+  const w = world();
+  const file = path.join(w.wt, 'src/a.js');
+  const old = new Date('2001-01-01T00:00:00Z');
+  fs.utimesSync(file, old, old);
+  git(w.wt, 'status', '--porcelain');
+  git(w.main, 'config', 'core.checkStat', 'minimal');
+  git(w.main, 'config', 'core.trustctime', 'false');
+  execFileSync('sleep', ['1.1']);
+  return { w, file, old };
+}
+
+test('an edit of the same size under the old mtime is seen', () => {
+  const { w, file, old } = littleCompared();
+  fs.writeFileSync(file, 'y\n');
+  fs.utimesSync(file, old, old);
+  assert.deepStrictEqual(state(recorded(w, FINAL)), [false, 'src/a.js']);
+});
+
+test('a file whose stat data changed, but not its content, is not a change', () => {
+  const { w, file, old } = littleCompared();
+  fs.writeFileSync(file, 'x\n');
+  fs.chmodSync(file, 0o600);
+  fs.chmodSync(file, 0o644);
+  fs.utimesSync(file, old, old);
+  assert.deepStrictEqual(state(recorded(w, FINAL)), CLEAN, 'ctime only');
+  fs.utimesSync(file, new Date(), new Date());
+  assert.deepStrictEqual(state(recorded(w, FINAL)), CLEAN, 'touched');
+  // Another file under the same name: a new inode.
+  fs.writeFileSync(file + '.new', 'x\n');
+  fs.renameSync(file + '.new', file);
+  fs.utimesSync(file, old, old);
+  assert.deepStrictEqual(state(recorded(w, FINAL)), CLEAN, 'replaced');
+});
+
 test('the repository\'s fsmonitor command is not run', () => {
   const w = world();
   const marker = path.join(w.main, '.concertino', 'ran');

@@ -229,7 +229,10 @@ file — so they stay generic and the config is the single source of truth.
   so; a `record` finding finds the folder the same way), a file marked
   assume-unchanged or skip-worktree, or a `git` or worktree that cannot be read.
   A new file that differs only in case from a tracked one counts, whatever
-  `core.ignoreCase` says.
+  `core.ignoreCase` says, and an edit is looked for with all of a file's stat
+  data, whatever `core.checkStat` and `core.trustctime` say (git compares whole
+  seconds: an edit of the same size under the old mtime, in the second the index
+  recorded the file, is not seen).
   A skip-worktree file is left out of that only when it is not on disk,
   `core.sparseCheckout` is on for the worktree and `git sparse-checkout
   check-rules` (git 2.41 or later) says its path is outside the patterns, so

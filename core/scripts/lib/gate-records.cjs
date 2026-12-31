@@ -125,7 +125,10 @@ function dirtyEntry(root, exempt, { forVerdict = false } = {}) {
   // A verdict's status is read twice, and every entry of both reads counts: with
   // core.ignoreCase off, a new file that differs only in case from a tracked one
   // is listed, but an ignore negation that differs in case no longer applies.
-  const statusReads = forVerdict ? [config, config.concat('-c', 'core.ignoreCase=false')] : [config];
+  // The second read also compares all of a file's stat data, so git reads the
+  // content again wherever any of it differs; it lists only changed content.
+  const thorough = ['-c', 'core.ignoreCase=false', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true'];
+  const statusReads = forVerdict ? [config, config.concat(thorough)] : [config];
   for (const settings of statusReads) {
     const status = zList(git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none'], settings));
     for (let i = 0; i < status.length; i++) {
