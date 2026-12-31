@@ -1090,10 +1090,10 @@ assert_red() {
   rm -rf "$d"
 }
 
-# category: missing
-assert_red "missing category" verdict=PASS
+# category: missing. CON-328: only a skeptic or evaluator may leave it out.
+assert_red "missing category" verdict=PASS role=auditor
 REPO="$(new_repo)"
-( cd "$REPO" && "$SCRIPT" verdict ticket=HEL-90 role=evaluator verdict=PASS ) >/dev/null 2>&1
+( cd "$REPO" && "$SCRIPT" verdict ticket=HEL-90 role=auditor verdict=PASS ) >/dev/null 2>&1
 RC=$?
 check "GREEN: missing category refused (non-zero exit)" "$RC" "1"
 check "GREEN: missing category — no event appended" \
@@ -1600,7 +1600,8 @@ fi
 # refusals stay non-zero and print no RECORDED line
 REPO="$(new_repo)"
 nw "invalid role (refusal)" "$REPO" 0 -- "$SCRIPT" note ticket=HEL-215 role=wizard msg=x
-nw "verdict without category (refusal)" "$REPO" 0 -- "$SCRIPT" verdict ticket=HEL-215 role=evaluator verdict=PASS
+nw "verdict without category (refusal)" "$REPO" 0 -- "$SCRIPT" verdict ticket=HEL-215 role=auditor verdict=MERGE
+nw "refusal with no finding (CON-328)" "$REPO" 0 -- "$SCRIPT" verdict ticket=HEL-215 role=evaluator verdict=FAIL
 rm -rf "$REPO"
 
 # a written event confirms itself: exactly one RECORDED line, t equal to the line's t

@@ -62,10 +62,10 @@ The procedure scripts that emit telemetry (`assert-phase.sh`, `start-servers.sh`
 - **THEN** its stdout holds no `RECORDED` line, only its `READY` lines
 
 ### Requirement: Readers ignore an immediate identical repeat of a verdict
-The gate-verdict assertion and the dashboard's verdict rates SHALL treat a `verdict` event as a repeat, and leave it out, when an earlier `verdict` event in the same log meets all of these: every field other than `t` and `session` is identical; it has a non-empty `ref`; no `run.start` lies between the two; and it is at most 60 seconds older. The earlier verdict may be any verdict in that window, not only the one immediately before. A verdict with no `ref`, a verdict with a `run.start` between it and the earlier one, and two verdicts with different refs SHALL never be treated as repeats. The log itself SHALL NOT be modified.
+The gate-verdict assertion and the dashboard's verdict rates SHALL treat a `verdict` event as a repeat, and leave it out, when an earlier `verdict` event in the same log meets all of these: every field other than `t`, `session` and the two the emitter computes itself, `round` and `tree`, is identical; it has a non-empty `ref`; no `run.start` lies between the two; and it is at most 60 seconds older. The earlier verdict may be any verdict in that window, not only the one immediately before. A verdict with no `ref`, a verdict with a `run.start` between it and the earlier one, and two verdicts with different refs SHALL never be treated as repeats. The log itself SHALL NOT be modified.
 
 #### Scenario: A retried verdict after an owner's override
-- **WHEN** the log holds a final-gate REFUTE, then an escalation offering `proceed-to-delivery` that the owner's verified answer chose, then the same REFUTE again 5 seconds after the first
+- **WHEN** the log holds a final-gate REFUTE, then an `escalation.answered` of `proceed-to-delivery`, then the same REFUTE again 5 seconds after the first
 - **THEN** the final gate is judged as cleared by the owner's override, exactly as without the repeat
 
 #### Scenario: A late re-emit of an older review within the window
@@ -79,3 +79,7 @@ The gate-verdict assertion and the dashboard's verdict rates SHALL treat a `verd
 #### Scenario: Recorded history is unchanged
 - **WHEN** the readers run over any recorded log that holds such a repeat
 - **THEN** each gate's answer equals its answer over the same log with the repeat removed, and the log file is byte-identical before and after
+
+#### Scenario: A retried refusal through the emitter
+- **WHEN** the same `REFUTE` command is emitted twice within 60 seconds, so the two differ only in `t`, `round` or `tree`
+- **THEN** one refusal is counted and the next review of that gate records round 2

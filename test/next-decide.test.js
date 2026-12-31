@@ -7,6 +7,7 @@ const { decide } = require('../lib/next/decide');
 const { check } = require('../lib/next/done');
 const { gateStatus, badCommit, passSha } = require('../lib/next/facts');
 const { reportProblem } = require('../core/scripts/lib/gate-verdicts.cjs');
+const { refusedRounds } = require('../lib/next/verdicts');
 const { inferOwner } = require('../lib/next/replay');
 const { mkTmpDir } = require('./support/tmp');
 
@@ -165,6 +166,17 @@ test('budget: at the final budget, proceed-to-delivery still needs the evaluator
     asked('q', 'proceed-to-delivery,extend-final-gate,halt', 'proceed-to-delivery')];
   is(next(events), 'resume evaluator evaluator', /owner let delivery proceed/);
   is(next([PASSED, ran('skeptic'), final('REFUTE'), asked('q', 'proceed-to-delivery,halt', 'proceed-to-delivery')]), 'finished');
+});
+
+// CON-328: the emitter states a round that starts again at every run.start.
+test('budget: a restarted run states round 1 again and still spends a second round', () => {
+  const before = [PASSED, ran('skeptic'), final('REFUTE', { head_sha: OLD, ref: OTHER, round: 1 }), ran('executor')];
+  is(next([before, start, design, PASSED, ran('skeptic'), final('REFUTE', { round: 1 })]), 'raise final');
+  const bare = (round) => final('REFUTE', { head_sha: undefined, round });
+  const count = (...events) => refusedRounds(events, 'final', () => true);
+  assert.deepStrictEqual([count(bare(1), bare(1)), count(bare(1), start, bare(1)), count(bare(1), bare(2))], [1, 2, 2]);
+  // The commit is read before the stated round: one commit across a restart is one round.
+  assert.strictEqual(count(final('REFUTE', { round: 1 }), start, final('REFUTE', { round: 1 })), 1);
 });
 
 test('budget: a plan confirmed again buys no round', () => {

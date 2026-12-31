@@ -240,4 +240,6 @@ if (require.main === module) {
   lines.forEach((line) => process.stdout.write(line + '\n'));
 }
 
-module.exports = { judge, ownerAnswer,reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES };
+module.exports = {
+  judge, ownerAnswer, readEvents, reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES,
+};

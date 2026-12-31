@@ -42,7 +42,7 @@ for (const harness of Object.keys(ROLE_PATH)) {
     assert.match(doc, /### Prior change requests/);
     assert.match(doc, /quoted verbatim and marked `RESOLVED`.*or `UNRESOLVED`/);
     assert.match(doc, /one disposition per argument/);
-    assert.match(doc, /Any `UNRESOLVED` entry means `REFUTE`/);
+    assert.match(doc, /Any `UNRESOLVED` blocking request means `REFUTE`; one with no class is blocking/);
     assert.match(doc, /read the recorded `escalation\.answered` yourself/);
     assert.match(doc, /### Criterion drift/);
     assert.match(doc, /`refinement` or `substitution`/);

@@ -29,7 +29,7 @@ function recorded(token = 'proceed-to-delivery') {
   const root = F.project();
   F.escalate(root, 'CON-1');
   F.emit(root, ['verdict', 'ticket=CON-1', 'role=skeptic', 'gate=' + GATES[token].gate, 'verdict=REFUTE',
-    'category=design-judgment']);
+    'finding=behaviour']);
   const id = F.escalate(root, 'CON-1', { options: token + ',halt' });
   const input = F.ask(root, id, ['--question', 'Go?', '--option', 'Go=' + token, '--option', 'Stop=halt']);
   F.answer(input, ['Go']);
