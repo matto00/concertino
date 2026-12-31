@@ -80,6 +80,9 @@ read is an error, never an empty queue.
 `concertino fleet --json` carries the same object as `queue --json` in its `queue` field; an unreadable file appears
 there as `queue.error`.
 
+The Claude Code fleet pane lists that field as "Up next", below its lanes and the selected lane's detail: every live
+entry and the first five planned ones, with a button for the rest. It changes nothing.
+
 ## Limits
 
 - A merged ticket shows `landed` even while its lane is still tearing down, including when that lane raises a question

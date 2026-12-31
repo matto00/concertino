@@ -3,7 +3,7 @@
 // v2 (docs/superpowers/specs/2026-10-07-fleet-pane-v2-design.md): who drives a run comes from the
 // `session` every event carries; the Agent-call correlation only says how its orchestrator is doing.
 import type { AgentInfo, SessionMessage, ThemeKey } from 'claude-code'
-import type { AgentFact, AnswerDraft, Driver, Escalation, Lane, Run, RunStatus, TicketComment } from '../../types'
+import type { AgentFact, AnswerDraft, Driver, Escalation, Lane, QueueView, Run, RunStatus, TicketComment } from '../../types'
 
 export const ORDER: Record<RunStatus, number> = { 'needs-you': 0, running: 1, unknown: 1, failed: 2, done: 3 }
 
@@ -241,14 +241,14 @@ export function pickDetailLane(lanes: Lane[], selected: string | null, viewAgent
 export const detailTicket = (lanes: Lane[], selected: string | null, viewAgentId: string | undefined, showAll: boolean, now: number): string | null =>
   pickDetailLane(lanes, selected, viewAgentId, showAll, now)?.run.ticket ?? null
 
-export function fingerprint(lanes: Lane[], error: string | null, hidden = 0): string {
+export function fingerprint(lanes: Lane[], error: string | null, hidden = 0, queue?: QueueView): string {
   const rows = lanes.map(l => [
     l.run.ticket, l.run.status, l.run.phase, l.run.cycle, l.run.evalCycles, l.run.executorRuns, l.run.gates.map(g => g.status).join(''),
     l.driver, l.agent ?? null, l.run.escalation?.escalationId ?? l.run.escalation?.raisedAt ?? null,
     l.run.timeline.at(-1)?.t ?? null, l.run.pendingAnswer !== null, l.run.currentAgent, l.run.prUrl ?? null, l.run.costUsd,
     l.run.ticket_meta?.fetchedAt ?? null, newestComments(l.run.ticket_meta?.comments ?? [], 1)[0]?.id ?? null, l.run.ticket_meta_error,
   ])
-  return JSON.stringify([error, hidden, rows])
+  return JSON.stringify([error, hidden, rows, queue ?? null])
 }
 
 // ── Escalations ────────────────────────────────────────────────────────────────────────────────
