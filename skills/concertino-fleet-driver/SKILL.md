@@ -214,16 +214,25 @@ On a lane's recorded escalation you rule only these, and only with a reason:
 
 - follow-up triage (`fold-in`, `standalone`, `discard`);
 - one extra round per gate per run (`extend-design-gate`,
-  `extend-evaluator-gate`, `extend-final-gate`).
+  `extend-evaluator-gate`, `extend-final-gate`);
+- only while the owner is away, a choice its raiser marked `internal=true`.
 
 ```bash
 concertino rule <escalation-id> <option> --reason "<why>"
 ```
 
-It is recorded as yours (`answer_source=driver`). Read the question first: the
-command judges the options offered, not the wording. Everything else is the
-owner's: ask them by form (§2). A refusal means the owner must decide; do not work
-around it. You record no answer any other way. See `docs/driver-rulings.md`.
+It is recorded as yours (`answer_source=driver`). Read the question and its
+context first: the command judges the options offered, not the wording. Never
+rule a marked question that touches something the user of the product sees,
+security, data, cost, dependencies, permissions, merge rules or scope, whatever
+its mark says. Everything else is the owner's: ask them by form (§2). A refusal
+means the owner must decide; do not work around it. You record no answer any other
+way. See `docs/driver-rulings.md`.
+
+**Away (CON-365).** When the owner says they are going away, run `concertino away
+open` and ask the question it names as the last form, alone: any later form answer
+ends away. It has no run to `RESUME`. Run `concertino away close` when they are
+back, and show them the list from `concertino away`.
 
 ## 8. Known concertino tooling gaps to route around until fixed
 

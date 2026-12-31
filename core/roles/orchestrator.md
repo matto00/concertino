@@ -1977,7 +1977,7 @@ itself (`--inline`).
 | 0, a gate option | Read `notes` first. A note with a condition: do not proceed, raise a new question, which also takes the answer back. Otherwise proceed. |
 | 0, another option or free text | Act on it. |
 | 0, no option, gate question | The question is still open (free text): count a return, `ESCALATION <id>`. |
-| 10 | A driver ruling: one extra round or a triage, never a gate. |
+| 10 | A driver ruling: one extra round, a triage or a marked choice, never a gate. |
 | 11, the log holds an answer | Answered another way: raise a new question. |
 | 11, no answer | Count a return. The first: `ESCALATION <id>`. The second: `BLOCKED no form answer recorded for <id>; run concertino doctor`. |
 | 12 | Report the reason and raise a new question. Twice for one gate or kind: `BLOCKED`. |
@@ -2017,6 +2017,13 @@ Code's transcript on every run. Raise it alone, never in `sub_questions`.
 gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A
 driver ruling never passes a gate and never grants a second round: the next
 such question is the owner's.
+
+**Marked choices (CON-365).** While the owner is away the driver may decide a
+question raised with `internal=true undo="<one line>"`. Mark your own only for
+an internal choice that is easy to undo, never one that touches something the
+user of the product sees, security, data, cost, dependencies, permissions, merge
+rules or scope. For a sub-agent, copy its `Internal: yes` and `Undo:` lines into
+those fields; never add them to its question.
 
 **A sub-agent's question (CON-127).** When executor, evaluator or skeptic
 returns `ESCALATION`, or auditor `ESCALATION-RAISE`, raise it as above with its

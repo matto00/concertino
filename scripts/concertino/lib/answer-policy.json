@@ -9,31 +9,44 @@
     },
     "proceed-to-delivery": {
       "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
+    },
+    "start-away": {
+      "description": "You are away: for at most 12 hours the driver may record choices that the asking agent marked internal and reversible. It passes no gate. `concertino away` lists them. Closing away or answering another concertino form ends it. With a note on this answer, away does not open."
     }
   },
   "driver": [
     {
       "id": "follow-up",
       "options": ["fold-in", "standalone", "discard"],
-      "rule": ["fold-in", "standalone", "discard"]
+      "rule": ["fold-in", "standalone", "discard"],
+      "undo": "Fold-in: take the work out of the ticket and file it. Standalone: cancel the filed ticket. Discard: file it from the question's context."
     },
     {
       "id": "extra-round-design",
       "options": ["proceed-to-execution", "extend-design-gate", "halt"],
       "rule": ["extend-design-gate"],
-      "oncePerRun": true
+      "oncePerRun": true,
+      "undo": "A spent review round is not taken back; it passed no gate. Halt the run or reject its pull request."
     },
     {
       "id": "extra-round-evaluator",
       "options": ["proceed-past-evaluation", "extend-evaluator-gate", "halt"],
       "rule": ["extend-evaluator-gate"],
-      "oncePerRun": true
+      "oncePerRun": true,
+      "undo": "A spent review round is not taken back; it passed no gate. Halt the run or reject its pull request."
     },
     {
       "id": "extra-round-final",
       "options": ["proceed-to-delivery", "extend-final-gate", "halt"],
       "rule": ["extend-final-gate"],
-      "oncePerRun": true
+      "oncePerRun": true,
+      "undo": "A spent review round is not taken back; it passed no gate. Halt the run or reject its pull request."
     }
-  ]
+  ],
+  "internal": {
+    "raisers": ["orchestrator", "executor", "evaluator", "skeptic"],
+    "reservedTokens": ["halt", "retry", "fallback", "update-again", "human-merge", "rework-after-split", "as-recommended", "leave-open", "approve", "deny"],
+    "reservedWords": ["halt", "stop", "cancel", "abort", "proceed", "extend", "merge", "ship", "deliver"],
+    "unchosenWords": ["park", "wait"]
+  }
 }

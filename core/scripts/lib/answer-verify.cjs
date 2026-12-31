@@ -281,21 +281,51 @@ function checkRecord(ctx, toolUseId) {
 
 // ---------- the escalation --------------------------------------------------
 
-function delegated(expected, answer) {
-  if (expected.length !== 1) return false;
-  const rule = POLICY.driver.find((r) => sorted(r.options) === sorted(expected[0]));
-  return !!rule && rule.rule.includes(answer) && !rule.rule.some((o) => has(POLICY.gatePassing, o));
+// The policy rule for exactly these options, one list per (sub-)question.
+const policyRule = (expected) => (expected.length === 1
+  ? POLICY.driver.find((r) => sorted(r.options) === sorted(expected[0])) : undefined);
+
+// An option's words, so that no punctuation hides one.
+const wordsOf = (option) => option.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+// CON-365: why a question its raiser marked internal is still not the driver's,
+// or null. The words of an option can only refuse, never open an unmarked one.
+function internalRefusal(raise, expected, answer) {
+  const { raisers, reservedTokens, reservedWords, unchosenWords } = POLICY.internal;
+  if (String(raise.internal) !== 'true' || typeof raise.undo !== 'string' || !raise.undo.trim()) {
+    return 'it is not marked internal=true with an undo text';
+  }
+  if (expected.length !== 1 || (raise.sub_questions !== undefined && raise.sub_questions !== '')) return 'it has several parts';
+  if (!raisers.includes(raise.role)) return 'the driver never rules a question of the role ' + JSON.stringify(raise.role);
+  const options = expected[0];
+  if (options.length < 2) return 'it offers fewer than two options';
+  const tokens = [...Object.keys(POLICY.gatePassing), ...POLICY.driver.flatMap((r) => r.options), ...reservedTokens];
+  // A token is the whole option; one of several words also counts inside it.
+  const names = (words, token) => words.join('-') === token
+    || (token.includes('-') && ('-' + words.join('-') + '-').includes('-' + token + '-'));
+  if (options.map(wordsOf).some((words) => tokens.some((t) => names(words, t)) || words.some((w) => reservedWords.includes(w)))) {
+    return 'it offers an option that halts, passes or delivers';
+  }
+  if (!options.includes(answer)) return JSON.stringify(answer) + ' is not an option it offers';
+  if (wordsOf(answer).some((w) => unchosenWords.includes(w))) return 'to park or wait is to leave the question open';
+  return null;
+}
+
+function delegated(raise, expected, answer) {
+  const rule = policyRule(expected);
+  if (!rule) return !internalRefusal(raise, expected, answer);
+  return rule.rule.includes(answer) && !rule.rule.some((o) => has(POLICY.gatePassing, o));
 }
 
 // Without a record, only the log speaks, and it can never say "the owner".
-function withoutRecord(events, id, expected) {
+function withoutRecord(events, id, raise, expected) {
   const answers = events.filter((e) => e.kind === 'escalation.answered' && e.escalation_id === id);
   if (answers.some((e) => e.answer_source === 'owner' || e.answer_source === 'form-hook')) {
     no('the log claims an answer of the owner and there is no record of it');
   }
   const rulings = answers.filter((e) => e.answer_source === 'driver');
   if (rulings.length) {
-    if (!rulings.every((e) => delegated(expected, e.answer))) no('the driver ruled on a decision that is not delegated to it');
+    if (!rulings.every((e) => delegated(raise, expected, e.answer))) no('the driver ruled on a decision that is not delegated to it');
     const given = rulings[rulings.length - 1].answer;
     return { status: 'driver', options: [given], answers: [given], reason: 'ruled by the driver, not answered by the owner' };
   }
@@ -313,7 +343,7 @@ function judgeEscalation(root, configDir, id, ticket) {
   if (!expected) no('the sub-questions of the escalation cannot be read');
 
   const toolUseIds = recordIds(root, ticket, id);
-  if (!toolUseIds.length) return withoutRecord(events, id, expected);
+  if (!toolUseIds.length) return withoutRecord(events, id, raises[0], expected);
 
   const registration = readJsonFile(path.join(root, '.concertino', 'asks', id + '.json'), 'the registration');
   if (registration.escalationId !== id || registration.ticket !== ticket) no('the registration does not fit the escalation');
@@ -362,4 +392,5 @@ function verify(root, id, opts = {}) {
 
 module.exports = {
   verify, questionCode, raiseOptions, isTicket, isEscalationId, isToolUseId, EXIT, SOURCE_PREFIX, TOOL, FORM_SOURCES,
+  policyRule, internalRefusal,
 };

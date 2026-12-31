@@ -260,6 +260,8 @@ Options: <comma-separated, or "free-form">
 Context: <what's known, why this is genuinely ambiguous/contradictory/out-of-authority>
 ```
 
+Add `Internal: yes` and `Undo: <one line>` only for an internal choice that is easy to undo (the driver may then decide it while the owner is away), never for one that touches something the user of the product sees, security, data, cost, dependencies, permissions, merge rules or scope.
+
 Return this in place of your normal step-8 summary for this turn — the
 orchestrator raises it and, once it is settled, resumes you warm so you
 continue from where you left off, not from scratch.

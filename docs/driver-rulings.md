@@ -28,6 +28,8 @@ list is the owner's.
 "Once" is per gate per run: after any answer to a question offering that extra round, by anyone, the next one is the
 owner's. A timeout does not count. The count starts again after a delivery.
 
+A question its raiser marked may also be ruled while the owner is away (below).
+
 Also refused: `halt`, any option that passes a refused gate, a question with several parts, a question the owner already
 answered in a form, and a split between two final reviewers (it offers `proceed-to-delivery`, `rework-after-split`,
 `halt`, which matches no rule). A split answered `rework-after-split` does not count as the final gate's extra round, so
@@ -35,6 +37,46 @@ a later final-gate budget escalation in the same run can still get the driver's 
 
 A driver ruling clears no gate. Only the owner's verified form answer does (docs/form-answers.md), and `concertino
 verify` exits 10, not 0, for a ruling.
+
+## Marked choices, while the owner is away
+
+A raiser marks a question `internal=true undo="<how to reverse it>"` when the choice is internal and easy to undo. An
+executor, evaluator or skeptic writes `Internal: yes` and `Undo:` lines in its `ESCALATION` report, which the
+orchestrator copies. A raiser does not mark, and the driver does not rule, a question that touches something the user of
+the product sees, security, data, cost, dependencies, permissions, merge rules or scope.
+
+`rule` accepts an offered option of a marked question only when the owner is away, and refuses when:
+
+- the mark or the undo text is missing;
+- it has several parts, fewer than two options, or a raiser other than orchestrator, executor, evaluator or skeptic;
+- any option is one of the policy's (a gate, an extra round, a triage) or `halt`, `retry`, `fallback`, `update-again`,
+  `human-merge`, `rework-after-split`, `as-recommended`, `leave-open`, `approve` or `deny`, or holds one of those that
+  has several words. An option is read as its words (letters and digits, any case), so punctuation hides nothing;
+- any option has the word `halt`, `stop`, `cancel`, `abort`, `proceed`, `extend`, `merge`, `ship` or `deliver`;
+- the chosen option has the word `park` or `wait`;
+- the latest verdict of any reviewer at any gate since the last delivery does not pass (`ESCALATION` verdicts aside). So
+  a marked question raised during a fix round is the owner's.
+
+A question whose options are exactly a row of the table above follows that row, marked or not.
+
+**What the mark does not prove.** It shows only that the raiser chose to mark the question, not that the choice is
+internal, reversible or outside the subjects above. No code can judge that. The words refused are a backstop: a question
+that halts a run or passes something in other words is accepted when marked. What guards it is the raiser following its
+role, the driver reading the question and context, and the list you read afterwards.
+
+### Away
+
+```
+concertino away open     # raises the question you answer by form
+concertino away close    # ends it
+concertino away          # the state, and every driver ruling since it last opened
+```
+
+You are away only once you have answered the `start-away` form, and `concertino verify` of that answer says it is yours.
+No log line opens it. An answer with a note does not open it, because the note may hold a condition: run `away open`
+again. It ends at the first of: 12 hours after that answer, `away close`, or any other concertino form
+you answer. The list names each ruling's ticket, question, choice, reason and how to undo it; runs already pruned are not
+in it. The away log (`.concertino/runs/AWAY-0/`) is no ticket and no run.
 
 ## Stack runs
 
@@ -58,7 +100,8 @@ answers report the file to remove (with `rule.lock`, in the run folder). Nothing
 
 This records and refuses honestly made calls. **It is not a security boundary.** Agents run as the same user as the
 owner: any of them can write the run log or an answer file, emit `run.topology`, or (for a question without the form
-stamp) record an answer with `concertino answer`.
+stamp) record an answer with `concertino answer`. `verify` checks neither away nor verdicts, so one emitted
+`answer_source=driver` line on any marked question reads as a ruling even while you are there.
 
 - The command matches the options, not the question's wording. Whoever raises a question chooses its options, so the
   driver must still read it.
