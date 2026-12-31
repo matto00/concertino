@@ -1,74 +1,67 @@
-# Changed files
-
-## Source
-
-- `core/scripts/emit-event.sh` — every verdict records `clean`/`dirty`; caller values dropped
-- `core/scripts/lib/verdict-findings.cjs` — measures the run's worktree (D1, D2)
-- `core/scripts/lib/gate-records.cjs` — the status check shared with run-gate (`dirtyEntry`)
-- `core/scripts/lib/verdict-repeats.cjs` — `clean`/`dirty` are not identity
-- `core/scripts/lib/own-worktree.cjs` — which worktree a run log may name, shared with `next`
-- `core/scripts/lib/gate-verdicts.cjs` — a passing verdict needs `clean: true`; `lastFinal`
-- `core/scripts/lib/stack.cjs` — "that does not count"
-- `core/scripts/check-gate-verdicts.sh` — the two messages and the override line
+- `core/roles/evaluator.md` — the worktree record
+- `core/roles/executor.md` — `--no-renames` in the handoff listing
+- `core/roles/orchestrator.md` — commit before the fold-in design gate; the step 0a reason; the list-only comparison names both sides of a rename and every submodule move
+- `core/roles/skeptic.md` — the worktree record
+- `core/scripts/README.md` — the rules, their limits and runs already under way
 - `core/scripts/assert-phase.sh` — a failed `git status` fails
-- `core/scripts/check-stack-readiness.sh` — the same, and the comment
-- `core/scripts/stack.sh` — failed status, tree and lockfile-hash reads stop
-- `core/scripts/cleanup.sh` — failed status or worktree list fails the fast-forward
+- `core/scripts/check-gate-verdicts.sh` — the messages and the override line
+- `core/scripts/check-stack-readiness.sh` — a failed `git status` fails
+- `core/scripts/cleanup.sh` — a failed status or worktree list fails the fast-forward
+- `core/scripts/emit-event.sh` — every verdict records `clean`/`dirty`; caller values dropped
+- `core/scripts/lib/gate-records.cjs` — the status check shared with run-gate
+- `core/scripts/lib/gate-verdicts.cjs` — when a passing verdict does not count
+- `core/scripts/lib/own-worktree.cjs` — which worktree a run log may name, shared with `next`
 - `core/scripts/lib/stack-common.sh` — unreadable trees count as raced
+- `core/scripts/lib/stack.cjs` — "that does not count"; the whole log for a reused report
+- `core/scripts/lib/verdict-findings.cjs` — measures the run's worktree
+- `core/scripts/lib/verdict-repeats.cjs` — `clean`/`dirty` are not identity
+- `core/scripts/squash-branch.sh` — both names of a rename, submodule moves, a failed listing
+- `core/scripts/stack.sh` — failed status, tree and lockfile-hash reads stop
 - `core/scripts/test-gate-in-isolation.sh` — the tripwire and bareness reads must succeed
-- `core/scripts/squash-branch.sh` — both names of a rename, submodule moves, failed listing
-- `core/scripts/README.md` — the rule, and runs already under way
-- `lib/next/verdicts.js` — `unclean`
+- `docs/next-replay.md` — the inference line
+- `docs/ticket-stacks.md` — a CONFIRM that does not count; offered members
 - `lib/next/decide.js` — an unclean pass is reviewed again
 - `lib/next/done.js` — an unclean pass does not complete a review
-- `lib/next/facts.js` — `status` with `--ignore-submodules=none`
+- `lib/next/facts.js` — the shared worktree check
 - `lib/next/replay.js` — the clean-worktree inference
-- `core/roles/executor.md` — `--no-renames` in the handoff listing
-- `core/roles/evaluator.md` — the worktree record
-- `core/roles/skeptic.md` — the worktree record
-- `core/roles/orchestrator.md` — commit before the fold-in design gate; step 0a reason
-- `docs/ticket-stacks.md` — a CONFIRM that does not count; offered members
-- `docs/next-replay.md` — the inference line
-
-## Rendered copy
-
-- `scripts/concertino/emit-event.sh`
-- `scripts/concertino/lib/verdict-findings.cjs`
-- `scripts/concertino/lib/gate-records.cjs`
-- `scripts/concertino/lib/verdict-repeats.cjs`
-- `scripts/concertino/lib/own-worktree.cjs`
-- `scripts/concertino/lib/gate-verdicts.cjs`
-- `scripts/concertino/lib/stack.cjs`
-- `scripts/concertino/check-gate-verdicts.sh`
-- `scripts/concertino/assert-phase.sh`
-- `scripts/concertino/check-stack-readiness.sh`
-- `scripts/concertino/stack.sh`
-- `scripts/concertino/cleanup.sh`
-- `scripts/concertino/lib/stack-common.sh`
-- `scripts/concertino/test-gate-in-isolation.sh`
-- `scripts/concertino/squash-branch.sh`
-- `scripts/concertino/README.md`
-
-## Tests
-
-- `test/verdict-clean.test.js`
-- `test/stack-verdict-clean.test.js`
-- `test/scripts/silent-git.test.sh`
-- `test/verdict-findings.test.js`
-- `test/verdict-repeats.test.js`
-- `test/spec-review.test.js`
-- `test/next-decide.test.js`
-- `test/next-owner.test.js`
-- `test/next-run.test.js`
-- `test/next-safe.test.js`
-- `test/next-sweep.test.js`
-- `test/scripts/check-gate-verdicts.test.sh`
-- `test/scripts/check-merge-readiness.test.sh`
-- `test/scripts/emit-event.test.sh`
-- `test/scripts/merge-pr.test.sh`
-- `test/scripts/squash-branch.test.sh`
-- `test/scripts/stack-review-landing.test.sh`
-- `test/scripts/stack.test.sh`
-- `test/scripts/submodule-ignore.test.sh`
-- `test/scripts/lib/gate-run.sh`
-- `test/scripts/lib/stack-world.sh`
+- `lib/next/verdicts.js` — `unclean`
+- `openspec/specs/delivery-squash-guard/spec.md` — the staged listing shows every path that moved
+- `openspec/specs/emit-write-status/spec.md` — what a repeat leaves out of identity
+- `openspec/specs/verdict-worktree-state/spec.md` — the worktree record and its limits
+- `scripts/concertino/README.md` — rendered copy
+- `scripts/concertino/assert-phase.sh` — rendered copy
+- `scripts/concertino/check-gate-verdicts.sh` — rendered copy
+- `scripts/concertino/check-stack-readiness.sh` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `scripts/concertino/emit-event.sh` — rendered copy
+- `scripts/concertino/lib/gate-records.cjs` — rendered copy
+- `scripts/concertino/lib/gate-verdicts.cjs` — rendered copy
+- `scripts/concertino/lib/own-worktree.cjs` — rendered copy
+- `scripts/concertino/lib/stack-common.sh` — rendered copy
+- `scripts/concertino/lib/stack.cjs` — rendered copy
+- `scripts/concertino/lib/verdict-findings.cjs` — rendered copy
+- `scripts/concertino/lib/verdict-repeats.cjs` — rendered copy
+- `scripts/concertino/squash-branch.sh` — rendered copy
+- `scripts/concertino/stack.sh` — rendered copy
+- `scripts/concertino/test-gate-in-isolation.sh` — rendered copy
+- `test/next-decide.test.js` — unclean and reused reports
+- `test/next-owner.test.js` — the clean record in fixtures
+- `test/next-run.test.js` — the clean record in fixtures
+- `test/next-safe.test.js` — a worktree git reads elsewhere
+- `test/next-sweep.test.js` — the clean record in fixtures
+- `test/scripts/check-gate-verdicts.test.sh` — the gate refuses unclean or unrecorded
+- `test/scripts/check-merge-readiness.test.sh` — the clean record in fixtures
+- `test/scripts/emit-event.test.sh` — the not-clean note
+- `test/scripts/lib/gate-run.sh` — the clean record in fixtures
+- `test/scripts/lib/stack-world.sh` — the clean record in fixtures
+- `test/scripts/merge-pr.test.sh` — the clean record in fixtures
+- `test/scripts/silent-git.test.sh` — a git that fails without output
+- `test/scripts/squash-branch.test.sh` — renames, submodule moves and a failed listing
+- `test/scripts/stack-review-landing.test.sh` — the clean record in fixtures
+- `test/scripts/stack.test.sh` — the message, and real verdicts in stack worktrees
+- `test/scripts/submodule-ignore.test.sh` — the commands that carry the submodule option
+- `test/spec-review.test.js` — the clean record in fixtures
+- `test/stack-verdict-clean.test.js` — what stack readers say
+- `test/verdict-clean.test.js` — the worktree record
+- `test/verdict-findings.test.js` — record findings and change folders
+- `test/verdict-repeats.test.js` — repeats and the clean record

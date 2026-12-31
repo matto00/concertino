@@ -930,6 +930,15 @@ pinned at that agent's original fresh spawn above, for the whole of its warm
 lifetime.) Without a result, poll for the new commit or the evaluator's
 report, or escalate.
 
+### List check (CON-238)
+
+Before each evaluator spawn or resume of a ticket's own run (never once Delivery
+step 3 has run for the change, a `fold-in` reopen included; never for a stack's
+review), run
+`DRY_RUN=1 scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> check "<change-dir>"`.
+On exit 3 or 4, resume the executor once with the output as `LIST_REFUSAL` and
+check again; any other non-zero exit, or a second refusal, is a `BLOCKER`.
+
 ### A verdict counts only with its record (CON-185)
 
 After **every** return of the evaluator or of a skeptic, at either gate, check
@@ -1442,8 +1451,12 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    persist.
 2. **Squash all branch commits**, via the canonical guarded script (CON-129 —
    never an improvised `git reset --soft <base-ref>`, which stages a revert
-   of any sibling run that merged to the base ref mid-run). The script
-   commits, so it is the `<commit command>` of "The commit wait" above:
+   of any sibling run that merged to the base ref mid-run). First run Phase 2's
+   list check, each time with `REVIEWED_RUN=$TICKET_ID`. On exit 3, resume the executor once, `LIST_REFUSAL` list only;
+   then `git diff --no-renames --name-only --ignore-submodules=none <old HEAD> HEAD` must show only the list, and check
+   again. A second refusal, another non-zero exit or another changed file is a
+   `BLOCKER`. On 0, squash; the script commits, so it is the `<commit command>`
+   of "The commit wait" above:
 
    ```bash
    scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> \
