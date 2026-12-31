@@ -87,6 +87,8 @@ change. Triage reasoning. Wording a question. The remaining prompt covers these 
 3. **Setup, planning, delivery and cleanup**, one PR each.
 4. **Try a cheaper orchestrator model** once judgement is all it does.
 
+The shadow replay of step 1 is `lib/next/replay.js`; its results are in `docs/next-replay.md`.
+
 ## Done when
 
 - Replay disagreements are zero or explained in a checked-in list.
