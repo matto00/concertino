@@ -15,6 +15,8 @@
 //   TEST_JOBS         how many files at a time (default: see jobCount)
 //   TEST_TIMEOUT_SEC  time limit per file
 //
+// Each file gets a temp folder of its own as TMPDIR, removed when it has ended.
+//
 // hooks/fleet-pane/*.test.ts is outside test/ and runs only under
 // `claude plugin test`.
 
@@ -185,6 +187,42 @@ function stopGroup(pid, graceSec) {
   });
 }
 
+// A test may leave a folder without write permission. Only real directories are
+// changed: chmod follows a symlink, which could lead out of the tree.
+function makeWritable(dir) {
+  try {
+    const stat = fs.lstatSync(dir);
+    if (!stat.isDirectory()) return;
+    fs.chmodSync(dir, (stat.mode & 0o7777) | 0o700);
+    for (const name of fs.readdirSync(dir)) makeWritable(path.join(dir, name));
+  } catch (e) { /* the removal that follows says what is left */ }
+}
+
+function removeFolder(dir) {
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+}
+
+// Null when `dir` is gone, else why it is not. Never throws. It looks for the
+// folder afterwards: on Node 16, rmSync can return without an error and leave it.
+function removeTree(dir, remove) {
+  const attempt = () => {
+    try { remove(dir); } catch (e) { return e.message; }
+    return fs.existsSync(dir) ? 'it is still there' : null;
+  };
+  if (attempt() === null) return null;
+  makeWritable(dir);
+  return attempt();
+}
+
+// CON-368: the environment of one file, with `dir` as its temp folder. tmux
+// would otherwise create /tmp/tmux-<uid>. A unix socket path holds about 100
+// bytes, so a long temp folder leaves tmux where it was.
+function fileEnv(env, dir) {
+  const own = { ...env, TMPDIR: dir };
+  if (Buffer.byteLength(path.join(dir, `tmux-${process.getuid()}`, 'default')) < 104) own.TMUX_TMPDIR = dir;
+  return own;
+}
+
 // Starts one file. Returns { done, stop }; done resolves to
 // { failure (null when it passed), leftovers, seconds, output }.
 function startJob(file, { root, outFile, env, timeoutSec, graceSec }) {
@@ -235,6 +273,7 @@ function startJob(file, { root, outFile, env, timeoutSec, graceSec }) {
 
 async function main(argv, {
   root = path.resolve(__dirname, '..'), leftOut = LEFT_OUT, alone = ALONE, graceSec = GRACE_SEC,
+  remove = removeFolder,
 } = {}) {
   const env = { ...process.env };
   // Inside `node --test`, Node 22 sets this, and an inner `node --test` that
@@ -301,17 +340,24 @@ async function main(argv, {
       while (queue.length) {
         const file = queue.shift();
         if (stoppedBy) { notRun.push(file); continue; }
-        const outFile = path.join(outDir, `${++number}.log`);
+        const temp = path.join(outDir, `${++number}`);
+        const outFile = `${temp}.log`;
         let result;
         let job = null;
         try {
-          job = startJob(file, { root, outFile, env, timeoutSec, graceSec });
+          fs.mkdirSync(temp);
+          job = startJob(file, { root, outFile, env: fileEnv(env, temp), timeoutSec, graceSec });
           running.add(job);
           result = { file, ...await job.done };
         } catch (e) {
           result = { file, failure: `could not be run: ${e.message}`, seconds: 0, output: Buffer.alloc(0) };
         }
         running.delete(job);
+        const stuck = removeTree(temp, remove);
+        if (stuck) {
+          const why = `its temp folder ${temp} could not be removed: ${stuck}`;
+          result.failure = result.failure ? `${result.failure}; ${why}` : why;
+        }
         results.push(result);
         report(result);
       }
@@ -320,13 +366,14 @@ async function main(argv, {
   };
 
   const started = Date.now();
+  let outDirStuck = null;
   try {
     await drain([...files.pool], count.jobs);
     await drain([...files.alone], 1);
   } finally {
     for (const [signal, handler] of handlers) process.removeListener(signal, handler);
     process.stdout.removeListener('error', onPipe);
-    fs.rmSync(outDir, { recursive: true, force: true });
+    outDirStuck = removeTree(outDir, remove);
   }
 
   const failed = results.filter((r) => r.failure);
@@ -334,8 +381,9 @@ async function main(argv, {
     + `${failed.length} failed, ${notRun.length} not run, in ${seconds((Date.now() - started) / 1000)}`);
   for (const r of failed) console.log(`  FAILED ${r.file}: ${r.failure} (${seconds(r.seconds)})`);
   for (const file of notRun) console.log(`  NOT RUN ${file}`);
+  if (outDirStuck) console.log(`  could not remove the run folder ${outDir}: ${outDirStuck}`);
   if (stoppedBy) process.exitCode = SIGNALS[stoppedBy];
-  else if (failed.length || notRun.length) process.exitCode = 1;
+  else if (failed.length || notRun.length || outDirStuck) process.exitCode = 1;
 }
 
 function seconds(n) { return `${n.toFixed(1)}s`; }

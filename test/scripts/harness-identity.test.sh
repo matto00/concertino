@@ -368,7 +368,7 @@ has_str "d.1b READY harness=opencode (override wins over runtime+static)" "$READ
 has_str "d.1b READY harness_source=ticket-override" "$READY" "READY harness_source=ticket-override"
 has_str "d.1b READY models= stays the RUNTIME harness's models (sonnet), not opencode's" "$READY" "\"orchestrator\":\"sonnet\""
 check "d.1b run.start records harness=opencode" "$(harness_of "$REPO" TEST-305)" "opencode"
-check "d.1b run.start models= (per-role) stays claude-code's (sonnet)" "$(printf '%s' "$(run_field "$REPO" TEST-305 models)" | grep -qF 'sonnet' && echo yes || echo no)" "yes"
+check "d.1b run.start models= (per-role) stays claude-code's (sonnet)" "$(grep -qF 'sonnet' <<<"$(run_field "$REPO" TEST-305 models)" && echo yes || echo no)" "yes"
 rm -rf "$SCRIPTS" "$REPO"
 
 # --- invalid override FAILs before any git/worktree operation ---------------
@@ -405,14 +405,14 @@ REPO="$(new_repo)"
 READY="$(run_setup_capture4 "$SCRIPTS" "$REPO" TEST-304 feat/304 default codex CLAUDECODE=1)"
 has_str "d.4 contradicting override still reports harness=codex for identity" "$READY" "READY harness=codex"
 has_str "d.4 READY models= stays the RUNTIME harness's models (sonnet)" "$READY" "\"orchestrator\":\"sonnet\""
-if printf '%s' "$READY" | grep -qF 'codex-mini-latest'; then
+if grep -qF 'codex-mini-latest' <<<"$READY"; then
   bad "d.4 READY models= must NOT contain codex's model ids" "found codex-mini-latest in: $READY"
 else
   ok "d.4 READY models= must NOT contain codex's model ids"
 fi
 check "d.4 run.start harness= (identity) is codex" "$(run_field "$REPO" TEST-304 harness)" "codex"
 has_str "d.4 run.start models= (per-role) stays claude-code's (sonnet)" "$(run_field "$REPO" TEST-304 models)" "sonnet"
-if printf '%s' "$(run_field "$REPO" TEST-304 models)" | grep -qF 'codex-mini-latest'; then
+if grep -qF 'codex-mini-latest' <<<"$(run_field "$REPO" TEST-304 models)"; then
   bad "d.4 run.start models= must NOT contain codex's model ids" "found codex-mini-latest"
 else
   ok "d.4 run.start models= must NOT contain codex's model ids"

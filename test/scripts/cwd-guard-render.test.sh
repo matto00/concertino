@@ -63,7 +63,7 @@ PROBE_OUT="$(node -e '
   console.log(out);
 ' "$ROOT/lib/cli/render.js")"
 
-if printf '%s' "$PROBE_OUT" | grep -qF '{{block:cwdGaurd}}'; then
+if grep -qF '{{block:cwdGaurd}}' <<<"$PROBE_OUT"; then
   ok "a typo'd block name ({{block:cwdGaurd}}) renders as a visible, greppable literal placeholder rather than silently vanishing"
 else
   bad "a typo'd block name renders as a visible literal placeholder" "$PROBE_OUT"
