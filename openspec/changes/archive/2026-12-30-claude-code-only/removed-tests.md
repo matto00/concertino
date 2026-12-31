@@ -1,6 +1,6 @@
 # Removed and rewritten tests (CON-330)
 
-Every test case present at the base commit (`fcdc6b5`, origin/main) and absent now, by file and name.
+Every test case present at the base commit (`7df3edb4`, origin/main) and absent now, by file and name.
 Shell case names are as written in the source (`$role` and similar are loop variables).
 A case listed here may have been renamed or rewritten; the feature line says which.
 
@@ -317,6 +317,12 @@ Removed feature: removed `harness:` label check (single-ticket fetch used only b
 - fetchOneTicket falls back to LINEAR_API_KEY from the environment
 - fetchOneTicket propagates a GraphQL error the same way fetchTickets does
 
+## `test/next-safe.test.js`
+
+Removed feature: the `harness` field of run.start (case renamed).
+
+- run.start: a hostile speed or harness is a problem
+
 ## `test/presets-cache.test.js`
 
 Removed feature: harness/provider validation of stored presets.
@@ -446,6 +452,23 @@ Removed feature: `doctor` Ollama and gateway checks (file removed).
 
 Removed feature: Codex/OpenCode renders.
 
+- 7.$provider$HDIR the standalone step was found
+- 7.$provider$HDIR files with gh issue create
+- 7.$provider$HDIR one --label per label
+- 7.$provider$HDIR reads back with the issue number quoted
+- 7.$provider$HDIR links the origin issue by its number
+- 7.$provider$HDIR keeps the origin lines
+- 7.$provider$HDIR keeps the ticket.filed step
+- 7.$provider$HDIR ticket.filed records the issue as #<number>
+- 7.$provider$HDIR the body goes in a file
+- 7.$provider$HDIR the title is single-quoted
+- 7.$provider$HDIR says how to write a single quote in the title
+- 7.$provider$HDIR no body on the command line
+- 7.$provider$HDIR a label name with a comma needs CSV quotes
+- 7.$provider$HDIR the create command has no backtick inside its quotes
+- 7.$provider$HDIR the standalone step has no $WORD
+- 7.$provider$HDIR files with CreateIssue
+- 7.$provider$HDIR no gh issue create
 - 2.$provider orchestrator: the dispatch block comes before the harness override check
 - 2.$provider codex role carries it too
 - 2.$provider opencode agent carries it too
@@ -569,6 +592,14 @@ Removed feature: `h` harness key under a launchCommand override.
 Removed feature: nested provider model field (case rewritten).
 
 - a nested provider model is editable like any other string
+
+## `test/ticket-command.test.js`
+
+Removed feature: ticket command absence and inline filing rules for other harnesses, the render-nowhere warning (remaining cases renamed).
+
+- sync writes no Codex or OpenCode copy, and nothing without claude-code
+- validate accepts a ticket binding and warns when nothing renders it
+- the Claude Code orchestrator points to the definition; the others keep the rules and placement
 
 ## `test/tickets-local.test.js`
 

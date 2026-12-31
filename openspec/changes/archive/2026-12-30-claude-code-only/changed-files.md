@@ -56,13 +56,14 @@ Against `origin/main`. The change directory itself is not listed.
 - `docs/config-reference.md` — other-harness text removed
 - `docs/dashboard.md` — other-harness text removed
 - `docs/driver-rulings.md` — other-harness text removed
+- `docs/form-answers.md` — other-harness text removed
 - `docs/harness-capabilities.md` — removed: describes removed behaviour
 - `docs/quickstart.md` — other-harness text removed
 - `docs/yield-guard.md` — other-harness text removed
 - `lib/cli/agent-guard.js` — other-harness options, checks and wiring removed
 - `lib/cli/ask-doctor.js` — other-harness options, checks and wiring removed
 - `lib/cli/claude-settings.js` — other-harness options, checks and wiring removed
-- `lib/cli/completion.js` — other-harness options, checks and wiring removed
+- `lib/cli/completion.js` — no `--harness` completion; space restored between `--run` and `--yes`
 - `lib/cli/diff.js` — Claude Code files only
 - `lib/cli/doctor.js` — other-harness options, checks and wiring removed
 - `lib/cli/eject.js` — other-harness options, checks and wiring removed
@@ -76,11 +77,14 @@ Against `origin/main`. The change directory itself is not listed.
 - `lib/cli/report.js` — comment no longer names the removed query
 - `lib/cli/shared.js` — other-harness options, checks and wiring removed
 - `lib/cli/sync.js` — other-harness options, checks and wiring removed
+- `lib/cli/ticket-command.js` — no harness argument to renderBody
 - `lib/cli/update.js` — other-harness options, checks and wiring removed
 - `lib/cli/upgrade.js` — other-harness options, checks and wiring removed
 - `lib/cli/validate.js` — other-harness options, checks and wiring removed
 - `lib/cli/yield-guard.js` — other-harness options, checks and wiring removed
 - `lib/config.js` — Claude-only config domain
+- `lib/next/facts.js` — resolve-speed.sh gets the speed only; run.start harness no longer checked
+- `lib/next/safe.js` — no `harness` field shape
 - `lib/removed.js` — new: finds removed config values with line numbers; removed launch binaries
 - `lib/ui/app-state.js` — harness and provider choices and readers removed
 - `lib/ui/control.js` — refuses a restart before killing the session
@@ -115,6 +119,8 @@ Against `origin/main`. The change directory itself is not listed.
 - `openspec/specs/address-failure-skill/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/agent-merge/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/agent-read-guard/spec.md` — removed harness behaviour deleted from the spec
+- `openspec/specs/canonical-docs-binding/spec.md` — removed harness behaviour deleted from the spec
+- `openspec/specs/claude-code-only/spec.md` — new: the living spec of this change
 - `openspec/specs/cli-harness-flag/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/cli-shell-completions/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/configured-gate-telemetry/spec.md` — removed harness behaviour deleted from the spec
@@ -127,6 +133,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `openspec/specs/fleet-failed-remediation/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/fleet-metrics-harness-breakdown/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/fleet-metrics-spend/spec.md` — removed harness behaviour deleted from the spec
+- `openspec/specs/followup-triage/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/harness-identity/spec.md` — removed: spec of removed behaviour
 - `openspec/specs/harness-sessions/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/inline-orchestrator-mode/spec.md` — removed harness behaviour deleted from the spec
@@ -143,6 +150,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `openspec/specs/run-cost-telemetry/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/subagent-escalation-raise/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/sync-provenance/spec.md` — removed harness behaviour deleted from the spec
+- `openspec/specs/ticket-definition/spec.md` — removed harness behaviour deleted from the spec
 - `openspec/specs/validate-ticket-local-provider/spec.md` — removed: spec of removed behaviour
 - `package.json` — description and keywords name Claude Code only
 - `scripts/concertino/README.md` — other-harness text removed
@@ -161,7 +169,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `test/cli-help-flags.test.js` — tests updated for Claude Code only
 - `test/cli-report.test.js` — drops the assertion about the removed function
 - `test/cli-shared.test.js` — tests updated for Claude Code only
-- `test/completion.test.js` — tests updated for Claude Code only
+- `test/completion.test.js` — `--harness` cases renamed; the flag list has `--run --yes`
 - `test/config.test.js` — tests updated for Claude Code only
 - `test/controllers-archive.test.js` — tests updated for Claude Code only
 - `test/controllers-drilldown.test.js` — new tests: restart with an unknown recorded speed, and at `fast`
@@ -181,6 +189,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `test/linear-tools.test.js` — tests updated for Claude Code only
 - `test/linear.test.js` — tests updated for Claude Code only
 - `test/long-command-timeouts.test.js` — tests updated for Claude Code only
+- `test/next-safe.test.js` — tests updated for Claude Code only
 - `test/presets-cache.test.js` — tests updated for Claude Code only
 - `test/presets-screen.test.js` — tests updated for Claude Code only
 - `test/prompt.test.js` — tests updated for Claude Code only
@@ -207,6 +216,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `test/scripts/stack.test.sh` — tests updated for Claude Code only
 - `test/scripts/watch-smoke.test.sh` — tests updated for Claude Code only
 - `test/settings.test.js` — tests updated for Claude Code only
+- `test/ticket-command.test.js` — tests updated for Claude Code only
 - `test/tickets-local.test.js` — tests updated for Claude Code only
 - `test/validate.test.js` — tests updated for Claude Code only
 - `test/watch.test.js` — tests updated for Claude Code only
