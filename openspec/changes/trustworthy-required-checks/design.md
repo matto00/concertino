@@ -27,6 +27,8 @@ The test holds the expected text of `pr-ci.yml` from `permissions`/`on` through 
 
 The runner makes `TMPDIR=<its run folder>/<n>` for each file and removes it when the file and its process group have ended: pass, fail, crash, timeout, signal. Removal first tries `rmSync`; a test may leave a folder without write permission, so on failure the runner makes the tree writable and tries once more. A folder that still cannot be removed fails that file and is named; it is never swallowed. The run folder itself is removed in the existing `finally`. This covers all current and future files without editing them. Nothing is required of a file, so a file may keep or drop its own cleanup.
 
+tmux: a fresh server creates `tmux-<uid>` in `TMUX_TMPDIR`, else in `/tmp` (`test/reap.test.js` uses a real server), so the runner also sets `TMUX_TMPDIR` to the file's folder. That also keeps test sessions off a developer's own server, unless the run is started inside tmux (`TMUX` wins, and no folder is made). A unix socket path holds about 100 bytes, so with a long `TMPDIR` the runner leaves `TMUX_TMPDIR` as it was.
+
 Path length: one more level of about ten characters. No test listens on a unix socket; tmux puts its socket in `TMUX_TMPDIR` or `/tmp`. The full suite run shows whether any test depends on the length or place of `TMPDIR`; such a test is fixed in place with the smallest edit.
 
 ### D4. "A test says so for any test file"
