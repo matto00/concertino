@@ -46,6 +46,26 @@ Rejected: comparing `/tmp` before and after (blames other lanes locally; in CI i
 
 `project()` uses `mkTmpDir`; `newWorktree()` in the answer fixture puts its worktree inside a `mkTmpDir` folder instead of beside the root. A few lines each, to keep merge conflicts with other lanes small.
 
+### D6. The required checks run the workflow test themselves
+
+The workflow-shape test (D1, with its mutation cases) moves from `test/runner.test.js` to `test/pr-ci.test.js`, which needs nothing but Node's built-ins. Each of `test-16` and `test-22` keeps its name, `needs` and job-level `if: always()`, and has these steps:
+
+1. `actions/checkout@v4` (the default depth of one commit).
+2. `id: shape`, `run: node --test test/pr-ci.test.js`, on the runner image's own Node.
+3. `if: always()`, with `RESULT: needs.part-N.result` and `SHAPE: steps.shape.outcome`: both must be `success`, written as one `&&` chain.
+
+Steps 2 and 3 set `shell: bash`, so that a workflow-level `defaults.run.shell` cannot turn both into commands that never fail.
+
+`outcome` is the step's result before `continue-on-error` applies, so that setting on step 2 does not turn the check green. A skipped or never-run step 2 (failed checkout) gives `skipped`, which is red. Step 3 disabled or weakened makes step 2 fail, and step 2 disabled makes step 3 fail. The expected text in the test covers the check jobs, and mutation cases include `continue-on-error` on a check job and on each of its steps, `if: false` on step 2 and step 3, a removed or renamed `id`, and `conclusion` in place of `outcome`.
+
+Not covered, and stated in the PR text: an edit that disables both steps, or the check job itself (GitHub counts a skipped required check as passed), or the test. These need a deliberate edit or one that no check inside the same workflow can see. A failed checkout is a new way for a check to be red with nothing wrong; accepted by the owner.
+
+Proof on GitHub: a throwaway branch and draft PR with `continue-on-error: true` on a part's test step must show the parts green and both required checks red; the PR is closed and the branch deleted before the final review. The weakened commit is pushed only to the throwaway branch; on the ticket branch it is reverted at once.
+
+### D7. Pipe into `grep -q` under `pipefail`
+
+A pipe into `grep -q` can report no match when `grep` exits before the writer has finished. This holds for any writer, not only `echo`/`printf`. Every pipe into `grep` with `-q` (in any flag position) in a file under `test/` is removed: a variable becomes a here-string (`grep -q ... <<<"$VALUE"`), and a command's output (`git show`, `tmux list-windows`, a function) is captured first and then given as a here-string. Pattern, flags and negation stay unchanged; where the capture could hide a failure of the writing command, the writer's failure still fails the check. A site that is not a real pipe (text inside a string that a test compares or writes out) is left and listed with that reason. Shipped scripts under `core/` with the same form are listed, not changed: they are gate code that another open lane edits.
+
 ## Risks / Trade-offs
 
 - A test that compares `TMPDIR`-based paths could behave differently → the full suite run, on Node 22 locally and on 16 and 22 in CI.

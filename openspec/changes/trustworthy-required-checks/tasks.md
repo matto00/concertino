@@ -17,6 +17,15 @@
 - [x] 3.4 Fix the two leaks at source (design D5)
 - [x] 3.5 Measure the full suite with `strace` for folders made directly in `/tmp`; fix what comes from this repository
 
+## 5. Owner's additions (design D6, D7)
+
+- [ ] 5.1 Merge `origin/main` into the branch
+- [ ] 5.2 Move the workflow-shape test to `test/pr-ci.test.js`; `test-16` and `test-22` run it as design D6 says; correct the comment in `pr-ci.yml` that names `test/runner.test.js`, and say in `CONTRIBUTING.md` that the required checks also run the workflow test
+- [ ] 5.3 Mutation cases for the check jobs' own shape
+- [ ] 5.4 Remove every pipe into `grep -q` under `test/`, whatever writes it (design D7); list any left with its reason, and list the `core/` ones
+- [ ] 5.5 Full suite passes
+- [ ] 5.6 Prove on GitHub with a throwaway draft PR; close it, delete its branch, revert the weakened commit on the ticket branch
+
 ## 4. Verify
 
 - [x] 4.1 Full suite passes; no new folder in the temp folder from this run

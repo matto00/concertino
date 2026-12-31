@@ -2,12 +2,12 @@
 
 TICKET_ID: CON-368
 CHANGE_NAME: trustworthy-required-checks
-WORKTREE_PATH: /home/matt/Development/concertino/.concertino/worktrees/bug/trustworthy-required-checks/CON-368
+WORKTREE_PATH: .concertino/worktrees/bug/trustworthy-required-checks/CON-368
 BRANCH: bug/trustworthy-required-checks/CON-368
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
-EXECUTOR_RUNS: 1
+PHASE: Evaluation
+EXECUTOR_RUNS: 2
 EVAL_CYCLES: 0
 DEV_PORT: 5615
 BACKEND_PORT: 8522
@@ -24,7 +24,10 @@ DEBUG_ATTEMPTS: 2
 MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
 SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
+LAST_EVAL_VERDICT: PASS
+EVALUATOR_AGENT_ID: ae8722afa329f68eb
+EXECUTOR_AGENT_ID: a027f4e6ad48326f9
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 1
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 3
