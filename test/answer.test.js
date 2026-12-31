@@ -72,7 +72,8 @@ test('a fresh single-question answer succeeds, matches the dashboard writer\'s s
   try {
     const { out, status } = runAnswer(root, ['CON-1', 'approve']);
     assert.equal(status, 0, out);
-    assert.deepEqual(readAnswerJson(root, 'CON-1'), { answer: 'approve' });
+    // CON-342: the same answer as the dashboard's file, marked as the command's.
+    assert.deepEqual(readAnswerJson(root, 'CON-1'), { answer: 'approve', source: 'cli', channel: 'cli' });
     const events = readEvents(root, 'CON-1');
     const answered = events.filter((e) => e.kind === 'escalation.answered');
     assert.equal(answered.length, 1);
@@ -93,7 +94,7 @@ test('a second answer to an already-answered escalation is refused and reported,
     assert.match(second.out, /already answered/i);
 
     // The winning answer is still the first one.
-    assert.deepEqual(readAnswerJson(root, 'CON-2'), { answer: 'approve' });
+    assert.deepEqual(readAnswerJson(root, 'CON-2'), { answer: 'approve', source: 'cli', channel: 'cli' });
     const events = readEvents(root, 'CON-2');
     assert.equal(events.filter((e) => e.kind === 'escalation.answered').length, 1);
   } finally {
@@ -457,7 +458,7 @@ test('reads the LATEST escalation.raised: single-question then multi-part — no
 
 // --- CON-188: escalation_id / --channel / resolution_channel / answer_source
 
-test('default channel is cli: escalation.answered carries resolution_channel=cli and answer_source=human', () => {
+test('default channel is cli: escalation.answered carries resolution_channel=cli and no answer_source', () => {
   const root = newRoot();
   const ticket = 'CON1880';
   raiseEscalation(root, ticket, ['question=q1', 'options=approve,deny']);
@@ -468,13 +469,13 @@ test('default channel is cli: escalation.answered carries resolution_channel=cli
     const answered = events.find((e) => e.kind === 'escalation.answered');
     assert.ok(answered, 'expected an escalation.answered event');
     assert.equal(answered.resolution_channel, 'cli');
-    assert.equal(answered.answer_source, 'human');
+    assert.equal('answer_source' in answered, false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('--channel=chat: escalation.answered carries resolution_channel=chat and answer_source=human, and the escalation_id matches the raise', () => {
+test('--channel=chat: escalation.answered carries resolution_channel=chat and no answer_source, and the escalation_id matches the raise', () => {
   const root = newRoot();
   const ticket = 'CON1881';
   raiseEscalation(root, ticket, ['question=q1', 'options=approve,deny']);
@@ -485,7 +486,7 @@ test('--channel=chat: escalation.answered carries resolution_channel=chat and an
     assert.equal(status, 0, out);
     const answered = readEvents(root, ticket).find((e) => e.kind === 'escalation.answered');
     assert.equal(answered.resolution_channel, 'chat');
-    assert.equal(answered.answer_source, 'human');
+    assert.equal('answer_source' in answered, false);
     assert.equal(answered.escalation_id, raisedId, 'the resolution must reference the SAME escalation_id the raise carried');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -547,7 +548,7 @@ test('multi-part completion: escalation.answered carries the SAME escalation_id 
     assert.ok(answered);
     assert.equal(answered.escalation_id, raisedId);
     assert.equal(answered.resolution_channel, 'chat');
-    assert.equal(answered.answer_source, 'human');
+    assert.equal('answer_source' in answered, false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -581,7 +582,7 @@ test('a lost escalation.answered write is reported: answer stored, nothing says 
     fs.chmodSync(log, 0o444);
     const r = spawnSync('node', [BIN, 'answer', 'CON-9', 'approve', '--out=' + root], { encoding: 'utf8' });
     assert.equal(r.status, 3, r.stdout + r.stderr);
-    assert.deepEqual(readAnswerJson(root, 'CON-9'), { answer: 'approve' });
+    assert.deepEqual(readAnswerJson(root, 'CON-9'), { answer: 'approve', source: 'cli', channel: 'cli' });
     assert.doesNotMatch(r.stdout, /recorded|answered/i, 'stdout must not claim the event was recorded');
     assert.match(r.stderr, /escalation\.answered was NOT logged/);
     assert.match(r.stderr, /already answered/i, 'the recovery text says re-running will not help');

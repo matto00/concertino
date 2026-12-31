@@ -45,7 +45,9 @@ file — so they stay generic and the config is the single source of truth.
   script here that emits telemetry ignores the status (`|| true`) and discards
   stdout (`>/dev/null`), so a lost event never fails a delivery and the
   `PASS`/`READY` output stays as it was. A script of your own that runs this
-  under `set -e` must do the same. `--raise-only` prints nothing and
+  under `set -e` must do the same. `--raise-only` prints nothing, except
+  `ESCALATION <id>` for a question raised with `answer_via=form` (CON-342: a run
+  never waits; the form answers it), and
   `--await`/`--wait-only` print the answer; once a question is raised their exit
   codes are the question's outcome, and the event writes inside their poll do
   not change them; their early checks (ticket, main checkout, run folder) exit
@@ -117,7 +119,7 @@ file — so they stay generic and the config is the single source of truth.
   `assert-phase.sh setup`'s material-drift check identifies a matching
   escalation from `context` alone (a prefix match). It does not know about
   `emit-event.sh`'s byte cap and does not persist anything itself — pass its
-  output as `context=` on the `emit-event.sh escalation --await` call, which
+  output as `context=` on the `emit-event.sh escalation` raise, which
   owns truncation/persistence for an oversized value.
 - `check-merge-readiness.sh` exits **3** with a `PENDING <names>` line when
   required checks are still running at the end of its wait window — a

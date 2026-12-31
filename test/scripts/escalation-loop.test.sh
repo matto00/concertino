@@ -78,7 +78,7 @@ check "the logged answer is what was written" \
   "$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");const l=ls.find(x=>JSON.parse(x).kind==="escalation.answered");console.log(JSON.parse(l).answer)' "$LOG")" \
   "approve"
 # CON-188 task 9.6: a dashboard-resolved answer must carry escalation_id
-# (matching the raise), resolution_channel=dashboard, answer_source=human —
+# (matching the raise), resolution_channel=dashboard, no answer_source —
 # this is the try_resolve() single-question write path (design.md task 3.1),
 # exercised here via the REAL dashboard answer writer, not a hand-rolled fixture.
 check "raise carried a non-empty escalation_id" \
@@ -98,9 +98,9 @@ check "dashboard-resolved answer carries the SAME NON-EMPTY escalation_id as the
 check "dashboard-resolved answer carries resolution_channel=dashboard" \
   "$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");const l=ls.find(x=>JSON.parse(x).kind==="escalation.answered");console.log(JSON.parse(l).resolution_channel)' "$LOG")" \
   "dashboard"
-check "dashboard-resolved answer carries answer_source=human" \
-  "$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");const l=ls.find(x=>JSON.parse(x).kind==="escalation.answered");console.log(JSON.parse(l).answer_source)' "$LOG")" \
-  "human"
+check "dashboard-resolved answer carries no answer_source (CON-342)" \
+  "$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n");const l=ls.find(x=>JSON.parse(x).kind==="escalation.answered");console.log(String(JSON.parse(l).answer_source))' "$LOG")" \
+  "undefined"
 rm -rf "$REPO"
 
 # --- a second dashboard answering the same escalation is refused, not raced -

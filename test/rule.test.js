@@ -149,7 +149,9 @@ test('another gate has its own extra round, a timeout does not count, and a deli
 
 test('an owner answer recorded without an id still uses up the round', () => {
   const { root } = run(FINAL);
-  F.emit(root, ['escalation.answered', 'ticket=' + T, 'role=orchestrator', 'answer=extend-final-gate', 'answer_source=human']);
+  // As an older log holds it; the event writer now refuses `human` (CON-342).
+  fs.appendFileSync(logFile(root), JSON.stringify({ t: Date.now(), kind: 'escalation.answered', ticket: T,
+    role: 'orchestrator', answer: 'extend-final-gate', answer_source: 'human' }) + '\n');
   const second = raiseAgain(root, FINAL);
   refused(root, rule(root, second, 'extend-final-gate'), /already answered in this run/);
 });

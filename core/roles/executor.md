@@ -260,12 +260,11 @@ Options: <comma-separated, or "free-form">
 Context: <what's known, why this is genuinely ambiguous/contradictory/out-of-authority>
 ```
 
-{{block:subagentEscalationNotify}}
-
 Return this in place of your normal step-8 summary for this turn — the
-orchestrator relays it to the human and, once resolved, resumes you warm
-with the answer as new input (see "Harness resume model" in
-`orchestrator.md`) so you continue from where you left off, not from scratch.
+orchestrator raises it and, once it is settled, resumes you warm so you
+continue from where you left off, not from scratch.
+
+{{block:settledEscalation}}
 
 ### 8. Return
 

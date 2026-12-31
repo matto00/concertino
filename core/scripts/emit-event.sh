@@ -24,7 +24,14 @@ set -uo pipefail
 #                 answer.json-discard check), then block-poll to resolution.
 #   --raise-only  write escalation.raised (+ that same discard check), then
 #                 return immediately, exit 0, no polling. Used by a subagent
-#                 orchestrator that is about to bubble instead of block.
+#                 orchestrator that is about to bubble instead of block. With
+#                 answer_via=form (CON-342: the form answers it, nothing
+#                 waits) it prints `ESCALATION <id>`; else nothing.
+#
+# CON-342: a caller may state answer_source=driver, form-hook or agent-default
+# only; owner and human are refused. An owner answer is written by the plugin's
+# form hook only, and the poll loop writes no answer_source and no second answer
+# event.
 #   --wait-only max_wait_sec=<n> ticket=<id>
 #                 skip the write AND the discard check (both already ran once
 #                 in the --raise-only/--await call that raised this escalation),
@@ -126,6 +133,18 @@ not_written() {
 [ -z "$KIND" ] && not_written "no event kind given"
 shift || true
 
+# CON-342: json_escape drops these control characters from what is written
+# (tab, newline and return are kept). Drop them from the kind and every argument
+# first, so that each check below judges what would be written: else
+# `answer_source=owner` with one in it passes the refusal and is written whole.
+# Sets CLEAN, without a subshell, which would eat a trailing newline.
+drop_unwritten() {
+  local LC_ALL=C
+  local dropped=$'[\001-\010\013\014\016-\037]'
+  CLEAN="${1//$dropped/}"
+}
+drop_unwritten "$KIND"; KIND="$CLEAN"
+
 AWAIT=0
 RAISE_ONLY=0
 WAIT_ONLY=0
@@ -135,7 +154,7 @@ for a in "$@"; do
     --await)      AWAIT=1 ;;
     --raise-only) RAISE_ONLY=1 ;;
     --wait-only)  WAIT_ONLY=1 ;;
-    *)            ARGS+=("$a") ;;
+    *)            drop_unwritten "$a"; ARGS+=("$CLEAN") ;;
   esac
 done
 
@@ -318,6 +337,9 @@ ORIGIN_PHASE=""
 ORIGIN_KIND=""
 SUGGESTED_BY=""
 TRIAGE_FIELD=""
+# CON-342: validated below the lease release too.
+REFUSED_SOURCE=""
+ANSWER_VIA=""
 
 for kv in ${ARGS+"${ARGS[@]}"}; do
   key="${kv%%=*}"
@@ -363,6 +385,20 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
       esac
       FIELDS="${FIELDS},\"resolution_channel\":$(json_value "$val")"
       OTHER_FIELDS="${OTHER_FIELDS},\"resolution_channel\":$(json_value "$val")"
+      ;;
+    answer_source)
+      # The sources a caller may state; `owner` and `human` are not among them.
+      case "$val" in
+        driver|form-hook|agent-default) ;;
+        *) REFUSED_SOURCE="answer_source=${val}" ;;
+      esac
+      FIELDS="${FIELDS},\"answer_source\":$(json_value "$val")"
+      OTHER_FIELDS="${OTHER_FIELDS},\"answer_source\":$(json_value "$val")"
+      ;;
+    answer_via)
+      ANSWER_VIA="$val"
+      FIELDS="${FIELDS},\"answer_via\":$(json_value "$val")"
+      OTHER_FIELDS="${OTHER_FIELDS},\"answer_via\":$(json_value "$val")"
       ;;
     context)
       # Still folded into FIELDS like any other caller field, so the first
@@ -529,6 +565,10 @@ TICKET="$(printf '%s' "$TICKET" | tr '[:lower:]' '[:upper:]')"
 if [ "$KIND" = "verdict" ] && [ "$ROLE" = "auditor" ]; then
   lease_release "$ROOT" "$TICKET" || true
 fi
+
+# CON-342: an owner's answer is never a caller's to state.
+[ -z "$REFUSED_SOURCE" ] \
+  || not_written "${REFUSED_SOURCE} cannot be supplied: the plugin's form hook records the owner's answer"
 
 # --- CON-191: closed role validation -----------------------------------------
 # Deliberately placed HERE — after the CON-171 lease release above, never in
@@ -1007,6 +1047,58 @@ disarm_kill() {
   if [ "${AWAIT_OWN:-0}" -eq 1 ]; then trap '' TERM INT; else trap - TERM INT; fi
 }
 
+# CON-342: is this question's answer ($1, its id, or empty) already in the log?
+# A form record closes nothing. Without an id, an answer without one after the
+# latest raise counts. awk on raw lines, as log_state below.
+answer_logged() {
+  CK_ID="$1" CK_TICKET="$(json_string "$TICKET")" awk '
+    BEGIN { id = ENVIRON["CK_ID"]; tk = "\"ticket\":" ENVIRON["CK_TICKET"]
+            idpat = "\"escalation_id\":\"" id "\""; found = 0 }
+    index($0, tk) == 0 { next }
+    /"kind":"escalation\.raised"/ { if (id == "") found = 0; next }
+    /"kind":"escalation\.answered"/ {
+      if (index($0, "\"answer_source\":\"form-hook\"") > 0) next
+      if (id != "" ? index($0, idpat) > 0 : index($0, "\"escalation_id\":") == 0) found = 1
+    }
+    END { exit found ? 0 : 1 }
+  ' "$LOG" 2>/dev/null
+}
+
+# CON-342: what the poll does about the answered event of a stored answer.
+# Prints `skip` (write none), `wait` (not resolved yet) or `write <channel>`.
+# $1 the file read, $2 the answer file itself, $3 the id, $4 1 when this call
+# may write. `concertino answer` writes its file before its event and marks it
+# source=cli, so a marked file waits for that event until it is 30 seconds old
+# (its own mtime, the same for every --wait-only process). RESOLVE_NOW=1, on a
+# kill or the deadline, does not wait.
+RESOLVE_NOW=0
+event_plan() {
+  if [ "$4" -ne 1 ] || answer_logged "$3"; then echo skip; return 0; fi
+  local mark
+  case "$(<"$1")" in
+    *'"source":"cli"'*) ;;
+    *) echo "write dashboard"; return 0 ;;
+  esac
+  mark="$(node -e '
+    try {
+      const fs = require("fs");
+      const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      if (a.source === "cli") {
+        const channel = ["dashboard", "cli", "chat"].includes(a.channel) ? a.channel : "cli";
+        const young = Date.now() - fs.statSync(process.argv[2]).mtimeMs < 30000;
+        process.stdout.write(channel + (young ? " young" : " old"));
+      }
+    } catch {}
+  ' "$1" "$2" 2>/dev/null)"
+  # No result (node was killed) is read as young, never as a dashboard answer.
+  case "$mark" in
+    *" old") echo "write ${mark% *}" ;;
+    *)
+      mark="${mark% *}"
+      if [ "$RESOLVE_NOW" -eq 1 ]; then echo "write ${mark:-cli}"; else echo wait; fi ;;
+  esac
+}
+
 # Shared by --await's and --wait-only's poll loops (CON-76): checks
 # ANSWER_FILE for a resolution matching MULTI_PART/TOTAL (both already set by
 # the caller). On a genuine resolution: disarms any kill trap (a no-op when
@@ -1194,20 +1286,19 @@ try_resolve_from() {
         return 1
         ;;
     esac
+    local resolve_id plan
+    resolve_id="$(event_escalation_id)"
+    plan="$(event_plan "$read_file" "$answer_path" "$resolve_id" "$write_answered")"
+    [ "$plan" != wait ] || return 1
     # Disarm before the final write — same reasoning as the single-question
     # path just below.
     disarm_kill
-    # CON-188 task 3.2: this path resolves by observing answer.json, the
-    # dashboard's write path — same reasoning as the single-question path
-    # below (task 3.1).
-    local resolve_id
-    resolve_id="$(event_escalation_id)"
     # `sub_answers` mirrors the existing singular `answer` field — a
     # JSON-string-encoded value through the same generic mechanism
     # `sub_questions` itself uses (design.md Decision 5).
-    FIELDS=",\"sub_answers\":$(json_value "$sub_answers_json"),\"resolution_channel\":\"dashboard\",\"answer_source\":\"human\""
+    FIELDS=",\"sub_answers\":$(json_value "$sub_answers_json"),\"resolution_channel\":\"${plan#write }\""
     [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-    [ "$write_answered" -eq 1 ] && write_line escalation.answered
+    [ "$plan" = skip ] || write_line escalation.answered
     # One sub-answer per line, in sub-question order — the stdout contract
     # stays "read stdout, get the answer(s)" without inventing a second
     # output channel (design.md Decision 5).
@@ -1251,6 +1342,11 @@ try_resolve_from() {
   ' "$read_file" "$LOG" "$resolve_id" 2>/dev/null)"
   rc=$?
   [ -n "$answer" ] || return 1
+  local plan=skip
+  if [ "$rc" -ne 10 ]; then
+    plan="$(event_plan "$read_file" "$answer_path" "$resolve_id" "$write_answered")"
+    [ "$plan" != wait ] || return 1
+  fi
   # Disarm before the final write: from here on we are exiting 0 with a real
   # answer, so a signal landing in this last stretch must not overwrite that
   # outcome with a spurious escalation.timeout.
@@ -1260,14 +1356,13 @@ try_resolve_from() {
     printf '%s\n' "$answer"
     return 0
   fi
-  # CON-188 task 3.1: this path resolves by observing answer.json, the
-  # dashboard's write path — hence resolution_channel=dashboard/
-  # answer_source=human (design.md Decisions 4/6).
+  # The channel is the dashboard's, or the marked file's. No answer_source: a
+  # file is not the owner (CON-342).
   # $answer is free text a human typed at the escalation screen — unbounded by
   # construction, so this write needs the cap as much as any other.
-  FIELDS=",\"answer\":$(json_value "$answer"),\"resolution_channel\":\"dashboard\",\"answer_source\":\"human\""
+  FIELDS=",\"answer\":$(json_value "$answer"),\"resolution_channel\":\"${plan#write }\""
   [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-  [ "$write_answered" -eq 1 ] && write_line escalation.answered
+  [ "$plan" = skip ] || write_line escalation.answered
   printf '%s\n' "$answer"
   return 0
 }
@@ -1356,10 +1451,14 @@ if [ "$WAIT_ONLY" -eq 1 ]; then
       # has been reached: terminal, exactly as --await's own timeout is.
       # CON-188 task 3.3: escalation_id only, NO resolution_channel — a
       # timeout is the absence of a resolution channel (design.md Decision 4).
+      # CON-342: a stored `concertino answer` file is an answer, not a
+      # timeout, and a logged answer needs no closing event.
+      RESOLVE_NOW=1
+      if try_resolve; then exit 0; fi
       FIELDS=""
       RESOLVE_ID="$(read_raised_field escalation_id)"
       [ -n "$RESOLVE_ID" ] && FIELDS=",\"escalation_id\":$(json_string "$RESOLVE_ID")"
-      write_line escalation.timeout || true
+      answer_logged "$RESOLVE_ID" || write_line escalation.timeout || true
       exit 1
     fi
     sleep 1
@@ -1444,6 +1543,7 @@ close_unanswered() {
   done
   if [ "$state" = closed ]; then rm -f "${RUN_DIR}/.answer-snap.$$" 2>/dev/null; exit 1; fi
   if [ "${AWAIT_PHASE:-}" = waiting ]; then
+    RESOLVE_NOW=1   # CON-342
     n=0
     while :; do
       if try_resolve; then exit 0; fi
@@ -1499,6 +1599,13 @@ read -r OWN_RAISE_N OWN_ID_LOGGED <<< "$(raise_info)"
 
 # --- --raise-only: write escalation.raised (above) and return immediately -
 if [ "$RAISE_ONLY" -eq 1 ]; then
+  if [ "$ANSWER_VIA" = form ]; then
+    if [ -n "$ESCALATION_ID" ]; then
+      printf 'ESCALATION %s\n' "$ESCALATION_ID"
+    else
+      echo "emit-event.sh: the raise was cut at ${MAX_LINE} bytes and carries no id; shorten it and raise again" >&2
+    fi
+  fi
   exit 0
 fi
 

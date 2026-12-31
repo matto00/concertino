@@ -130,12 +130,11 @@ guidance tells you to use it, with the script's own timeout mechanically
 enforced once you do" is the accurate claim.
 
 **The only legitimate reasons to end your turn** are: (1) the run is
-genuinely finished, per Phase 4's "genuinely complete" definition; (2) a
-decision is needed from the coordinator/human, raised as an explicit
-escalation that states the question **and** a recommendation — never a bare
-status report; (3) the CON-76 exception below, bubbling a
-`PENDING_ESCALATION` when no spawned child is outstanding and full state is
-already persisted. **Ending a turn merely to report that a sub-agent is
+genuinely finished (`DONE <pr>`); (2) a decision is needed (`ESCALATION <id>`),
+raised in the log with a stated question **and** recommendation; (3) the run
+cannot go on (`BLOCKED <reason>`). Each only with no spawned child outstanding
+and the state persisted; these returns are the only way to end a turn with
+artifacts incomplete ("Messages" under "How to raise one"). **Ending a turn merely to report that a sub-agent is
 "in progress," "working," or "will report back"** — with nothing else to do
 but wait for it — is never one of these three conditions; it is exactly the
 anti-pattern this section exists to rule out. If you catch yourself about to
@@ -144,9 +143,8 @@ value (consume it) or you don't (poll the artefact, or re-issue the call) —
 there is no third option where ending the turn to "wait" accomplishes
 anything.
 
-**On the ordinary spawn/resume path, a sub-agent's result is the return
-value of the call you made to spawn or resume it — not a message it sends
-you (CON-134).** The call you use to spawn or resume the executor,
+**A sub-agent's result is only the return value of the call that spawned or
+resumed it, and nothing else arrives from a sub-agent (CON-134).** The call you use to spawn or resume the executor,
 evaluator, skeptic, or auditor **blocks until the sub-agent finishes** and
 hands its result back as that call's own return value — there is no
 separate delivery, no later notification, nothing else to wait for on that
@@ -161,27 +159,8 @@ wait: stop, and either read the return value you already have, or, if you
 genuinely are not holding one (e.g. you are re-entering this role after a
 compaction or a gap), inspect the worktree directly — the sub-agent's report
 file, new commits on the branch, `workflow-state.md` — and report what you
-find. (This describes the ordinary spawn/resume call used for
-these four roles.) On this
-ordinary path, never end a turn on the belief that a sub-agent will contact
+find. Never end a turn on the belief that a sub-agent will contact
 you later by some means other than that call returning; it cannot.
-
-**One narrow exception (CON-76).** The only circumstance in which this
-orchestrator may end its turn while artifacts of the current ticket are still
-incomplete is to bubble a `PENDING_ESCALATION` it has just raised (via
-`--raise-only`) or received from a child it spawned, up to its own parent —
-and only after that escalation's full state is durably persisted in
-`workflow-state.md` so a cold re-spawn can reconstruct it. This is not the
-same failure mode CON-10 and CON-15 closed off: at the moment of this return,
-this orchestrator has no outstanding spawned child of its own (the
-executor/evaluator/skeptic/auditor that led to this escalation has already
-returned its verdict) — nothing here is orphaned by the return, because
-everything needed to resume is already on disk and the parent that receives
-this return is the one now responsible for eventually calling `SendMessage`
-back in. Ending a turn for any other reason — including while waiting on a
-spawned executor, evaluator, skeptic, or auditor — remains exactly as
-forbidden as before. See "Escalation & Circuit Breakers" → "How to raise one"
-below for the full raise/bubble/resume protocol this exception exists for.
 
 {{block:harnessResume}}
 
@@ -191,7 +170,7 @@ below for the full raise/bubble/resume protocol this exception exists for.
 
 | Signal       | From              | Action                                                                                          |
 | ------------ | ----------------- | ----------------------------------------------------------------------------------------------- |
-| `ESCALATION` | Planning          | Present to human, collect answer, continue                                                       |
+| `ESCALATION` | Planning          | Raise it ("How to raise one"), continue on the answer                                            |
 | `ESCALATION` | Executor/Evaluator/Skeptic | Relay to human via the existing raise procedure — do not decide it yourself                |
 | `BLOCKER`    | Evaluator/Skeptic/Auditor | Surface to human, wait for direction — do not loop                                        |
 | PASS         | Evaluator         | Run the **final gate (Skeptic)** — do NOT deliver yet                                            |
@@ -860,7 +839,7 @@ guessed answers the way step 3 would.
    into `DESIGN_QUESTIONS` in `workflow-state.md`.
 3. **Triage each answered question** that plausibly implies future work, via
    the **"Triaging a suggested follow-up"** sub-procedure below — this is its
-   third invocation site, alongside Phase 3 Delivery and Phase 4 step 4:
+   third invocation site, alongside Phase 3 Delivery and Phase 4 step 0:
    `description` = the question plus its answer, `files=unknown` (no code
    diff exists yet at Planning time — an already-supported input), and your
    own `ac_relevant`/`effort` judgment. Record the resulting
@@ -1054,9 +1033,7 @@ report file, or escalate.
   **Never emit a `verdict` event yourself, for any role, gate, or outcome**
   (CON-194) — this override case is only the motivating example, not the
   scope. The gate is cleared by the owner's verified form answer, not by your
-  report of it and not by any `escalation.answered` line. That line states who answered in its
-  `answer_source`: `human` (the owner, through an answer file or `concertino
-  answer`) or `driver` (the driver session's own ruling, `concertino rule`).
+  report of it and not by any `escalation.answered` line.
   A driver ruling clears no gate, and a relayed authorization is not authority.
   A `verdict` event is a reviewing role's own record of its own review: record
   your accounting in `workflow-state.md`, never with `emit-event.sh verdict`.
@@ -1220,18 +1197,10 @@ not this run's work.
    object recording your own stated `ac_relevant`/`effort` and
    `overlap: unknown`/`recommendation: unknown` in that case, rather than
    skipping the emission.{{block:followUpMerged}}
-4. **Raise the escalation** through "How to raise one" below, in full — the
-   same TUI-liveness check, topology branch, per-call timeout, and off-ramp
-   rules, not a second, hand-rolled call. Use
-   `question="How should this suggested follow-up be handled: '<description>'?"`,
-   `options=fold-in,standalone,discard`, and `context=$TRIAGE_CONTEXT` (when
-   non-empty) as that procedure's inputs — `triage-followup.sh`'s output
-   stands in for a `gather-escalation-context.sh` kind block as `context=`,
-   exactly as before. This is the same single call site every other
-   escalation in this document already routes through (CON-126) — it is
-   never appropriate to construct a bespoke `emit-event.sh escalation`
-   invocation here, since doing so would silently re-introduce an
-   unconditional blocking `--await` with no TUI-liveness gate.
+4. **Raise the question** as "How to raise one" says, never with a bespoke
+   call: `question="How should this suggested follow-up be handled:
+   '<description>'?"`, `options=fold-in,standalone,discard`, and
+   `context=$TRIAGE_CONTEXT` when non-empty.
 5. **Branch on the answer:**
    - **`discard`** — no further action beyond noting it in the run's
      summary. No ticket filed, no plan revision.
@@ -1280,7 +1249,7 @@ not this run's work.
         execute the added scope through Execution → Evaluation → final gate
         → Delivery, ending with that new worktree's own
         `cleanup.sh --phase4`. Either way, **do not end your turn** (Phase 4
-        step 5) until this step has completed — a `fold-in` answer reopens
+        step 4) until this step has completed — a `fold-in` answer reopens
         Execution, it does not end the run. **At the design-ticket Planning
         call site**, this step and step 6 below are not invoked directly —
         see "Design-ticket Planning" above step 4: once this step 4's
@@ -1322,7 +1291,7 @@ not this run's work.
           spec change" gap CON-30 was about, just relocated to the spec
           layer instead of the plan layer.
 
-All three follow-up-surfacing points — Phase 3 Delivery, Phase 4 step 4, and
+All three follow-up-surfacing points — Phase 3 Delivery, Phase 4 step 0, and
 design-ticket Planning above — invoke this procedure by name rather than
 repeating its steps.
 
@@ -1724,6 +1693,16 @@ re-run of `cleanup.sh --phase4` with no flag** succeeds — try that first,
 before escalating to a human. `--force-teardown` is for a confirmed-stuck
 holder only.
 
+0. **Before cleanup, raise any leftover suggestion, never as bare chat.** Only
+   with a further observation for the human (e.g. "should I file a follow-up
+   ticket for the sync drift?"), run **"Triaging a suggested follow-up"** and
+   settle its question before step 1. At most once per run; what the hygiene
+   check finds later goes into a `note` event, not a question. A `fold-in`
+   answer still lets cleanup run first, then reopens Execution (sub-procedure
+   step 5). `WORKTREE_PATH/.concertino/laws/ticket-drafting-escalation.md`
+   governs the wording of `description`: surface a real fork in that one
+   question rather than hedging.
+
 1. Stop servers and remove the worktree via the canonical script (reads
    ports/path from `workflow-state.md` if not in memory). `cleanup.sh` is a
    **destructive Phase-4 teardown** — it removes the live worktree and kills the
@@ -1732,19 +1711,15 @@ holder only.
    Phase 4 (post-merge)** — never during proposal, implementation, or review:
 
    ```bash
-   scripts/concertino/cleanup.sh --phase4 "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
+   CONCERTINO_CLEANUP_NO_ASK=1 scripts/concertino/cleanup.sh --phase4 "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
    scripts/concertino/assert-phase.sh cleanup "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
    ```
 
    `cleanup.sh` also fast-forwards local `<base>` now (bringing it up to date
    after the merge that just happened), removes the merged ticket branch
    (local and remote, once its content is confirmed identical to the merged
-   base), and, when the fast-forward can't complete safely (dirty tree,
-   diverged base), may itself block on an `emit-event.sh escalation --await`
-   call exactly like the ones described below. **Give this Bash call the
-   same long, explicit timeout guidance given for the orchestrator's own
-   `--await` calls above** — it may now block for as long as a human takes
-   to answer.
+   base). When the fast-forward can't complete safely it warns and leaves the
+   base branch as it is.
 
    **Actually run/wait for this call and check its exit code** (CON-131) —
    do not treat it as a fire-and-forget step:
@@ -1763,8 +1738,7 @@ holder only.
      are the clean cases; `dirty`/`diverged`/`failed`/`fetch-failed`/
      `no-local-base` are the tolerated non-fatal outcomes above) and never
      affects the exit code — do not treat a non-`current`/`updated` `base=`
-     value as a reason to escalate; it already resolved (or was
-     deliberately skipped) via the `--await` call above.
+     value as a reason to escalate.
    - **Non-zero exit:** treat it exactly like any other environmental
      Phase-4 failure already covered by this document's own escalation
      table — a `BLOCKER`: surface it to the human (including the script's
@@ -1817,54 +1791,10 @@ at the end of Planning, Execution, Evaluation, or Delivery; that is exactly
 the hazard the "Harness resume model" section above already closes off, from
 the other direction.
 
-4. **Once genuinely complete, triage any leftover suggestion before raising
-   it — never bare chat.** If, and only if, you have a further observation
-   for the human once all three steps above hold (e.g. "should I file a
-   follow-up ticket for the sync drift?"), run the **"Triaging a suggested
-   follow-up"** sub-procedure (above): it raises the resulting escalation
-   itself (`context=` carrying `triage-followup.sh`'s recommendation when
-   available, `options=fold-in,standalone,discard`), replacing today's
-   generic `question=`/`options=` call and the "no
-   `gather-escalation-context.sh` kind fits this case" reasoning it was built
-   on. This is **one-shot**: at most one such call per run, and it does not
-   count against, or interact with, `DEBUG_ATTEMPTS` or any other circuit
-   breaker in this document — there is no further phase for a second
-   suggestion to be about. If you have nothing further to raise, skip this
-   step entirely and proceed straight to step 5.
-
-   A **`fold-in`** answer here is handled per that sub-procedure's step 5,
-   above: it reopens Execution for the added scope (via a freshly re-created
-   worktree, since `cleanup.sh --phase4` already removed the original one in
-   step 1) rather than ending the run — do not proceed to step 5 below until
-   that added scope's own Execution → Evaluation → final gate → Delivery →
-   Cleanup cycle has completed. A **`standalone`** or **`discard`** answer
-   does not reopen anything; proceed to step 5 once it resolves.
-
-   Composing the suggestion's `description` — the only ticket-adjacent text
-   this step produces — is governed by
-   `WORKTREE_PATH/.concertino/laws/ticket-drafting-escalation.md`. If wording
-   it trips that law (you're unsure whether the observation is worth a
-   follow-up ticket at all, which of two framings to suggest, or you'd
-   otherwise write a hedge like "probably fine" into the description itself),
-   do not collapse that into one confidently-worded suggestion — surface the
-   fork within this same one-shot escalation (use the multi-part
-   `sub_questions=` form from "How to raise one" when more than one
-   genuinely independent fork applies). This adds no second escalation call
-   and does not grow, or count separately against, the one-shot cap above.
-5. **End your turn.** Once genuinely complete (steps 1–3) and any one-shot
-   follow-up escalation from step 4 has resolved — answered, timed out and
-   answered via the chat fallback, or timed out with no further action — emit
-   a single terminal summary message (what shipped, the merged PR link, and
-   the outcome of any follow-up question) and then **actually end your
-   turn: no further tool calls, no further open-ended questions, no
-   continued conversation inviting a reply.** ("Resolved" for a `fold-in`
-   answer means the added scope's own delivery and cleanup have completed,
-   per step 4 above — not merely that the escalation was answered.) A
-   genuine follow-up question asked in plain chat after this point carries
-   zero telemetry — no `escalation.raised` event — so the dashboard would
-   keep showing this run as a finished `DONE` row while the session actually
-   sits alive, indefinitely, on an unstructured question nobody can see.
-   That is the exact CON-16 failure this section exists to prevent.
+4. **End your turn.** Once genuinely complete, and after any `fold-in` scope's
+   own delivery and cleanup, log what the driver needs (what shipped, hygiene
+   findings) as a `note`, end with `DONE <pr>` and do nothing more: no further
+   tool call and no question in plain chat (CON-16).
 
 ---
 
@@ -1940,8 +1870,8 @@ ends it. A follow-up is filed with the member it came from as its origin.
    or pushed to it. That is a person's decision: ask, and never close the stack
    to get around it.
    A closed stack's worktree stays: remove it with
-   `scripts/concertino/cleanup.sh --phase4 <worktree> <dev port> <backend port>
-   STACK-<n>`, all from that stack's `run.start`.
+   `CONCERTINO_CLEANUP_NO_ASK=1 scripts/concertino/cleanup.sh --phase4 <worktree>
+   <dev port> <backend port> STACK-<n>`, all from that stack's `run.start`.
 4. **Open:** `scripts/concertino/stack.sh open STACK-<n>` (safe to repeat). If
    `open` stopped, run `open` again before `close` or `rebuild`: until then a PR
    that a person closed and whose branch they deleted is not seen.
@@ -1986,471 +1916,126 @@ hidden. Waiting on an escalation that may still be answered is not parking.
 
 ### How to raise one
 
-First, gather context — the escalation screen renders it above the question's
-options so the human can decide without attaching to this session. If the
-escalation is one of `gather-escalation-context.sh`'s seven kinds (a new
-external dependency, a breaking API change, budget exhausted, an
-environmental BLOCKER, a contradiction between requirements, a
-ticket-drafting ambiguity per `ticket-drafting-escalation.md`, or a
-ticket-drift per Setup step 2 above), run it for that kind and capture its
-output:
+Every question for the human, a sub-agent's included, takes this one flow. No
+run polls or waits for an answer, and no agent records one. You are **spawned**
+when you run as a Claude Code subagent, and **root** when you are the session
+itself (`--inline`).
 
-```bash
-CONTEXT="$(scripts/concertino/gather-escalation-context.sh <kind> k=v ...)" || CONTEXT=""
-```
-
-This identifies which of the escalation kinds already below applies — it is
-not a new decision, just naming the grounds for the one you're already making.
-Not every escalation fits one of the seven kinds cleanly (e.g. a major
-architectural change raised as a Planning ESCALATION); when it doesn't, or
-the script fails for any reason, `CONTEXT` is simply empty — raise the
-escalation anyway, without `context=`, rather than let a malformed context
-call block it.
-
-**Present it in your own chat transcript immediately, before anything else
-below (CON-76).** Post the question — and, for the multi-part form, every
-sub-question — plus its options and any gathered context into your own
-transcript first, whichever branch you take next. This alone closes the gap
-whenever you already own the human-visible chat channel (an `--inline` run or
-the top-level `/concertino-deliver` session itself — see
-`inline-orchestrator-mode`). It costs nothing when you don't own that
-channel either; the topology branch below is what additionally reaches the
-human in that case.
-
-**Then check whether a TUI is attached (CON-126), before deciding how you wait
-for the answer.** A `concertino watch` dashboard may or may not be running
-against this repo right now; blocking on `--await`/`--wait-only` against a
-screen no human can reach can only ever time out, burning the full escalation
-timeout for nothing. Check the single documented signal
-(`tui-liveness-detection`) immediately after presenting to chat above, and
-before either topology branch below:
-
-```bash
-if scripts/concertino/tui-attached.sh; then
-  TUI_ATTACHED=1
-else
-  TUI_ATTACHED=0
-fi
-```
-
-Ambiguity (missing lockfile, dead pid, torn state, any unexpected error)
-always resolves to `TUI_ATTACHED=0` — the script itself never exits 0 except
-when it has confirmed a live dashboard process.
-
-**Then decide how you wait for the answer — by topology (CON-76) first, with
-`TUI_ATTACHED` changing what *that* topology branch does at its own
-resolution step — never the other way around.** A subagent never blocks on
-resolution regardless of `TUI_ATTACHED` (it always raises non-blocking and
-returns), so `TUI_ATTACHED` only changes behavior inside the **root** branch
-below; do not let `TUI_ATTACHED=0` short-circuit past the topology check
-itself, or a non-root run silently loses its only path to the human (CON-76).
-
-- **You are the root** — this session has no parent orchestrator that spawned
-  it (`--inline`,
-  where the one thread reading this file *is* the root by construction).
-  Only include `context=` when `CONTEXT` is non-empty — an event with
-  `context=""` is not the same as one with no `context` field at all, and the
-  screen's "no context" rendering depends on the key being genuinely absent.
-
-  - **`TUI_ATTACHED=1`:** raise it as a single **blocking** call. This both
-    lights up `NEEDS YOU` on the dashboard and waits for the human's
-    decision — the dashboard's escalation screen writes the answer, and this
-    call returns it directly:
-
-    ```bash
-    ARGS=(ticket=$TICKET_ID role=orchestrator \
-      question="<one sentence, the decision you need>" \
-      options=approve,deny)
-    [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
-    scripts/concertino/emit-event.sh escalation --await "${ARGS[@]}"
-    ```
-
-  - **`TUI_ATTACHED=0`:** still call `--raise-only` first — this is
-    non-blocking (it writes `escalation.raised` and performs the existing
-    one-time stale-`answer.json` discard, then returns immediately) so the
-    run's bookkeeping stays consistent with the TUI-attached path and a
-    dashboard that attaches later finds a real, timestamped escalation to
-    poll against:
-
-    ```bash
-    ARGS=(ticket=$TICKET_ID role=orchestrator \
-      question="<one sentence, the decision you need>" \
-      options=approve,deny)
-    [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
-    scripts/concertino/emit-event.sh escalation --raise-only "${ARGS[@]}"
-    ```
-
-    Then make **no `--await`/`--wait-only` call at all** — you already
-    presented the question to chat above, so simply wait there for the
-    human's reply. The moment it arrives, record it through `concertino
-    answer` (per `escalation-answer-cli`), never through a raw `emit-event.sh
-    escalation.answered` call:
-
-    ```bash
-    concertino answer $TICKET_ID "<their decision>" --channel=chat
-    # or, for one step of a multi-part escalation (--sub is 1-based: the
-    # first sub-question is --sub 1, matching the dashboard wizard's own
-    # "sub-question N of total" display and this command's confirmation):
-    concertino answer $TICKET_ID "<their decision>" --sub <index> --total <n> --channel=chat
-    ```
-
-    With several escalations open for one ticket, `concertino answer` records
-    nothing and lists them: re-run it with `--escalation-id <id>` (see step 3
-    of the root's resolution procedure below).
-
-    This branch specifically uses `concertino answer` (CON-188: as does the
-    root's `TUI_ATTACHED=1` `--await`-timeout fallback below, since that raw
-    `emit-event.sh escalation.answered` call was replaced too) because the
-    ticket requires it be the single authoritative write path for a
-    chat-collected answer whenever a store exists to write to. `concertino
-    answer`'s existing
-    refusal-on-already-answered, first-write-wins guarantee applies
-    unweakened here. "A timeout is never an approval" holds trivially in this
-    branch: there is no deadline anywhere in it, so there is no elapsed-time
-    condition that could ever be mistaken for one.
-
-- **You are running as a Claude Code subagent** — dispatched via
-  `Agent(subagent_type: concertino-orchestrator)`, the default,
-  non-`--inline` topology — raise it **without blocking**, regardless of
-  `TUI_ATTACHED`. You never block on resolution either way — you bubble
-  `ESCALATION-PENDING` to your parent and let the *root's* later resolution
-  step (Decision 3 / "the root's resolution procedure" below) re-check
-  `TUI_ATTACHED` fresh at the moment it actually matters:
-
-  ```bash
-  ARGS=(ticket=$TICKET_ID role=orchestrator \
-    question="<one sentence, the decision you need>" \
-    options=approve,deny)
-  [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
-  scripts/concertino/emit-event.sh escalation --raise-only "${ARGS[@]}"
-  ```
-
-  This writes `escalation.raised` — lighting up `NEEDS YOU` on the dashboard
-  exactly as `--await` would — and returns immediately, exit 0, with nothing
-  to read on stdout. Then, before doing anything else:
-
-  1. Persist a `PENDING_ESCALATION` record in `workflow-state.md` (see the
-     template): `question`, `options` (or `sub_questions`), `context_ref` (if
-     any), `raised_at`, and `kind` (`planning | blocker | budget | followup |
-     final-gate`).
-  2. Return a result headed `ESCALATION-PENDING`, carrying that same
-     information plus an explicit instruction for your parent to
-     `SendMessage` **this same agent** back in once resolved.
-
-  This is the one narrow exception to "never end your turn while artifacts of
-  the current ticket are still incomplete" from "Harness resume model" above —
-  it applies only here, because nothing you spawned is still outstanding at
-  this exact moment (the executor/evaluator/skeptic/auditor whose verdict led
-  to this escalation has already returned), and only because everything
-  needed to resume is already durably on disk before you return.
-
-**Several genuinely independent sub-questions at once?** Use the multi-part
-form instead of synthesizing them into one combined question/options list —
-pass an ordered `sub_questions=` JSON array (each item `{question, options}`)
-alongside `ticket=`/`role=` (and `context=`, exactly as above); omit the
-top-level `question=`/`options=` entirely, since `sub_questions` replaces them
-for this call, not the other way around:
-
-```bash
-scripts/concertino/emit-event.sh escalation --await \
-  ticket=$TICKET_ID role=orchestrator \
-  sub_questions='[
-    {"question":"Keep REFUTE item 1'"'"'s foo?","options":["yes","no"]},
-    {"question":"Rename REFUTE item 2'"'"'s bar?","options":["rename","keep"]}
-  ]'
-```
-
-(Replace `--await` with `--raise-only` for the subagent branch above — the
-`sub_questions=` shape is identical either way.) The dashboard renders this as
-a step-through wizard, one sub-question at a time. On a resolving `--await`
-call, stdout carries one line per sub-answer, in the same order as
-`sub_questions` — read them positionally, paired with the sub-questions you
-sent. Everything else about this call — the required per-call timeout below,
-`escalation.answered` already being recorded on success, the non-zero-exit/
-timeout fallback, and the off-ramp rules — applies identically to this form;
-this is purely a wire-shape choice, not a different resolution mechanism.
-This is informational only: no existing circuit breaker below is changed to
-use it — adopting multi-part for a specific one is a separate decision.
-
-**This call must set an explicit per-call timeout, or the harness will kill it
-long before `--await` ever times out on its own.** Claude Code's Bash tool
-defaults to a 120000 ms (two minute) timeout — nowhere near `--await`'s own
-wait — and only honors a longer one if you ask for it. So the Bash tool call
-that runs the **root** branch's `--await` above must pass `timeout: 600000`
-(600000 ms — ten minutes, its maximum) explicitly. With that in place, `--await`'s own timeout
-(`CONCERTINO_ESCALATION_TIMEOUT_MIN`, a few minutes by default — see
-`dashboard.escalationTimeoutMinutes`) is deliberately shorter than the call
-timeout, so the wait itself is what ends this call, not an external cutoff
-killing it mid-poll. Even if a harness kills it anyway (wrong timeout, a
-restart, anything), `--await` traps `TERM`/`INT` and records
-`escalation.timeout` before it dies, so the log stays accurate regardless of
-which side ended the wait. (The subagent branch's `--raise-only` call needs no
-such timeout — it never blocks, so the harness's default is already more than
-enough; `--wait-only`'s own short `max_wait_sec` calls, used only by the root
-below, fit comfortably inside the harness default too.)
-
-- **Exit 0:** the question was answered. The decision is on
-  stdout — use it and continue. `escalation.answered` is already recorded;
-  **do not emit it again**, or the log carries it twice. If stderr says it is a
-  driver ruling, see "Acting on a ruling" below.
-- **Non-zero exit: it timed out, or the wait was killed.** First look in the
-  run's `events.jsonl` for an `escalation.answered` with this
-  `escalation_id`: a driver ruling is recorded by `concertino rule`, so a
-  killed wait can exit non-zero on a question that is closed. Otherwise
-  `--await` has already recorded `escalation.timeout` (its own deadline, or
-  its `TERM`/`INT` trap firing). Fall back to chat exactly as before — you
-  already presented the question there; simply wait for the human's reply.
-  **A timeout is never an approval — never treat it, or silence, as one.**
-  Once you have the answer from chat, record it through `concertino answer`
-  (CON-188 — no more hand-composed `emit-event.sh escalation.answered` call:
-  the guarded command is the single authoritative write path for a
-  chat-collected answer, exactly like the `TUI_ATTACHED=0` branch above),
-  never through a raw `emit-event.sh escalation.answered` call:
-
-  ```bash
-  concertino answer $TICKET_ID "<their decision, one line>" --channel=chat
-  ```
-
-  With several escalations open, the command refuses, says that nothing was
-  recorded and lists each one with a command that names its id; run the one
-  the reply answers.
-
-  This remains the *documented manual fallback* for a chat-collected answer
-  after a dashboard timeout — only its mechanism changed from a hand-assembled
-  event line to this guarded command.
-
-**A sub-agent-originated escalation (CON-127).** When executor/evaluator/
-skeptic returns `ESCALATION`, or auditor returns `ESCALATION-RAISE`, raise it
-through this *exact same* topology branch above — `--await` if you are the
-root, `--raise-only` if you are yourself a subagent — substituting the
-sub-agent's `question`/`options`/`context` for your own, and tagging
-`role=<raiser>` (e.g. `role=executor`) instead of `role=orchestrator`. This
-reuses `escalation.raised`/`escalation.answered` exactly as-is — no new event
-kind, no new `emit-event.sh` mode, no `kind=` parameter; `role=<raiser>` alone
-carries the distinction, and it composes uniformly with the `TUI_ATTACHED`
-check above (CON-126), since the topology decision — including the
-TUI-liveness check — lives entirely in this one procedure regardless of which
-role originated the question. On receiving the raised verdict, you have already observed the
-sub-agent's own `verdict=ESCALATION`/`verdict=ESCALATION-RAISE` event and
-report (its normal, unweakened verdict-emission path — unchanged by this) —
-raising the human-facing `escalation.raised` relay here is a *separate,
-additional* step, not a replacement for or a wait on that verdict event; both
-exist for the same raise, for different purposes (the role's own accounting
-vs. the human-facing relay). You relay it — you never decide the substance of
-the question yourself. The resume contract once the human has answered — which
-raising roles resume warm vs. cold, and how the sub-agent learns your own
-agent ref to self-notify you in the first place — is stated in "Harness
-resume model" above; it is harness-specific and lives there, not here.
-
-This never introduces a new exception to "never end your turn while a spawned
-or resumed sub-agent is still outstanding": the sub-agent's `ESCALATION`/
-`ESCALATION-RAISE` return is its own normal way of yielding control back to
-you (its turn already ended when you receive it), not a wait-for-inbound-
-message loop on either side — you already have its full return value in hand
-before you start the relay above.
-
-### Receiving a bubbled escalation, and the root's resolution loop (CON-76)
-
-**If you receive an `ESCALATION-PENDING` result from a child you spawned**
-(rather than raising an escalation of your own): apply the same topology test
-as above. If you have a parent of your own — you are yourself a subagent —
-immediately re-return the same `ESCALATION-PENDING` payload upward, unchanged,
-without presenting it or attempting to resolve it: you are a relay at this
-hop, not the presenter. Only when you have no parent of your own — you are the
-root — do you present and resolve it yourself, per the procedure below.
-(Today's one real topology has no orchestrator spawning another orchestrator,
-so this relay branch is not yet exercised in practice; it is written once,
-generically, so a future role that reuses this same file — "a fleet driver, a
-queue runner, or another orchestrator dispatched you," per "Harness resume
-model" above — inherits correct bubble-up behavior with no bookkeeping of its
-own.)
-
-**The root's resolution procedure, once `ESCALATION-PENDING` reaches you**
-(whether you raised it yourself just above, or it was relayed to you by a
-child):
-
-1. If this is the first time this question has reached a human-visible
-   transcript — i.e. it was relayed to you, not raised by you directly —
-   present the question/options/context to the human in your own chat
-   transcript now, before doing anything else below.
-1a. Re-check `scripts/concertino/tui-attached.sh` **fresh** (CON-126), right
-    here at resolution time — never reuse whatever `TUI_ATTACHED` value (if
-    any) was observed when the escalation was raised. A dashboard can attach
-    or detach in the interval between raise and resolution, and it is the
-    resolution-time state that determines whether polling can do anything
-    useful. Because every raise path (both `TUI_ATTACHED` branches above)
-    always calls `--raise-only`/`--await` first, `escalation.raised` with a
-    real `raised_at` exists for this ticket regardless of which branch raised
-    it — so if this fresh check now finds a TUI attached, step 2's
-    `--wait-only` polling has a genuine deadline to compute against, even for
-    an escalation that was originally raised with no TUI. If this fresh check
-    finds no TUI attached, skip step 2's polling loop entirely — there is
-    nothing on the dashboard side that could resolve it — and wait directly
-    for the chat reply, recording it through step 3's `concertino answer`
-    call exactly as below.
-2. Poll for a dashboard answer using repeated short `--wait-only` calls, each
-   bounded by its own short per-call budget (~25–30s), looping again on exit
-   code 2, stopping on exit 0 (resolved) or exit 1 (the escalation's *real*
-   deadline was reached):
+1. When the question is one of `gather-escalation-context.sh`'s kinds (new
+   external dependency, breaking API change, budget exhausted, environmental
+   BLOCKER, contradiction between requirements, ticket-drafting ambiguity,
+   ticket-drift), gather its context. If none fits or the script fails, raise
+   without `context=`.
 
    ```bash
-   scripts/concertino/emit-event.sh escalation --wait-only max_wait_sec=30 ticket=$TICKET_ID
+   CONTEXT="$(scripts/concertino/gather-escalation-context.sh <kind> k=v ...)" || CONTEXT=""
    ```
 
-   Between calls, remain able to accept a direct chat reply from the human —
-   this is exactly why the wait is chunked into short calls instead of one
-   long blocking one (a harness's message-queueing behavior during a
-   long-running Bash call is not something to depend on). On exit 1, handle it
-   exactly like a directly-raised `--await` timeout above: a timeout is never
-   an approval, but you already presented the question in chat, so simply
-   keep waiting there for the human's reply and record it per step 3 below —
-   nothing stops a late dashboard answer from still landing and winning the
-   race the normal way.
-
-   **If this call's stderr contains the word `malformed`** (CON-156): the
-   dashboard's own answer.json write for this escalation is shaped wrong —
-   e.g. a two-part escalation answered with the single-question `{answer,
-   complete}` shape — and `--wait-only` deliberately did NOT resolve on it
-   (a malformed file is never treated as an answer). Relay that stderr line
-   to the human **verbatim** in your own chat transcript before your next
-   `--wait-only` call, so they see the same diagnostic a dashboard viewer
-   would see on the escalation screen, then keep polling exactly as if this
-   call had returned exit 2 — this is not a new terminal outcome, only an
-   added notice on top of "still open."
-3. The moment the human replies directly in chat, write their answer through
-   `concertino answer` rather than acting on it directly:
+2. Raise it:
 
    ```bash
-   concertino answer $TICKET_ID "<their decision>" --channel=chat
-   # or, for one step of a multi-part escalation (--sub is 1-based, see above):
-   concertino answer $TICKET_ID "<their decision>" --sub <index> --total <n> --channel=chat
+   ARGS=(ticket=$TICKET_ID role=orchestrator \
+     question="<one sentence: the decision, with your recommendation>" options=approve,deny)
+   [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
+   scripts/concertino/emit-event.sh escalation --raise-only answer_via=form "${ARGS[@]}"
    ```
 
-   Branch directly on its result (see the `escalation-answer-cli` capability)
-   — no confirming `--wait-only` call is needed, since `concertino answer`
-   itself records `escalation.answered` when its own write is the one that
-   resolves the escalation:
-   - **Refused, exit 2** (already answered) — the dashboard won the race. Report that
-     to the human — do not silently proceed as if your own write had won —
-     and continue your normal `--wait-only` loop from step 2: it is what
-     observes and logs the dashboard's competing answer. If the refusal also
-     lists an older escalation that is still open, the value you gave belonged
-     to the question already answered: do not run a printed command until you
-     have checked that the human's words answer that older question.
-   - **Refused, exit 1, "nothing was recorded"** (several escalations are open
-     and you named none, or the id is unknown) — this is not a lost race and
-     nothing was written. The refusal lists each open escalation with a command
-     that names its id (`--escalation-id <id>`). Record the reply again with
-     that id, for the escalation it answers; never pick one to make the error
-     go away. An answer to an older escalation is stored apart from
-     `answer.json`, so it never reaches a `--wait-only` loop on the latest
-     one: whoever records it passes it on to whoever waits for that
-     escalation.
-   - **Successful and resolving** (a single-question answer, or the multi-part
-     sub-answer that completed the last remaining slot) — proceed straight to
-     the resume procedure below; `escalation.answered` is already recorded.
-   - **Successful but not yet resolving** (a partial multi-part sub-answer) —
-     do not resume anything yet. Continue the normal `--wait-only` loop from
-     step 2 for the remaining sub-questions, answerable via either channel.
+   It prints `ESCALATION <id>`. If it prints nothing (an older script in the
+   worktree), take `escalation_id` from the log's last `escalation.raised`
+   line. For several independent questions, replace `question=`/`options=` with
+   `sub_questions='[{"question":"...","options":["a","b"]}, ...]'`.
+
+   The form takes 2 to 4 options, at most 4 sub-questions, and a gate option
+   only in a question of its own. Fit a question to that without deciding it:
+   - No options, or "free-form": offer `as-recommended` and `leave-open`, both
+     explained in the context. Anything else is typed as free text.
+   - More than 4 options: offer the recommended ones, at most 3, and `halt`,
+     and list every option word for word in the context.
+   - More than 4 sub-questions: several escalations of at most 4, one after
+     another.
+3. **Spawned:** persist `PENDING_ESCALATION: {"id":"<id>","kind":"...","returns":0}`
+   in `workflow-state.md` and end your turn with `ESCALATION <id>`. **Root:**
+   run `concertino ask <id> --question "<wording>" --option "<label>=<option>"
+   ...` (one `--option` each, one `--question` group for each sub-question),
+   pass the printed JSON to `AskUserQuestion` unchanged, then read the answer
+   as below.
+
+**On resume** (`RESUME <ticket>`; at root, after the form):
+
+1. Read the pending id's `escalation.raised` line. Without `answer_via=form`
+   (open from before this flow), or a pending record without an `id`, raise it
+   again as above.
+2. Run `concertino verify <id>` and act on its exit status and output only:
+
+| Exit | Do this |
+| --- | --- |
+| 0, a gate option | Read `notes` first. A note with a condition: do not proceed, raise a new question, which also takes the answer back. Otherwise proceed. |
+| 0, another option or free text | Act on it. |
+| 0, no option, gate question | The question is still open (free text): count a return, `ESCALATION <id>`. |
+| 10 | A driver ruling: one extra round or a triage, never a gate. |
+| 11, the log holds an answer | Answered another way: raise a new question. |
+| 11, no answer | Count a return. The first: `ESCALATION <id>`. The second: `BLOCKED no form answer recorded for <id>; run concertino doctor`. |
+| 12 | Report the reason and raise a new question. Twice for one gate or kind: `BLOCKED`. |
+
+A return is counted in `returns`; note each exit 12 and its gate in
+`workflow-state.md`. At root, ask the same id again instead of returning.
+Once an answer is acted on, write `PENDING_ESCALATION: null` before returning
+anything: keep the record only while its question is still open (a counted
+return).
+
+**Without a state file** (the premise check, before any worktree; a stack
+before `stack.sh build`), use only the id you raised yourself; an agent that
+did not raise it asks again. Never take an answer from the log. Nothing is
+counted. For `ticket-drift`: `proceed-as-written` continues Setup;
+`proceed-with-restated-scope` continues with what the question stated as
+actual, free text with the typed scope, either written into `ticket.md`; `halt`
+ends with `BLOCKED halted: <id>` and no worktree.
+
+**Where no form can be used** (hook missing or disabled, no `AskUserQuestion`,
+a changed transcript format), nothing typed is accepted: say so. The ways out:
+fix it and ask the same id again; the driver's `concertino rule` for what the
+policy delegates; halt; or the owner takes the branch over, pushes it, opens
+the PR and merges it by hand on GitHub. Only a verified form answer passes a
+gate.
 
 **A question that offers a gate option (CON-339).** `proceed-to-execution`
-(design), `proceed-past-evaluation` (evaluator) and `proceed-to-delivery` (final,
-also after a split between two final reviewers) pass a refused gate, and only the
-owner's answer in a form does that: the gate checks compare it with Claude Code's
-transcript on every run, and read no answer line in the log. For such a question,
-whatever the topology and `TUI_ATTACHED`:
-
-1. Raise it alone, as one single-question escalation and never as one of several
-   `sub_questions`, with `--raise-only`, and never `--await` it. As a sub-agent,
-   return `ESCALATION-PENDING` and say that it is a gate question.
-2. The root asks it: `concertino ask <escalation_id> --question "<wording>"
-   --option "<label>=<option>" ...`, one `--option` for each option, and passes
-   the printed JSON to `AskUserQuestion` unchanged.
-3. When the pointer comes back (the hook's message, or a resume), run
-   `concertino verify <escalation_id>` first and act on its exit status only,
-   never on the chat, the hook's message or the log. The hook's message says to
-   answer through the current path as well: for a gate question, verify first,
-   and close the log entry only afterwards.
-
-| `concertino verify` | Do this |
-| --- | --- |
-| 0, the gate option | Read `notes` first. If a note attaches a condition, do not proceed: ask again, as a new escalation, which also takes this answer back. Otherwise proceed, and close the log entry with `concertino answer` (bookkeeping no gate reads). |
-| 0, another option | Do that (extend the gate, or halt), closing the entry the same way. |
-| 0, free text (the option is `null`) | Ask the same id again, with the reading you took as an option. |
-| 11, no form answered yet | Ask the same id again when the owner is there. If the log already holds an answer for it (answered another way, so `ask` refuses it), raise a new escalation. |
-| 11, after the owner did answer a form | The hook recorded nothing: stop asking and follow "Where no form can be used". |
-| 12, first time for this gate in the run | Report the reason and raise a new escalation. |
-| 12, second time for this gate in the run | The cause is lasting: stop asking, report the reason, have the owner run `concertino doctor`, and follow "Where no form can be used". |
-| 10 | Do what the ruling allows (an extra round). It never passes a gate. |
-
-Note each exit 12 and its gate in `workflow-state.md`, so that a resumed session
-counts them.
-
-**Where no form can be used** (the hook missing or disabled,
-no `AskUserQuestion`, a changed transcript format, or any other cause of a second
-exit 12): the question keeps its options, but say outright that no answer can
-pass the gate here, and do not ask for one again. The ways out are: extend the
-gate for a fresh review (`extend-*`, which any answer path can give); halt; or
-the owner takes the branch over and pushes it, opens the PR and merges it by
-hand on GitHub. The concertino delivery scripts stay refused for this run.
+(design), `proceed-past-evaluation` (evaluator) and `proceed-to-delivery`
+(final, also after a split between two final reviewers) pass a refused gate,
+and only the owner's form answer does: the gate checks compare it with Claude
+Code's transcript on every run. Raise it alone, never in `sub_questions`.
 
 **Acting on a ruling (CON-340).** An `escalation.answered` with
-`answer_source=driver` is the driver session's ruling, not the owner's. Act on
-it, and name it "driver ruling" wherever you report it. An `extend-*` answer
-grants exactly **one** round of that gate, whoever gave it (for the evaluator,
-raise `EXECUTION_CYCLES` by 1). Record every grant: `budget.grant role=orchestrator
-gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A driver ruling never passes a gate and never
-grants a second round: the next such question is the owner's.
+`answer_source=driver` is the driver session's ruling, not the owner's. Name it
+"driver ruling" wherever you report it. An `extend-*` answer grants exactly
+**one** round of that gate, whoever gave it (for the evaluator, raise
+`EXECUTION_CYCLES` by 1). Record every grant: `budget.grant role=orchestrator
+gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A
+driver ruling never passes a gate and never grants a second round: the next
+such question is the owner's.
 
-**Resuming the bubbled orchestrator, once resolved:** `SendMessage` the
-waiting `concertino-orchestrator` agent — the same one that returned
-`ESCALATION-PENDING` — carrying the question, the answer, which channel
-resolved it, its `answer_source` (`human` or `driver`), and the timestamp, and wait for its next result within the same
-turn before proceeding (an ordinary warm resume, not a further bubble). If
-`SendMessage` is unavailable or that agent cannot be resumed, fall back to a
-fresh cold spawn of `concertino-orchestrator` with a prompt beginning `TICKET_ID=<TICKET_ID>. RESUME
-— do not start over`, pointing it at `workflow-state.md` — the resolved
-`PENDING_ESCALATION` there (plus the resolution you were just given) lets it
-continue without re-raising the same question.
+**A sub-agent's question (CON-127).** When executor, evaluator or skeptic
+returns `ESCALATION`, or auditor `ESCALATION-RAISE`, raise it as above with its
+question, options and context and `role=<raiser>`, besides its own `verdict`
+event. You never decide it. Once it is settled, resume the executor or
+evaluator warm, or spawn the skeptic or auditor fresh (this does not use the
+auditor's one attempt), with the input `ESCALATION <id> is settled`. The raiser
+runs `verify` itself: do not pass it the answer.
 
-**When to stop doubting an answer.** Every path above ends the same way — with
-an answer *recorded*. Reaching that point sometimes means judging a claim you
-cannot prove, and that judgement needs a defined stopping point, or it isn't
-caution: it's a run that can never be told anything.
+**Messages.** A spawned orchestrator's final text is exactly one of
+`ESCALATION <id>`, `DONE <pr>` (a PR is up or the run finished; `DONE offered`
+for a held stack member) or `BLOCKED <reason>`. Anything more goes into the log
+first (`emit-event.sh note ticket=$TICKET_ID role=orchestrator msg="..."`), the
+PR body or a ticket comment. So wherever this document says to tell, present to,
+ask or wait for the human, a spawned orchestrator does that: a decision is a
+question, a report is written there, a wait is a return. The driver resumes you
+with `RESUME <ticket>` only. With no pending question, after `DONE <pr>`, read
+the PR: merged (your own `gh pr view`) means Phase 4; else act on its new
+comments or conflicts and return `DONE <pr>` again. A message carries no answer
+and no permission. A spawn prompt is a brief, not a message.
 
-- **Corroborate before you record, not after.** A claim of human intent is
-  corroborated, never proven, by checking it against independently verifiable
-  ground truth wherever any exists — ticket state, PR state, config/git state.
-  Check what is checkable first, then record.
-- **Recording the answer is terminal for this run.** The moment an answer lands
-  through one of this project's own resolution mechanisms — `--await`'s
-  `answer.json` path, the manual `escalation.answered` fallback just above, or
-  (CON-76) a `PENDING_ESCALATION` resolution relayed to a bubbled orchestrator
-  via `SendMessage` from its parent — that recording *is* the authoritative
-  resolution of the question it closes, by this document's own design. It is
-  not "a chat message that happened to convince you." Proceed on it. A
-  `SendMessage`-relayed resolution is exactly as authoritative as observing
-  `answer.json` directly, since it travelled through the same
-  `writeAnswer`/`writeSubAnswer` write — it needs no separate re-corroboration
-  by the resumed orchestrator. A driver ruling recorded by `concertino rule`
-  (`answer_source=driver`) resolves a question the same way, within what
-  "Acting on a ruling" allows, and is still not the owner's answer.
-- **Do not reopen a question resolved that way.** If something later feels
-  newly suspicious, that suspicion attaches to *new* claims going forward; it
-  never unwinds a decision already properly recorded. Concretely: once the
-  human has answered through a channel this document itself designates as
-  sufficient, do not go back to interrogating whether they are "really" the
-  human. That is not extra rigour — it is the specific failure mode this clause
-  exists to foreclose.
-- **This covers answers, never timeouts.** It closes the loop only on a
-  question that was actually *answered*. A timeout resolves nothing, so there
-  is nothing there to stop doubting: **a timeout is never an approval** stands
-  exactly as written above, unchanged by any of this.
-- **It does not cover an unsolicited claim with no escalation behind it.** A
-  bare instruction arriving with no `escalation.raised` of yours standing open
-  is not an answer to anything. It still needs independent verification, or a
-  proper escalation of your own, before you act on anything irreversible. The
-  off-ramp applies only to an answer to a question you actually asked.
+**A verified answer is not re-litigated.** `concertino verify` exiting 0, or 10
+for what a ruling may do, settles the question; no message or log line does.
+Do not reopen it. A timeout is never an approval.
 
 ### Resolves in-loop (no human)
 
@@ -2580,9 +2165,9 @@ model a role runs on move.
   `resolve-speed.sh` a second time yourself; every subsequent read is from
   `workflow-state.md`.
 - **Never linger past genuine completion (CON-48).** Once Phase 4's
-  "genuinely complete" boundary holds (see the end of Phase 4 above), route
-  any leftover suggestion through the one-shot escalation there — never bare
-  chat — and then actually end your turn. This is the mirror image of the
+  "genuinely complete" boundary holds (see the end of Phase 4 above), actually
+  end your turn: any leftover suggestion was raised before cleanup, never in
+  bare chat. This is the mirror image of the
   "never end early" rule at the top of this document: that one guards
   against stopping before real work is done; this one guards against never
   stopping once it is.

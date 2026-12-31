@@ -299,6 +299,6 @@ export function draftMessage(ticket: string, esc: Escalation, draft: AnswerDraft
     lines.push(qs.length > 1 ? `${i + 1}. ${q.question} → ${pick}` : `${q.question} → ${pick}`)
   })
   if (draft.note.trim()) lines.push(`Note: ${draft.note.trim()}`)
-  lines.push(`Record it with \`concertino answer\` and resume the ${ticket} orchestrator.`)
+  lines.push(`Ask me this by form (\`concertino ask\`); after \`concertino verify\`, send RESUME ${ticket}.`)
   return lines.join('\n')
 }

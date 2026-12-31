@@ -70,8 +70,9 @@ for (const name of Object.keys(GATES)) {
     const { token } = GATES[name];
     const id = F.escalate(r.root, T, { options: optionsOf(name).join(',') });
     for (const source of ['driver', 'human', 'owner', 'form-hook']) {
-      F.emit(r.root, ['escalation.answered', 'ticket=' + T, 'answer=' + token, 'answer_source=' + source,
-        'escalation_id=' + id]);
+      // Written by hand: the event writer refuses `owner` and `human` (CON-342).
+      fs.appendFileSync(path.join(r.root, '.concertino', 'runs', T, 'events.jsonl'), JSON.stringify(
+        { t: Date.now(), kind: 'escalation.answered', ticket: T, answer: token, answer_source: source, escalation_id: id }) + '\n');
       const c = check(r);
       assert.strictEqual(c.status, 1, source + ': ' + c.err);
       assert.match(c.err, /concertino ask/);

@@ -376,7 +376,7 @@ Context: <what's known, why this is genuinely ambiguous/contradictory/out-of-aut
 ```
 
 It is persisted and emitted like any other verdict (`verdict=ESCALATION`), no
-step skipped. {{block:subagentEscalationNotify}}
+step skipped. {{block:settledEscalation}}
 
 ### Step 2: Return
 

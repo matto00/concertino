@@ -4,15 +4,15 @@ description: Drive multiple concertino orchestrator runs concurrently from direc
 license: MIT
 metadata:
   author: concertino
-  version: "1.6"
+  version: "1.7"
 ---
 
 Coordinate several concertino ticket-delivery runs at once as their **driver** —
 the layer above the orchestrator that `concertino watch`'s TUI (fleet view,
 launch pad, `NEEDS YOU` queue) plays for a human operator, replayed here as
 Claude Code session discipline instead: `Agent` calls instead of tmux panes,
-`SendMessage` instead of approve/deny keys, `gh pr checks`/`gh pr merge`
-yourself instead of a merge-confirmation screen.
+a form and `RESUME <ticket>` instead of approve/deny keys, `gh pr checks`/`gh pr
+merge` yourself instead of a merge-confirmation screen.
 
 Every rule below exists because skipping it caused a real, specific incident in
 production driving (helio, 2026-08-16/17 — one session, seven tickets, three
@@ -49,17 +49,35 @@ When a user explicitly overrides a wait ("launch it anyway, in parallel"),
 follow the instruction, but brief the new orchestrator on the specific
 collision risk before it starts (see §4) rather than launching it blind.
 
-## 2. Relay pattern: sub-agents without SendMessage need you as the wire
+## 2. A lane returns one line, and you answer it with one line
 
-The executor, evaluator, and skeptic roles do not carry a `SendMessage` tool —
-only the orchestrator does. When one of them reports a finding directly to you
-(because it has no other way to reach its own orchestrator), your job is to
-**relay it verbatim, with full technical detail, to that ticket's
-orchestrator** via `SendMessage`, not to summarize-and-move-on. The
-orchestrator cannot act on a report it never received. Preserve exact numbers,
-file paths, and root-cause reasoning in the relay — the orchestrator will
-often need to make a downstream decision (spawn the next phase, resume with
-specific change requests) that depends on those details.
+A lane's final text is `ESCALATION <id>`, `DONE <pr>` or `BLOCKED <reason>`.
+Read what you need from the run log, the PR or the ticket. Your message back is
+`RESUME <ticket>` and nothing else: it carries no answer and no permission.
+Anything a lane must know goes into the PR or the ticket first.
+
+A lane from before this flow (its return is not one of these lines, or it waits
+on a question without `answer_via=form`) is handled as that project's own
+`/concertino-deliver` file says.
+
+On `ESCALATION <id>`:
+
+1. `concertino ask <id> --show` prints the question.
+2. Rule what the policy delegates to you (§7). Ask the owner the rest by form:
+   `concertino ask <id> --question "<wording>" --option "<label>=<option>" ...`,
+   and pass the printed JSON to `AskUserQuestion` unchanged.
+3. After the form, run `concertino verify <id>`. Send `RESUME <ticket>` only on
+   exit 0 (with an option, for a gate question), 10 (a ruling) or 12.
+4. Exit 12: that question can take no answer. Tell the owner the printed reason,
+   then `RESUME <ticket>` so the run raises a new one. On a second 12 for the
+   same gate, also run `concertino doctor`.
+5. Exit 11 after the owner did answer: do not ask again yet. Run `concertino
+   doctor`, tell the owner, and ask the same id once it is fixed. A dismissed or
+   timed-out form also exits 11, and free text on a gate question exits 0 with no
+   option: ask the same id again when the owner is there.
+
+Resume the lane's own agent, warm. Dispatch afresh (§11) only when that agent is
+gone.
 
 ## 3. Verify PR mergeability yourself before merging — never trust "clean merge expected"
 
@@ -137,8 +155,8 @@ git checkout <base>
 git branch -D tmp-mergecheck
 ```
 
-Send the orchestrator the exact file list and, if you can tell from the diff,
-what each side's intent was — this is what lets its executor make the kind of
+Put the exact file list in a PR comment and, if you can tell from the diff,
+what each side's intent was, then send `RESUME <ticket>` — this is what lets its executor make the kind of
 judgment call that actually held up in practice (e.g. HEL-703's resolution:
 a replayed idempotent send must not consume a beta-tier cap unit, because the
 model is genuinely never called for a replay — a fact only visible by reading
@@ -204,9 +222,8 @@ concertino rule <escalation-id> <option> --reason "<why>"
 
 It is recorded as yours (`answer_source=driver`). Read the question first: the
 command judges the options offered, not the wording. Everything else is the
-owner's: ask them. A refusal means the owner must decide; do not work around it.
-**Never record your own decision with `concertino answer`** (that records it as
-the owner's). See `docs/driver-rulings.md`.
+owner's: ask them by form (§2). A refusal means the owner must decide; do not work
+around it. You record no answer any other way. See `docs/driver-rulings.md`.
 
 ## 8. Known concertino tooling gaps to route around until fixed
 
@@ -246,8 +263,8 @@ A ticket is not done when its orchestrator reports the PR is up — it is done
 when: (1) you have independently verified real CI green (§3), (2) you have
 merged and fast-forwarded whatever release branch actually deploys, (3) any
 deploy-side configuration the ticket's acceptance criteria implies has been
-traced and applied (§6), and (4) you have sent the "merged" confirmation back
-so the orchestrator can run its own Phase 4. Treating the PR-created moment as
+traced and applied (§6), and (4) you have sent `RESUME <ticket>` so the
+orchestrator confirms the merge itself and runs its own Phase 4. Treating the PR-created moment as
 the finish line is the single most common way to let a real problem (an
 unresolved conflict, a missing env var) slip through unnoticed.
 
@@ -275,38 +292,25 @@ When a task-completion notification arrives whose result text describes
 outcome, **treat it as a stall and nudge immediately.** Do not wait to see
 whether it resumes. It will not.
 
-Terminal results read like outcomes — "merged as `abc1234`", "verdict PASS",
-"escalating: need a decision on X". Non-terminal results read like intentions.
+A finished return is one of the three lines in §2. Anything that reads like an
+intention is a stall.
 
 ### Why you cannot automate this away
 
 An external watchdog can *detect* a stall from `events.jsonl` (an
 `agent.spawn` with no terminal record past a timeout) but cannot *act* on
-one. A stalled orchestrator has ended its turn, so it polls nothing —
-`concertino answer` and every other file-based channel reach only an agent
-that is still running and blocked in-turn. The only things that can resume a
+one. A stalled orchestrator has ended its turn, so it polls nothing and no file
+reaches it. The only things that can resume a
 stalled subagent are `SendMessage` from its parent session and a human typing.
 Both live inside a session; neither is available to an external process. That
 is why this is driver discipline rather than tooling.
 
 ### The nudge that works
 
-Send, to the stalled agent:
-
-1. `RESUME — do not start over. Read workflow-state.md and continue from the
-   phase recorded there.`
-2. Quote its own yielding sentence back and name the failure explicitly, so it
-   does not re-derive the situation from scratch.
-3. Replace the rule with a *procedure*: poll inside your own turn — read
-   `events.jsonl`, check the worktree with `git log` / `git status` / the
-   change-dir artifacts; for CI use `gh pr checks <n> --watch`, which blocks
-   in-turn and is the right tool.
-4. Restate the standing constraints (models, escalation threshold, merge
-   policy). A resumed agent has lost none of its context, but restating is
-   cheap and it costs a whole cycle if one has drifted.
-5. Where you can, hand it the state you already verified — PR number, head
-   SHA, which checks are green — so it does not spend a turn re-deriving what
-   you already know.
+Send `RESUME <ticket>` to the stalled agent. Its state is in `workflow-state.md`
+and the run log, and its role already tells it to wait inside its own turn. A
+constraint that changed since dispatch goes on the ticket before you send it.
+(A lane waiting on an open question is not stalled: §2.)
 
 ### Warning it in advance does not work
 
@@ -383,7 +387,7 @@ Agent({
   name: "<TICKET>",
   description: "<TICKET> orchestrator",
   run_in_background: true,
-  prompt: "TICKET_ID=`<TICKET>`. AGENT_MERGE_OVERRIDE=`unset`. SPEED=`unset`. Run the full ticket-delivery workflow end-to-end: Setup → Planning → Execution/Evaluation loop → Delivery → Post-merge cleanup. Surface any `ESCALATION`, `BLOCKER`, or final PR presentation back to me.\n\n<the constraints this lane needs from you, per §12>"
+  prompt: "TICKET_ID=`<TICKET>`. AGENT_MERGE_OVERRIDE=`unset`. SPEED=`unset`. Run the full ticket-delivery workflow end-to-end: Setup → Planning → Execution/Evaluation loop → Delivery → Post-merge cleanup.\n\n<the constraints this lane needs from you, per §12>"
 })
 ```
 
@@ -456,29 +460,13 @@ lane correcting you as the system working, not as friction. When it happens,
 say so plainly and move on — a lane that has been thanked for correcting you
 corrects you again.
 
-## 13. Record the owner's answer durably, not just in a message
+## 13. Record why the owner decided
 
-A ruling relayed by `SendMessage` exists only in a transcript. Twice in one
-batch a decision shipped to production with **no durable provenance**: the run's
-event log showed `escalation.raised` with no `escalation.answered`, and the
-reasoning survived nowhere a later reader would look.
-
-When the owner rules on an escalation:
-
-```bash
-concertino answer <TICKET> <answer-value> [--escalation-id <id>]
-```
-
-With several escalations open for the ticket the command records nothing, exits
-1 and lists each open one with a command that names its id; run the one the
-ruling is for. An answer to an older escalation must be passed on by whoever
-records it: the run's own `--wait-only` loop only follows the latest one.
-
-...**and** record the reasoning where the artifact lives — a ticket comment, the
-PR body — not only in the relay. Say *why*, not just *what*: the value of the
-record is that whoever later observes the consequence ("the Yellow focus ring
-isn't yellow") closes it as an accepted decision rather than reopening it as a
-bug.
+The form hook and `concertino rule` write the decision to the run log. The reason
+is not in it: record the reasoning where the artifact lives — a ticket comment,
+the PR body. Say *why*, not just *what*: the value of the record is that whoever
+later observes the consequence ("the Yellow focus ring isn't yellow") closes it
+as an accepted decision rather than reopening it as a bug.
 
 Check this at close-out. One run finished with **three escalations raised and
 zero answered**.
@@ -668,9 +656,8 @@ view, and **nothing detects that it happened.**
   changing *kind*, or is the loop orbiting its own repairs? Recommend a specific
   option with the evidence, and say which you would pick.
 - **The first extra round of a gate you may record with `concertino rule`
-  (§7). Put any further one to the owner.** Relay each as what it is: say
-  explicitly whether the owner ratified it or you ruled it — a lane must be able
-  to tell an owner ruling from a driver ruling.
+  (§7). Put any further one to the owner.** The log says which it was; report
+  each as what it is.
 - **Record the ratification durably** on the ticket (see §13), including *why*
   it qualified: an extension still finding genuinely new defects each round is
   legitimate; one justified by "I think there is more here" is not.

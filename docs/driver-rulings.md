@@ -7,8 +7,11 @@ owner's answer or as an orchestrator approving itself.
 concertino rule <escalation-id> <option> --reason "<why>" [--out=DIR]
 ```
 
-It appends `escalation.answered` with `answer_source=driver` and the reason, and wakes the waiter. Exit status: 0
-recorded, 1 refused, 2 already answered. Every refusal records nothing.
+It appends `escalation.answered` with `answer_source=driver` and the reason, and wakes a waiter if there is one. Exit
+status: 0 recorded, 1 refused, 2 already answered. Every refusal records nothing.
+
+A run no longer waits (docs/form-answers.md): read the question with `concertino ask <escalation-id> --show`, rule or
+ask by form, then check `concertino verify <escalation-id>` (exit 10 for a ruling) and send the run `RESUME <ticket>`.
 
 ## What the driver may rule
 
@@ -54,8 +57,8 @@ answers report the file to remove (with `rule.lock`, in the run folder). Nothing
 ## Limits
 
 This records and refuses honestly made calls. **It is not a security boundary.** Agents run as the same user as the
-owner: any of them can write the run log or an answer file, emit `run.topology`, or record an answer with
-`concertino answer`.
+owner: any of them can write the run log or an answer file, emit `run.topology`, or (for a question without the form
+stamp) record an answer with `concertino answer`.
 
 - The command matches the options, not the question's wording. Whoever raises a question chooses its options, so the
   driver must still read it.

@@ -22,6 +22,10 @@ function cli(root, args) {
 }
 
 const logAnswer = (root, id, fields) => F.emit(root, ['escalation.answered', 'ticket=' + T, 'escalation_id=' + id, ...fields]);
+// Written by hand: the event writer refuses `owner` and `human` (CON-342).
+const forgeAnswer = (root, id, fields) => fs.appendFileSync(path.join(root, '.concertino', 'runs', T, 'events.jsonl'),
+  JSON.stringify(Object.assign({ t: Date.now(), kind: 'escalation.answered', ticket: T, escalation_id: id },
+    Object.fromEntries(fields.map((f) => f.split('='))))) + '\n');
 
 test('an owner\'s form answer: exit 0 with the chosen option and the answered commit', () => {
   const root = F.project();
@@ -82,7 +86,7 @@ test('an answer given another way is not a form answer: exit 11', () => {
   for (const source of [['answer_source=human'], ['answer_source=agent-default'], ['answer_source=other'], []]) {
     const root = F.project();
     const id = F.escalate(root, T);
-    logAnswer(root, id, ['answer=proceed-to-delivery', ...source]);
+    forgeAnswer(root, id, ['answer=proceed-to-delivery', ...source]);
     const r = judge(root, id);
     assert.strictEqual(r.status, 'open', String(source));
     assert.match(r.reason, /not a form answer/);
@@ -93,7 +97,7 @@ test('a claim of the owner with no record: exit 12', () => {
   for (const source of ['owner', 'form-hook']) {
     const root = F.project();
     const id = F.escalate(root, T);
-    logAnswer(root, id, ['answer=proceed-to-delivery', 'answer_source=' + source]);
+    forgeAnswer(root, id, ['answer=proceed-to-delivery', 'answer_source=' + source]);
     assert.strictEqual(cli(root, [id]).status, 12, source);
   }
 });
