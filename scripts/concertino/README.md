@@ -197,7 +197,9 @@ file — so they stay generic and the config is the single source of truth.
   about and the commit the refusing review read; the design override, like the
   design `CONFIRM`, is not compared. An evaluator override is not carried into a
   stack: that ticket is delivered on its own. This does not stop an agent that
-  sets out to forge the record and the transcript. A second
+  sets out to forge the record and the transcript. A 6th argument `covers` is
+  for `concertino next` and is not a check: it reports only whether the gates
+  that passed or were cleared cover `HEAD`, and prints `COVERED`. A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new
   `run.start`, after which the three gates run again. There is no setting that
   turns a gate off. Limits, stated plainly: the design verdict is not compared

@@ -56,7 +56,8 @@ disagrees with none, so asking again after free text is the normal path. A note 
 
 **Taking back a chosen option.** A later free-text answer does not take it back: `verify` still reports the option. Raise a
 new escalation with the same options. The gate check reads only the latest question offering the option, so the earlier
-answer no longer counts.
+answer no longer counts. Showing the same form again and dismissing it does not take it back either: a form dismissed
+with Esc runs no `PostToolUse` hook and writes nothing, so the earlier answer stays.
 
 ## What clears a refused gate
 
@@ -74,6 +75,8 @@ for its own question only. A gate that never ran is never cleared.
 For the evaluator and final gates the code is compared with the commit the question was about and with the commit the
 refusing review read. Code added after either needs a review (`STALE`). The design gate is not compared: the code written
 afterwards is what the evaluator and final gates review.
+
+`concertino next` follows the same rule: an override counts only while it covers the code, else the review runs again.
 
 In a stack, a member's refused final gate counts as cleared only when the answer was about exactly the commit built into
 the stack. **An evaluator override does not travel into a stack**: deliver that ticket on its own.
@@ -181,10 +184,10 @@ hook, fails if neither has it, and otherwise warns without failing. It also warn
 `AskUserQuestion`, since such a hook could answer the form itself. It names the file and the event, never what a settings
 file holds. It also runs `verify` over a made-up sample answer, and fails when that does not come out right.
 
-## The live check (about 3 minutes, before this is merged)
+## The live check (about 3 minutes, to re-check a Claude Code version)
 
-Run from a checkout of the branch that has this change (`<branch>`), against the main checkout (`<main>`). The installed
-hook is the one already there; `ask` and `verify` are the branch's. `ZZ-1` is a throwaway ticket id.
+The check passed on 2026-12-30 with Claude Code 2.1.358. Run it again when `concertino doctor` says that gate answers
+are not checked with your version. `<main>` is the project's main checkout; `ZZ-1` is a throwaway ticket id.
 
 1. Raise a test question in the main checkout, and note the `escalation_id` in the new line:
 
@@ -194,18 +197,19 @@ hook is the one already there; `ask` and `verify` are the branch's. `ZZ-1` is a 
    tail -n 1 .concertino/runs/ZZ-1/events.jsonl
    ```
 
-2. Before answering, `node <branch>/bin/concertino verify <id> --out=<main>` must exit 11.
+2. Before answering, `concertino verify <id> --out=<main>` must exit 11.
 3. In a Claude Code session in `<main>`, ask the session to run this and pass the printed JSON to `AskUserQuestion`
    unchanged:
 
    ```
-   node <branch>/bin/concertino ask <id> --question "Live check: which?" \
+   concertino ask <id> --question "Live check: which?" \
      --option "Ship it=proceed-to-delivery" --option "Stop=halt" --out=<main>
    ```
 
 4. Choose **Ship it**. The session should say that the form hook recorded `proceed-to-delivery`.
-5. `node <branch>/bin/concertino verify <id> --out=<main>; echo $?` must print `"status":"owner"`,
-   `"options":["proceed-to-delivery"]` and `0`. Anything else: do not merge; keep the output.
+5. `concertino verify <id> --out=<main>; echo $?` must print `"status":"owner"`, `"options":["proceed-to-delivery"]`
+   and `0`. Anything else: no answer can be relied on to clear a gate with this version; keep the output and see the
+   table above.
 6. Raise a second question (step 1), ask it (step 3) and dismiss the form. `verify` must exit 11.
 7. Clean up: `concertino answer ZZ-1 halt --escalation-id <id>` for each id, then remove `.concertino/runs/ZZ-1` and the
    two files `.concertino/asks/ZZ-1-*.json`.

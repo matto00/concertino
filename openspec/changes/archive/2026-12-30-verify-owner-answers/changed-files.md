@@ -51,6 +51,23 @@
 - `test/support/verified-answer.js` — new: builds a verified answer
 - `test/verdict-repeats.test.js` — the retried verdict with a verified answer
 
+After merging CON-331 (`concertino next`):
+
+- `lib/next/answers.js` — the verified owner answer
+- `lib/next/facts.js` — owner answers reach the gate statuses; overrides are compared with HEAD
+- `lib/next/decide.js` — evaluator override, the evaluator option, stale overrides, the split
+- `lib/next/replay.js` — old logs' answers are inferred as verified
+- `core/scripts/check-gate-verdicts.sh` — the `covers` argument
+- `core/scripts/README.md` — the `covers` argument
+- `scripts/concertino/check-gate-verdicts.sh` — rendered
+- `scripts/concertino/README.md` — rendered
+- `docs/next-replay.md` — the new inference
+- `docs/form-answers.md` — `next`, dismissed forms, the live check as a re-check
+- `openspec/specs/next-action/spec.md` — only a verified owner answer passes a refused review
+- `test/next-owner.test.js` — new: what `next` does with the owner's answer
+- `test/next-decide.test.js` — verified answers in the made-up state, evaluator options
+- `test/next-sweep.test.js` — verified answers in the model
+
 Root cause notes: the dangling-link case failed in the hook's record writer. Probe: the new test in
 `test/ask-record-paths.test.js` run against the old condition reported `not ok` (17 passed, 1 failed); with the fix it
 passes.

@@ -7,6 +7,7 @@ const { decide } = require('../lib/next/decide');
 const { check } = require('../lib/next/done');
 const { gateStatus, badCommit, passSha } = require('../lib/next/facts');
 const { reportProblem } = require('../core/scripts/lib/gate-verdicts.cjs');
+const { inferOwner } = require('../lib/next/replay');
 const { mkTmpDir } = require('./support/tmp');
 
 // CON-331: the rules of `concertino next`, on made-up logs. The eight findings
@@ -39,10 +40,14 @@ const asked = (id, options, answer) => [raised(id, options), answered(id, answer
 // cannot be read.
 function state(events, over) {
   const all = [start, design, ...events].flat(Infinity).map((e, i) => Object.assign({ t: i * 1000000 }, e));
+  // An answer with answer_source=human stands for the owner's verified form
+  // answer here; next-owner.test.js drives the real verification.
+  const owner = inferOwner(all, gateStatus(all, [dir]));
   const built = Object.assign({
     ticket: 'CON-1',
     events: all,
-    gates: gateStatus(all, [dir]),
+    gates: owner.gates,
+    ownerChose: owner.ownerChose,
     covered: { evaluator: false, final: false },
     changedSince: (s) => (s === HEAD ? false : (s === OLD ? true : null)),
     isBehind: (s) => HEAD.startsWith(s) || OLD.startsWith(s),
@@ -56,9 +61,11 @@ function state(events, over) {
     models: {},
     problem: badCommit(all) ? 'a verdict names no commit id' : null,
   }, over);
-  if (!(over && over.covered) && built.gates.evaluator === 'ok') {
-    built.covered.evaluator = passSha(all, 'evaluator') === HEAD;
-    if (built.gates.final === 'ok') built.covered.final = passSha(all, 'skeptic', 'final') === HEAD;
+  const cleared = (g) => built.gates[g] === 'ok' || built.gates[g] === 'override';
+  const overrides = built.gates.evaluator === 'override' || built.gates.final === 'override';
+  if (!(over && over.covered) && (built.gates.evaluator === 'ok' || overrides)) {
+    built.covered.evaluator = cleared('evaluator') && passSha(all, 'evaluator') === HEAD;
+    if (cleared('final')) built.covered.final = passSha(all, 'skeptic', 'final') === HEAD;
   }
   return built;
 }
@@ -130,7 +137,7 @@ test('budget: used up, it raises; an extension records a grant, then goes on', (
   const spent = [FAILED, ran('executor'), ran('evaluator'), evaluator('FAIL', { ref: OTHER })];
   const action = next(spent);
   is(action, 'raise evaluator', /refused 2 of 2/);
-  assert.deepStrictEqual(action.inputs.options, ['extend-evaluator-gate', 'halt']);
+  assert.deepStrictEqual(action.inputs.options, ['proceed-past-evaluation', 'extend-evaluator-gate', 'halt']);
   const extended = [spent, asked('CON-1-1-ab', 'extend-evaluator-gate,halt', 'extend-evaluator-gate')];
   const grant = next(extended);
   is(grant, 'run evaluator');

@@ -7,6 +7,7 @@ const { decide } = require('../lib/next/decide');
 const { check } = require('../lib/next/done');
 const { gateStatus, badCommit, passSha } = require('../lib/next/facts');
 const { reportProblem } = require('../core/scripts/lib/gate-verdicts.cjs');
+const { inferOwner } = require('../lib/next/replay');
 const { SHAPES } = require('../lib/next/safe');
 const { withoutRepeats } = require('../core/scripts/lib/verdict-repeats.cjs');
 const { mkTmpDir } = require('./support/tmp');
@@ -40,7 +41,9 @@ const { mkTmpDir } = require('./support/tmp');
 // it); spec and openspec-only changes; worktree and record problems (see
 // next-safe.test.js); hostile values; several repositories; the design gate
 // failing; the answers of the form hook; multi-question answers; agent ids that
-// are wrong or missing; sequences longer than the depths below.
+// are wrong or missing; sequences longer than the depths below. An answer by a
+// person stands for the owner's verified form answer (CON-339), whose
+// verification next-owner.test.js drives.
 
 const dir = fs.realpathSync(mkTmpDir('next-sweep-'));
 const REPORT = path.join(dir, 'report.md');
@@ -88,8 +91,9 @@ function stateOf(world, config) {
     const n = parseInt(String(s).slice(0, 12), 16);
     return n < world.commits.length && s === sha(n) ? world.commits[n] : null;
   };
+  const owner = inferOwner(events, gateStatus(events, DIRS));
   const base = {
-    ticket: 'CON-1', events, gates: gateStatus(events, DIRS), covered: { evaluator: false, final: false },
+    ticket: 'CON-1', events, gates: owner.gates, ownerChose: owner.ownerChose, covered: { evaluator: false, final: false },
     tree: { dirty: false, hasCode: false }, limits: { evaluator: 0, final: 0 }, secondReview: false, models: {},
     head: '', worktree: '', branch: '', changedSince: () => null, isBehind: () => false, hasReport, problem: null,
   };
@@ -106,10 +110,12 @@ function stateOf(world, config) {
   // nothing until both gates are.
   const bad = badCommit(events);
   if (bad) return Object.assign(state, { problem: 'a ' + bad + ' verdict of this run names no commit id' });
-  if (state.gates.evaluator === 'ok') {
+  const cleared = (g) => state.gates[g] === 'ok' || state.gates[g] === 'override';
+  const overrides = state.gates.evaluator === 'override' || state.gates.final === 'override';
+  if (state.gates.evaluator === 'ok' || overrides) {
     const covers = (...review) => commitOf(passSha(events, ...review)) === code(world);
-    state.covered.evaluator = covers('evaluator');
-    if (state.gates.final === 'ok') state.covered.final = covers('skeptic', 'final');
+    state.covered.evaluator = cleared('evaluator') && covers('evaluator');
+    if (cleared('final')) state.covered.final = covers('skeptic', 'final');
   }
   return state;
 }
@@ -254,12 +260,12 @@ function hold(world, config, trace) {
   if (!['spawn', 'resume', 'run', 'raise', 'wait', 'finished'].includes(action.action) || !SHAPES.action_id.test(action.id)) bad('answer', 'malformed');
   if (states % 7 === 0 && JSON.stringify(decide(state)) !== JSON.stringify(action)) bad('answer', 'differs when asked again');
 
-  const reviewed = state.gates.evaluator === 'ok' && state.covered.evaluator;
+  const reviewed = ['ok', 'override'].includes(state.gates.evaluator) && state.covered.evaluator;
   const runs = action.action === 'spawn' || action.action === 'resume';
   if (runs && action.role === 'skeptic' && !reviewed) bad('order');
   if ([].concat(action.inputs.report || []).some((r) => r !== REPORT)) bad('report');
   if (action.action === 'finished' && !action.inputs.status && state.head) {
-    const passed = state.gates.final === 'override' || (state.gates.final === 'ok' && state.covered.final);
+    const passed = ['ok', 'override'].includes(state.gates.final) && state.covered.final;
     if (!reviewed || !passed || state.tree.dirty) bad('finished');
   }
   const rounds = /review refused \((\d+) of (\d+) rounds\)/.exec(action.why);
@@ -279,7 +285,7 @@ function hold(world, config, trace) {
         const told = then.action;
         if (option.startsWith('extend-') && told.action !== 'run') bad('raise', option + ' records no grant');
         // Uncommitted work is another matter: someone has to commit it.
-        if (option === 'proceed-to-delivery' && told.role === 'executor' && !state.tree.dirty) bad('raise', option + ' sends the executor');
+        if (option.startsWith('proceed-') && told.role === 'executor' && !state.tree.dirty) bad('raise', option + ' sends the executor');
       }
     }
   }

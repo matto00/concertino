@@ -61,6 +61,9 @@ set -uo pipefail
 # A 6th argument, used when a ticket is offered to a stack, judges the design
 # and evaluator gates only: `offer` (the evaluator PASS must cover HEAD) or
 # `offer-in-stack` (it need only exist: the stack reviews the fix).
+# The 6th argument `covers` (CON-339) is for `concertino next`, not a check: it
+# reports no missing or refused gate, only whether each gate that passed or that
+# the owner cleared covers HEAD (`STALE` lines, exit 4), and prints `COVERED`.
 # ===========================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,9 +78,11 @@ HEAD_SHA="${4:?$USAGE}"
 BASE="${5:?$USAGE}"
 MODE="${6:-}"
 case "$MODE" in
-  ""|offer|offer-in-stack) ;;
+  ""|offer|offer-in-stack|covers) ;;
   *) echo "FAIL unknown mode: ${MODE} (${USAGE})" >&2; exit 1 ;;
 esac
+OFFER=no
+case "$MODE" in offer|offer-in-stack) OFFER=yes ;; esac
 
 if ! [[ "$TICKET_ID" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; then
   echo "FAIL invalid TICKET_ID: ${TICKET_ID}" >&2
@@ -159,7 +164,8 @@ while IFS='|' read -r tag rest; do
     answered="${text##*|}"; text="${text%|*}"
   fi
   SEEN=$((SEEN + 1))
-  if [ -n "$MODE" ] && [ "$gate" = final ]; then
+  [ "$MODE" = covers ] && [ "$status" = fail ] && continue
+  if [ "$OFFER" = yes ] && [ "$gate" = final ]; then
     # An offer needs no final gate, but a ticket's own refusal is not dropped:
     # see after the stale checks.
     if [ "$status" = fail ] && [ "$verdict" = CONFIRM ]; then
@@ -184,7 +190,7 @@ while IFS='|' read -r tag rest; do
     evaluator:ok)
       EVAL_OK=yes; EVAL_SHA="$sha" ;;
     evaluator:override)
-      if [ -n "$MODE" ]; then
+      if [ "$OFFER" = yes ]; then
         fail "evaluator gate not passed (latest role=evaluator verdict: ${verdict}): ${NOT_IN_STACK}"
       else
         EVAL_OK=yes; EVAL_SHA="$sha"; EVAL_ANSWERED="$answered"
@@ -203,7 +209,7 @@ done <<< "$JUDGED"
 if [ "$IS_STACK" = yes ]; then
   [ "$MEMBER_COUNT" -ge 1 ] && [ "$MEMBERS_SEEN" -eq $((MEMBER_COUNT * 2)) ] \
     || fail "could not judge every member of the stack ${TICKET_ID}"
-  [ -z "$MODE" ] || fail "a stack run is not offered to a stack: ${TICKET_ID}"
+  [ "$OFFER" = no ] || fail "a stack run is not offered to a stack: ${TICKET_ID}"
 fi
 
 # stale_check <role> <reviewed_sha>
@@ -388,4 +394,5 @@ fi
 
 [ "$FAILED" -ne 0 ] && exit 1
 [ "$STALE" -ne 0 ] && exit 4
-echo "PASS"
+# `covers` judged no gate, so it never says PASS.
+if [ "$MODE" = covers ]; then echo "COVERED"; else echo "PASS"; fi
