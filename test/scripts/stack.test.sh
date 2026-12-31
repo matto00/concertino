@@ -270,7 +270,7 @@ owner CON-1 proceed-to-delivery
 fix_member CON-1 one.txt "one, changed after the answer" pass
 offer CON-1
 check "V3 code changed after the answer: the offer is refused" "$RC:$(events_of CON-1 stack.offer)" "1:0"
-has "V3.1 and says why" "CONFIRM without a valid report, and the owner's answer does not cover this code" "$ERR"
+has "V3.1 and says why" "CONFIRM that does not count, and the owner's answer does not cover this code: report missing" "$ERR"
 done_world
 
 echo "close"

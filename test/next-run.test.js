@@ -39,7 +39,7 @@ function project() {
   fs.writeFileSync(path.join(scripts, 'resolve-speed.sh'), '#!/bin/sh\necho \'' + JSON.stringify(speed) + '\'\n', { mode: 0o755 });
   const p = { base, root, worktree, runs, report: path.join(runs, 'report.md'), events: [] };
   record(p, { kind: 'run.start', worktree, branch: 'work', speed: 'default', harness: 'claude-code' });
-  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report });
+  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report, clean: true });
   return p;
 }
 
@@ -60,7 +60,7 @@ const ran = (p, agent) => record(p,
   Object.assign({ kind: 'agent.spawn', agent, agent_id: agent + '-1' }, agent === 'skeptic' ? { gate: 'final' } : {}),
   { kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: 'finished' });
 const review = (p, role, verdict, over) => record(p, Object.assign(
-  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report }, role === 'skeptic' ? { gate: 'final' } : {}, over));
+  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report, clean: true }, role === 'skeptic' ? { gate: 'final' } : {}, over));
 
 const next = (p) => decide(gather(p.root, 'CON-1'));
 const done = (p, id) => check(gather(p.root, 'CON-1'), id);

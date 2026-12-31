@@ -2701,9 +2701,9 @@ expect_pass21 "21.1d a declared deletion of a root Makefile commits"
 new_branch21 rename
 git -C "$B21" mv notes.txt NOTICE
 run21 <<'EOF'
-- `NOTICE` — renamed from notes.txt
+- `NOTICE`, `notes.txt` — renamed
 EOF
-expect_pass21 "21.1e a declared rename to an extensionless root name commits"
+expect_pass21 "21.1e a rename to an extensionless root name, both names declared, commits"
 
 new_branch21 rename-undeclared
 git -C "$B21" mv notes.txt NOTICE
@@ -2852,6 +2852,106 @@ run21 <<'EOF'
 EOF
 expect_refusal21 "21.4j a staged file with brackets is still declared by its name" "  stray.txt"
 reject_text21 "21.4k a staged file is never listed as a glob" "these declare no changed file"
+
+# ---------------------------------------------------------------------
+# Scenario 22: CON-352 -- every path that moved is listed: both names of a
+# renamed file, a submodule move whatever .gitmodules says, and a listing that
+# fails commits nothing.
+# ---------------------------------------------------------------------
+echo "Scenario 22: CON-352 -- renames, ignored submodules and a failed listing"
+
+# fixture22: a branch on a base that holds lib.txt and a submodule `sub` with
+# ignore = all. Sets B22 (the checkout) and CD22 (its change directory).
+fixture22() {
+  local base
+  base="$(mktemp -d)"
+  git init -q "$base/subrepo"
+  git -C "$base/subrepo" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m one
+  git init -q --bare "$base/remote.git"
+  git clone -q "$base/remote.git" "$base/primary" 2>/dev/null
+  seq 1 20 > "$base/primary/lib.txt"
+  git -C "$base/primary" -c protocol.file.allow=always submodule --quiet add "$base/subrepo" sub 2>/dev/null
+  git -C "$base/primary" config -f .gitmodules submodule.sub.ignore all
+  commit_all "$base/primary" init
+  git -C "$base/primary" branch -M main
+  git -C "$base/primary" push -q origin main
+  git clone -q "$base/remote.git" "$base/branch" 2>/dev/null
+  B22="$base/branch"
+  git -C "$B22" checkout -q -b feature origin/main
+  git -C "$B22" config user.email t@t.com
+  git -C "$B22" config user.name t
+  CD22="openspec/changes/con-352-demo"
+  mkdir -p "$B22/$CD22"
+}
+# declare22 <line...>: writes and commits the declaration.
+declare22() {
+  printf '%s\n' "$@" > "$B22/$CD22/changed-files.md"
+  git -C "$B22" add -- "$CD22/changed-files.md"
+  git -C "$B22" commit -q -m declare
+}
+run22() {
+  BEFORE22="$(git -C "$B22" rev-parse HEAD)"
+  OUT22="$("$@" "$SCRIPT" "$B22" origin main "CON-352 squash" "$CD22" 2>&1)"
+  RC22=$?
+}
+refused22() { # <name> <needle>
+  if [ "$RC22" -ne 0 ] && [ "$(git -C "$B22" rev-parse HEAD)" = "$BEFORE22" ] && grep -qF -- "$2" <<<"$OUT22"; then
+    ok "$1"
+  else
+    bad "$1" "exit=$RC22 output=$OUT22"
+  fi
+}
+
+fixture22
+git -C "$B22" mv lib.txt "$CD22/lib.txt"
+git -C "$B22" commit -q -m "move into the change folder"
+declare22 "nothing else changed: \`$CD22/lib.txt\`"
+run22 env
+refused22 "22.1 a file moved into the change folder: the old name must be declared" "  lib.txt"
+
+fixture22
+git -C "$B22" mv lib.txt "$CD22/lib.txt"
+git -C "$B22" commit -q -m "move into the change folder"
+declare22 '- `lib.txt` — moved into the change folder'
+run22 env
+if [ "$RC22" -eq 0 ]; then ok "22.2 control: with the old name declared it squashes"; else bad "22.2 control: with the old name declared it squashes" "exit=$RC22 output=$OUT22"; fi
+
+# The submodule moves to a new commit, staged and committed.
+move_sub22() {
+  git -C "$B22/sub" fetch -q 2>/dev/null || true
+  git -C "$B22" update-index --cacheinfo "160000,$(git -C "$B22" rev-parse HEAD),sub"
+  git -C "$B22" commit -q -m "move the submodule"
+}
+fixture22
+move_sub22
+echo "own work" > "$B22/own-file.txt"
+git -C "$B22" add own-file.txt
+git -C "$B22" commit -q -m work
+declare22 '- `own-file.txt` — work'
+run22 env
+refused22 "22.3 a submodule move with ignore = all must be declared" "  sub"
+
+fixture22
+move_sub22
+declare22 '- `sub` — the submodule'
+run22 env
+if [ "$RC22" -eq 0 ]; then ok "22.4 control: with the submodule declared it squashes"; else bad "22.4 control: with the submodule declared it squashes" "exit=$RC22 output=$OUT22"; fi
+
+# A git whose staged listing fails without a word.
+BIN22="$(mktemp -d)"
+cat > "$BIN22/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" diff --cached "*"--name-only "*) exit 1 ;; esac
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$BIN22/git"
+fixture22
+echo "stray" > "$B22/stray.txt"
+git -C "$B22" add stray.txt
+git -C "$B22" commit -q -m stray
+declare22 '- `other.txt` — work'
+run22 env "PATH=$BIN22:$PATH"
+refused22 "22.5 a staged listing that fails commits nothing" "could not list the staged files"
 
 # ---------------------------------------------------------------------
 echo ""

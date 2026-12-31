@@ -1613,7 +1613,9 @@ LINE_T="$(node -e 'const ls=require("fs").readFileSync(process.argv[1],"utf8").t
 check "written verdict: exit 0" "$RC" "0"
 check "written verdict: stdout is exactly one RECORDED line" "$OUT" "RECORDED kind=verdict ticket=HEL-215 t=${LINE_T}"
 check "written verdict: one line appended" "$(wc -l < "$LOG" | tr -d ' ')" "1"
-check "written verdict: stderr empty" "$(wc -c < "$REPO/err.txt" | tr -d ' ')" "0"
+# CON-352: there is no run.start here, so the verdict is recorded as not clean.
+check "written verdict: stderr holds only that the verdict will not count" "$(cat "$REPO/err.txt")" \
+  "emit-event.sh: this verdict is recorded as not clean (the run records no worktree): it will not count, so run that gate again with a new report"
 # a lowercase ticket is reported canonicalised, the way it is written
 OUT="$( cd "$REPO" && "$SCRIPT" note ticket=hel-215 msg=x 2>/dev/null )"
 check "written note: RECORDED carries the canonical ticket" "$(printf '%s' "$OUT" | sed -E 's/ t=[0-9]+$//')" "RECORDED kind=note ticket=HEL-215"

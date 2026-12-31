@@ -1236,7 +1236,10 @@ not this run's work.
         the same `SKEPTIC_DESIGN_ROUNDS` already resolved for this run.
         `REFUTE` is handled exactly as in Phase 1 (revise → re-run fresh,
         escalate immediately if the same change request survives a round, or
-        on budget exhaustion); only a `CONFIRM` satisfies this step.
+        on budget exhaustion); only a `CONFIRM` satisfies this step. Where
+        step 1 moved the folder back, commit the restored and revised plan
+        before this spawn: the move leaves uncommitted deletions, and a
+        `CONFIRM` over them does not count (CON-352).
      5. **Execute the added scope.** At the **Phase 3 call site**, the
         worktree is still live (Delivery hasn't merged or cleaned up yet) —
         proceed into (or back through) Execution for the added scope,
@@ -1390,6 +1393,8 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
      "recorded before this run started" means a second `setup-worktree.sh`
      (an address-failure run, a restored worktree) wrote a new `run.start`:
      run the three gates again, design first, then evaluator, then final.
+     A reason "the review's worktree was not clean" or "records no worktree
+     state" (CON-352) → run that gate again in the same way.
      A reason "the latest verdict is REFUTE" (or `FAIL` for the evaluator) is
      cleared by a new verdict, or by the owner only (`proceed-to-execution`,
      `proceed-past-evaluation` or `proceed-to-delivery`; see "A question that

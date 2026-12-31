@@ -11,6 +11,7 @@ These runs were logged before CON-361, so the replay infers:
 - a skeptic spawn that states no gate takes it from the next skeptic verdict.
 - code is taken to have changed since a verdict exactly when an executor ran after it.
 - a verdict that names a report is taken to have one.
+- the worktree was clean at each review.
 - an answer choosing an extension is taken to have granted one round.
 - an answer by a person that chose the option passing a refused review is taken to be the owner's verified form answer (old logs have no transcript to check).
 - the tree is taken to be clean, with code committed once an executor has run.

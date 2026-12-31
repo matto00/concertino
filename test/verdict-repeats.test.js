@@ -16,7 +16,7 @@ const { metricsFor } = require('../lib/ui/screens/fleet');
 
 const v = (t, over) => Object.assign({
   t, kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM',
-  ref: '/r/skeptic-1.md', head_sha: 'a'.repeat(40), ticket: 'CON-1',
+  ref: '/r/skeptic-1.md', head_sha: 'a'.repeat(40), ticket: 'CON-1', clean: true,
 }, over);
 const start = (t) => ({ t, kind: 'run.start', ticket: 'CON-1' });
 
@@ -39,6 +39,11 @@ test('a different ref, a different field, or no ref keeps both', () => {
   const noRef = (t) => { const e = v(t); delete e.ref; return e; };
   assert.equal(R.repeatIndexes([noRef(1000), noRef(2000)]).size, 0);
   assert.equal(R.repeatIndexes([v(1000, { ref: '' }), v(2000, { ref: '' })]).size, 0);
+});
+
+test('a differing worktree record does not stop a repeat from being one', () => {
+  const evs = [v(1000, { clean: false, dirty: 'src/a.js' }), v(2000, { clean: true })];
+  assert.deepStrictEqual([...R.repeatIndexes(evs)], [1]);
 });
 
 test('a run.start between the two keeps both', () => {

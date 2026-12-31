@@ -23,7 +23,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { judge, lastReport, lastFinal, lateRefusal, untoldRefusal, recordDirs, GATES } = require('./gate-verdicts.cjs');
+const { judge, lastReport, lastFinal, lateRefusal, untoldRefusal, recordDirs, reportProblem, GATES } = require('./gate-verdicts.cjs');
 
 const runsDir = (root) => path.join(root, '.concertino', 'runs');
 
@@ -41,20 +41,22 @@ function events(root, id) {
 }
 
 // The events from the last run.start on; none without one.
-function current(root, id) {
-  const all = events(root, id);
+function fromStart(all) {
   const start = all.map((e) => e.kind).lastIndexOf('run.start');
   return start === -1 ? [] : all.slice(start);
 }
+const current = (root, id) => fromStart(events(root, id));
 
 // The events of the ticket's current delivery: those after its last run.end
 // with status=delivered. A new run.start alone (a restarted run) does not end
 // it, so what the owner or a reviewer decided before the restart still stands.
-function delivery(root, id) {
-  const all = events(root, id);
+function sinceDelivered(all) {
   const end = all.map((e) => e.kind === 'run.end' && e.status === 'delivered').lastIndexOf(true);
   return all.slice(end + 1);
 }
+const delivery = (root, id) => sinceDelivered(events(root, id));
+// A reader that judges a slice also hands on the whole log it is a slice of
+// (CON-352), so both are taken from one read.
 
 const last = (list, kind) => list.filter((e) => e.kind === kind).pop() || null;
 
@@ -141,16 +143,22 @@ function refusedIn(root, ticket, except) {
   const from = delivery(root, ticket)[0];
   const stacks = names.filter((n) => /^STACK-[0-9]+$/.test(n) && n !== except.toUpperCase())
     .sort((a, b) => Number(b.slice(6)) - Number(a.slice(6)))
-    .map((n) => ({ n, evs: current(root, n), dirs: recordDirs(runsDir(root), n) }))
+    .map((n) => {
+      const log = events(root, n);
+      return { n, log, evs: fromStart(log), dirs: recordDirs(runsDir(root), n) };
+    })
     .filter(({ evs }) => evs.length && String(evs[0].stack || '').toUpperCase().split(',').includes(want) &&
       !(from && evs[evs.length - 1].t < from.t));
   return GATES.filter((g) => g.id !== 'design').map((g) => {
-    for (const { n, evs, dirs } of stacks) {
-      const [, , status, verdict] = judge(evs, dirs, g, { root, ticket: n }).split('|');
+    for (const { n, log, evs, dirs } of stacks) {
+      const [, , status, verdict] = judge(evs, dirs, g, { root, ticket: n }, log).split('|');
       if (verdict === 'MISSING') continue;
       if (status !== 'fail') return '';
-      const ref = g.id === 'final' ? lastFinal(evs, dirs).split(' ').slice(1).join(' ') : lastReport(evs, g.role);
-      return n + ' ' + g.id + ' gate: ' + verdict + (verdict === g.ok ? ' without a valid report' : '') + ', report ' + (ref || 'none');
+      const ref = g.id === 'final' ? lastFinal(evs, dirs, log).split(' ').slice(1).join(' ') : lastReport(evs, g.role);
+      // A passing verdict is refused for its report, or (CON-352) because it
+      // was not given from a clean worktree.
+      const why = verdict !== g.ok ? '' : reportProblem(ref, dirs) ? ' without a valid report' : ' that does not count';
+      return n + ' ' + g.id + ' gate: ' + verdict + why + ', report ' + (ref || 'none');
     }
     return '';
   }).filter(Boolean).join('\n');
@@ -172,14 +180,18 @@ function main(argv) {
   else if (cmd === 'built') json(last(current(root, id), 'stack.built'));
   else if (cmd === 'state') print(stackState(root, id));
   else if (cmd === 'ref') print(lastReport(current(root, id), rest[0]));
-  else if (cmd === 'final') print(lastFinal(delivery(root, id), recordDirs(runsDir(root), id)));
+  else if (cmd === 'final') {
+    const log = events(root, id);
+    print(lastFinal(sinceDelivered(log), recordDirs(runsDir(root), id), log));
+  }
   else if (cmd === 'late-refusal') {
     const stack = current(root, rest[0]);
     const built = last(stack, 'stack.built');
     const dirs = recordDirs(runsDir(root), id);
     const run = { root, ticket: id };
-    print(lateRefusal(current(root, id), dirs, built ? built.t : null, rest[1], run)
-      || untoldRefusal(delivery(root, id), dirs, stack, rest[1], run));
+    const log = events(root, id);
+    print(lateRefusal(fromStart(log), dirs, built ? built.t : null, rest[1], run, log)
+      || untoldRefusal(sinceDelivered(log), dirs, stack, rest[1], run, log));
   } else if (cmd === 'landed-since-offer') {
     const kinds = events(root, id).map((e) => e.kind);
     print(kinds.lastIndexOf('stack.landed') > kinds.lastIndexOf('stack.offer') ? 'yes' : '');

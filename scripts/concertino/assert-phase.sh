@@ -289,8 +289,10 @@ case "$PHASE" in
     # has one final gate for all members).
     [ "$PHASE" = stack-offer ] || git_child -C "$WORKTREE_PATH" rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
         || fail "branch ${BRANCH} not pushed to origin"
-    [ -z "$(git_child -C "$WORKTREE_PATH" status --porcelain --ignore-submodules=none)" ] \
-        || fail "worktree has uncommitted changes"
+    # CON-352: a git that fails without output is not a clean tree.
+    WT_STATUS="$(git_child -C "$WORKTREE_PATH" status --porcelain --ignore-submodules=none)" \
+        || fail "git status failed in ${WORKTREE_PATH}"
+    [ -z "$WT_STATUS" ] || fail "worktree has uncommitted changes"
 
     # -----------------------------------------------------------------------
     # CON-132: a diff touching the commit-gate chain must not reach Delivery

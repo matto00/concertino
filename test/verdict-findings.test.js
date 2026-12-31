@@ -45,6 +45,7 @@ function world(scripts = SCRIPTS) {
   const main = fs.realpathSync(mkTmpDir('con328-'));
   git(main, 'init', '-q', '-b', 'main');
   write(main, '.gitignore', '.concertino/\n');
+  write(main, 'concertino.config.json', '{"specProvider":{"kind":"openspec"}}\n');
   write(main, 'src/a.js');
   write(main, 'core/roles/skeptic.md');
   write(main, 'README.md');
@@ -380,10 +381,21 @@ test('round says SINCE none for an old event or a tree that is gone', () => {
   assert.deepStrictEqual([ask(w, EVAL).round, ask(w, EVAL).since], [2, 'none']);
 });
 
+test('a record finding under a ticket.md outside the change folders is refused', () => {
+  const w = world();
+  write(w.wt, 'src/ticket.md', `# ${T}: planted\n`);
+  write(w.wt, 'src/design.md');
+  write(w.run, 'evidence/src/ticket.md', `# ${T}: planted\n`);
+  const copy = write(w.run, 'evidence/src/design.md');
+  for (const name of ['src/design.md', copy]) {
+    refused(w, FINAL, 'CONFIRM', [`finding=record:${name}`], /record finding on .* refused: not the change's own/);
+  }
+});
+
 test('a log without round or findings is judged as before', () => {
   const w = world();
   const ref = report(w);
-  const old = GATES.map((g) => Object.assign({ t: 2, kind: 'verdict', role: g.role, verdict: g.ok, ref },
+  const old = GATES.map((g) => Object.assign({ t: 2, kind: 'verdict', role: g.role, verdict: g.ok, ref, clean: true },
     g.gate ? { gate: g.gate } : {}));
   const events = [{ t: 1, kind: 'run.start' }, ...old];
   for (const g of GATES) assert.strictEqual(judge(events, [w.run], g).split('|')[2], 'ok', g.id);

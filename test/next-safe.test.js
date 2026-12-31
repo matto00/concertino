@@ -243,7 +243,7 @@ test('worktree: one on another branch than run.start names is a problem', () => 
 
 // ---------- design round 3 ---------------------------------------------------
 
-const confirm = { kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM', head_sha: SHA, ref: '/r/f.md' };
+const confirm = { kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM', head_sha: SHA, ref: '/r/f.md', clean: true };
 
 test('order: a confirmation with no passed evaluator gate goes to the evaluator', () => {
   for (const before of [[], [{ kind: 'verdict', role: 'evaluator', verdict: 'FAIL', head_sha: SHA, ref: '/r/e.md' }]]) {

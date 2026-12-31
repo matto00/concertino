@@ -1001,13 +1001,15 @@ fi
 
 # base_checkout: print the worktree that has <base> checked out, if any.
 base_checkout() {
-  local wt="" found="" line
+  local wt="" found="" line list
+  # CON-352: a list that cannot be read is not "checked out nowhere".
+  list="$(git_child -C "$REPO_ROOT" worktree list --porcelain)" || return 1
   while IFS= read -r line; do
     case "$line" in
       "worktree "*) wt="${line#worktree }" ;;
       "branch refs/heads/${BASE_BRANCH}") found="$wt" ;;
     esac
-  done < <(git_child -C "$REPO_ROOT" worktree list --porcelain)
+  done <<< "$list"
   printf '%s' "$found"
 }
 
@@ -1040,7 +1042,7 @@ replay_ticket_state() {
     return 0
   fi
   new="$(ts_replay "$REPO_ROOT" "$remote_tip" "$tip")" || return 1
-  base_worktree="$(base_checkout)"
+  base_worktree="$(base_checkout)" || return 1
   if [ -z "$base_worktree" ]; then
     git_child -C "$REPO_ROOT" update-ref "refs/heads/${BASE_BRANCH}" "$new" "$tip" || return 1
     FF_WORKTREE="$REPO_ROOT"
@@ -1089,7 +1091,11 @@ attempt_fast_forward() {
 
   # Locate whether <base> is checked out anywhere, including REPO_ROOT itself.
   local base_worktree
-  base_worktree="$(base_checkout)"
+  if ! base_worktree="$(base_checkout)"; then
+    FF_STATUS="failed"
+    FF_REASON="git worktree list failed, so where ${BASE_BRANCH} is checked out is unknown"
+    return 0
+  fi
 
   if [ -z "$base_worktree" ]; then
     # Not checked out anywhere — a pure ref update, no working tree at risk.
@@ -1103,7 +1109,13 @@ attempt_fast_forward() {
     return 0
   fi
 
-  if [ -n "$(git_child -C "$base_worktree" status --porcelain 2>/dev/null)" ]; then
+  local base_status
+  if ! base_status="$(git_child -C "$base_worktree" status --porcelain 2>/dev/null)"; then
+    FF_STATUS="failed"
+    FF_REASON="git status failed at ${base_worktree}"
+    return 0
+  fi
+  if [ -n "$base_status" ]; then
     FF_STATUS="dirty"
     FF_REASON="${BASE_BRANCH} is checked out at ${base_worktree} with uncommitted changes"
     return 0

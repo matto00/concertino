@@ -88,22 +88,43 @@ function selectedEnv(extra) {
   return Object.keys(process.env).filter((n) => !isSecretName(n) && wanted(n)).sort();
 }
 
-// The reason the working tree is not the committed code, or null.
-function dirtyReason(root, ignores) {
+// Whether a path git printed (latin1) is on disk; only "not found" says no.
+function onDisk(root, file) {
+  try {
+    fs.lstatSync(Buffer.concat([Buffer.from(root + '/'), Buffer.from(file, 'latin1')]));
+    return true;
+  } catch (e) {
+    return e.code !== 'ENOENT' && e.code !== 'ENOTDIR';
+  }
+}
+
+// The first thing that makes the working tree differ from the committed code, as
+// { what, file }, or null. `exempt` takes a path as git prints it (latin1). With
+// `absentSkipIsClean` (CON-352) a skip-worktree file that is not on disk, as in a
+// sparse checkout, does not count. Throws when git cannot be read.
+function dirtyEntry(root, exempt, { absentSkipIsClean = false } = {}) {
+  const found = (what, file) => ({ what, file: Buffer.from(file, 'latin1').toString() });
   const status = zList(git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none']));
   for (let i = 0; i < status.length; i++) {
     const paths = [status[i].slice(3)];
     if (/[RC]/.test(status[i].slice(0, 2))) paths.push(status[++i]);
-    const changed = paths.find((p) => !isIgnored(p, ignores));
-    if (changed !== undefined) return 'uncommitted or untracked changes (' + Buffer.from(changed, 'latin1').toString() + ')';
+    const changed = paths.find((p) => !exempt(p));
+    if (changed !== undefined) return found('uncommitted or untracked changes', changed);
   }
   for (const line of zList(git(root, ['ls-files', '-v', '-z']))) {
     const tag = line[0];
-    if ((tag === 'S' || tag !== tag.toUpperCase()) && !isIgnored(line.slice(2), ignores)) {
-      return 'a file is marked skip-worktree or assume-unchanged (' + Buffer.from(line.slice(2), 'latin1').toString() + ')';
-    }
+    const file = line.slice(2);
+    if ((tag !== 'S' && tag === tag.toUpperCase()) || exempt(file)) continue;
+    if (absentSkipIsClean && tag === 'S' && !onDisk(root, file)) continue;
+    return found('a file is marked skip-worktree or assume-unchanged', file);
   }
   return null;
+}
+
+// The reason the working tree is not the committed code, or null.
+function dirtyReason(root, ignores) {
+  const found = dirtyEntry(root, (p) => isIgnored(p, ignores));
+  return found && found.what + ' (' + found.file + ')';
 }
 
 // { key, why, root, rel, commit }. `key` is '' when there is none, `why` says so.
@@ -458,5 +479,5 @@ if (require.main === module) {
 
 module.exports = {
   isSecretName, envEntryError, ignorePathError, defaultIgnorePaths, isIgnored, selectedEnv,
-  computeKey, runContext, lookup, pick, status, boundCommand, DEFAULT_MAX_AGE_HOURS,
+  computeKey, runContext, lookup, pick, status, boundCommand, dirtyEntry, DEFAULT_MAX_AGE_HOURS,
 };

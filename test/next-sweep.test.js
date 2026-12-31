@@ -65,7 +65,7 @@ const OUTSIDE = __filename;
 
 // commits[n] is the code version of commit n; head is the last one.
 const begin = () => add({ events: [], commits: [0], dirty: false }, [
-  { kind: 'run.start' }, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT },
+  { kind: 'run.start' }, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT, clean: true },
 ]);
 // Events are far enough apart in time never to count as a repeated emit.
 function add(world, events, over) {
@@ -125,7 +125,7 @@ const spawn = (role, extra) => Object.assign({ kind: 'agent.spawn', agent: role,
   role === 'skeptic' ? { gate: 'final' } : {}, extra);
 const back = (role, outcome) => ({ kind: 'agent.return', role: 'orchestrator', agent: role, agent_id: role + '-1', outcome: outcome || 'finished' });
 const verdict = (role, value, commitSha, ref) => Object.assign(
-  { kind: 'verdict', role, verdict: value, head_sha: commitSha, ref: ref === undefined ? REPORT : ref },
+  { kind: 'verdict', role, verdict: value, head_sha: commitSha, ref: ref === undefined ? REPORT : ref, clean: true },
   role === 'skeptic' ? { gate: 'final' } : {});
 const question = (w, role, options) => ({ kind: 'escalation.raised', role, escalation_id: 'q' + w.events.length, options });
 const answer = (raised, value, source) => ({ kind: 'escalation.answered', escalation_id: raised.escalation_id, answer: value, answer_source: source || 'human' });
@@ -221,10 +221,10 @@ const ANY = {
     const raised = lastOpen(w.events);
     return raised ? add(w, [answer(raised, String(raised.options).split(',')[0], 'driver')]) : null;
   },
-  'design confirmed again': (w) => add(w, [{ kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT }]),
+  'design confirmed again': (w) => add(w, [{ kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT, clean: true }]),
   'pr': (w) => add(w, [{ kind: 'pr' }]),
   'run ended': (w) => add(w, [{ kind: 'run.end', status: 'halted' }]),
-  'run restarted': (w) => add(w, [{ kind: 'run.start' }, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT }]),
+  'run restarted': (w) => add(w, [{ kind: 'run.start' }, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT, clean: true }]),
 };
 
 // ---------- the invariants ----------------------------------------------------

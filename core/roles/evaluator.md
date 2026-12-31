@@ -378,6 +378,10 @@ finished reading the diff, not at emit time: the executor can commit in
 between (CON-166). Repeat `finding=` for each finding and leave it out when
 there is none.
 
+The verdict records whether the worktree was clean (CON-352): a `PASS` given
+over an uncommitted or untracked file does not count. Keep your own files,
+screenshots too, inside the change folder.
+
 ```bash
 cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/evaluation-<M>.md" --no-clobber
 # READY ref=<durable path>

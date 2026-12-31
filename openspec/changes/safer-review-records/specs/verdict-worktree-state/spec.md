@@ -1,0 +1,32 @@
+## ADDED Requirements
+
+### Requirement: Every verdict records whether the worktree was clean
+`emit-event.sh` SHALL record on every `verdict` event whether the run's worktree was clean, measured by a script in the worktree named by the ticket's last `run.start`. A caller's `clean=` or `dirty=` argument SHALL be ignored. A change folder SHALL only be a folder where the configured `specProvider.changeDir`, or its `archive` folder, puts one, identified by its own `ticket.md`. The worktree is not clean when it holds any uncommitted or untracked file outside the ticket's own change folder, an uncommitted spec delta at a gate after design, a file hidden by assume-unchanged or a present skip-worktree file, or when git or the worktree cannot be read. A measurement that cannot be made SHALL be recorded as not clean, for every role, and SHALL NOT by itself refuse the event.
+
+#### Scenario: Planning files and reports do not count
+- **WHEN** the only uncommitted files are the reviewer's report, evidence and `workflow-state.md` in the ticket's change folder
+- **THEN** the verdict records `clean: true`
+
+#### Scenario: An uncommitted fix
+- **WHEN** a source file is changed or added and not committed when the verdict is emitted
+- **THEN** the verdict records `clean: false` and names the file
+
+### Requirement: A gate counts only a clean review
+The gate check SHALL count a `PASS` or `CONFIRM` only when its event records `clean: true`. A verdict recorded as not clean, or with no record, SHALL be treated as a refused gate, which a new review or the owner's verified form answer can clear.
+
+A passing verdict SHALL also not count when an earlier verdict of the same gate anywhere in the ticket's log, before or after a restart, that was not `clean: true` used the same report, by resolved path or by identical content.
+
+#### Scenario: The same report emitted again
+- **WHEN** a passing verdict recorded as not clean is emitted again later, after tidying up, with the same report
+- **THEN** the gate still refuses, and a review with a new report counts
+
+#### Scenario: A run already under way
+- **WHEN** a verdict was recorded before this change and has no worktree record
+- **THEN** the gate refuses it and names the gate to run again
+
+### Requirement: A failed git command fails the check
+Where a gate script decides on the output of a git command, a non-zero exit of that command SHALL fail the check.
+
+#### Scenario: git status dies without output
+- **WHEN** `git status` exits non-zero and prints nothing
+- **THEN** the delivery assertion fails

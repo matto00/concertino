@@ -750,6 +750,99 @@ run_gv
 check "P1 a delta edited after the final review: exit 4" "$RC" "4"
 has "P1.1 names the file" "$ERR" "changed=openspec/changes/x/specs/cap/spec.md"
 
+echo "CON-352: a passing verdict counts only from a clean worktree"
+# one_bad <role> <gate> <verdict> <clean>: the other two verdicts are clean.
+one_bad() {
+  local role gate verdict
+  fresh_run start
+  while read -r role gate verdict; do
+    local clean=true
+    [ "$role:$gate" = "$1:$2" ] && clean="$4"
+    gv_verdict "$REPO" "$TICKET" "$role" "${gate#-}" "$verdict" "$HEAD" auto "$clean"
+  done <<'EOF'
+skeptic design CONFIRM
+evaluator - PASS
+skeptic final CONFIRM
+EOF
+}
+for spec in "skeptic design CONFIRM design" "evaluator - PASS evaluator" "skeptic final CONFIRM final"; do
+  read -r role gate verdict name <<< "$spec"
+  one_bad "$role" "$gate" "$verdict" false
+  run_gv
+  check "W1 [$name] from an unclean worktree: exit 1" "$RC" "1"
+  has "W1.1 [$name] names the path" "$ERR" "the review's worktree was not clean (src/a.txt)"
+  one_bad "$role" "$gate" "$verdict" none
+  run_gv
+  check "W2 [$name] with no worktree record: exit 1" "$RC" "1"
+  has "W2.1 [$name] says so" "$ERR" "records no worktree state (an old emit-event.sh does not record it)"
+  has "W2.2 [$name] says to run it again" "$ERR" "run the gate again"
+done
+
+one_bad skeptic final CONFIRM none
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
+run_gv
+check "W3 the owner's verified answer clears an unrecorded verdict" "$RC" "0"
+has "W3.1 and is named as an override" "$ERR" "cleared by owner override (proceed-to-delivery answered"
+
+fresh_run start
+gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
+printf '%s\n' "$(tail -n 1 "$(gv_log "$REPO" "$TICKET")" | jq -c '.findings=[{class:"record",files:["a.md"]}]')" \
+  >> "$(gv_log "$REPO" "$TICKET")"
+run_gv
+check "W4 a CONFIRM with record findings from a clean worktree passes" "$RC" "0"
+
+# A report used by an unclean verdict stays used after a restart.
+fresh_run start
+REF="$(gv_report "$REPO" "$TICKET" reused.md)"
+gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD" "$REF" false
+gv_start "$REPO" "$TICKET" "$BRANCH" "$WT"
+gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD" "$REF"
+run_gv
+check "W4a a report used before a restart does not count: exit 1" "$RC" "1"
+has "W4a.1 and says why" "$ERR" "already used"
+
+# An offer: a CONFIRM that does not count answers nothing.
+one_bad skeptic final CONFIRM false
+OUT="$("$GV" "$WT" "$TICKET" openspec "$HEAD" origin/main offer 2>&1)"; RC=$?
+check "W5 an offer over an unclean final CONFIRM: exit 1" "$RC" "1"
+has "W5.1 says it does not count, and why" "$OUT" "a CONFIRM that does not count: the review's worktree was not clean"
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
+echo moved > "$WT/src/a.txt"
+git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -am "change it after the answer"
+MOVED="$(git -C "$WT" rev-parse HEAD)"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$MOVED"
+OUT="$("$GV" "$WT" "$TICKET" openspec "$MOVED" origin/main offer 2>&1)"; RC=$?
+check "W6 the owner's answer does not cover the new code: exit 1" "$RC" "1"
+has "W6.1 says it does not count, and why" "$OUT" \
+  "a CONFIRM that does not count, and the owner's answer does not cover this code: the review's worktree was not clean (src/a.txt)"
+
+# A stack member without the record.
+fresh_run start
+M1="$TICKET-1"; M2="$TICKET-2"; STACK="STACK-77"
+for m in "$M1" "$M2"; do
+  clean=true
+  [ "$m" = "$M2" ] && clean=none
+  gv_start "$REPO" "$m" "$BRANCH" "$WT"
+  gv_verdict "$REPO" "$m" skeptic design CONFIRM "$HEAD" auto "$clean"
+  gv_verdict "$REPO" "$m" evaluator "" PASS "$HEAD" auto "$clean"
+done
+gv_append "$REPO" "$STACK" "$(jq -nc --arg t "$STACK" --arg b "$BRANCH" --arg w "$WT" --arg s "$M1,$M2" \
+  '{t:1,kind:"run.start",ticket:$t,role:"script",branch:$b,worktree:$w,stack:$s}')"
+REF="$(gv_report "$REPO" "$STACK" review.md)"
+printf '### Ticket %s\n### Ticket %s\n' "$M1" "$M2" >> "$REF"
+gv_verdict "$REPO" "$STACK" evaluator "" PASS "$HEAD" "$REF"
+gv_verdict "$REPO" "$STACK" skeptic final CONFIRM "$HEAD" "$REF"
+OUT="$("$GV" "$WT" "$STACK" openspec "$HEAD" origin/main 2>&1)"; RC=$?
+check "W7 a stack with an unrecorded member: exit 1" "$RC" "1"
+has "W7.1 names the member's design gate" "$OUT" "member $M2: skeptic gate not confirmed"
+has "W7.2 names the member's evaluator" "$OUT" "member $M2: evaluator gate not passed"
+has "W7.3 for the record it lacks" "$OUT" "records no worktree state"
+lacks "W7.4 the recorded member is not named" "$OUT" "member $M1"
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]
