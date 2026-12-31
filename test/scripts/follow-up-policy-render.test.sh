@@ -70,9 +70,8 @@ check "0.3 skill: nothing but the check sits between it and section 12" \
 has "0.4 skill: the check also covers a ticket the driver works itself" "$(cat "$SK")" "applies just as much to a ticket you work yourself"
 check "0.5 skill: the ticket placeholders in the commands are quoted (a shell reads #123 as a comment)" \
   "$(grep -E 'follow-up-policy\.cjs (dispatch|check) <' "$SK" | wc -l | tr -d ' ')" "0"
-has "0.6a skill: GitHub paragraph escapes title and body, and CSV-quotes a comma label" "$(cat "$SK")" "--label '\"a,b\"'"
+has "0.6a skill: filing points to the ticket definition (CON-332)" "$(cat "$SK")" 'read `.concertino/ticket.md`'
 has "0.6 skill: dispatch is run with a quoted id" "$(cat "$SK")" 'follow-up-policy.cjs dispatch "<TICKET>"'
-has "0.7 skill: check is run with a quoted id" "$(cat "$SK")" 'follow-up-policy.cjs check "<NEW_ID>"'
 
 for provider in linear github local; do
   for label in 0 1; do
@@ -124,41 +123,29 @@ for provider in linear github; do
     "$(printf '%s\n' "$ORCH" | awk '/Dispatch check \(follow-up policy\)/{on=1} /Check for a design-ticket type/{on=0} on && /^   node scripts\/concertino\/follow-up-policy.cjs dispatch "\$TICKET_ID"$/{n++} END{print n+0}')" "1"
   has "2.$provider orchestrator: the resume check" "$ORCH" "Before you resume a run from"
   has "2.$provider orchestrator: pr=merged at the Phase 4 call site" "$ORCH" 'add `pr=merged`'
-  has "2.$provider orchestrator: the filing text runs labels" "$ORCH" 'follow-up-policy.cjs labels priority='
+  # CON-332: on Claude Code the filing text is the ticket definition.
+  has "2.$provider orchestrator: points to the ticket definition" "$ORCH" '`.concertino/ticket.md`'
+  TDEF="$(al_run cat "$S/.concertino/ticket.md")"
+  has "2.$provider definition: the filing text runs labels" "$TDEF" 'follow-up-policy.cjs labels priority='
+  has "2.$provider definition: no parent" "$TDEF" "**no parent**"
   if [ "$provider" = github ]; then
-    has "2.$provider orchestrator: the filing text runs check with the quoted number" "$ORCH" 'follow-up-policy.cjs check "#<number>" priority='
-    has "2.$provider orchestrator: no parent" "$ORCH" "set **no parent**"
+    has "2.$provider definition: the filing text runs check with the quoted number" "$TDEF" 'follow-up-policy.cjs check "#<number>" priority='
+    has "2.$provider definition: the title is single-quoted, the body in a file" "$TDEF" "--title '<title>' --body-file <path>"
+    has "2.$provider definition: a label name with a comma needs CSV quotes" "$TDEF" "--label '\"a,b\"'"
   else
-    has "2.$provider orchestrator: the filing text runs check" "$ORCH" 'follow-up-policy.cjs check "<new ticket id>"'
-    has "2.$provider orchestrator: no parent" "$ORCH" "Set **no parent**"
+    has "2.$provider definition: the filing text runs check" "$TDEF" 'follow-up-policy.cjs check "<new ticket id>"'
   fi
-  # CON-295 cycle 7: the `standalone` step names the way to file that the provider's agent can use
-  for HDIR in .claude/agents; do
-    STEP="$(awk '/^   - \*\*`standalone`\*\* — /{on=1} /^   - \*\*`fold-in`\*\* — /{on=0} on' "$S/$HDIR/concertino-orchestrator.md")"
-    check "7.$provider$HDIR the standalone step was found" "$([ -n "$STEP" ] && echo found || echo none)" "found"
-    if [ "$provider" = github ]; then
-      has "7.$provider$HDIR files with gh issue create" "$STEP" 'gh issue create'
-      has "7.$provider$HDIR one --label per label" "$STEP" '--label "<name>"'
-      has "7.$provider$HDIR reads back with the issue number quoted" "$STEP" 'check "#<number>" priority='
-      has "7.$provider$HDIR links the origin issue by its number" "$STEP" '#<its number>'
-      has "7.$provider$HDIR keeps the origin lines" "$STEP" 'origin_kind: followup'
-      has "7.$provider$HDIR keeps the ticket.filed step" "$STEP" 'emit-event.sh ticket.filed'
-      has "7.$provider$HDIR ticket.filed records the issue as #<number>" "$STEP" 'ticket_id="#<number>"'
-      has "7.$provider$HDIR the body goes in a file" "$STEP" '--body-file <path>'
-      has "7.$provider$HDIR the title is single-quoted" "$STEP" "--title '<short title>'"
-      has "7.$provider$HDIR says how to write a single quote in the title" "$STEP" "as \`'\\''\`"
-      hasnt "7.$provider$HDIR no body on the command line" "$STEP" '--body "'
-      has "7.$provider$HDIR a label name with a comma needs CSV quotes" "$STEP" "--label '\"a,b\"'"
-      hasnt "7.$provider$HDIR the create command has no backtick inside its quotes" "$STEP" '--title "<short title drawn'
-      for WORD in 'mcp__linear__' 'save_issue' 'Linear' 'relatedTo' 'addLabels'; do
-        hasnt "7.$provider$HDIR the standalone step has no $WORD" "$STEP" "$WORD"
-      done
-    else
-      has "7.$provider$HDIR files with CreateIssue" "$STEP" 'mcp__linear__CreateIssue'
-      hasnt "7.$provider$HDIR no gh issue create" "$STEP" 'gh issue create'
-    fi
-  done
-  has "2.$provider orchestrator: a wrongly parked ticket is reported, not corrected" "$ORCH" "report it to the human"
+  # CON-295 cycle 7: the `standalone` step names the way to file that the provider's agent can use.
+  CSTEP="$(awk '/^   - \*\*`standalone`\*\* — /{on=1} /^   - \*\*`fold-in`\*\* — /{on=0} on' "$S/.claude/agents/concertino-orchestrator.md")"
+  has "7.$provider claude keeps the ticket.filed step" "$CSTEP" 'emit-event.sh ticket.filed'
+  if [ "$provider" = github ]; then
+    has "7.$provider claude files with gh issue create" "$CSTEP" 'gh issue create'
+    has "7.$provider claude ticket.filed records the issue as #<number>" "$CSTEP" 'ticket_id="#<number>"'
+    hasnt "7.$provider claude the standalone step has no Linear" "$CSTEP" 'Linear'
+  else
+    has "7.$provider claude files with CreateIssue" "$CSTEP" 'mcp__linear__CreateIssue'
+  fi
+  has "2.$provider definition: a wrongly parked ticket is reported, not corrected" "$TDEF" 'Never remove `parked` from a filed ticket, only the owner does: report it'
   hasnt "2.$provider orchestrator: the old label wording is replaced" "$ORCH" "so the board tells"
   hasnt "2.$provider orchestrator: the old addLabels wording is replaced" "$ORCH" 'addLabels: ["Follow-up"]'
   check "2.$provider orchestrator: the dispatch block comes before the design-ticket check" \

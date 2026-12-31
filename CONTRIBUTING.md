@@ -34,7 +34,7 @@ How the run is shaped:
 - **Files run together**, so a test must keep its own scratch directory, ports and names, and must not write into the checkout. A file that cannot is listed in `ALONE` in `test/run.js` with its reason and runs by itself after the others.
 - **A file that must not run** is listed in `LEFT_OUT` in `test/run.js` with its reason.
 - **Time limit:** 1200s per file (`TEST_TIMEOUT_SEC`). Keep a file to a few minutes; split a longer one.
-- **Parts in CI:** `npm test -- --shard i/n` runs part `i` of `n`, and every file is in exactly one part. `.github/workflows/pr-ci.yml` runs each Node version as two parts; the checks `test (16)` and `test (22)` pass only when both parts of that version did. The `HINTS` in `test/run.js` (rough CI seconds of the slow files) keep the parts even.
+- **Parts in CI:** `npm test -- --shard i/n` runs part `i` of `n`, and every file is in exactly one part. `.github/workflows/pr-ci.yml` runs each Node version as two parts; the checks `test (16)` and `test (22)` pass only when both parts of that version did and `test/pr-ci.test.js`, which each of them runs itself, passed. That file states the whole workflow, so a change to the workflow needs the same change there. The `HINTS` in `test/run.js` (rough CI seconds of the slow files) keep the parts even.
 
 There is no separate lint or format command and no pre-commit hook framework (no `.husky/`, `eslint`, or `prettier` configured in this repo) — `npm test` is the whole verification gate. Don't invent or reference tooling that isn't actually wired up here.
 

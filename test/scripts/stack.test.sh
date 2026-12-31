@@ -227,6 +227,52 @@ stack build CON-1 CON-2
 check "R4.2 control: once it has, it builds STACK-2" "$RC:$(ls "$RUNS" | grep -c '^STACK')" "0:2"
 done_world
 
+echo "CON-339: a rebuild with changed content after the owner cleared the final gate"
+ready_world
+echo refused > "$RUNS/STACK-1/review/refusal.md"
+verdict STACK-1 skeptic final REFUTE "$(git -C "$(swt STACK-1)" rev-parse HEAD)" "$RUNS/STACK-1/review/refusal.md"
+owner STACK-1 proceed-to-delivery
+ready STACK-1
+check "O1 the owner's answer clears the stack's final gate" "$RC" "0"
+fix_member CON-1 one.txt "one, changed after the answer"
+offer CON-1
+stack rebuild STACK-1
+check "O2 rebuild" "$RC" "0"
+TOP="$(git -C "$(swt STACK-1)" rev-parse HEAD)"
+verdict STACK-1 evaluator "" PASS "$TOP" "$RUNS/STACK-1/review/evaluation-1.md"
+run "$(swt STACK-1)" "$S/check-gate-verdicts.sh" "$(swt STACK-1)" STACK-1 openspec "$TOP" origin/main
+check "O3 the final gate is not covered by the old answer" "$RC" "4"
+has "O3.1 it is STALE" "STALE skeptic" "$ERR"
+done_world
+
+echo "CON-339: an evaluator override is not offered to a stack"
+mk_world
+mk_member CON-1 one.txt one
+verdict CON-1 evaluator "" FAIL "$(git -C "$(wt_of CON-1)" rev-parse HEAD)" "$RUNS/CON-1/evidence/evaluation-1.md"
+owner CON-1 proceed-past-evaluation
+offer CON-1
+check "V1 the offer is refused" "$RC:$(events_of CON-1 stack.offer)" "1:0"
+has "V1.1 names the ticket and says to deliver it alone" "deliver it as a single ticket" "$ERR"
+done_world
+
+echo "CON-339: a stale override of a final CONFIRM that has no report refuses the offer"
+mk_world
+mk_member CON-1 one.txt one
+verdict CON-1 skeptic final CONFIRM "$(git -C "$(wt_of CON-1)" rev-parse HEAD)" "$RUNS/CON-1/evidence/gone.md"
+owner CON-1 proceed-to-delivery
+offer CON-1
+check "V2 control: the override covers the offered code" "$RC" "0"
+done_world
+mk_world
+mk_member CON-1 one.txt one
+verdict CON-1 skeptic final CONFIRM "$(git -C "$(wt_of CON-1)" rev-parse HEAD)" "$RUNS/CON-1/evidence/gone.md"
+owner CON-1 proceed-to-delivery
+fix_member CON-1 one.txt "one, changed after the answer" pass
+offer CON-1
+check "V3 code changed after the answer: the offer is refused" "$RC:$(events_of CON-1 stack.offer)" "1:0"
+has "V3.1 and says why" "CONFIRM without a valid report, and the owner's answer does not cover this code" "$ERR"
+done_world
+
 echo "close"
 mk_world
 mk_member CON-1 one.txt one; mk_member CON-2 two.txt two; mk_member CON-3 three.txt three

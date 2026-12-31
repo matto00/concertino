@@ -71,8 +71,9 @@ This regenerates `.concertino.env` and the Claude Code files. **Re-run `sync` af
 config change** — it's the single build step.
 
 What gets written: `.claude/agents/concertino-{orchestrator,executor,evaluator,skeptic,auditor}.md`,
-`.claude/commands/concertino-deliver.md` and
-`.claude/commands/concertino-address-failure.md`.
+`.claude/commands/concertino-deliver.md`,
+`.claude/commands/concertino-address-failure.md`, and the ticket definition as
+`.claude/commands/concertino-ticket.md` and `.concertino/ticket.md`.
 
 ## 4. Run
 

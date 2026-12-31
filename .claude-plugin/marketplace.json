@@ -6,7 +6,7 @@
       "name": "concertino",
       "description": "Evidence-gated agent orchestra for autonomous ticket delivery in Claude Code. Ships the `concertino` CLI (init/sync) that renders the four-agent orchestra into your project from core/ + concertino.config.json.",
       "source": "./",
-      "version": "0.1.3"
+      "version": "0.1.4"
     }
   ]
 }

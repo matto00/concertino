@@ -181,17 +181,25 @@ file — so they stay generic and the config is the single source of truth.
   since; the evaluator and final verdicts must cover the code being shipped, the
   comparison of CON-166, planning files under `ARCHIVE_PREFIX` ignored except spec deltas and binding
   specs, CON-329, `lib/spec-review.cjs`). Exit 1
-  wins over 4. An owner's recorded `escalation.answered` of
-  `proceed-to-execution` after the latest design-gate verdict, or
-  `proceed-to-delivery` after the latest final-gate verdict, clears that gate
-  (a `NOTE` says so). A driver ruling (`answer_source=driver`, `concertino rule`)
-  is not the owner's and clears nothing. The token is the whole `answer`, or exactly one element of
-  `sub_answers` (a multi-part escalation; the writer stores the JSON array as a
-  string), never a longer text that contains it. An answer that names an escalation
-  (`escalation_id`) counts only when that escalation was raised after the verdict
-  as well, so a late answer to an older question clears nothing. An answer clears nothing when the run has no verdict of
-  that gate, and **the evaluator gate has no override**: the owner can grant more
-  rounds, but a PR is not opened or merged on an evaluator `FAIL`. A second
+  wins over 4. A refused gate is cleared only by the owner's verified form answer
+  (CON-339, `lib/answer-verify.cjs`, docs/form-answers.md): the design gate by
+  `proceed-to-execution`, the evaluator gate by `proceed-past-evaluation`, the
+  final gate by `proceed-to-delivery` (a `NOTE` says so). It is checked against
+  Claude Code's transcript on every run of the script. No log line, whatever its
+  `answer_source`, and no saved result counts: not a driver ruling, not
+  `concertino answer` or the dashboard. The answer is the one to the latest
+  question offering that option raised after the gate's latest verdict, given
+  after the verdict; a `FAIL` line says why none cleared it. An answer among
+  several questions counts for its own question only. An answer clears
+  nothing when the run has no verdict of that gate. For the evaluator and final
+  gates the code at `HEAD` is compared with both the commit the question was
+  about and the commit the refusing review read; the design override, like the
+  design `CONFIRM`, is not compared. An evaluator override is not carried into a
+  stack: that ticket is delivered on its own. This does not stop an agent that
+  sets out to forge the record and the transcript. A 6th argument `covers` is
+  for `concertino next` and is not a check: it reports only whether the gates
+  that passed or were cleared cover `HEAD`, naming each it compared (`COVERED
+  <role>`). A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new
   `run.start`, after which the three gates run again. There is no setting that
   turns a gate off. Limits, stated plainly: the design verdict is not compared
@@ -298,7 +306,7 @@ file — so they stay generic and the config is the single source of truth.
 | `fixtures.sh` | The per-run fixture ledger (CON-157): records the dev-datastore items a run creates or modifies, and removes the created ones by exact id through the project's `devData` commands, confirming each. A row nobody recorded is found only by the project's `probe`; without one it stays unreported. See `docs/config-reference.md` | `record <TICKET> created\|modified <kind> <id> [note]` \| `check <TICKET>` \| `teardown <TICKET>` \| `release <TICKET> <kind> <id> <reason>` |
 | `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
-| `report-cost.sh` | Stop + SessionEnd + SubagentStop hook (CON-265): records a transcript's token counts as `run.cost` events, once per message (`lib/usage.cjs`); dollars only with `CONCERTINO_COST_USD=1`. Wired by `concertino sync` unless `costTracking` is off; see `docs/config-reference.md` | reads a hook payload on stdin |
+| `report-cost.sh` | Stop + SessionEnd + SubagentStop hook (CON-265): records a transcript's token counts as `run.cost` events, once per message (`lib/usage.cjs`); dollars only with `CONCERTINO_COST_USD=1`. On `SubagentStop` of a concertino role agent it also records `agent.return` (CON-361), with no transcript text. Wired by `concertino sync` unless `costTracking` is off; see `docs/config-reference.md` | reads a hook payload on stdin |
 | `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. With the follow-up policy set it also judges Linear filing calls (CON-295, names in `lib/linear-tools.cjs`). Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |
 | `yield-guard.cjs` | PostToolUse + SubagentStop hook (CON-146): stops an orchestrator sub-agent ending its turn while an agent it launched or resumed is running. Ships always; wired by `concertino sync` only with `yieldGuard.enabled`; see `docs/yield-guard.md` | reads a hook payload on stdin; `--max-wait-minutes=N` |
 | `env-keys.cjs` | Print the key names of an env file, never the values | `<FILE>` |
@@ -308,10 +316,26 @@ file — so they stay generic and the config is the single source of truth.
 | `triage-followup.sh` | Classify a suggested follow-up as fold-in/standalone from file overlap + caller-supplied judgment; with `follow-up-policy.json` beside it, small work is `fold-in` at any overlap (CON-295) | `description=... files=... ac_relevant=<yes\|no> effort=<small\|large> worktree=... [base=...] [pr=merged]` |
 | `follow-up-policy.cjs` | The follow-up policy (CON-295), only when `ticketProvider.followUpPolicy` is set: `labels` works out a follow-up's labels, `dispatch` refuses a parked ticket by asking the tracker (`setup-worktree.sh` runs it), and refuses a ticket whose label differs from the parked label only in case or white space (names match exactly, a near miss is not ignored), `check` reads a filed ticket back (on GitHub it takes the issue's number, `#12` or `12`, and nothing else). For Linear and GitHub; the local provider is not supported yet. Reads `follow-up-policy.json` beside it. See `docs/config-reference.md` | `labels priority=<word> [labels=...]` \| `dispatch <ID>` \| `check <ID> [priority=<word>]` |
 | `check-cycle-budget.sh` | The execution budget check (CON-221): compares `EVAL_CYCLES` (evaluator `FAIL` verdicts) with `EXECUTION_CYCLES`, never `EXECUTOR_RUNS` (executor spawns and resumes). Exit 0 `OK`, 3 `EXHAUSTED`, 2 `UNKNOWN` (never resume on it) | `<workflow-state.md>` |
-| `next-report-number.sh` | Collision-safe, disk-derived filename number for the evaluator's/skeptic's next review report | `<change-dir> <kind>`                    |
+| `next-report-number.sh` | Collision-safe, disk-derived filename number for the evaluator's/skeptic's next review report: one above the highest in the change directory, its live and archived folders, and every run's evidence store; `FAIL` if one of those cannot be read | `<change-dir> <kind>`                    |
 | `await-commit.sh` | Delivery's commit wait (CON-225): `start` records HEAD in a fresh state directory, the caller launches the commit so its exit status lands there, `wait` (bounded, wall clock, built on `await-sentinel.sh`) succeeds only if the status is 0 AND HEAD moved. Exit 0 `READY`, 1 `FAIL`, 2 `FAIL` (usage or unreadable state), 3 `PENDING`; never runs or re-runs the commit | `start <WORKTREE_PATH>` \| `wait <STATE_DIR> <TIMEOUT_SEC>` |
 | `prior-reports.sh` | Print every earlier design-gate skeptic report, verbatim and in round order, for the next round to disposition (CON-199). `FAIL` with nothing on stdout on a missing directory or an unreadable or empty report | `<change-dir> skeptic-design` |
 | `watchdog.sh`        | Two-signal fleet staleness watchdog (CON-177): polls transcript mtimes and exits (nonzero, diagnose-first text) on a stall; stands down silently when no lane is tracked live | `<tasks-dir> <lanes-file>` |
+
+### Run facts (CON-361)
+
+The log says which agents are out, which came back and which question each
+answer belongs to:
+
+| Event | Written by | Fields |
+| --- | --- | --- |
+| `agent.spawn`, `agent.resume` | orchestrator | `agent`, `gate=design\|evaluator\|final\|merge` (filled for the evaluator and auditor); `agent_id` on a resume; `reason` after the `pr` event |
+| `agent.return` | `report-cost.sh` (`role=script`); the orchestrator when a call errors or returns nothing | `agent`, `agent_id`, `outcome=finished\|error\|empty` |
+| `budget.grant` | orchestrator | `gate`, `rounds`, `reason`, `escalation_id` |
+
+`lib/run-facts.cjs <main checkout> <TICKET>` joins them and prints one
+`RUN-FACT missing: ...` line per gap. It always exits 0. `cleanup.sh` runs it
+before `run.end` and records a `gate.warning gate=run-facts` when it names any.
+Ids and returns exist only on Claude Code with cost tracking on.
 
 `resolve-speed.sh` reads `scripts/concertino/speeds.json` (rendered by
 `concertino sync` alongside `.concertino.env`, from the config's `budgets`/

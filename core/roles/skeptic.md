@@ -98,7 +98,9 @@ is far cheaper than discovering it in an execution cycle.
        `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`, never on the
        orchestrator's claim. One with `answer_source=driver` is the driver
        session's ruling, not the owner's: it settles no change request, and you
-       name it as a driver ruling wherever you mention it.
+       name it as a driver ruling wherever you mention it. A log line does not
+       say the owner answered: for that, run `concertino verify <escalation_id>`
+       (exit 0 only).
 
      Any `UNRESOLVED` entry means `REFUTE`.
    - `### Criterion drift`: compare the criterion now stated with the one the
@@ -144,7 +146,7 @@ actually **ships**. Independently verify — do not trust the PASS.
   ```bash
   BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
     || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-  git diff "$BASE_SHA"...HEAD
+  git diff --ignore-submodules=none "$BASE_SHA"...HEAD
   ```
 
   **Check the exit status, always** (CON-152 cycle 3, finding 2): the

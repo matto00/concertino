@@ -74,7 +74,7 @@ cmd_offer() {
   [ "$agent" != released ] || agent=true
   [ -d "$wt" ] || stack_die "the run's worktree is missing: ${wt}"
   [ "$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null)" = "$branch" ] || stack_die "${wt} is not on the run's branch ${branch}"
-  [ -z "$(git -C "$wt" status --porcelain 2>&1)" ] || stack_die "the worktree has uncommitted changes: ${wt}"
+  [ -z "$(git -C "$wt" status --porcelain --ignore-submodules=none 2>&1)" ] || stack_die "the worktree has uncommitted changes: ${wt}"
   "${SCRIPT_DIR}/assert-phase.sh" stack-offer "$wt" "$branch" "$t" >&2 || stack_die "${t} is not offered: its gates do not hold (see above)"
   head="$(git -C "$wt" rev-parse HEAD 2>/dev/null)" || stack_die "could not read HEAD of ${wt}"
   copy="${RUNS}/${t}/offer-body-${head:0:12}-$$.md"
@@ -243,7 +243,7 @@ write_attempt() {
       echo "- Title: ${B_TITLE[$i]}"
       echo "- Commit: ${B_COMMIT[$i]}"
       echo "- Commit below: ${below}"
-      echo "- Its change: git diff ${below} ${B_COMMIT[$i]}"
+      echo "- Its change: git diff --ignore-submodules=none ${below} ${B_COMMIT[$i]}"
       echo "- Change directory (ticket.md, design.md), in the worktree: ${dirs:-none found}"
       echo "- Its own evaluator report: ${report:-none recorded}"
       # A ticket may have been through a final gate of its own. What it did not
@@ -601,7 +601,7 @@ cmd_rebuild() {
   require_not_merged
   WT="$RUN_WORKTREE"
   stack_require_worktree "$WT"
-  [ -z "$(git -C "$WT" status --porcelain --untracked-files=no 2>&1)" ] || stack_die "the stack's worktree has local changes: ${WT}"
+  [ -z "$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none 2>&1)" ] || stack_die "the stack's worktree has local changes: ${WT}"
   human="$REC_HUMAN"; k=$((REC_ATTEMPT + 1))
   B_TICKET=("${M_TICKET[@]}")
   fetch_base
@@ -725,7 +725,7 @@ cmd_open() {
   stack_require_worktree "$RUN_WORKTREE"
   # As assert-phase.sh delivery asks of a single ticket: the reviews and the one
   # full test run read these files, and only what is committed is merged.
-  [ -z "$(git -C "$RUN_WORKTREE" status --porcelain 2>&1)" ] \
+  [ -z "$(git -C "$RUN_WORKTREE" status --porcelain --ignore-submodules=none 2>&1)" ] \
     || stack_die "the stack's worktree has uncommitted changes: ${RUN_WORKTREE}. A fix belongs in the ticket's own worktree (offer it again, then stack.sh rebuild ${STACK_ID}); remove the changes here, and review again if a review or test run saw them"
   # The reviews come first: no PR and no CI is spent on a stack that they stop.
   stack_fetch_base || stack_die "could not fetch origin/${REC_BASE_BRANCH}"

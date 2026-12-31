@@ -105,7 +105,7 @@ test('zsh completion: pre-existing sync/diff/init/gates/completion entries uncha
 
 test('bash completion: --role and --sub/--total are in the flag-name catch-all', () => {
   const out = runCompletion('bash');
-  assert.match(out, /compgen -W "--out --config --dry-run --run--yes --example --role --sub --total --escalation-id"/);
+  assert.match(out, /compgen -W "--out --config --dry-run --run --yes --example --role --sub --total --escalation-id"/);
 });
 
 test('bash completion: --role completes the five role names', () => {

@@ -562,12 +562,24 @@ highest-leverage field.
 | ----- | ---- | ------- | ------- |
 | `path` | string | — (required) | Doc path in your repo. |
 | `summary` | string | — | One line describing what it governs (shown to the agent). |
-| `bindTo` | array of `executor`/`evaluator`/`skeptic` | — (required) | Which agents must read it. |
+| `bindTo` | array of `orchestrator`/`executor`/`evaluator`/`skeptic`/`auditor`/`ticket` | — (required) | Which agents must read it; `ticket` lists it in the ticket definition (below). |
 | `when` | string | `"always"` | `"always"` or a glob — binding applies only when changed files match. |
 
 Tag rules inside the docs: **[mechanical]** (greppable/lint-checkable — the
 evaluator enforces with `file:line` citations) vs **[judgment]** (visual/
 architectural — the cold skeptic owns these).
+
+### The ticket definition
+
+`sync` renders one ticket format and its
+filing rules, for the configured ticket provider and follow-up policy, as the
+`/concertino-ticket <description>` command (`.claude/commands/concertino-ticket.md`)
+and, with the same body, as `.concertino/ticket.md`, which agents read before they
+file. A project adds its own ticket rules (placement, scope-addition label, areas)
+with a `canonicalDocs` entry bound to `ticket`. A `concertino-ticket.md` you wrote
+yourself is left as it is, and `sync` then exits non-zero until you rename it;
+`.concertino/ticket.md` is still written. Without `claude-code` neither file is
+written.
 
 ## `ui`
 
@@ -1013,7 +1025,7 @@ is and run `fixtures.sh release <TICKET> <kind> <id> <reason>` on the other.
 
 `concertino sync` writes rendered files into your project: everything under
 `scripts/concertino/`, the `concertino-*` agents and commands, and
-`.concertino/laws/` plus
+`.concertino/laws/`, `.concertino/ticket.md` and
 `.concertino/workflow-state.template.md`. It also merges Concertino's part
 into one shared file that keeps your own content: `.claude/settings.json`.
 

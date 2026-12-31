@@ -1,0 +1,39 @@
+{
+  "_generated": "concertino:sync v0.1.5 — do not edit by hand. Source: core/scripts/lib/answer-policy.json (the next sync overwrites local edits)",
+  "gatePassing": {
+    "proceed-to-execution": {
+      "description": "Passes the design gate although its review did not confirm: implementation starts on the design as it stands."
+    },
+    "proceed-past-evaluation": {
+      "description": "Passes the evaluator gate although its review did not pass: the run goes on to the final gate. A ticket passed this way is delivered alone, not in a stack."
+    },
+    "proceed-to-delivery": {
+      "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
+    }
+  },
+  "driver": [
+    {
+      "id": "follow-up",
+      "options": ["fold-in", "standalone", "discard"],
+      "rule": ["fold-in", "standalone", "discard"]
+    },
+    {
+      "id": "extra-round-design",
+      "options": ["proceed-to-execution", "extend-design-gate", "halt"],
+      "rule": ["extend-design-gate"],
+      "oncePerRun": true
+    },
+    {
+      "id": "extra-round-evaluator",
+      "options": ["proceed-past-evaluation", "extend-evaluator-gate", "halt"],
+      "rule": ["extend-evaluator-gate"],
+      "oncePerRun": true
+    },
+    {
+      "id": "extra-round-final",
+      "options": ["proceed-to-delivery", "extend-final-gate", "halt"],
+      "rule": ["extend-final-gate"],
+      "oncePerRun": true
+    }
+  ]
+}

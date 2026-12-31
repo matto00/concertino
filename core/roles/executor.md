@@ -114,7 +114,7 @@ Resolve the base LIVE and enumerate against it — never a hand-typed
 ```bash
 BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
   || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-git diff --name-only "$BASE_SHA"...HEAD
+git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
 ```
 
 **Check the exit status, always** (CON-152 cycle 3, finding 2): the script
@@ -133,7 +133,7 @@ Overwrite on re-runs to reflect the current state.
 
 ### 6. Run verification gates
 
-Determine which areas changed (`git diff --name-only "$BASE_SHA"...HEAD`,
+Determine which areas changed (`git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD`,
 re-resolved live via the same call as above) and run the
 gates whose `when` matches.
 

@@ -336,7 +336,7 @@ rm -rf "$LP3_WORK"
 printf 'nCON-777\rq' | timeout 10 node "$ROOT/bin/concertino" watch --out="$WORK" > "$OUT" 2>&1
 STATUS=$?
 check "exits 0 after n + ticket + enter" "$STATUS" "0"
-tmux list-windows -t "$SESSION" -F '#{window_name}' | grep -qx 'CON-777' \
+WINDOWS="$(tmux list-windows -t "$SESSION" -F '#{window_name}')" && grep -qx 'CON-777' <<<"$WINDOWS" \
   && ok "n spawned a tmux window named for the ticket" \
   || bad "n spawned a tmux window named for the ticket" "no CON-777 window in $SESSION"
 
@@ -399,7 +399,10 @@ tmux new-session -d -s "$KR_SESSION" -n KILL-9 'sleep 300'
 printf 'lkyq' | timeout 10 node "$ROOT/bin/concertino" watch --out="$KR_WORK" > "$OUT" 2>&1
 STATUS=$?
 check "exits 0 after l+k+y+q (confirmed kill)" "$STATUS" "0"
-tmux list-windows -t "$KR_SESSION" -F '#{window_name}' 2>/dev/null | grep -qx 'KILL-9' \
+# A failed listing is not a failure here: killing a session's only window ends
+# the session.
+WINDOWS="$(tmux list-windows -t "$KR_SESSION" -F '#{window_name}' 2>/dev/null)"
+grep -qx 'KILL-9' <<<"$WINDOWS" \
   && bad "k+y kills the confirmed window" "KILL-9 still present after k+y" \
   || ok "k+y kills the confirmed window"
 tmux kill-session -t "$KR_SESSION" 2>/dev/null
@@ -413,7 +416,7 @@ tmux new-session -d -s "$KR_SESSION" -n adopted-window 'sleep 300'
 printf 'lryq' | timeout 10 node "$ROOT/bin/concertino" watch --out="$KR_WORK" > "$OUT" 2>&1
 STATUS=$?
 check "exits 0 after l+r+y+q (refused restart)" "$STATUS" "0"
-tmux list-windows -t "$KR_SESSION" -F '#{window_name}' 2>/dev/null | grep -qx 'adopted-window' \
+WINDOWS="$(tmux list-windows -t "$KR_SESSION" -F '#{window_name}' 2>/dev/null)" && grep -qx 'adopted-window' <<<"$WINDOWS" \
   && ok "restart on a non-ticket-shaped window leaves it alive rather than destroying it" \
   || bad "restart on a non-ticket-shaped window leaves it alive rather than destroying it" \
        "adopted-window is gone — it was killed before validation refused the spawn"

@@ -26,7 +26,7 @@ pkg_named() {
   done
   return 0
 }
-pkg_is_named() { pkg_named | grep -qxF -- "$1"; }
+pkg_is_named() { grep -qxF -- "$1" <<< "$(pkg_named)"; }
 
 # pkg_safe <M>: a relative path with no `.` or `..` in it.
 pkg_safe() { case "/$1/" in *//*|*/../*|*/./*) return 1 ;; esac; }

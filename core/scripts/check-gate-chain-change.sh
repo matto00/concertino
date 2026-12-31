@@ -62,7 +62,7 @@ MERGE_BASE="$(git_child -C "$WORKTREE_PATH" merge-base HEAD "$BASE_REF" 2>/dev/n
 CHANGED_LIST="$(mktemp)" || { echo "FAIL could not create a temporary file" >&2; exit 1; }
 trap 'rm -f "$CHANGED_LIST"' EXIT
 if [ -n "$MERGE_BASE" ]; then
-  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "${MERGE_BASE}...HEAD" > "$CHANGED_LIST" 2>/dev/null; then
+  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only --ignore-submodules=none "${MERGE_BASE}...HEAD" > "$CHANGED_LIST" 2>/dev/null; then
     echo "FAIL could not resolve diff for ${WORKTREE_PATH} against ${BASE_REF}" >&2
     exit 1
   fi
@@ -70,7 +70,7 @@ else
   # No resolvable merge-base (e.g. BASE_REF unreachable in this fixture/test
   # repo) — fall back to a direct two-dot diff against BASE_REF itself
   # rather than failing outright.
-  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only "${BASE_REF}" HEAD > "$CHANGED_LIST" 2>/dev/null \
+  if ! git_child -C "$WORKTREE_PATH" diff -z --no-renames --name-only --ignore-submodules=none "${BASE_REF}" HEAD > "$CHANGED_LIST" 2>/dev/null \
     || [ ! -s "$CHANGED_LIST" ]; then
     echo "FAIL could not resolve diff for ${WORKTREE_PATH} against ${BASE_REF}" >&2
     exit 1

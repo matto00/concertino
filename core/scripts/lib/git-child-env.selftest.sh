@@ -240,8 +240,8 @@ SETUP_WORKTREE="${CONCERTINO_DIR}/setup-worktree.sh"
 HOOK_LINE="$(grep -F 'eval "$hook"' "$SETUP_WORKTREE" || true)"
 if [ -z "$HOOK_LINE" ]; then
   fail "setup-worktree.sh: could not find the CONCERTINO_WORKTREE_HOOKS eval line at all"
-elif printf '%s' "$HOOK_LINE" | grep -qF 'cd "$WORKTREE_PATH" || exit 0' \
-  && printf '%s' "$HOOK_LINE" | grep -qE 'cd "\$WORKTREE_PATH" \|\| exit 0;.*unset -v \$\(compgen -v GIT_.*;.*eval "\$hook"'; then
+elif grep -qF 'cd "$WORKTREE_PATH" || exit 0' <<< "$HOOK_LINE" \
+  && grep -qE 'cd "\$WORKTREE_PATH" \|\| exit 0;.*unset -v \$\(compgen -v GIT_.*;.*eval "\$hook"' <<< "$HOOK_LINE"; then
   pass "setup-worktree.sh's real CONCERTINO_WORKTREE_HOOKS eval line matches the fixed cd-||-exit-0/unset/eval sequencing (not gated behind &&)"
 else
   fail "setup-worktree.sh's real CONCERTINO_WORKTREE_HOOKS eval line does NOT match the fixed sequencing — found: ${HOOK_LINE}"

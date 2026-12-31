@@ -3,6 +3,9 @@
     "proceed-to-execution": {
       "description": "Passes the design gate although its review did not confirm: implementation starts on the design as it stands."
     },
+    "proceed-past-evaluation": {
+      "description": "Passes the evaluator gate although its review did not pass: the run goes on to the final gate. A ticket passed this way is delivered alone, not in a stack."
+    },
     "proceed-to-delivery": {
       "description": "Passes the final gate although its review did not confirm: the change is delivered as it stands."
     }
@@ -21,7 +24,7 @@
     },
     {
       "id": "extra-round-evaluator",
-      "options": ["extend-evaluator-gate", "halt"],
+      "options": ["proceed-past-evaluation", "extend-evaluator-gate", "halt"],
       "rule": ["extend-evaluator-gate"],
       "oncePerRun": true
     },

@@ -10,9 +10,22 @@
 #   gv_verdict   <repo> <ticket> <role> <gate> <verdict> <sha> [ref]
 #                  ref: a path, "auto" (default, a fresh report), or "none" (no ref field)
 #   gv_answer    <repo> <ticket> <answer>              appends an escalation.answered
+#                  (a log line only: since CON-339 it clears no gate)
 #   gv_answer_sub <repo> <ticket> <json array>        a multi-part escalation.answered
+#   gv_verified  <repo> <ticket> <option> [head]       the owner's verified form answer:
+#                  a raise, its registration, record and transcript (in a
+#                  temporary CLAUDE_CONFIG_DIR). head: what it was about
+#                  (default: the run's worktree HEAD)
 #   gv_full_run  <repo> <ticket> <branch> <worktree>   run.start plus the three verdicts at HEAD
 #   gv_log       <repo> <ticket>                       prints the log path
+
+CLAUDE_CONFIG_DIR="$(mktemp -d)"
+export CLAUDE_CONFIG_DIR
+GV_SUPPORT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../support" && pwd)"
+
+gv_verified() { # <repo> <ticket> <option> [head]
+  node "$GV_SUPPORT/verified-answer.js" "$1" "$2" "$3" "$3,halt" "${4:-}"
+}
 
 gv_log() { printf '%s/.concertino/runs/%s/events.jsonl' "$1" "$2"; }
 

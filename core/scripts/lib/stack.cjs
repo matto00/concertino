@@ -146,7 +146,7 @@ function refusedIn(root, ticket, except) {
       !(from && evs[evs.length - 1].t < from.t));
   return GATES.filter((g) => g.id !== 'design').map((g) => {
     for (const { n, evs, dirs } of stacks) {
-      const [, , status, verdict] = judge(evs, dirs, g).split('|');
+      const [, , status, verdict] = judge(evs, dirs, g, { root, ticket: n }).split('|');
       if (verdict === 'MISSING') continue;
       if (status !== 'fail') return '';
       const ref = g.id === 'final' ? lastFinal(evs, dirs).split(' ').slice(1).join(' ') : lastReport(evs, g.role);
@@ -177,7 +177,9 @@ function main(argv) {
     const stack = current(root, rest[0]);
     const built = last(stack, 'stack.built');
     const dirs = recordDirs(runsDir(root), id);
-    print(lateRefusal(current(root, id), dirs, built ? built.t : null, rest[1]) || untoldRefusal(delivery(root, id), dirs, stack));
+    const run = { root, ticket: id };
+    print(lateRefusal(current(root, id), dirs, built ? built.t : null, rest[1], run)
+      || untoldRefusal(delivery(root, id), dirs, stack, rest[1], run));
   } else if (cmd === 'landed-since-offer') {
     const kinds = events(root, id).map((e) => e.kind);
     print(kinds.lastIndexOf('stack.landed') > kinds.lastIndexOf('stack.offer') ? 'yes' : '');

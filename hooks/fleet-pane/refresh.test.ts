@@ -335,6 +335,35 @@ const metaWith = (comments: { createdAt: number | null }[]) => ({
   comments: comments.map((c, i) => ({ id: `c${i}`, author: 'a', body: 'b', ...c })),
 })
 
+const QUEUE = { busy: 0, lanes: 2, entries: [{ ticket: 'CON-9', state: 'ready', position: 1, title: 'Nine', state_why: 'next up' }] }
+
+test('refresh: a queue-only change rewrites state, and an unchanged queue does not', async ($, on) => {
+  let queue: object = QUEUE
+  const w = world(on, { stdout: async () => okRun(JSON.stringify({ ...SNAP, queue })) })
+  await start($)
+  await w.clock.advance(2000)
+  await w.clock.advance(2000)
+  expect(w.stateSets()).toBe(1)
+  expect(fleetOf(w).queue.rows[0].why).toBe('next up')
+  queue = { ...QUEUE, entries: [{ ...QUEUE.entries[0], state: 'held', state_why: 'on hold: later' }] }
+  await w.clock.advance(2000)
+  expect(w.stateSets()).toBe(2)
+  expect(fleetOf(w).queue.rows[0]).toMatchObject({ state: 'held', why: 'on hold: later' })
+})
+
+test('refresh: a queue of the wrong shape keeps the lanes, and a failed poll keeps the last queue', async ($, on) => {
+  let stdout = JSON.stringify({ ...SNAP, queue: { entries: 'nope' } })
+  const w = world(on, { stdout: async () => okRun(stdout) })
+  await start($)
+  await w.clock.advance(2000)
+  expect(fleetOf(w).lanes).toHaveLength(1)
+  expect(fleetOf(w).queue).toEqual({ kind: 'error', error: 'unexpected shape' })
+  stdout = 'not json'
+  await w.clock.advance(2000)
+  expect(fleetOf(w).error).toMatch(/concertino/)
+  expect(fleetOf(w).queue).toEqual({ kind: 'error', error: 'unexpected shape' })
+})
+
 test('refresh: the first time a ticket\'s comments arrive, they are marked seen up to the newest', async ($, on) => {
   const w = world(on, { stdout: snap([{ ...RUN, ticket: 'con-1', ticket_meta: metaWith([{ createdAt: 300 }, { createdAt: 900 }, { createdAt: null }]) }]) })
   await start($)

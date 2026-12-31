@@ -41,7 +41,8 @@ function newRoot(opts) {
 // A linked worktree of `root`, as a live lane works in. Its own scripts/ copy
 // is created too, since a real worktree has the tracked scripts checked out.
 function newWorktree(root) {
-  const wt = path.join(path.dirname(root), 'lane-' + path.basename(root));
+  // CON-368: in a folder of its own, so that it is removed with that folder.
+  const wt = path.join(mkTmpDir('concertino-lane-'), 'lane-' + path.basename(root));
   execFileSync('git', ['worktree', 'add', '-q', '-b', 'lane-' + Date.now(), wt], { cwd: root });
   return wt;
 }

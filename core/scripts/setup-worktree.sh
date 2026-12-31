@@ -310,7 +310,8 @@ BACKEND_PORT=$((BACKEND_PORT_BASE + TEAM_OFFSET + TICKET_NUM))
 WORKTREE_PATH="${REPO_ROOT}/${WORKTREE_BASE}/${BRANCH}"
 
 # Create the worktree (reuse if it already exists for this branch).
-if git_child worktree list --porcelain | grep -qx "worktree ${WORKTREE_PATH}"; then
+WORKTREE_LIST="$(git_child worktree list --porcelain)" || { echo "FAIL could not list the worktrees" >&2; exit 1; }
+if grep -qx "worktree ${WORKTREE_PATH}" <<< "$WORKTREE_LIST"; then
   echo "note: worktree already present, reusing ${WORKTREE_PATH}" >&2
 elif git_child show-ref --verify --quiet "refs/heads/${BRANCH}"; then
   git_child worktree add "$WORKTREE_PATH" "$BRANCH"      # branch exists, attach

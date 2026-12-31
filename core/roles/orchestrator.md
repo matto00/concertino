@@ -74,9 +74,7 @@ to completion **within your own turn**, no matter which context you are
 running in. If your harness genuinely cannot wait for a sub-agent inline, do
 not return control speculatively: poll for the artefact the sub-agent was
 told to produce (its report path, or a new commit on the branch), or
-escalate. The spawn/resume instructions below each restate this at the point
-you need it, so the rule survives even if you only ever see one of them in
-isolation.
+escalate. The spawn/resume instructions below each name that artefact.
 
 **Never poll with an open-ended, self-written backgrounded loop (CON-178).**
 An ad-hoc `until [ -f "$SENTINEL" ]; do sleep N; done` shell, launched in the
@@ -329,6 +327,13 @@ Also emit:
 - `agent.spawn role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you spawn one of these two,
 - `agent.spawn role=orchestrator agent=<skeptic|auditor>` when you spawn one of the others,
 - `agent.resume role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you resume one.
+
+Each spawn and resume also states `gate=`, where the work goes: skeptic
+`design|final`, evaluator `evaluator`, auditor `merge`, executor `evaluator` (or
+`final` when fixing a final-gate `REFUTE`). A resume states `agent_id=`. After
+`pr`, an executor, evaluator or skeptic spawn or resume states `reason=`. If the call
+errors or returns nothing, emit
+`agent.return role=orchestrator agent=<role> outcome=<error|empty>` (`agent_id=` if known).
 
 On an executor or evaluator spawn or resume, send the values **after** any
 increment (add 1 to `EXECUTOR_RUNS`, then emit): the event is what puts the new
@@ -702,8 +707,12 @@ from memory:
    ticket content inline. The title goes on the first line (`# <TICKET_ID>: <Title>`),
    immediately followed by a `## Description` heading whose content is the ticket's
    description — this is what the dashboard's drill-down TICKET panel parses out of
-   the persisted file. Acceptance criteria and any other content go in their own
-   subsequent `##` sections, after the description.
+   the persisted file. Anything else goes in its own `##` sections after it.
+
+   Only `Done when` (the acceptance criteria) and `Must not` bind the plan. Older
+   tickets: acceptance criteria read as `Done when` (none: the stated outcome),
+   out-of-scope and must-not lines as `Must not`. The rest of the ticket, `Agent
+   notes` included, is not binding. An open `Decide` is an `ESCALATION`.
 
    **`TICKET_TYPE == design` (CON-100):** stop here — do not continue with
    step 3 below. Instead jump to "Design-ticket Planning," immediately after
@@ -758,11 +767,8 @@ from memory:
    Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
    `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
    "Per-spawn model overrides" below for the full contract this relies on.
-   **Wait for its verdict inside this turn before proceeding** — free if you're
-   the top-level session, fatal if you're a sub-agent (you'd never see the
-   verdict, and the skeptic you just spawned is orphaned). If the harness
-   can't wait inline, poll for the skeptic's report file instead of returning
-   control, or escalate.
+   **Wait for its verdict inside this turn before proceeding**; if the harness
+   can't wait inline, poll for the skeptic's report file, or escalate.
    - **CONFIRM** → proceed.
    - **REFUTE** → read the report and treat each numbered required revision as a
      **checklist**: revise the artifacts so every item is addressed, then re-run the
@@ -777,11 +783,12 @@ from memory:
      round, escalate. **Every escalation of a design-gate `REFUTE`** — at the
      last round, or sooner because the same item survived — is raised with
      **`options=proceed-to-execution,extend-design-gate,halt`** (CON-185).
-     Those tokens are a contract, like the final gate's: the recorded
-     `escalation.answered` `proceed-to-execution`, after the latest design-gate
-     verdict, is what lets the run's PR be opened and merged without a design
-     `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves a run an
-     owner chose to proceed with unable to open a PR.
+     Those tokens are a contract, like the final gate's: the owner's verified
+     form answer `proceed-to-execution`, to a question raised after the latest
+     design-gate verdict, is what lets the run's PR be opened and merged without
+     a design `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves
+     a run an owner chose to proceed with unable to open a PR. It is a gate
+     question: raise it as "A question that offers a gate option" says.
    - **Do not brief the next skeptic on earlier objections (CON-199).** It reads
      every earlier report itself. Never restate, summarize or answer them in a
      design-gate spawn input as a substitute for the reports. You may add context
@@ -913,16 +920,9 @@ Read `DEV_PORT`/`BACKEND_PORT` from `workflow-state.md` (they were derived by
 setup again: a second `setup-worktree.sh` writes a new `run.start`, and every
 verdict recorded before it stops counting (CON-185).
 
-**Each spawn below is a single blocking call — issue it and consume its
-return value directly; there is no separate report to wait for afterward,
-and the sub-agent cannot send you one (see "Harness resume model" above).**
-Make the call within this same turn before moving on — harmless if you're
-the top-level session, fatal if you're a sub-agent (a suspended you would
-never see the result, and the child you spawned dies with you). If the
-harness can't wait inline, or you otherwise find yourself not holding a
-result, poll for the executor's commit or the evaluator's report path
-instead of returning control, or escalate — never end the turn believing
-one is still on its way.
+**Each spawn below is one blocking call** ("Harness resume model"). Without a
+result, poll for the executor's commit or the evaluator's report path, or
+escalate.
 
 1. Add 1 to `EXECUTOR_RUNS`, then spawn the **executor**: `CHANGE_NAME`, `WORKTREE_PATH`, `TICKET_ID`, `BRANCH`. First run —
    implement the change.
@@ -944,24 +944,15 @@ Re-use the same ports. A warm `SendMessage` resume carries `WORKTREE_PATH`/`BRAN
 `CHANGE_NAME`/`TICKET_ID` forward implicitly (already-bound in the resumed agent's
 own session) — no need to re-pass them. If `SendMessage` is unavailable, see
 "Harness resume model" above: the cold fallback spawn does **not** inherit them and
-must be given `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, and `BRANCH` explicitly. **The same rule applies to a resume as to a fresh
-spawn: the call you use to resume a sub-agent is a blocking call whose
-return value *is* the sub-agent's result** — issue it within this turn and
-consume what it returns; there is no notification to wait for afterward on
-this ordinary resume path (see "Harness resume model" above for the
-harness-specific mechanics of what that call is). As a sub-agent, ending your
-turn on a resume is exactly as fatal as on a
-spawn — you receive no notification when suspended, and the resumed agent
-does not survive you either. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
+must be given `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, and `BRANCH` explicitly. A resume is one blocking call too. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
 first): *Executor run N. Address change requests in
 `EVALUATION_REPORT_PATH=<path>`, then commit and run the gates.* After it returns,
 resume the **evaluator**: *`EVAL_CYCLES=<n>`. Re-evaluate — the executor
 addressed your change requests.* (Resuming a warm agent
 carries no per-spawn `model` parameter to (re)set — the model was already
 pinned at that agent's original fresh spawn above, for the whole of its warm
-lifetime.) If the harness can't wait inline on a resume, or you otherwise
-find yourself not holding a result, poll for the new commit or the
-evaluator's report instead of returning control, or escalate.
+lifetime.) Without a result, poll for the new commit or the evaluator's
+report, or escalate.
 
 ### A verdict counts only with its record (CON-185)
 
@@ -1008,13 +999,16 @@ The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
   - **Exit 0** (`OK`) → resume the executor with `EVALUATION_REPORT_PATH`.
   - **Exit 3** (`EXHAUSTED`) → surface the report (it includes Critical Path) to
     the human and ask how to proceed (a `budget` escalation), raised with
-    **`options=extend-evaluator-gate,halt`** (CON-340).
-    `extend-evaluator-gate` grants exactly one round. The evaluator gate
-    has **no owner override**: the owner can grant more rounds, but the scripts
-    will not open or merge a PR while the latest evaluator verdict is not `PASS`
-    (CON-185). Record a grant by **raising `EXECUTION_CYCLES`** in
-    `workflow-state.md` by the number of rounds granted, then run the check
-    again. Never lower `EVAL_CYCLES`.
+    **`options=proceed-past-evaluation,extend-evaluator-gate,halt`**
+    (CON-340, CON-339). It is a gate question: raise it as "A question that
+    offers a gate option" says, and say in it that a ticket passed this way is
+    delivered alone, not in a stack. `proceed-past-evaluation` is the owner's
+    alone; after a verified one, the final gate runs.
+    `extend-evaluator-gate` grants exactly one round. Without the owner's
+    verified `proceed-past-evaluation`, the scripts will not open or merge a PR
+    while the latest evaluator verdict is not `PASS` (CON-185). Record a grant
+    by **raising `EXECUTION_CYCLES`** in `workflow-state.md` by the number of
+    rounds granted, then run the check again. Never lower `EVAL_CYCLES`.
   - **Anything else** (`UNKNOWN`, a missing script, any other status) → **never
     resume the executor on this.** Recover `EVAL_CYCLES` as "Legacy state file"
     describes and run the check once more. If it is still not 0 or 3, raise a
@@ -1032,12 +1026,8 @@ reviewer can't inherit the loop's blind spots): `GATE=final`, `WORKTREE_PATH`,
 Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
 `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
 "Per-spawn model overrides" below. **The spawn call blocks and its return
-value is the verdict** — issue it within this turn and consume what it
-returns directly; free at the top level, fatal as a sub-agent (a suspended
-you gets no notification, and the skeptic you spawned is orphaned). If you
-can't wait inline, or you otherwise find yourself not holding a verdict,
-poll for the skeptic's report file, or escalate — on this ordinary spawn
-path there is no other way the verdict reaches you.
+value is the verdict**; if you are not holding one, poll for the skeptic's
+report file, or escalate.
 
 - **CONFIRM** → **if `SECOND_FINAL_GATE_SKEPTIC` (from `workflow-state.md`) is
   `true`** — `slow` speed only — see "`slow`-only: second final-gate skeptic"
@@ -1059,17 +1049,18 @@ path there is no other way the verdict reaches you.
   **`options=proceed-to-delivery,extend-final-gate,halt`** (CON-152).
 
   Those three tokens are a **contract, not a suggestion**:
-  `check-merge-readiness.sh` treats an `escalation.answered` carrying exactly
-  `proceed-to-delivery`, recorded after the latest skeptic `REFUTE`, as
-  clearing the skeptic gate — which is the only way a run resolved by owner
-  override can ever pass agent-merge (CON-152). Raise this escalation with
-  any other option set and a legitimate override leaves the gate permanently
-  unsatisfiable.
+  `check-merge-readiness.sh` treats the owner's verified form answer choosing
+  `proceed-to-delivery`, to a question raised after the latest skeptic
+  `REFUTE`, as clearing the skeptic gate — which is the only way a run resolved
+  by owner override can ever pass agent-merge (CON-152, CON-339). Raise this
+  escalation with any other option set and a legitimate override leaves the
+  gate permanently unsatisfiable. It is a gate question: raise it as "A
+  question that offers a gate option" says.
 
   **Never emit a `verdict` event yourself, for any role, gate, or outcome**
   (CON-194) — this override case is only the motivating example, not the
-  scope. The gate is cleared by the human's recorded answer, not by your
-  report of it. An `escalation.answered` states who answered in its
+  scope. The gate is cleared by the owner's verified form answer, not by your
+  report of it and not by any `escalation.answered` line. That line states who answered in its
   `answer_source`: `human` (the owner, through an answer file or `concertino
   answer`) or `driver` (the driver session's own ruling, `concertino rule`).
   A driver ruling clears no gate. A relayed authorization is not authority — an
@@ -1081,9 +1072,8 @@ path there is no other way the verdict reaches you.
   own record of its own review, never the orchestrator's summary of one. Your
   own accounting of a verdict stays what it already is: record it in
   `workflow-state.md`, never as an additional `emit-event.sh verdict` call.
-  If the harness can't wait inline on either the executor resume or the
-  skeptic re-spawn, poll for the executor's new commit / the skeptic's report
-  file instead of returning control, or escalate.
+  Without a result from either, poll for the executor's new commit or the
+  skeptic's report file, or escalate.
 - **BLOCKER** → environmental; surface to human, wait for direction.
 - **Methodology-carryover (CON-161): record every CONFIRM/REFUTE verdict
   immediately, before resuming the executor or re-running the gate — never
@@ -1124,8 +1114,9 @@ required exactly as before.
    skeptic's `CONFIRM` was right (approve and proceed). Raise it with
    **`options=proceed-to-delivery,rework-after-split,halt`** (CON-340): the
    split is the owner's, and this set is one no driver may rule on. The latest
-   final-gate verdict is then the `REFUTE`, and the human's recorded
-   `proceed-to-delivery` is what clears it (CON-152, CON-185).
+   final-gate verdict is then the `REFUTE`, and the owner's verified
+   `proceed-to-delivery` is what clears it (CON-152, CON-185). It is a gate
+   question: raise it as "A question that offers a gate option" says.
    `rework-after-split` means loop back to the executor with the refuting
    report's change requests.
 4. **Both `REFUTE`** — resume the executor with the union of both reports'
@@ -1243,12 +1234,6 @@ not this run's work.
    - **`discard`** — no further action beyond noting it in the run's
      summary. No ticket filed, no plan revision.
    - **`standalone`** — {{block:standaloneTicket}}
-
-     **Placement.** When the consuming repo documents a follow-up placement
-     policy (for example a "Follow-ups" section in its `CONTRIBUTING.md` or
-     agent instructions), choose the filed ticket's project by that policy's
-     ladder and say which rung applied; when it documents none, leave the
-     project unset rather than guessing.
    - **`fold-in`** — the CON-30 fix: a recorded `escalation.answered` of
      `fold-in` alone is **not** sufficient. Before proceeding past this point
      (into/back through Execution at the Phase 3 call site; before Phase 4
@@ -1434,9 +1419,10 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
      "recorded before this run started" means a second `setup-worktree.sh`
      (an address-failure run, a restored worktree) wrote a new `run.start`:
      run the three gates again, design first, then evaluator, then final.
-     A reason "the latest verdict is REFUTE" at the design or final gate is the
-     human's to clear (`proceed-to-execution` or `proceed-to-delivery`); an
-     evaluator `FAIL` has no override, only a `PASS`.
+     A reason "the latest verdict is REFUTE" (or `FAIL` for the evaluator) is
+     cleared by a new verdict, or by the owner only (`proceed-to-execution`,
+     `proceed-past-evaluation` or `proceed-to-delivery`; see "A question that
+     offers a gate option"). The line says why no answer has cleared it.
    - **Exit 4, `STALE <role> ...`** → code changed after that role's review.
      Run the named gate again on the current head (evaluator, then the final
      skeptic; the final skeptic always after the evaluator), then repeat the
@@ -1643,13 +1629,9 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
      Then spawn the **auditor fresh** (cold — never
      resumed, matching the skeptic's pattern) with `WORKTREE_PATH,
-     CHANGE_NAME, TICKET_ID, BRANCH, PR_URL`. Emit
-     `agent.spawn role=orchestrator agent=auditor` at the spawn point.
-     **Wait for its verdict inside this same turn before proceeding** — free
-     if you're the top-level session, fatal if you're a sub-agent (you'd
-     never see the verdict, and the auditor you just spawned is orphaned).
-     If the harness can't wait inline, poll for the auditor's report file
-     instead of returning control, or escalate.
+     CHANGE_NAME, TICKET_ID, BRANCH, PR_URL`.
+     **Wait for its verdict inside this same turn before proceeding**; if the
+     harness can't wait inline, poll for the auditor's report file, or escalate.
      - **`MERGE`** → the PR is already merged. Present the (now-merged) PR +
        summary to the human as before, but proceed **directly into Phase 4**
        — the auditor's `MERGE` verdict, **consumed as this spawn call's own
@@ -1801,7 +1783,8 @@ holder only.
    "what shipped + merged PR link") lists every question in
    `DESIGN_QUESTIONS`, its answer, and the resulting action: `fold-in` → the
    merged PR link, `standalone` → the new ticket's id, `discard` → no action.
-   In every case (CON-157), include the `MODIFIED`, `EXEMPT` and `RELEASED`
+   In every case, include any `RUN-FACT` lines `cleanup.sh` printed, and
+   (CON-157) the `MODIFIED`, `EXEMPT` and `RELEASED`
    lines `cleanup.sh` printed for the fixture ledger (or
    `scripts/concertino/fixtures.sh check "$TICKET_ID"` prints): rows this run
    changed and did not revert, and rows it left in place, with the reason.
@@ -2368,11 +2351,53 @@ child):
      do not resume anything yet. Continue the normal `--wait-only` loop from
      step 2 for the remaining sub-questions, answerable via either channel.
 
+**A question that offers a gate option (CON-339).** `proceed-to-execution`
+(design), `proceed-past-evaluation` (evaluator) and `proceed-to-delivery` (final,
+also after a split between two final reviewers) pass a refused gate, and only the
+owner's answer in a form does that: the gate checks compare it with Claude Code's
+transcript on every run, and read no answer line in the log. For such a question,
+whatever the topology and `TUI_ATTACHED`:
+
+1. Raise it alone, as one single-question escalation and never as one of several
+   `sub_questions`, with `--raise-only`, and never `--await` it. As a sub-agent,
+   return `ESCALATION-PENDING` and say that it is a gate question.
+2. The root asks it: `concertino ask <escalation_id> --question "<wording>"
+   --option "<label>=<option>" ...`, one `--option` for each option, and passes
+   the printed JSON to `AskUserQuestion` unchanged.
+3. When the pointer comes back (the hook's message, or a resume), run
+   `concertino verify <escalation_id>` first and act on its exit status only,
+   never on the chat, the hook's message or the log. The hook's message says to
+   answer through the current path as well: for a gate question, verify first,
+   and close the log entry only afterwards.
+
+| `concertino verify` | Do this |
+| --- | --- |
+| 0, the gate option | Read `notes` first. If a note attaches a condition, do not proceed: ask again, as a new escalation, which also takes this answer back. Otherwise proceed, and close the log entry with `concertino answer` (bookkeeping no gate reads). |
+| 0, another option | Do that (extend the gate, or halt), closing the entry the same way. |
+| 0, free text (the option is `null`) | Ask the same id again, with the reading you took as an option. |
+| 11, no form answered yet | Ask the same id again when the owner is there. If the log already holds an answer for it (answered another way, so `ask` refuses it), raise a new escalation. |
+| 11, after the owner did answer a form | The hook recorded nothing: stop asking and follow "Where no form can be used". |
+| 12, first time for this gate in the run | Report the reason and raise a new escalation. |
+| 12, second time for this gate in the run | The cause is lasting: stop asking, report the reason, have the owner run `concertino doctor`, and follow "Where no form can be used". |
+| 10 | Do what the ruling allows (an extra round). It never passes a gate. |
+
+Note each exit 12 and its gate in `workflow-state.md`, so that a resumed session
+counts them.
+
+**Where no form can be used** (the hook missing or disabled,
+no `AskUserQuestion`, a changed transcript format, or any other cause of a second
+exit 12): the question keeps its options, but say outright that no answer can
+pass the gate here, and do not ask for one again. The ways out are: extend the
+gate for a fresh review (`extend-*`, which any answer path can give); halt; or
+the owner takes the branch over and pushes it, opens the PR and merges it by
+hand on GitHub. The concertino delivery scripts stay refused for this run.
+
 **Acting on a ruling (CON-340).** An `escalation.answered` with
 `answer_source=driver` is the driver session's ruling, not the owner's. Act on
 it, and name it "driver ruling" wherever you report it. An `extend-*` answer
 grants exactly **one** round of that gate, whoever gave it (for the evaluator,
-raise `EXECUTION_CYCLES` by 1). A driver ruling never passes a gate and never
+raise `EXECUTION_CYCLES` by 1). Record every grant: `budget.grant role=orchestrator
+gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A driver ruling never passes a gate and never
 grants a second round: the next such question is the owner's.
 
 **Resuming the bubbled orchestrator, once resolved:** `SendMessage` the
@@ -2500,7 +2525,7 @@ model a role runs on move.
 
 | Loop                         | Bound (`workflow-state.md` field, default-speed example) | On exhaustion                          |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=extend-evaluator-gate,halt` |
+| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=proceed-past-evaluation,extend-evaluator-gate,halt` |
 | Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
 | Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
@@ -2519,8 +2544,8 @@ model a role runs on move.
 - Track `EVAL_CYCLES` and `EXECUTOR_RUNS` in `workflow-state.md` — survive compaction.
 - Do not proceed to delivery without **both** an evaluator PASS **and** a skeptic
   `CONFIRM` on the final gate, and a design-gate `CONFIRM` before them: each as a
-  recorded `verdict` event with a report that exists (CON-185), or the design
-  or final gate cleared by the owner's recorded answer. The scripts refuse the
+  recorded `verdict` event with a report that exists (CON-185), or a refused
+  gate cleared by the owner's verified form answer. The scripts refuse the
   PR and the merge otherwise. A verdict you only read in a return
   text is no verdict, and you never write one yourself.
 - Later passes resume (warm) the executor and evaluator — **but the skeptic (and the

@@ -1,0 +1,35 @@
+## Changed files
+
+- `lib/next/decide.js` — the rules: one action from a run's state
+- `lib/next/facts.js` — the state, from the log, git and the gate scripts; refuses a verdict that names no commit id
+- `lib/next/done.js` — whether a named action happened, from the record
+- `lib/next/answers.js` — the one place recorded answers are read
+- `lib/next/verdicts.js` — the one place review verdicts are read
+- `lib/next/safe.js` — the shape a log value must have before it enters a command or git
+- `lib/next/replay.js` — the replay of saved logs
+- `lib/next/replay-explained.js` — why the replay and recorded runs disagree, by kind
+- `lib/cli/next.js` — the `next` and `done` commands
+- `bin/concertino` — registers the two commands
+- `lib/cli/help.js` — their usage text
+- `lib/cli/completion.js` — their shell completion
+- `docs/next-replay.md` — the replay's results, counts and kinds only
+- `docs/superpowers/specs/2026-12-28-next-action-design.md` — where the shadow replay is
+- `test/next-sweep.test.js` — the sweep of `decide` over a model of a run
+- `test/next-decide.test.js` — the rules on made-up logs, the eight findings among them
+- `test/next-safe.test.js` — untrusted log values, worktrees and commit ids
+- `test/next-run.test.js` — `facts`, `done` and the command on a made-up repository
+- `test/next-replay.test.js` — the replay on made-up logs
+- `openspec/changes/next-and-done/.openspec.yaml` — change metadata
+- `openspec/changes/next-and-done/proposal.md` — the change's proposal
+- `openspec/changes/next-and-done/design.md` — the decisions
+- `openspec/changes/next-and-done/specs/next-action/spec.md` — the spec delta
+- `openspec/changes/next-and-done/tasks.md` — the tasks
+- `openspec/changes/next-and-done/ticket.md` — the ticket
+- `openspec/changes/next-and-done/workflow-state.md` — the run's state
+- `openspec/changes/next-and-done/skeptic-design-1.md` — design review, round 1
+- `openspec/changes/next-and-done/skeptic-design-2.md` — design review, round 2
+- `openspec/changes/next-and-done/skeptic-design-3.md` — design review, round 3
+- `openspec/changes/next-and-done/evaluation-1.md` — code review, first round
+- `openspec/changes/next-and-done/evaluation-2.md` — code review, second round
+- `openspec/changes/next-and-done/skeptic-final-1.md` — final review
+- `openspec/changes/next-and-done/changed-files.md` — this list

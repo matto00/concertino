@@ -58,7 +58,7 @@ WT="$(git rev-parse --show-toplevel 2>/dev/null)" || stack_die "not inside a git
 stack_require_worktree "$WT"
 # A review may have been repeated since `open`: tracked files only, so that what
 # a test run or a spot check leaves behind does not stop the merge.
-[ -z "$(git -C "$WT" status --porcelain --untracked-files=no 2>&1)" ] \
+[ -z "$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none 2>&1)" ] \
   || stack_die "the stack's worktree has uncommitted changes, so what was reviewed there is not what would be merged: ${WT}"
 for ((i = 0; i < M_N; i++)); do
   [ -n "${M_PR[$i]}" ] || stack_die "${M_TICKET[$i]} has no pull request yet: run stack.sh open ${STACK_ID}"

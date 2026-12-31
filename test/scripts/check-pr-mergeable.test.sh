@@ -623,7 +623,7 @@ cp "$SCRIPT" "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
 cp "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$DEPLOY/scripts/concertino/lib/"
 # CON-185: the gate verdict check and what it needs (the full list).
 cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$DEPLOY/scripts/concertino/"
-cp "$SCRIPTS_DIR/lib/find-run.sh" "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$DEPLOY/scripts/concertino/lib/"
+cp "$SCRIPTS_DIR/lib/find-run.sh" "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json""$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$DEPLOY/scripts/concertino/lib/"
 chmod +x "$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$DEPLOY/scripts/concertino/check-gate-verdicts.sh"
 ci_case "$(empty_rollup)"
 OUT="$("$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$CREPO" "some-branch" 2>&1)"; RC=$?
@@ -641,17 +641,20 @@ has "L.5 consuming-repo layout: names the absent check" "$OUT" "required CI chec
 
 # --- case M: a broken judge is a FAIL, never a pass ------------------------------
 FAKEBIN="$(mktemp -d)"; CLEANUP_DIRS+=("$FAKEBIN")
-printf '#!/usr/bin/env bash\necho garbage\n' > "$FAKEBIN/node"; chmod +x "$FAKEBIN/node"
+# CON-368: each fake reads its input, as the real judge does. One that exits
+# without reading can give the gate's writer a broken pipe, and the gate then
+# reports a failed judge.
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho garbage\n' > "$FAKEBIN/node"; chmod +x "$FAKEBIN/node"
 ci_case "$(green_rollup)"
 OUT="$(PATH="$FAKEBIN:$PATH" "$SCRIPT" "$CREPO" "some-branch" 2>&1)"; RC=$?
 check "M.1 an unexpected verdict from the judge exits 1" "$RC" "1"
 has "M.2 the unexpected verdict is named" "$OUT" "unexpected verdict"
-printf '#!/usr/bin/env bash\nexit 1\n' > "$FAKEBIN/node"
+printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n' > "$FAKEBIN/node"
 ci_case "$(green_rollup)"
 OUT="$(PATH="$FAKEBIN:$PATH" "$SCRIPT" "$CREPO" "some-branch" 2>&1)"; RC=$?
 check "M.3 a judge that crashes exits 1" "$RC" "1"
 has "M.4 the crash is named" "$OUT" "ci-rollup.cjs failed"
-printf '#!/usr/bin/env bash\ntrue\n' > "$FAKEBIN/node"
+printf '#!/usr/bin/env bash\ncat >/dev/null\ntrue\n' > "$FAKEBIN/node"
 ci_case "$(green_rollup)"
 OUT="$(PATH="$FAKEBIN:$PATH" "$SCRIPT" "$CREPO" "some-branch" 2>&1)"; RC=$?
 check "M.5 a judge with empty output exits 1" "$RC" "1"

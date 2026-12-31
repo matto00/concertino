@@ -1,7 +1,7 @@
 # form-answer-record Specification
 
 ## Purpose
-Records the owner's answer to an escalation form by a plugin hook, beside the current answer paths and without clearing any gate.
+Records the owner's answer to an escalation form by a plugin hook, beside the current answer paths. A record clears no gate by itself; it counts only once it is verified against the session transcript.
 
 ## Requirements
 
@@ -39,10 +39,10 @@ The plugin hook SHALL record an answer only when the question matches a registra
 
 ### Requirement: The record clears no gate
 
-No gate SHALL accept the hook's event, and the existing answer paths SHALL keep working after it.
+The hook's event and record SHALL clear no gate by themselves: a gate accepts an answer only after it is verified against the session transcript. The existing answer paths SHALL keep working after a record.
 
 #### Scenario: Gate-passing choice recorded by the hook
-- **WHEN** the hook records `proceed-to-delivery`
+- **WHEN** the hook records `proceed-to-delivery` and no transcript confirms it
 - **THEN** the gate verdict check still fails
 - **AND** `concertino answer` can still record the answer
 
@@ -76,3 +76,11 @@ fail only if both lack it, and otherwise, including when the folder copy cannot 
 #### Scenario: Folder copy cannot be located
 - **WHEN** doctor cannot tell which copy is used and cannot locate the folder copy
 - **THEN** doctor warns and neither reports the hook as registered nor as missing
+
+### Requirement: No second ask over a bad record
+
+`concertino ask` SHALL refuse an escalation whose records do not verify, saying to raise the question again.
+
+#### Scenario: Re-ask after a hook-supplied answer
+- **WHEN** an escalation holds a record that does not match
+- **THEN** `ask` exits non-zero and registers nothing

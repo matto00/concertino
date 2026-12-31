@@ -75,6 +75,19 @@ for (const sub of ['form-answers', 'form-answers/ID']) {
   });
 }
 
+test('a dangling link at the record\'s name is not "already recorded"', () => {
+  const p = open();
+  const dir = path.join(p.run, 'form-answers', p.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(fs.realpathSync(mkTmpDir('con339-outside-')), 'nothing-here');
+  fs.symlinkSync(target, path.join(dir, 'toolu_1.json'));
+  const told = F.fire(F.payloads(p.input, ['Stop']).post);
+  assert.match(told, /NOT recorded .*not a plain file/);
+  assert.doesNotMatch(told, /already recorded/);
+  assert.strictEqual(fs.existsSync(target), false);
+  assert.strictEqual(F.records(p.root, 'CON-1').length, 0);
+});
+
 test('a hard-linked event log records nothing', () => {
   const p = open();
   const outside = fs.realpathSync(mkTmpDir('con335-outside-'));

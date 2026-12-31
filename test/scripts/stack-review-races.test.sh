@@ -26,20 +26,27 @@ cp "$W/con1" "$RUNS/CON-1/events.jsonl"
 verdict CON-1 skeptic design REFUTE "$C1H" "$RUNS/CON-1/evidence/skeptic-design-1.md"
 merge STACK-1
 refused "X3 a member's refuted design gate" 1 "member CON-1: skeptic gate not confirmed"
-emit CON-1 '"kind":"escalation.answered","answer":"proceed-to-execution"'
+owner CON-1 proceed-to-execution
 ready STACK-1
 check "X3.1 the owner's answer clears it, as for one ticket" "$RC" "0"
 cp "$W/con1" "$RUNS/CON-1/events.jsonl"
 verdict CON-1 evaluator "" FAIL "$C1H" "$RUNS/CON-1/evidence/evaluation-1.md"
-emit CON-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+owner CON-1 proceed-to-delivery
 merge STACK-1
-refused "X4 no answer clears a member's evaluator FAIL" 1 "evaluator gate not passed"
+refused "X4 another gate's answer does not clear a member's evaluator FAIL" 1 "evaluator gate not passed"
+owner CON-1 proceed-past-evaluation
+merge STACK-1
+refused "X4.1 the owner's evaluator override does not travel into a stack" 1 "member CON-1: evaluator gate not passed"
+has "X4.2 and says to deliver it alone" "deliver it as a single ticket" "$ERR"
 cp "$W/con1" "$RUNS/CON-1/events.jsonl"
 TOPH="$(sha_of 1)"
 verdict STACK-1 skeptic final REFUTE "$TOPH" "$RUNS/STACK-1/review/skeptic-final-1.md"
 merge STACK-1
 refused "X5 a refuted final gate of the stack" 1 "gate=final verdict: REFUTE"
 emit STACK-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+ready STACK-1
+check "X5.0 an answer line in the log does not clear it" "$RC" "1"
+owner STACK-1 proceed-to-delivery
 ready STACK-1
 check "X5.1 the owner's answer clears it" "$RC" "0"
 cp "$W/stack1" "$RUNS/STACK-1/events.jsonl"
@@ -179,7 +186,7 @@ verdict CON-1 skeptic final REFUTE 1111111111111111111111111111111111111111 "$RU
 offer CON-1
 check "Q2 a refusal whose commit cannot be read refuses too" "$RC" "1"
 cp "$W/con1" "$RUNS/CON-1/events.jsonl"
-emit CON-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+owner CON-1 proceed-to-delivery
 offer CON-1
 check "Q3 the owner's answer clears it" "$RC" "0"
 offer CON-2

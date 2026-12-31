@@ -4,6 +4,7 @@ import type { AgentInfo, EngineInterface, Register, SessionMessage, UiOpenResult
 import type { AccountUsage, AnswerDraft, DetailTab, FleetState, Lane, LaneUsage, UsageMeter } from '../../types'
 import { recordTurn, ticketForAgent, tokensOf, weightOf } from './usage'
 import { renderPane } from './render'
+import { queueView } from './queue'
 import { runFleetSnapshot, POLL_MS, IDLE_POLL_MS } from './snapshot'
 import {
   agentIdsByTicket, correlate, detailTicket, draftFor, draftMessage, escalationKey, fingerprint, headline,
@@ -110,10 +111,11 @@ export async function refresh($: EngineInterface): Promise<number> {
   const remembered = rememberAgents(known, lanes)
   if (JSON.stringify(remembered) !== JSON.stringify(known)) await update($, knownAgents, () => remembered)
   const { shown, hidden } = partition(lanes, now, all, groupsOpen)
+  const queue = queueView(got.snapshot.queue)
   const next: FleetState = {
-    lanes, error: null, fingerprint: fingerprint(lanes, null, hidden),
+    lanes, error: null, fingerprint: fingerprint(lanes, null, hidden, queue),
     generatedAt: got.snapshot.generatedAt, root: got.snapshot.root,
-    project: got.snapshot.project || basename(got.snapshot.root),
+    project: got.snapshot.project || basename(got.snapshot.root), queue,
   }
   await $.ui.status(summarize(lanes, now))
   if (next.fingerprint !== previous.fingerprint || previous.error || previous.project !== next.project) await update($, fleet, () => next)
@@ -261,7 +263,7 @@ export const register: Register = on => {
         void update($, detailTab, () => tab)
         if (tab === 'comments' && lane) void markCommentsSeen($, lane)
       },
-      onToggleGroup: (key: GroupKey) => {
+      onToggleGroup: (key: GroupKey | 'queue') => {
         void update($, openGroups, open => (open.includes(key) ? open.filter(k => k !== key) : [...open, key]))
       },
       onPick: (escKey: string, question: number, value: string | null, size: number) => {
