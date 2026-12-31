@@ -153,7 +153,7 @@ else
     f="$(printf '%s' "$f" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
     [ -z "$f" ] && continue
     TOTAL=$((TOTAL + 1))
-    if printf '%s\n' "$DIFF_FILES" | grep -qxF "$f"; then
+    if grep -qxF "$f" <<< "$DIFF_FILES"; then
       MATCHED=$((MATCHED + 1))
     fi
   done

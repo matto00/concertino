@@ -124,7 +124,7 @@ pids_on_local_port() {
       case "$link" in
         socket:\[*\])
           ino="${link#socket:[}"; ino="${ino%]}"
-          if printf '%s\n' "$inodes" | grep -qx "$ino"; then
+          if grep -qx "$ino" <<< "$inodes"; then
             found="${found}${pid}
 "
           fi
