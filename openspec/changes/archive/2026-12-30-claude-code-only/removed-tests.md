@@ -1,6 +1,6 @@
 # Removed and rewritten tests (CON-330)
 
-Every test case present at the base commit (`7df3edb4`, origin/main) and absent now, by file and name.
+Every test case present at the base commit (`292b6dd7`, origin/main) and absent now, by file and name.
 Shell case names are as written in the source (`$role` and similar are loop variables).
 A case listed here may have been renamed or rewritten; the feature line says which.
 

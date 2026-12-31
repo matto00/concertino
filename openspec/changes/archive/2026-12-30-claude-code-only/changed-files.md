@@ -217,6 +217,7 @@ Against `origin/main`. The change directory itself is not listed.
 - `test/scripts/watch-smoke.test.sh` — tests updated for Claude Code only
 - `test/settings.test.js` — tests updated for Claude Code only
 - `test/ticket-command.test.js` — tests updated for Claude Code only
+- `test/ticket-provider.test.js` — comment no longer names the removed example
 - `test/tickets-local.test.js` — tests updated for Claude Code only
 - `test/validate.test.js` — tests updated for Claude Code only
 - `test/watch.test.js` — tests updated for Claude Code only
