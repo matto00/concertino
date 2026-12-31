@@ -3,9 +3,9 @@
 // Temporary projects for the queue tests (CON-333). Never a real checkout.
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync, spawnSync } = require('node:child_process');
+const { mkTmpDir } = require('./support/tmp');
 
 const BIN = path.resolve(__dirname, '..', 'bin', 'concertino');
 const HOUR = 60 * 60 * 1000;
@@ -27,7 +27,7 @@ function git(root, args, at) {
 const commit = (root, subject, at) => git(root, ['commit', '-q', '--allow-empty', '-m', subject], at);
 
 function project({ repo = true } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'concertino-queue-')));
+  const root = fs.realpathSync(mkTmpDir('concertino-queue-'));
   if (repo) {
     git(root, ['init', '-q']);
     git(root, ['symbolic-ref', 'HEAD', 'refs/heads/main']);

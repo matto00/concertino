@@ -128,32 +128,7 @@ test('a bad --shard value and an empty part fail', () => {
 // The workflow is read as text: the project has no YAML parser.
 const WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'pr-ci.yml'), 'utf8');
 
-test('pr-ci.yml runs every part for each version, and each required check needs all of its own', () => {
-  const jobs = Object.fromEntries(WORKFLOW.split(/^jobs:\n/m)[1].split(/^ {2}(?=[\w-]+:\n)/m)
-    .filter((block) => /^[\w-]+:\n/.test(block))
-    .map((block) => [block.slice(0, block.indexOf(':')), block.replace(/^\s*#.*\n/gm, '')]));
-  assert.deepEqual(Object.keys(jobs), ['part-16', 'part-22', 'test-16', 'test-22']);
-
-  const shards = [...WORKFLOW.matchAll(/^\s*shard: \[(.*)\]$/gm)];
-  assert.equal(shards.length, 1, 'one matrix, shared by both part jobs');
-  const n = shards[0][1].split(',').length;
-  assert.deepEqual(shards[0][1].split(',').map(Number), Array.from({ length: n }, (_, i) => i + 1));
-  assert.deepEqual([...WORKFLOW.matchAll(/^\s*run: npm test(.*)$/gm)].map((m) => m[1]),
-    [` -- --shard \${{ matrix.shard }}/${n}`]);
-  assert.match(jobs['part-16'], /strategy: &parts[\s\S]*fail-fast: false[\s\S]*shard: \[[\s\S]*steps: &steps/);
-  assert.match(jobs['part-22'], /strategy: \*parts\n[\s\S]*steps: \*steps\n/);
-
-  for (const v of [16, 22]) {
-    assert.match(jobs[`part-${v}`], new RegExp(`NODE_VERSION: ${v}\n`));
-    const check = jobs[`test-${v}`];
-    assert.match(check, new RegExp(`name: test \\(${v}\\)\n`));
-    assert.match(check, new RegExp(`needs: part-${v}\n`));
-    assert.match(check, /if: always\(\)\n/);
-    assert.match(check, new RegExp(`RESULT: \\$\\{\\{ needs\\.part-${v}\\.result \\}\\}\n`));
-    assert.match(check, /\[ "\$RESULT" = success \]/);
-  }
-});
-
+// The workflow's own shape is in test/pr-ci.test.js.
 test('the parts of this repository together are the whole suite', () => {
   const n = Number(WORKFLOW.match(/matrix\.shard \}\}\/(\d+)/)[1]);
   const list = (args) => execFileSync(process.execPath, [RUNNER, '--list', ...args],
@@ -259,14 +234,115 @@ test('processes a passing file leaves behind are stopped and noted', () => {
   assert.equal(alive(Number(read(root, 'pid'))), false);
 });
 
+// CON-368: each file gets a temp folder of its own, removed however it ends.
+// Every fixture makes a folder, notes its path and never removes it.
+const makes = (note) => `dir=$(mktemp -d) && mkdir -p "$dir/deep" && echo "$dir" > ${note}\n`;
+
+// The folders the fixtures noted were under `temp`, and `temp` is empty again.
+function assertNothingLeft(root, temp, notes, out) {
+  for (const note of notes) {
+    const dir = read(root, note).trim();
+    assert.ok(dir.startsWith(temp + path.sep), `${note} made ${dir} outside ${temp}\n${out}`);
+    assert.equal(fs.existsSync(dir), false, `${note}: ${dir} is still there\n${out}`);
+  }
+  assert.deepEqual(fs.readdirSync(temp), [], out);
+}
+
+test('no folder is left by a file that passes, fails, crashes or times out, or by a .test.js file', () => {
+  const root = world({
+    'pass.test.sh': makes('pass'),
+    'fail.test.sh': `${makes('fail')}exit 3\n`,
+    'crash.test.sh': `${makes('crash')}kill -KILL $$\n`,
+    'hang.test.sh': `${makes('hang')}sleep 60\n`,
+    'js.test.js': "const fs = require('node:fs');\nconst os = require('node:os');\nconst path = require('node:path');\n"
+      + "const temp = os.tmpdir();\nfs.writeFileSync('js', fs.mkdtempSync(path.join(temp, 'left-')));\n",
+  });
+  const temp = mkTmpDir('concertino-runner-temp-');
+  const r = cli(root, [], { TMPDIR: temp, TEST_TIMEOUT_SEC: '3' });
+  assert.match(r.out, /2 of 5 files passed, 3 failed, 0 not run/);
+  assertNothingLeft(root, temp, ['pass', 'fail', 'crash', 'hang', 'js'], r.out);
+});
+
+test('a folder left without write permission is removed, and nothing outside the tree is changed', () => {
+  const root = world({
+    'a.test.sh': `${makes('a')}mkdir "$dir/shut" && echo x > "$dir/shut/file" && ln -s "$PWD/outside" "$dir/shut/link"\n`
+      + 'chmod 500 "$dir/shut" "$dir"\n',
+  });
+  const outside = path.join(root, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'kept'), 'kept\n');
+  fs.chmodSync(outside, 0o500);
+  const temp = mkTmpDir('concertino-runner-temp-');
+  try {
+    const r = cli(root, [], { TMPDIR: temp });
+    assert.equal(r.status, 0, r.out + r.err);
+    assertNothingLeft(root, temp, ['a'], r.out);
+    assert.equal(fs.statSync(outside).mode & 0o777, 0o500);
+    assert.equal(read(root, 'outside/kept'), 'kept\n');
+  } finally {
+    fs.chmodSync(outside, 0o700);
+  }
+});
+
+test('a folder that cannot be removed fails its file, is named, and the summary is still printed', () => {
+  const root = world({ 'a.test.sh': 'touch "$TMPDIR/stuck"\n', 'b.test.sh': 'exit 0\n' });
+  const temp = mkTmpDir('concertino-runner-temp-');
+  // A removal that refuses any tree holding a file named `stuck`.
+  const script = `const fs = require('node:fs');
+const path = require('node:path');
+const stuck = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+  .some((e) => e.name === 'stuck' || (e.isDirectory() && stuck(path.join(dir, e.name))));
+require(${JSON.stringify(RUNNER)}).main([], { root: ${JSON.stringify(root)}, leftOut: {}, alone: {},
+  remove: (dir) => { if (stuck(dir)) throw new Error('EBUSY for the test'); fs.rmSync(dir, { recursive: true, force: true }); } });`;
+  const r = spawnSync(process.execPath, ['-e', script],
+    { cwd: root, env: cleanEnv({ TMPDIR: temp }), encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /=== test\/a\.test\.sh: FAILED \(its temp folder .* could not be removed: EBUSY for the test\)/);
+  assert.match(r.stdout, /1 of 2 files passed, 1 failed, 0 not run/);
+  assert.match(r.stdout, /could not remove the run folder .*concertino-test-run-.*: EBUSY for the test/);
+});
+
+// fs.rmSync on Node 16 can return without an error and leave the tree.
+test('a removal that reports nothing and removes nothing is not taken as done', () => {
+  const root = world({ 'a.test.sh': 'exit 0\n' });
+  const temp = mkTmpDir('concertino-runner-temp-');
+  const script = `require(${JSON.stringify(RUNNER)}).main([], { root: ${JSON.stringify(root)}, leftOut: {}, alone: {}, remove: () => {} });`;
+  const r = spawnSync(process.execPath, ['-e', script],
+    { cwd: root, env: cleanEnv({ TMPDIR: temp }), encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAILED \(its temp folder .* could not be removed: it is still there\)/);
+  assert.match(r.stdout, /could not remove the run folder .*: it is still there/);
+});
+
+test('tmux keeps its socket in the file\'s temp folder, unless the path is too long for a socket', () => {
+  const root = world({ 'a.test.sh': 'echo "$TMPDIR" > tmp; echo "${TMUX_TMPDIR:-unset}" > tmux\n' });
+  const short = mkTmpDir('t-');
+  const long = path.join(short, 'x'.repeat(100));
+  fs.mkdirSync(long);
+  const run = (temp) => {
+    const env = cleanEnv({ TMPDIR: temp });
+    delete env.TMUX_TMPDIR;
+    const r = spawnSync(process.execPath, [RUNNER, '--root', root], { cwd: root, env, encoding: 'utf8', timeout: 60000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return [read(root, 'tmp').trim(), read(root, 'tmux').trim()];
+  };
+  // The first only holds where the outer temp folder leaves room for a socket.
+  if (short.length < 55) {
+    const [tmp, tmux] = run(short);
+    assert.equal(tmux, tmp);
+  }
+  assert.equal(run(long)[1], 'unset');
+});
+
 for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
   test(`${signal} stops the jobs, their EXIT traps run, nothing new starts`, async () => {
     const root = world({
-      'a.test.sh': "trap 'sleep 0.3; echo ran > trapped' EXIT\necho $$ > pid\ntouch ready\nsleep 60\n",
+      'a.test.sh': `trap 'sleep 0.3; echo ran > trapped' EXIT\necho $$ > pid\n${makes('made')}touch ready\nsleep 60\n`,
       'b.test.sh': 'touch ran-b\n',
     });
+    const temp = mkTmpDir('concertino-runner-temp-');
     const child = spawn(process.execPath, [RUNNER, '--root', root],
-      { cwd: root, env: cleanEnv({ TEST_JOBS: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: root, env: cleanEnv({ TEST_JOBS: '1', TMPDIR: temp }), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
@@ -280,5 +356,6 @@ for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 12
     assert.equal(exists(root, 'ran-b'), false);
     assert.match(out, new RegExp(`stopped: the runner got ${signal}`));
     assert.match(out, /NOT RUN test\/b\.test\.sh/);
+    assertNothingLeft(root, temp, ['made'], out);
   });
 }
