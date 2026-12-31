@@ -86,6 +86,11 @@ branch_of() { printf 'feature/work/%s' "$1"; }
 # emit <id> <json body without braces>: one raw event line
 emit() { mkdir -p "$RUNS/$1"; printf '{"t":%s,%s}\n' "$(now_ms)" "$2" >> "$RUNS/$1/events.jsonl"; }
 
+# owner <id> <option> [head]: the owner's verified form answer (CON-339), about
+# the run's worktree HEAD unless told otherwise. HOME is a scratch directory.
+OWNER_ANSWER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../support" && pwd)/verified-answer.js"
+owner() { node "$OWNER_ANSWER" "$MAIN" "$1" "$2" "$2,halt" "${3:-}"; }
+
 # verdict <id> <role> <gate or ""> <verdict> <head> <report>
 verdict() {
   local gate=""

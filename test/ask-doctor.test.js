@@ -48,6 +48,21 @@ test('doctor passes with the plugin installed and enabled', () => {
   assert.doesNotMatch(r.out, /another .* hook on AskUserQuestion/);
 });
 
+test('doctor verifies a sample answer, and warns on an unchecked Claude Code version (CON-339)', () => {
+  const { sampleStatus, versionWarning } = require('../lib/cli/ask-doctor');
+  assert.strictEqual(sampleStatus({}), 'owner');
+  assert.strictEqual(sampleStatus({ afkTimeoutMs: 1 }), 'mismatch');
+  for (const version of ['2.1.355 (Claude Code)', '2.1.358']) assert.strictEqual(versionWarning(version), null, version);
+  for (const version of ['2.1.354', '2.1.359', '2.2.356', '3.0.0', '', 'nonsense']) {
+    assert.match(versionWarning(version), /not checked with this version .*concertino verify/, version);
+  }
+  // The stub is 0.0.0: a warning, never a failure.
+  const r = doctor(config());
+  assert.strictEqual(r.status, 0, r.out);
+  assert.match(r.section, /the sample record verifies/);
+  assert.match(r.section, /not checked with this version of Claude Code \(0\.0\.0\)/);
+});
+
 test('doctor fails when the plugin is missing or disabled', () => {
   failed(doctor(mkTmpDir('con335-empty-')));
   failed(doctor(config({ enabled: false })));

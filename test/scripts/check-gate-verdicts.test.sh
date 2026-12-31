@@ -301,6 +301,9 @@ echo "script: owner overrides"
 fresh_run start
 gv_verdict "$REPO" "$TICKET" skeptic design REFUTE "$HEAD"
 gv_answer "$REPO" "$TICKET" proceed-to-execution
+run_gv
+has "O0 an answer line in the log clears nothing" "$ERR" "gate=design verdict: REFUTE"
+gv_verified "$REPO" "$TICKET" proceed-to-execution
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
 run_gv
@@ -317,13 +320,13 @@ has "O2.1 names the design gate" "$ERR" "gate=design verdict: REFUTE"
 fresh_run start
 gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_answer "$REPO" "$TICKET" proceed-to-delivery
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
 run_gv
 check "O3 proceed-to-delivery with no final verdict clears nothing: exit 1" "$RC" "1"
 has "O3.1 names the final gate" "$ERR" "gate=final verdict: MISSING"
 
 fresh_run start
-gv_answer "$REPO" "$TICKET" proceed-to-execution
+gv_verified "$REPO" "$TICKET" proceed-to-execution
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
 run_gv
@@ -334,7 +337,7 @@ fresh_run start
 gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer "$REPO" "$TICKET" proceed-to-execution
+gv_verified "$REPO" "$TICKET" proceed-to-execution
 run_gv
 check "O5 the design answer does not clear the final gate: exit 1" "$RC" "1"
 has "O5.1 names the final gate" "$ERR" "gate=final verdict: REFUTE"
@@ -343,14 +346,18 @@ fresh_run start
 gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
 gv_verdict "$REPO" "$TICKET" evaluator "" FAIL "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
-gv_answer "$REPO" "$TICKET" proceed-to-delivery
-gv_answer "$REPO" "$TICKET" proceed-to-execution
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
+gv_verified "$REPO" "$TICKET" proceed-to-execution
 run_gv
-check "O6 the evaluator has no override: exit 1" "$RC" "1"
+check "O6 the other gates' answers do not clear the evaluator: exit 1" "$RC" "1"
 has "O6.1 names the evaluator" "$ERR" "evaluator gate not passed (latest role=evaluator verdict: FAIL)"
+gv_verified "$REPO" "$TICKET" proceed-past-evaluation
+run_gv
+check "O6.2 proceed-past-evaluation clears it: exit 0" "$RC" "0"
+has "O6.3 reported as an owner override" "$ERR" "evaluator gate cleared by owner override"
 
 fresh_run start
-gv_answer "$REPO" "$TICKET" proceed-to-delivery
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
 gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
@@ -361,11 +368,16 @@ fresh_run start
 gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
 gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
 gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD" none
-gv_answer "$REPO" "$TICKET" proceed-to-delivery
+gv_verified "$REPO" "$TICKET" proceed-to-delivery
 run_gv
 check "O8 a final CONFIRM with no report can be overridden: exit 0" "$RC" "0"
 has "O8.1 reported as an owner override" "$ERR" "cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: CONFIRM)"
-has "O8.2 says the content check was not made" "$ERR" "content check not performed"
+echo changed > "$WT/src/a.txt"
+git -C "$WT" -c user.email=t@t.test -c user.name=t commit -q -am "after the answer"
+gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$(git -C "$WT" rev-parse HEAD)"
+run_gv
+check "O8.2 code added after the answer is not covered by it: exit 4" "$RC" "4"
+has "O8.3 the final gate is stale" "$ERR" "STALE skeptic reviewed=${HEAD}"
 
 echo "script: the code being shipped"
 # stale_case: a run reviewed at the worktree's HEAD, then one more commit that
@@ -505,76 +517,20 @@ check "A4 an inherited GIT_DIR does not change the answer" "$RC" "0"
 # ---------------------------------------------------------------------------
 # The callers, beyond the cases above.
 # ---------------------------------------------------------------------------
-# A multi-part escalation records its answers in sub_answers, not answer.
-echo "script: owner overrides in a multi-part answer"
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["merge-now","proceed-to-delivery"]'
-run_gv
-check "O9 proceed-to-delivery among the sub answers clears the final gate: exit 0" "$RC" "0"
-has "O9.1 reported as an owner override" "$ERR" "cleared by owner override (proceed-to-delivery answered after the latest role=skeptic verdict: REFUTE)"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-execution","other"]'
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
-run_gv
-check "O10 proceed-to-execution among the sub answers clears the design gate: exit 0" "$RC" "0"
-has "O10.1 reported as an owner override" "$ERR" "skeptic design gate cleared by owner override"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-delivery (owner, 2026-12-01)","x proceed-to-delivery"]'
-run_gv
-check "O11 a sub answer that only starts with, or contains, the token clears nothing: exit 1" "$RC" "1"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-execution"]'
-run_gv
-check "O12 the design token among the sub answers does not clear the final gate: exit 1" "$RC" "1"
-
-fresh_run start
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-delivery"]'
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-run_gv
-check "O13 sub answers from before the verdict clear nothing: exit 1" "$RC" "1"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-delivery"]' array
-run_gv
-check "O14 sub answers stored as a real array count too: exit 0" "$RC" "0"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" 'proceed-to-delivery, not json'
-gv_answer_sub "$REPO" "$TICKET" '{"0":"proceed-to-delivery"}'
-gv_answer_sub "$REPO" "$TICKET" '[null,7,["proceed-to-delivery"]]'
-run_gv
-check "O15 sub answers that are not a list of strings clear nothing: exit 1" "$RC" "1"
-has "O15.1 and the refusal names the final gate" "$ERR" "gate=final verdict: REFUTE"
-
-fresh_run start
-gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-gv_verdict "$REPO" "$TICKET" evaluator "" FAIL "$HEAD"
-gv_verdict "$REPO" "$TICKET" skeptic final CONFIRM "$HEAD"
-gv_answer_sub "$REPO" "$TICKET" '["proceed-to-delivery","proceed-to-execution"]'
-run_gv
-check "O16 the evaluator has no override in a multi-part answer either: exit 1" "$RC" "1"
+# A multi-part escalation records its answers in sub_answers, not answer. No
+# answer line clears anything (CON-339); test/answer-gates.test.js has the
+# verified multi-part answers and the order of raise and verdict (CON-216).
+echo "script: a multi-part answer line in the log"
+for how in string array; do
+  fresh_run start
+  gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
+  gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
+  gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
+  gv_answer_sub "$REPO" "$TICKET" '["merge-now","proceed-to-delivery"]' "$how"
+  run_gv
+  check "O9 [$how] a sub answer line with the gate's option clears nothing: exit 1" "$RC" "1"
+  has "O9.1 [$how] the refusal says how to clear it" "$ERR" "concertino ask"
+done
 
 echo "callers: check-pr-mergeable.sh finds the run by its branch"
 fresh_run none
@@ -698,91 +654,11 @@ READERS="$(cd "$SCRIPTS_DIR" && grep -rlE "kind *===? *[\"']verdict[\"']" . | so
 check "T2 only lib/gate-verdicts.cjs reads verdict events to judge a gate" "$READERS" "./lib/gate-verdicts.cjs "
 if grep -q 'stale_check' "$SCRIPTS_DIR/check-merge-readiness.sh"; then bad "T3 readiness holds no copy of the stale comparison" "stale_check found"; else ok "T3 readiness holds no copy of the stale comparison"; fi
 
-# CON-216: an answer to an escalation raised BEFORE a verdict cannot clear it.
-gv_raise() { # <id>
-  GV_SEQ=$((GV_SEQ + 1))
-  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --argjson n "$GV_SEQ" \
-    '{t:(10+$n),kind:"escalation.raised",ticket:$t,role:"orchestrator",escalation_id:$i,question:"q",options:"a,b"}')"
-}
-gv_answer_id() { # <id> <answer>
-  GV_SEQ=$((GV_SEQ + 1))
-  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --arg a "$2" --argjson n "$GV_SEQ" \
-    '{t:(10+$n),kind:"escalation.answered",ticket:$t,role:"orchestrator",escalation_id:$i,answer:$a}')"
-}
-gv_answer_sub_id() { # <id> <json array>
-  GV_SEQ=$((GV_SEQ + 1))
-  gv_append "$REPO" "$TICKET" "$(jq -nc --arg t "$TICKET" --arg i "$1" --arg a "$2" --argjson n "$GV_SEQ" \
-    '{t:(10+$n),kind:"escalation.answered",ticket:$t,role:"orchestrator",escalation_id:$i,sub_answers:$a}')"
-}
-two_good_gates() {
-  gv_verdict "$REPO" "$TICKET" skeptic design CONFIRM "$HEAD"
-  gv_verdict "$REPO" "$TICKET" evaluator "" PASS "$HEAD"
-}
-
-echo "script: an answer by id counts only for a raise made after the verdict (CON-216)"
-fresh_run start
-two_good_gates
-gv_raise OLD1
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_id OLD1 proceed-to-delivery
-run_gv
-check "G1 an answer to an escalation raised before the verdict clears nothing: exit 1" "$RC" "1"
-has "G1.1 names the final gate" "$ERR" "gate=final verdict: REFUTE"
-
-fresh_run start
-two_good_gates
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_raise NEW1
-gv_answer_id NEW1 proceed-to-delivery
-run_gv
-check "G2 an answer to an escalation raised after the verdict clears the gate: exit 0" "$RC" "0"
-has "G2.1 reported as an owner override" "$ERR" "cleared by owner override"
-
-fresh_run start
-two_good_gates
-gv_raise OLD2
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_sub_id OLD2 '["proceed-to-delivery","x"]'
-run_gv
-check "G3 a multi-part answer to an older escalation clears nothing: exit 1" "$RC" "1"
-
-fresh_run start
-two_good_gates
-gv_raise NEW2
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_raise NEW3
-gv_answer_sub_id NEW3 '["proceed-to-delivery","x"]'
-run_gv
-check "G4 a multi-part answer to a newer escalation clears the gate: exit 0" "$RC" "0"
-
-fresh_run start
-two_good_gates
-gv_raise OLD3
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer "$REPO" "$TICKET" proceed-to-delivery
-run_gv
-check "G5 an answer without an id counts as before: exit 0" "$RC" "0"
-
-fresh_run start
-two_good_gates
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_id LATE1 proceed-to-delivery
-gv_raise LATE1
-run_gv
-check "G7 a raise that comes after its own answer does not count: exit 1" "$RC" "1"
-
-fresh_run start
-two_good_gates
-gv_verdict "$REPO" "$TICKET" skeptic final REFUTE "$HEAD"
-gv_answer_id GHOST proceed-to-delivery
-run_gv
-check "G6 an answer whose id no raise carries clears nothing: exit 1" "$RC" "1"
-
 echo "text: the limits and the reviewers' duty are written down"
 README="$ROOT/core/scripts/README.md"
 has "D1 the README says a commit made with -n cannot be detected" "$(cat "$README")" "Commits made with \`-n\` (\`--no-verify\`) cannot be detected"
 has "D2 the README says what covers the gap" "$(cat "$README")" "run the gates themselves on the shipped"
-has "D3 the README says the evaluator has no override" "$(cat "$README")" "the evaluator gate has no override"
+has "D3 the README says what clears a refused gate" "$(cat "$README")" "cleared only by the owner's verified form answer"
 has "D4 the README says the design verdict is not compared with the code" "$(cat "$README")" "the design verdict is not compared"
 for r in skeptic evaluator; do
   has "D5 $r role: the report and the verdict are part of the job" "$(cat "$ROOT/core/roles/$r.md")" "The report file and the verdict event are part of the job"
@@ -798,9 +674,9 @@ has "D17 orchestrator: after both skeptics REFUTE the evaluator must PASS before
    must \`PASS\` the fixed code (CON-185), and only then re-run **both** skeptics"
 has "D18 orchestrator: the extra evaluator run after a final REFUTE does not use up a cycle on PASS" "$ORCH" "does not use
   up \`EXECUTION_CYCLES\` when it passes"
-has "D19 orchestrator: the guardrail names the owner's recorded answer" "$ORCH" "cleared by the owner's recorded answer"
+has "D19 orchestrator: the guardrail names the owner's verified answer" "$ORCH" "cleared by the owner's verified form answer"
 has "D20 orchestrator: step 0a uses the recorded base, not placeholders" "$ORCH" 'BASE="$REVIEW_BASE_REMOTE/$REVIEW_BASE_BRANCH"'
-has "D21 README: a multi-part answer counts by its exact elements" "$(cat "$README")" "exactly one element of"
+has "D21 README: an answer among several counts for its own question" "$(cat "$README")" "several questions counts for its own question only"
 lacks "D12 orchestrator: the old no-evaluator-re-check text is gone" "$ORCH" "no evaluator re-check needed"
 has "D13 orchestrator: the assertion runs before the squash" "$ORCH" "check-gate-verdicts.sh \"\$WORKTREE_PATH\" \"\$TICKET_ID\" \"<change-dir-root>\""
 has "D14 orchestrator: a gate run again after the archive uses the archived directory" "$ORCH" "reviewer the **archived** change directory"

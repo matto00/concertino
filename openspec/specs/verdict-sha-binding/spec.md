@@ -121,18 +121,6 @@ The check SHALL verify that the local head it compares is the same commit the pu
 - **WHEN** they differ, or the pull request's head cannot be read
 - **THEN** the check refuses rather than verifying a state that is not the one being merged
 
-### Requirement: An owner override waives only the skeptic content check
-
-An owner override of a budget-exhausted final gate SHALL waive the skeptic content check only, and SHALL never waive the evaluator content check.
-
-#### Scenario: Override run, evaluator content moved
-- **WHEN** the skeptic gate is cleared by an owner override and source content has moved since the evaluator's PASS
-- **THEN** the check still refuses on the evaluator leg
-
-#### Scenario: Override run, skeptic leg
-- **WHEN** the skeptic gate is cleared by an owner override
-- **THEN** the skeptic content check is skipped and reported as not performed
-
 ### Requirement: Spec material under the planning root is reviewed source
 
 The check SHALL report a verdict as stale when a change spec delta differs from the reviewed one, or a binding spec differs from what archiving the reviewed delta over the current base produces. Moving a reviewed delta into the dated archive folder, whatever the date, SHALL NOT be a difference. Spec changes that only the base branch made SHALL NOT be a difference. For a project whose spec provider's archive step does not update binding specs, a binding spec left unchanged by the archive SHALL NOT be a difference. The comparison SHALL NOT depend on a spec tool being installed, and a case it cannot decide SHALL be stale.
@@ -164,3 +152,19 @@ The check SHALL report a verdict as stale when a change spec delta differs from 
 #### Scenario: A project without a spec tool archives by moving the change
 - **WHEN** a `none`-provider project moves a reviewed change, with its spec notes, into its undated archive folder under the planning root
 - **THEN** the check passes
+
+### Requirement: An owner override keeps the content checks
+
+An owner override of a refused evaluator or final gate SHALL waive no content check. The branch's content at HEAD SHALL be compared with both the commit the answered question was about and the commit the refusing review read, and any difference SHALL be reported `STALE`. An override of one gate SHALL never waive another gate's content check.
+
+#### Scenario: Override run, evaluator content moved
+- **WHEN** the final gate is cleared by an owner override and source content has moved since the evaluator's PASS
+- **THEN** the check still refuses on the evaluator leg
+
+#### Scenario: Override run, skeptic leg
+- **WHEN** the final gate is cleared by an owner override and source content has moved since the answered commit
+- **THEN** the check exits 4 on the skeptic leg
+
+#### Scenario: Override run, unchanged code
+- **WHEN** the final gate is cleared by an owner override and nothing but planning material moved
+- **THEN** the check passes and reports the override

@@ -98,7 +98,9 @@ is far cheaper than discovering it in an execution cycle.
        `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`, never on the
        orchestrator's claim. One with `answer_source=driver` is the driver
        session's ruling, not the owner's: it settles no change request, and you
-       name it as a driver ruling wherever you mention it.
+       name it as a driver ruling wherever you mention it. A log line does not
+       say the owner answered: for that, run `concertino verify <escalation_id>`
+       (exit 0 only).
 
      Any `UNRESOLVED` entry means `REFUTE`.
    - `### Criterion drift`: compare the criterion now stated with the one the

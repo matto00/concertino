@@ -149,13 +149,12 @@ test('an escalation with sub-questions is recorded only when all are asked and a
 });
 
 test('a repeat firing adds no second event; a second form adds one', () => {
-  const { root, id, input } = open();
+  const { root, input } = open();
   const { post } = F.payloads(input, ['Stop']);
   F.fire(post);
   assert.match(F.fire(post), /already recorded/);
   assert.strictEqual(F.records(root, 'CON-1').length, 1);
-  // The question stays open, so it can be asked again.
-  F.answer(F.ask(root, id), ['Ship it'], { toolUseId: 'toolu_2' });
+  F.answer(input, ['Ship it'], { toolUseId: 'toolu_2' });
   assert.strictEqual(F.records(root, 'CON-1').length, 2);
 });
 

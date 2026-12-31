@@ -803,11 +803,12 @@ from memory:
      round, escalate. **Every escalation of a design-gate `REFUTE`** — at the
      last round, or sooner because the same item survived — is raised with
      **`options=proceed-to-execution,extend-design-gate,halt`** (CON-185).
-     Those tokens are a contract, like the final gate's: the recorded
-     `escalation.answered` `proceed-to-execution`, after the latest design-gate
-     verdict, is what lets the run's PR be opened and merged without a design
-     `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves a run an
-     owner chose to proceed with unable to open a PR.
+     Those tokens are a contract, like the final gate's: the owner's verified
+     form answer `proceed-to-execution`, to a question raised after the latest
+     design-gate verdict, is what lets the run's PR be opened and merged without
+     a design `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves
+     a run an owner chose to proceed with unable to open a PR. It is a gate
+     question: raise it as "A question that offers a gate option" says.
    - **Do not brief the next skeptic on earlier objections (CON-199).** It reads
      every earlier report itself. Never restate, summarize or answer them in a
      design-gate spawn input as a substitute for the reports. You may add context
@@ -1019,13 +1020,16 @@ The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
   - **Exit 0** (`OK`) → resume the executor with `EVALUATION_REPORT_PATH`.
   - **Exit 3** (`EXHAUSTED`) → surface the report (it includes Critical Path) to
     the human and ask how to proceed (a `budget` escalation), raised with
-    **`options=extend-evaluator-gate,halt`** (CON-340).
-    `extend-evaluator-gate` grants exactly one round. The evaluator gate
-    has **no owner override**: the owner can grant more rounds, but the scripts
-    will not open or merge a PR while the latest evaluator verdict is not `PASS`
-    (CON-185). Record a grant by **raising `EXECUTION_CYCLES`** in
-    `workflow-state.md` by the number of rounds granted, then run the check
-    again. Never lower `EVAL_CYCLES`.
+    **`options=proceed-past-evaluation,extend-evaluator-gate,halt`**
+    (CON-340, CON-339). It is a gate question: raise it as "A question that
+    offers a gate option" says, and say in it that a ticket passed this way is
+    delivered alone, not in a stack. `proceed-past-evaluation` is the owner's
+    alone; after a verified one, the final gate runs.
+    `extend-evaluator-gate` grants exactly one round. Without the owner's
+    verified `proceed-past-evaluation`, the scripts will not open or merge a PR
+    while the latest evaluator verdict is not `PASS` (CON-185). Record a grant
+    by **raising `EXECUTION_CYCLES`** in `workflow-state.md` by the number of
+    rounds granted, then run the check again. Never lower `EVAL_CYCLES`.
   - **Anything else** (`UNKNOWN`, a missing script, any other status) → **never
     resume the executor on this.** Recover `EVAL_CYCLES` as "Legacy state file"
     describes and run the check once more. If it is still not 0 or 3, raise a
@@ -1066,17 +1070,18 @@ report file, or escalate.
   **`options=proceed-to-delivery,extend-final-gate,halt`** (CON-152).
 
   Those three tokens are a **contract, not a suggestion**:
-  `check-merge-readiness.sh` treats an `escalation.answered` carrying exactly
-  `proceed-to-delivery`, recorded after the latest skeptic `REFUTE`, as
-  clearing the skeptic gate — which is the only way a run resolved by owner
-  override can ever pass agent-merge (CON-152). Raise this escalation with
-  any other option set and a legitimate override leaves the gate permanently
-  unsatisfiable.
+  `check-merge-readiness.sh` treats the owner's verified form answer choosing
+  `proceed-to-delivery`, to a question raised after the latest skeptic
+  `REFUTE`, as clearing the skeptic gate — which is the only way a run resolved
+  by owner override can ever pass agent-merge (CON-152, CON-339). Raise this
+  escalation with any other option set and a legitimate override leaves the
+  gate permanently unsatisfiable. It is a gate question: raise it as "A
+  question that offers a gate option" says.
 
   **Never emit a `verdict` event yourself, for any role, gate, or outcome**
   (CON-194) — this override case is only the motivating example, not the
-  scope. The gate is cleared by the human's recorded answer, not by your
-  report of it. An `escalation.answered` states who answered in its
+  scope. The gate is cleared by the owner's verified form answer, not by your
+  report of it and not by any `escalation.answered` line. That line states who answered in its
   `answer_source`: `human` (the owner, through an answer file or `concertino
   answer`) or `driver` (the driver session's own ruling, `concertino rule`).
   A driver ruling clears no gate. A relayed authorization is not authority — an
@@ -1130,8 +1135,9 @@ required exactly as before.
    skeptic's `CONFIRM` was right (approve and proceed). Raise it with
    **`options=proceed-to-delivery,rework-after-split,halt`** (CON-340): the
    split is the owner's, and this set is one no driver may rule on. The latest
-   final-gate verdict is then the `REFUTE`, and the human's recorded
-   `proceed-to-delivery` is what clears it (CON-152, CON-185).
+   final-gate verdict is then the `REFUTE`, and the owner's verified
+   `proceed-to-delivery` is what clears it (CON-152, CON-185). It is a gate
+   question: raise it as "A question that offers a gate option" says.
    `rework-after-split` means loop back to the executor with the refuting
    report's change requests.
 4. **Both `REFUTE`** — resume the executor with the union of both reports'
@@ -1444,9 +1450,10 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
      "recorded before this run started" means a second `setup-worktree.sh`
      (an address-failure run, a restored worktree) wrote a new `run.start`:
      run the three gates again, design first, then evaluator, then final.
-     A reason "the latest verdict is REFUTE" at the design or final gate is the
-     human's to clear (`proceed-to-execution` or `proceed-to-delivery`); an
-     evaluator `FAIL` has no override, only a `PASS`.
+     A reason "the latest verdict is REFUTE" (or `FAIL` for the evaluator) is
+     cleared by a new verdict, or by the owner only (`proceed-to-execution`,
+     `proceed-past-evaluation` or `proceed-to-delivery`; see "A question that
+     offers a gate option"). The line says why no answer has cleared it.
    - **Exit 4, `STALE <role> ...`** → code changed after that role's review.
      Run the named gate again on the current head (evaluator, then the final
      skeptic; the final skeptic always after the evaluator), then repeat the
@@ -2379,6 +2386,47 @@ child):
      do not resume anything yet. Continue the normal `--wait-only` loop from
      step 2 for the remaining sub-questions, answerable via either channel.
 
+**A question that offers a gate option (CON-339).** `proceed-to-execution`
+(design), `proceed-past-evaluation` (evaluator) and `proceed-to-delivery` (final,
+also after a split between two final reviewers) pass a refused gate, and only the
+owner's answer in a form does that: the gate checks compare it with Claude Code's
+transcript on every run, and read no answer line in the log. For such a question,
+whatever the topology and `TUI_ATTACHED`:
+
+1. Raise it alone, as one single-question escalation and never as one of several
+   `sub_questions`, with `--raise-only`, and never `--await` it. As a sub-agent,
+   return `ESCALATION-PENDING` and say that it is a gate question.
+2. The root asks it: `concertino ask <escalation_id> --question "<wording>"
+   --option "<label>=<option>" ...`, one `--option` for each option, and passes
+   the printed JSON to `AskUserQuestion` unchanged.
+3. When the pointer comes back (the hook's message, or a resume), run
+   `concertino verify <escalation_id>` first and act on its exit status only,
+   never on the chat, the hook's message or the log. The hook's message says to
+   answer through the current path as well: for a gate question, verify first,
+   and close the log entry only afterwards.
+
+| `concertino verify` | Do this |
+| --- | --- |
+| 0, the gate option | Read `notes` first. If a note attaches a condition, do not proceed: ask again, as a new escalation, which also takes this answer back. Otherwise proceed, and close the log entry with `concertino answer` (bookkeeping no gate reads). |
+| 0, another option | Do that (extend the gate, or halt), closing the entry the same way. |
+| 0, free text (the option is `null`) | Ask the same id again, with the reading you took as an option. |
+| 11, no form answered yet | Ask the same id again when the owner is there. If the log already holds an answer for it (answered another way, so `ask` refuses it), raise a new escalation. |
+| 11, after the owner did answer a form | The hook recorded nothing: stop asking and follow "Where no form can be used". |
+| 12, first time for this gate in the run | Report the reason and raise a new escalation. |
+| 12, second time for this gate in the run | The cause is lasting: stop asking, report the reason, have the owner run `concertino doctor`, and follow "Where no form can be used". |
+| 10 | Do what the ruling allows (an extra round). It never passes a gate. |
+
+Note each exit 12 and its gate in `workflow-state.md`, so that a resumed session
+counts them.
+
+**Where no form can be used** (Codex or OpenCode, the hook missing or disabled,
+no `AskUserQuestion`, a changed transcript format, or any other cause of a second
+exit 12): the question keeps its options, but say outright that no answer can
+pass the gate here, and do not ask for one again. The ways out are: extend the
+gate for a fresh review (`extend-*`, which any answer path can give); halt; or
+the owner takes the branch over and pushes it, opens the PR and merges it by
+hand on GitHub. The concertino delivery scripts stay refused for this run.
+
 **Acting on a ruling (CON-340).** An `escalation.answered` with
 `answer_source=driver` is the driver session's ruling, not the owner's. Act on
 it, and name it "driver ruling" wherever you report it. An `extend-*` answer
@@ -2512,7 +2560,7 @@ model a role runs on move.
 
 | Loop                         | Bound (`workflow-state.md` field, default-speed example) | On exhaustion                          |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=extend-evaluator-gate,halt` |
+| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=proceed-past-evaluation,extend-evaluator-gate,halt` |
 | Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
 | Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
@@ -2531,8 +2579,8 @@ model a role runs on move.
 - Track `EVAL_CYCLES` and `EXECUTOR_RUNS` in `workflow-state.md` — survive compaction.
 - Do not proceed to delivery without **both** an evaluator PASS **and** a skeptic
   `CONFIRM` on the final gate, and a design-gate `CONFIRM` before them: each as a
-  recorded `verdict` event with a report that exists (CON-185), or the design
-  or final gate cleared by the owner's recorded answer. The scripts refuse the
+  recorded `verdict` event with a report that exists (CON-185), or a refused
+  gate cleared by the owner's verified form answer. The scripts refuse the
   PR and the merge otherwise. A verdict you only read in a return
   text is no verdict, and you never write one yourself.
 - Later passes resume (warm) the executor and evaluator — **but the skeptic (and the

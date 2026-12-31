@@ -30,6 +30,13 @@ lacks(){ assert_lacks "$@"; }
 
 echo "check-merge-readiness.sh (CON-24 agent-merge-role + CI-wait/BEHIND-reconcile hotfix + CON-166 verdict-SHA binding)"
 
+# The owner's verified form answer (CON-339), in a temporary Claude Code folder.
+CLAUDE_CONFIG_DIR="$(mktemp -d)"
+export CLAUDE_CONFIG_DIR
+owner_delivers() { # <repo> <ticket> <head the question was about>
+  node "$ROOT/test/support/verified-answer.js" "$1" "$2" proceed-to-delivery proceed-to-delivery,halt "$3"
+}
+
 # Keep every test that doesn't specifically exercise polling instant: a
 # zero timeout still runs one query (elapsed(0) >= timeout(0) is checked
 # AFTER that query), so a still-pending/still-UNKNOWN state fails on the
@@ -284,6 +291,7 @@ deployed_script_dir() {
   # CON-185: the gate verdict check and what it runs (the full list).
   cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
   cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh" "$dir/scripts/concertino/check-gate-verdicts.sh"
   printf '%s' "$dir"
 }
@@ -510,8 +518,16 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-20 "$(eval_pass "$HS")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE","head_sha":"'"$HS"'"}' \
   '{"t":3,"kind":"escalation.answered","answer":"proceed-to-delivery"}'
+GH_MOCK_DIR="$(mktemp -d)"
+printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
+merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
+export GH_MOCK_DIR
+run_check "$REPO" branch-20 TEST-20
+has "20.0 an answer line in the log clears nothing" "skeptic gate not confirmed" "$ERR"
+owner_delivers "$REPO" TEST-20 "$HS"
+rm -rf "$GH_MOCK_DIR" "$ERR"
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
@@ -527,9 +543,10 @@ rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 # replaying an old escalation.
 REPO="$(new_repo)"
 HS="$(head_sha_of "$REPO")"
-write_events "$REPO" TEST-21 "$(eval_pass "$HS")" \
-  '{"t":2,"kind":"escalation.answered","answer":"proceed-to-delivery"}' \
-  '{"t":3,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}'
+write_events "$REPO" TEST-21 "$(eval_pass "$HS")"
+owner_delivers "$REPO" TEST-21 "$HS"
+printf '%s\n' '{"t":3,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
+  >> "$REPO/.concertino/runs/TEST-21/events.jsonl"
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$HS" main > "$GH_MOCK_DIR/merge.json"
@@ -885,8 +902,8 @@ check "166.6.1 local HEAD != PR headRefOid exits 1, not the exit-4 STALE outcome
 has "166.6.2 names the divergence" "does not match the pull request's head" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
-# --- 166.7: a CON-152 owner override waives the skeptic content leg only,
-# never the evaluator leg (design.md Decision 6) ---------------------------
+# --- 166.7: an owner override waives no content leg (CON-339): the code is
+# compared with the answered commit and with each verdict -------------------
 REPO="$(new_repo)"
 A_SHA="$(head_sha_of "$REPO")"
 echo "late fix" > "$REPO/late.txt"
@@ -894,8 +911,8 @@ git -C "$REPO" -c user.email=t@t.test -c user.name=t add late.txt
 git -C "$REPO" -c user.email=t@t.test -c user.name=t commit -q -m "late fix after review"
 B_SHA="$(head_sha_of "$REPO")"
 write_events "$REPO" TEST-166-7 "$(eval_pass "$A_SHA")" \
-  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE"}' \
-  '{"t":3,"kind":"escalation.answered","answer":"proceed-to-delivery"}'
+  '{"t":2,"kind":"verdict","role":"skeptic","gate":"final","verdict":"REFUTE","head_sha":"'"$A_SHA"'"}'
+owner_delivers "$REPO" TEST-166-7 "$A_SHA"
 GH_MOCK_DIR="$(mktemp -d)"
 printf '%s' "$ALL_PASS_ROLLUP" > "$GH_MOCK_DIR/rollup.json"
 merge_json MERGEABLE CLEAN null "$B_SHA" main > "$GH_MOCK_DIR/merge.json"
@@ -903,7 +920,7 @@ export GH_MOCK_DIR
 run_check "$REPO" branch-166-7 TEST-166-7
 check "166.7.1 override run still refuses on the evaluator content leg (exit 4)" "$RC" "4"
 has "166.7.2 evaluator STALE line still fires" "STALE evaluator reviewed=${A_SHA} head=${B_SHA} changed=late.txt" "$ERR"
-has "166.7.3 skeptic content check reported as not performed" "skeptic content check not performed" "$ERR"
+has "166.7.3 the overridden final gate is stale too" "STALE skeptic reviewed=${A_SHA} head=${B_SHA} changed=late.txt" "$ERR"
 rm -rf "$REPO" "$GH_MOCK_DIR" "$ERR"
 
 # --- 166.8: base-derived paths the branch never touched must PASS; a base

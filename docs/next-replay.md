@@ -12,6 +12,7 @@ These runs were logged before CON-361, so the replay infers:
 - code is taken to have changed since a verdict exactly when an executor ran after it.
 - a verdict that names a report is taken to have one.
 - an answer choosing an extension is taken to have granted one round.
+- an answer by a person that chose the option passing a refused review is taken to be the owner's verified form answer (old logs have no transcript to check).
 - the tree is taken to be clean, with code committed once an executor has run.
 - the limits are taken to be 3 evaluator and 2 final refusals (the default speed).
 

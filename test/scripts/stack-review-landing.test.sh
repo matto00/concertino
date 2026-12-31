@@ -150,7 +150,7 @@ not_opened() { # <label>
 built_world; own_final REFUTE; not_opened "W1 a REFUTE between build and open"
 stack rebuild STACK-1
 check "W1.1 rebuild refuses it too: it is on the built code" "$RC" "1"
-emit CON-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+owner CON-1 proceed-to-delivery
 stack open STACK-1
 check "W2 cleared by the owner, it opens" "$RC" "0"
 ready STACK-1

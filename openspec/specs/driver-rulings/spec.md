@@ -69,3 +69,15 @@ A driver ruling SHALL NOT clear any gate, SHALL NOT be recorded or reported as a
 #### Scenario: Hand-written ruling on a refused gate
 - **WHEN** the log holds `escalation.answered answer=proceed-to-delivery answer_source=driver` after a refusing final verdict
 - **THEN** the gate check still fails
+
+### Requirement: The evaluator budget question carries a gate option
+
+The evaluator budget escalation SHALL offer `proceed-past-evaluation,extend-evaluator-gate,halt`. The driver SHALL be able to choose only `extend-evaluator-gate` of these.
+
+#### Scenario: Driver tries to pass the evaluator
+- **WHEN** the driver rules `proceed-past-evaluation`
+- **THEN** the command refuses and says the owner must decide
+
+#### Scenario: Extra evaluator round
+- **WHEN** the driver rules `extend-evaluator-gate` on the run's first such escalation
+- **THEN** the ruling is recorded

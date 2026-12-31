@@ -344,7 +344,7 @@ two_offered; refuse_stack STACK-1 final CONFIRM "$RUNS/STACK-1/review/gone.md"; 
 has "N5 a CONFIRM without a report is called that" "final gate: CONFIRM without a valid report" "$(md_of STACK-2)"
 done_world
 two_offered; refuse_stack STACK-1 final REFUTE
-emit STACK-1 '"kind":"escalation.answered","answer":"proceed-to-delivery"'
+owner STACK-1 proceed-to-delivery
 again STACK-1
 lacks "N6 control: cleared by the owner, not shown" "Refused in an earlier stack" "$(md_of STACK-2)"
 done_world

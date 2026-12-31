@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const F = require('./support/form-answers');
+const { answerForm } = require('./support/verified-answer');
 const store = require('../lib/ui/store');
 const E = require('../lib/ui/escalations');
 const { buildEscalationHistory } = require('../lib/ui/screens/fleet/metrics');
@@ -18,6 +19,7 @@ const T = 'CON-1';
 const TRIAGE = 'fold-in,standalone,discard';
 const FINAL = 'proceed-to-delivery,extend-final-gate,halt';
 const DESIGN = 'proceed-to-execution,extend-design-gate,halt';
+const EVALUATOR = 'proceed-past-evaluation,extend-evaluator-gate,halt';
 const GATE_VERDICTS = path.join(F.CORE, 'lib', 'gate-verdicts.cjs');
 
 const topology = (root, value) => F.emit(root, ['run.topology', 'ticket=' + T, 'role=orchestrator', 'topology=' + value]);
@@ -65,7 +67,7 @@ function accepted(root, id, option) {
 }
 
 for (const [options, option] of [[TRIAGE, 'fold-in'], [TRIAGE, 'standalone'], [TRIAGE, 'discard'],
-  [DESIGN, 'extend-design-gate'], ['extend-evaluator-gate,halt', 'extend-evaluator-gate'], [FINAL, 'extend-final-gate']]) {
+  [DESIGN, 'extend-design-gate'], [EVALUATOR, 'extend-evaluator-gate'], [FINAL, 'extend-final-gate']]) {
   test('accepts ' + option, () => {
     const { root, id } = run(options);
     accepted(root, id, option);
@@ -75,6 +77,8 @@ for (const [options, option] of [[TRIAGE, 'fold-in'], [TRIAGE, 'standalone'], [T
 for (const [name, options, option] of [
   ['passing the design gate', DESIGN, 'proceed-to-execution'],
   ['passing the final gate', FINAL, 'proceed-to-delivery'],
+  ['passing the evaluator gate', EVALUATOR, 'proceed-past-evaluation'],
+  ['the evaluator options without the one that passes', 'extend-evaluator-gate,halt', 'extend-evaluator-gate'],
   ['halt', FINAL, 'halt'],
   ['an option set with no rule', 'approve,deny', 'approve'],
   ['a subset of a rule\'s options', 'extend-final-gate,halt', 'extend-final-gate'],
@@ -326,16 +330,20 @@ test('a driver ruling on a gate-passing token clears no gate', () => {
   verdict('evaluator', null, 'PASS');
   verdict('skeptic', 'final', 'REFUTE');
   const lines = () => spawnSync(process.execPath, [GATE_VERDICTS, logFile(root), path.dirname(runDir(root)), T],
-    { encoding: 'utf8' }).stdout;
-  const before = lines();
-  assert.match(before, /GATE\|design\|fail/);
-  assert.match(before, /GATE\|final\|fail/);
-  for (const token of ['proceed-to-execution', 'proceed-to-delivery']) {
-    F.emit(root, ['escalation.answered', 'ticket=' + T, 'answer=' + token, 'answer_source=driver']);
+    { encoding: 'utf8', env: F.ENV }).stdout;
+  assert.match(lines(), /GATE\|design\|fail/);
+  assert.match(lines(), /GATE\|final\|fail/);
+  F.escalate(root, T, { options: DESIGN });
+  for (const e of F.events(root, T).filter((x) => x.kind === 'escalation.raised')) {
+    for (const token of ['proceed-to-execution', 'proceed-to-delivery']) {
+      F.emit(root, ['escalation.answered', 'ticket=' + T, 'answer=' + token, 'answer_source=driver',
+        'escalation_id=' + e.escalation_id]);
+    }
   }
-  assert.strictEqual(lines(), before);
-  // Positive control: the same answer from the owner clears it.
-  F.emit(root, ['escalation.answered', 'ticket=' + T, 'answer=proceed-to-delivery', 'answer_source=human']);
+  assert.match(lines(), /GATE\|design\|fail/);
+  assert.match(lines(), /GATE\|final\|fail/);
+  // Positive control: the owner's verified answer clears it.
+  answerForm(root, T, { options: FINAL.split(','), config: F.ENV.CLAUDE_CONFIG_DIR });
   assert.match(lines(), /GATE\|final\|override/);
 });
 
@@ -357,18 +365,19 @@ test('a driver ruling clears no gate of a stack run or of its members', () => {
   refuse(T, 'skeptic', 'design');
   refuse('STACK-1', 'skeptic', 'final');
   const lines = () => spawnSync(process.execPath, [GATE_VERDICTS, path.join(runs, 'STACK-1', 'events.jsonl'), runs, 'STACK-1'],
-    { encoding: 'utf8' }).stdout;
-  const before = lines();
-  assert.match(before, /MEMBER\|CON-1\|design\|fail/);
-  assert.match(before, /GATE\|final\|fail/);
+    { encoding: 'utf8', env: F.ENV }).stdout;
+  assert.match(lines(), /MEMBER\|CON-1\|design\|fail/);
+  assert.match(lines(), /GATE\|final\|fail/);
   const say = (ticket, token, source) => F.emit(root, ['escalation.answered', 'ticket=' + ticket, 'answer=' + token,
     'answer_source=' + source]);
   say(T, 'proceed-to-execution', 'driver');
   say('STACK-1', 'proceed-to-delivery', 'driver');
-  assert.strictEqual(lines(), before);
-  // Positive control: the owner's answers clear both.
-  say(T, 'proceed-to-execution', 'human');
-  say('STACK-1', 'proceed-to-delivery', 'human');
+  assert.match(lines(), /MEMBER\|CON-1\|design\|fail/);
+  assert.match(lines(), /GATE\|final\|fail/);
+  // Positive control: the owner's verified answers clear both.
+  const config = F.ENV.CLAUDE_CONFIG_DIR;
+  answerForm(root, T, { options: DESIGN.split(','), config });
+  answerForm(root, 'STACK-1', { options: FINAL.split(','), config });
   assert.match(lines(), /MEMBER\|CON-1\|design\|override/);
   assert.match(lines(), /GATE\|final\|override/);
 });

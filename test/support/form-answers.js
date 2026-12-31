@@ -35,7 +35,8 @@ function render(root) {
   fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
   fs.copyFileSync(EMIT, path.join(dir, 'emit-event.sh'));
   fs.chmodSync(path.join(dir, 'emit-event.sh'), 0o755);
-  for (const lib of ['gate-verdicts.cjs', 'now-ms.sh', 'auditor-lease.sh']) {
+  for (const lib of ['gate-verdicts.cjs', 'verdict-repeats.cjs', 'answer-verify.cjs', 'answer-policy.json', 'now-ms.sh',
+    'auditor-lease.sh']) {
     fs.copyFileSync(path.join(CORE, 'lib', lib), path.join(dir, 'lib', lib));
   }
 }
