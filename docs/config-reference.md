@@ -597,7 +597,7 @@ written.
 ## `budgets`
 
 ```json
-"budgets": { "executionCycles": 3, "skepticDesignRounds": 3, "skepticFinalRounds": 2, "debugAttempts": 2 }
+"budgets": { "executionCycles": 3, "skepticDesignRounds": 2, "skepticFinalRounds": 2, "debugAttempts": 2 }
 ```
 
 Circuit-breaker bounds — when a counter hits its bound, the loop escalates to the
@@ -606,9 +606,26 @@ human instead of thrashing.
 | Field | Default | Bounds |
 | ----- | ------- | ------ |
 | `executionCycles` | `3` | Execution ↔ Evaluation loop. |
-| `skepticDesignRounds` | `3` | Design-gate REFUTE rounds. |
+| `skepticDesignRounds` | `2` | Design-gate REFUTE rounds. |
 | `skepticFinalRounds` | `2` | Final-gate REFUTE rounds. |
 | `debugAttempts` | `2` | Executor root-cause attempts per symptom. |
+
+Both skeptic gates have two rounds at every speed (CON-328): no shipped speed
+overrides them. A project's config keeps whatever it says, so **a consuming
+project that set `budgets.skepticDesignRounds: 5` (or any other number) changes
+it to `2` by hand**, and removes `skepticDesignRounds` and `skepticFinalRounds`
+from any `speeds.<name>.budgets`, then runs `concertino sync`.
+
+### What a refusal needs (CON-328)
+
+A skeptic or evaluator classes every finding: `behaviour`, `security`,
+`contract` or `proof` block; `record` does not. `emit-event.sh` refuses a
+`REFUTE` or `FAIL` without a blocking finding, a `CONFIRM` or `PASS` with one,
+and a `record` finding on anything but the change's own planning documents,
+reports and evidence. Record findings on a confirmation are listed under
+`Fix before merge`: they are applied once and no gate runs again. The skeptic
+and evaluator prompts and the scripts must match, so run `concertino sync`
+after updating.
 
 ## `agentMerge`
 

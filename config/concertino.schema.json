@@ -172,7 +172,7 @@
       "additionalProperties": false,
       "properties": {
         "executionCycles": { "type": "integer", "default": 3 },
-        "skepticDesignRounds": { "type": "integer", "default": 3 },
+        "skepticDesignRounds": { "type": "integer", "default": 2 },
         "skepticFinalRounds": { "type": "integer", "default": 2 },
         "debugAttempts": { "type": "integer", "default": 2 }
       }

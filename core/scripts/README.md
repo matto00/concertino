@@ -38,7 +38,8 @@ file — so they stay generic and the config is the single source of truth.
   (over 4000 bytes) still appends its `truncated:true` marker, but exits
   non-zero with `written WITHOUT its fields` and no `RECORDED` line: shorten the
   fields and emit again. The documented refusals (invalid role, category, gate
-  or `head_sha`) stay non-zero. Run an emit as its own command, so a failure
+  or `head_sha`, and a skeptic or evaluator verdict whose `finding=` arguments
+  `lib/verdict-findings.cjs` refuses, CON-328) stay non-zero. Run an emit as its own command, so a failure
   elsewhere in a chained command is not mistaken for a failed emit. Every
   script here that emits telemetry ignores the status (`|| true`) and discards
   stdout (`>/dev/null`), so a lost event never fails a delivery and the

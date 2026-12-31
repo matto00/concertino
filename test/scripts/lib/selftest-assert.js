@@ -26,7 +26,7 @@ const ROLES = ['orchestrator', 'executor', 'evaluator', 'skeptic', 'auditor'];
 const PROJECT = 'helio';
 const TICKET_ID = 'HEL-26';
 const TRAILER = 'Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>';
-const BUDGETS = { executionCycles: 3, skepticDesignRounds: 3, skepticFinalRounds: 2, debugAttempts: 2 };
+const BUDGETS = { executionCycles: 3, skepticDesignRounds: 2, skepticFinalRounds: 2, debugAttempts: 2 };
 // Files a full helio sync writes today. Raise it when the render grows; lower
 // it only when a file is removed on purpose.
 const FILE_FLOOR = 81;

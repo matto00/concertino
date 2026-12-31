@@ -64,6 +64,19 @@ test('a non-numeric budgets.executionCycles is rejected', () => {
   assert.ok(errors.some((e) => e.path === 'budgets.executionCycles'));
 });
 
+test('both skeptic gates default to two rounds, and no shipped speed changes them (CON-328)', () => {
+  const { budgets } = configLib.withDefaults(baseConfig({}));
+  assert.deepStrictEqual([budgets.skepticDesignRounds, budgets.skepticFinalRounds], [2, 2]);
+  const dir = path.join(__dirname, '..', 'config', 'examples');
+  for (const name of fs.readdirSync(dir)) {
+    const example = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    assert.deepStrictEqual([example.budgets.skepticDesignRounds, example.budgets.skepticFinalRounds], [2, 2], name);
+    for (const [speed, preset] of Object.entries(example.speeds || {})) {
+      assert.deepStrictEqual(Object.keys(preset.budgets || {}).filter((k) => k.startsWith('skeptic')), [], `${name} ${speed}`);
+    }
+  }
+});
+
 test('every budgets.* key rejects a non-integer value', () => {
   for (const key of ['executionCycles', 'skepticDesignRounds', 'skepticFinalRounds', 'debugAttempts']) {
     const { errors } = configLib.collectConfigIssues(

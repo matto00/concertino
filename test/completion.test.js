@@ -87,7 +87,7 @@ test('zsh completion: watch gets a dedicated args_map entry (zsh has no global m
 
 test('zsh completion: report keeps its report list and --out as separate words', () => {
   const out = runCompletion('zsh');
-  assert.match(out, /report\) _arguments ":report:\(followup-survival parked tokens\)" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
+  assert.match(out, /report\) _arguments ":report:\(followup-survival parked tokens rounds\)" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" "--runs=\[runs folder\]:dir:_files -\/" .*"--defects=\[defect list\]:file:_files" ;;/);
   assert.doesNotMatch(out, /[^ ]""--/);
 });
 

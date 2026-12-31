@@ -8,7 +8,8 @@
 //
 // A `verdict` event is a repeat when an EARLIER `verdict` event in the same
 // list meets all of these:
-//   - every field other than `t` and `session` is identical,
+//   - every field other than `t`, `session` and the two the emitter computes,
+//     `round` and `tree` (CON-328), is identical,
 //   - it has a non-empty `ref` (a verdict with no report is never provably the
 //     same review),
 //   - no `run.start` lies between the two,
@@ -20,9 +21,11 @@
 
 const WINDOW_MS = 60000;
 
-// Key-order independent identity of everything but the write time and session.
+const NOT_IDENTITY = ['t', 'session', 'round', 'tree'];
+
+// Key-order independent identity of everything the caller said.
 function identity(e) {
-  const keys = Object.keys(e).filter((k) => k !== 't' && k !== 'session').sort();
+  const keys = Object.keys(e).filter((k) => !NOT_IDENTITY.includes(k)).sort();
   return JSON.stringify(keys.map((k) => [k, e[k]]));
 }
 

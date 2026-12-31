@@ -7,27 +7,31 @@ Defines the required four-value `category` enum on every `verdict` telemetry eve
 
 ### Requirement: Every verdict event carries a category from a closed enum
 
-Every `verdict` event emitted by `core/scripts/emit-event.sh` SHALL carry a `category` field whose value is exactly one of `mechanical`, `spec-divergence`, `design-judgment`, or `intent-mismatch`. A `verdict` invocation with a `category` outside that set, or with no `category` at all, SHALL be refused with a non-zero exit and a message naming the legal values, and SHALL append no `verdict` event. The enum SHALL be closed: no free-text reason field is accepted in its place, because classifying free text would require a model and is therefore unauditable.
+Every auditor `verdict` event SHALL carry a `category` field whose value is exactly one of `mechanical`,
+`spec-divergence`, `design-judgment`, or `intent-mismatch`, and one without it SHALL be refused with a non-zero exit and
+a message naming the legal values, appending nothing. Skeptic and evaluator verdicts classify each finding instead and
+SHALL NOT require `category`. A `category` supplied on any event SHALL still be validated against the enum. The enum is
+closed: no free-text reason field is accepted in its place.
 
 #### Scenario: Each legal category is accepted
 - **WHEN** a `verdict` event is emitted with `category` set to `mechanical`, `spec-divergence`, `design-judgment`, or `intent-mismatch`
-- **THEN** the event is appended carrying that `category` value verbatim, and the command exits zero
+- **THEN** the event is appended carrying that value verbatim, and the command exits zero
 
 #### Scenario: An unknown category is refused
-- **WHEN** a `verdict` event is emitted with a `category` value outside the four legal values
-- **THEN** the command exits non-zero with a message naming the legal values, and no `verdict` event is appended
+- **WHEN** a `verdict` event is emitted with a `category` value outside the four
+- **THEN** the command exits non-zero and appends nothing
 
 #### Scenario: A missing category is refused
-- **WHEN** a `verdict` event is emitted with no `category` argument
-- **THEN** the command exits non-zero with a message naming the legal values, and no `verdict` event is appended
+- **WHEN** an auditor `verdict` is emitted with no `category`
+- **THEN** the command exits non-zero and appends nothing, while a skeptic or evaluator verdict without one is accepted
 
 #### Scenario: Category is required only for verdict events
 - **WHEN** an event of any kind other than `verdict` is emitted with no `category` argument
-- **THEN** it is appended exactly as before this change, and the command exits zero
+- **THEN** it is appended and the command exits zero
 
 #### Scenario: A category on a non-verdict event is still validated
-- **WHEN** an event of a kind other than `verdict` is emitted with a `category` value outside the four legal values
-- **THEN** the command exits non-zero rather than recording a meaningless category, and no event is appended
+- **WHEN** an event of a kind other than `verdict` is emitted with a `category` value outside the four
+- **THEN** the command exits non-zero and appends nothing
 
 ### Requirement: Refusing a verdict never strands an auditor's teardown lease
 
@@ -39,11 +43,12 @@ A `verdict` invocation with `role=auditor` releases the auditor's script-owned P
 
 ### Requirement: The verdict-emitting roles state the enum and when each value applies
 
-Each role definition that emits a `verdict` event — `core/roles/evaluator.md`, `core/roles/skeptic.md`, and `core/roles/auditor.md` — SHALL state the four legal category values, SHALL state when each applies, and SHALL pass `category=` on its own verdict emission. A role definition that does not emit `verdict` events SHALL NOT be required to state the enum.
+`core/roles/auditor.md` SHALL state the four category values, when each applies, and pass `category=` on its verdict.
+The skeptic and evaluator roles SHALL NOT ask for `category`.
 
 #### Scenario: A verdict-emitting role states the enum
-- **WHEN** a reader reaches the verdict-emission step of the rendered evaluator, skeptic, or auditor role
-- **THEN** that step passes a `category=` argument, and the role states all four legal values and when each applies
+- **WHEN** a reader reaches the auditor's verdict step
+- **THEN** it passes `category=` and names all four values
 
 #### Scenario: A role that emits no verdicts is unaffected
 - **WHEN** a reader reads the rendered executor role

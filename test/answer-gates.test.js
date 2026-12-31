@@ -43,7 +43,7 @@ function verdict(root, name, value, head) {
   fs.writeFileSync(report, 'report\n');
   F.emit(root, ['verdict', 'ticket=' + T, 'role=' + g.role, ...(g.gate ? ['gate=' + g.gate] : []),
     'verdict=' + (value || (name === 'evaluator' ? 'PASS' : 'CONFIRM')), 'head_sha=' + head, 'ref=' + report,
-    'category=design-judgment']);
+    ...(value === g.bad ? ['finding=behaviour'] : [])]);
 }
 
 const owner = (r, name, opts = {}) => answerForm(r.root, T, Object.assign(

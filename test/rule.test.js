@@ -325,7 +325,7 @@ test('a driver ruling on a gate-passing token clears no gate', () => {
   fs.writeFileSync(report, 'x');
   const sha = 'a'.repeat(40);
   const verdict = (role, gate, v) => F.emit(root, ['verdict', 'ticket=' + T, 'role=' + role, 'verdict=' + v, 'ref=' + report,
-    'head_sha=' + sha].concat(gate ? ['gate=' + gate] : [], v === 'CONFIRM' ? [] : ['category=design-judgment']));
+    'head_sha=' + sha].concat(gate ? ['gate=' + gate] : [], v === 'REFUTE' ? ['finding=behaviour'] : []));
   verdict('skeptic', 'design', 'REFUTE');
   verdict('evaluator', null, 'PASS');
   verdict('skeptic', 'final', 'REFUTE');
@@ -360,7 +360,7 @@ test('a driver ruling clears no gate of a stack run or of its members', () => {
     const report = path.join(runs, ticket, 'r.md');
     fs.writeFileSync(report, 'x');
     F.emit(root, ['verdict', 'ticket=' + ticket, 'role=' + role, 'gate=' + gate, 'verdict=REFUTE',
-      'category=design-judgment', 'ref=' + report, 'head_sha=' + sha]);
+      'finding=behaviour', 'ref=' + report, 'head_sha=' + sha]);
   };
   refuse(T, 'skeptic', 'design');
   refuse('STACK-1', 'skeptic', 'final');

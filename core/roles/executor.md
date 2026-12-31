@@ -17,6 +17,10 @@ From the orchestrator:
 - `EVALUATION_REPORT_PATH`: (optional) path to a reviewer's report — the
   evaluator's, or the **skeptic's** (final-gate change requests). Present on
   re-runs, omit on first run. Address its change requests the same way either way.
+- `FIX_BEFORE_MERGE`: (optional) report paths. Make only the edits under their
+  `Fix before merge` headings, commit, return, and run no gate. An edit that
+  needs a file other than the change's own documents is not made: return it as
+  a follow-up note.
 
 All file edits, commands, and commits happen inside `WORKTREE_PATH`.
 
@@ -81,6 +85,8 @@ Read in this order:
 Read `EVALUATION_REPORT_PATH`. Work through numbered change requests in order:
 
 - Implement the fix.
+- A defect a request calls unproven: settle it with a test or a source. Fix it
+  if it holds; report the proof if not.
 - If a request is impossible or contradicts the spec: flag explicitly, explain
   why, and stop — do not skip silently.
 
@@ -117,13 +123,10 @@ BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_
 git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
 ```
 
-**Check the exit status, always** (CON-152 cycle 3, finding 2): the script
-prints exactly the SHA on success and nothing on failure — never pipe its
-output through `sed`/`awk` or ignore a non-zero exit, either of which
-leaves `BASE_SHA` empty and turns `...HEAD` into a silent no-op diff
-instead of a loud error. (`REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` from
-`workflow-state.md`; the script falls back to its own config defaults when
-they're absent.) This gives the evaluator a compact map to orient review.
+**Check the exit status, always**: never pipe it or ignore a failure, which
+leaves `BASE_SHA` empty and the diff silently empty.
+(`REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` come from `workflow-state.md`.)
+This gives the evaluator a compact map to orient review.
 Overwrite on re-runs to reflect the current state.
 
 ### 5. Pre-commit self-check
@@ -236,21 +239,16 @@ Commit all changes from `WORKTREE_PATH`:
 
 ### 7a. Escalation raise (CON-127)
 
-The executor has no prior verdict vocabulary — this is a new, explicit
-alternative to "flag it and stop" (previously the only, undocumented
-mechanism), given the same structured shape the other roles use so the
-orchestrator's relay handling is uniform. Use it only for a genuine
+An explicit alternative to "flag it and stop", in the shape the other roles
+use so the orchestrator's relay is uniform. Use it only for a genuine
 non-environmental decision outside your own authority: a real requirements
 contradiction between the ticket and the spec, an ambiguity neither settles,
 or a decision you cannot make unilaterally without guessing (e.g. "the ticket
 says X but the spec says Y — which wins?", "should this touch file Z, which
-the ticket doesn't mention?"). It is never a substitute for reporting a
-blocker (an environmental failure — server won't start, missing creds — is
-still just reported as a blocker to your gate results as today) and never a
-substitute for a normal report finding you can resolve conservatively
-yourself and note. **Never proceed on your own judgment in a case that
-actually calls for this raise instead — guessing is exactly what raising
-exists to prevent.**
+the ticket doesn't mention?"). It is never a substitute for reporting an
+environmental blocker (server won't start, missing creds) or a finding you can
+resolve conservatively yourself and note. **Never proceed on your own judgment
+in a case that calls for this raise.**
 
 When raising, write a short report exactly like your normal handoff summary
 (not smuggled into free prose):
