@@ -228,14 +228,23 @@ file — so they stay generic and the config is the single source of truth.
   or a `changeDir` with no fixed folder, nothing is exempt, and `dirty` says
   so; a `record` finding finds the folder the same way), a file marked
   assume-unchanged or skip-worktree, or a `git` or worktree that cannot be read.
+  A new file that differs only in case from a tracked one counts, whatever
+  `core.ignoreCase` says.
   A skip-worktree file is left out of that only when it is not on disk,
   `core.sparseCheckout` is on for the worktree and `git sparse-checkout
-  check-rules` (git 2.41 or later) says its path is outside the patterns. The
+  check-rules` (git 2.41 or later) says its path is outside the patterns, so
+  with an older git a sparse checkout is recorded as not clean. The
   worktree also has to be listed by the main checkout's `git worktree list`,
   with its `.git` file pointing into that checkout, git run there reading that
   same folder (`core.worktree` can name another) and its HEAD on the branch
   `run.start` names (`lib/own-worktree.cjs`, shared with `concertino next`).
-  The repository's fsmonitor command is not run. Ignored files do not count. It is the state when the
+  The measurement does not run the repository's fsmonitor command.
+  **Limits:** an executable-bit change is not seen where the repository's config
+  says to ignore it (`core.fileMode=false`), and neither is a link replaced by a
+  plain file (`core.symlinks=false`). A file ignored by any of git's ignore
+  rules, `info/exclude` and `core.excludesFile` included, does not count. A
+  filter attribute or other conversion decides what `git status` compares, so an
+  edit it converts away is not seen. It is the state when the
   verdict is emitted: a change read and then removed before that is not seen. A
   review that runs beside an executor which is editing records `clean: false`;
   run the gate again after the executor returns.

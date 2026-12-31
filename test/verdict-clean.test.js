@@ -302,6 +302,21 @@ test('a worktree whose git config reads another folder is not clean', () => {
   }
 });
 
+test('a new file that differs only in case from a tracked one is seen', () => {
+  const w = world();
+  git(w.main, 'config', 'core.ignoreCase', 'true');
+  write(w.wt, 'src/A.js', 'not committed\n');
+  assert.deepStrictEqual(state(recorded(w, FINAL)), [false, 'src/A.js']);
+});
+
+test('what core.ignoreCase brings out of an ignore rule still counts', () => {
+  const w = world();
+  git(w.main, 'config', 'core.ignoreCase', 'true');
+  write(w.main, '.git/info/exclude', '*.tmp\n!KEEP.tmp\n');
+  write(w.wt, 'keep.tmp', 'not committed\n');
+  assert.deepStrictEqual(state(recorded(w, FINAL)), [false, 'keep.tmp']);
+});
+
 test('the repository\'s fsmonitor command is not run', () => {
   const w = world();
   const marker = path.join(w.main, '.concertino', 'ran');

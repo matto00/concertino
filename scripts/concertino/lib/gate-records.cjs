@@ -123,12 +123,18 @@ function dirtyEntry(root, exempt, { forVerdict = false } = {}) {
   const found = (what, file) => ({ what, file: Buffer.from(file, 'latin1').toString() });
   const config = forVerdict ? ['-c', 'core.fsmonitor=false'] : [];
   const read = (args) => zList(git(root, args, config));
-  const status = read(['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none']);
-  for (let i = 0; i < status.length; i++) {
-    const paths = [status[i].slice(3)];
-    if (/[RC]/.test(status[i].slice(0, 2))) paths.push(status[++i]);
-    const changed = paths.find((p) => !exempt(p));
-    if (changed !== undefined) return found('uncommitted or untracked changes', changed);
+  // A verdict's status is read twice, and every entry of both reads counts: with
+  // core.ignoreCase off, a new file that differs only in case from a tracked one
+  // is listed, but an ignore negation that differs in case no longer applies.
+  const statusReads = forVerdict ? [config, config.concat('-c', 'core.ignoreCase=false')] : [config];
+  for (const settings of statusReads) {
+    const status = zList(git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none'], settings));
+    for (let i = 0; i < status.length; i++) {
+      const paths = [status[i].slice(3)];
+      if (/[RC]/.test(status[i].slice(0, 2))) paths.push(status[++i]);
+      const changed = paths.find((p) => !exempt(p));
+      if (changed !== undefined) return found('uncommitted or untracked changes', changed);
+    }
   }
   const hidden = read(['ls-files', '-v', '-z']).map((line) => ({ tag: line[0], file: line.slice(2) }))
     .filter(({ tag, file }) => (tag === 'S' || tag !== tag.toUpperCase()) && !exempt(file));
