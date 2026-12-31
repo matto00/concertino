@@ -354,9 +354,9 @@ if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
     TRIMMED="$(printf '%s' "$LINE" | sed -E 's/[[:space:]]+$//')"
     IS_BULLET_OPEN=0
     IS_CONT_OPEN=0
-    if printf '%s' "$LINE" | grep -qE '^[[:space:]]*[-*][[:space:]]*`[^`]+`'; then
+    if grep -qE '^[[:space:]]*[-*][[:space:]]*`[^`]+`' <<< "$LINE"; then
       IS_BULLET_OPEN=1
-    elif printf '%s' "$LINE" | grep -qE '^[[:space:]]*`[^`]+`'; then
+    elif grep -qE '^[[:space:]]*`[^`]+`' <<< "$LINE"; then
       IS_CONT_OPEN=1
     fi
     SCAN=0
@@ -663,11 +663,11 @@ describe_unexpected_span_issue() {
     if [ "$loose_core" != "$ubase" ]; then
       continue
     fi
-    if printf '%s' "$raw" | grep -qE ':$'; then
+    if grep -qE ':$' <<< "$raw"; then
       echo "found as \`${raw}\`, but a bare trailing ':' with no line number is not stripped by this parser (accepted: ':<line>', ':<line>-<line>', or a comma-list of either). If this is a line annotation, add the number; if ':' is part of the literal filename, the exact staged path must be written verbatim."
       return 0
     fi
-    if printf '%s' "$raw" | grep -qE '#L?[0-9]+(-[0-9]+)?$'; then
+    if grep -qE '#L?[0-9]+(-[0-9]+)?$' <<< "$raw"; then
       echo "found as \`${raw}\`, but a trailing '#L<n>'-style anchor is not a recognized line annotation here (accepted: ':<line>' / ':<line>-<line>', optionally comma-listed). Rewrite as \`<path>:<line>\` if this was meant to disambiguate a line."
       return 0
     fi

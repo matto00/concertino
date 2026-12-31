@@ -307,7 +307,7 @@ case "$PHASE" in
     fi
     if [ "$GC_RC" -ne 0 ]; then
       fail "gate-chain classification failed (fail-closed): $(printf '%s' "$GC_OUT" | tr '\n' ' ' | cut -c1-200)"
-    elif printf '%s\n' "$GC_OUT" | grep -q '^GATECHAIN yes$'; then
+    elif case $'\n'"$GC_OUT"$'\n' in *$'\nGATECHAIN yes\n'*) true ;; *) false ;; esac; then
       GC_ROOT="$(main_checkout "$WORKTREE_PATH")"
       if [ -z "${GC_ROOT:-}" ]; then
         fail "gate-chain diff detected but could not resolve main checkout to look up evidence"
@@ -396,7 +396,7 @@ case "$PHASE" in
         # The looser mode needs a positive answer: a readable record that lists
         # the ticket. "Cannot tell", or a lookup that fails, stays strict.
         if GV_MEMBER="$(node "${SCRIPT_DIR}/lib/stack.cjs" member-of "$GV_ROOT" "$GATE_TICKET" 2>/dev/null)" \
-          && printf '%s\n' "$GV_MEMBER" | grep -q '^holds STACK-[0-9]'; then
+          && grep -q '^holds STACK-[0-9]' <<< "$GV_MEMBER"; then
           GV_MODE=offer-in-stack
         fi
       fi
