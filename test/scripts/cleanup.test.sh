@@ -521,6 +521,22 @@ wait "$CPID"
 stop_tui_simulation
 rm -rf "$BASE"
 
+# CON-342: CONCERTINO_CLEANUP_NO_ASK=1 asks nothing although a TUI is attached.
+# The one-minute deadline keeps a failing run from waiting for an hour.
+BASE="$(mktemp -d)"; new_pair "$BASE"
+advance_remote "$BASE/remote.git"
+echo "uncommitted local edit" >> "$BASE/primary/file.txt"
+WT="$BASE/primary/.concertino/TICK-13"
+LOG="$BASE/primary/.concertino/runs/TICK-13/events.jsonl"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+simulate_tui_attached "$BASE/primary"
+CONCERTINO_CLEANUP_NO_ASK=1 CONCERTINO_ESCALATION_TIMEOUT_MIN=1 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-13
+check "NO_ASK: exits 0 with a TUI attached" "$?" "0"
+stop_tui_simulation
+has "NO_ASK: a gate.warning names the switch and the reason" "CONCERTINO_CLEANUP_NO_ASK is set (dirty" "$LOG"
+check "NO_ASK: no escalation is raised" "$(grep -c '"kind":"escalation.raised"' "$LOG" 2>/dev/null)" "0"
+rm -rf "$BASE"
+
 # ===========================================================================
 # CON-66 — the end-of-run `concertino sync` re-render must be skipped while
 # any OTHER run is live: it rewrites every rendered artifact at the repo root

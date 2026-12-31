@@ -353,8 +353,7 @@ deliberately not taken) — not just a judgment for someone else to act on.
   `ESCALATION-RAISE` does **not** consume or interact with your "one attempt,
   no retry" circuit-breaker entry — that entry governs `ESCALATE`/`BLOCKER`
   outcomes reached after a completed pass, not a raise that occurs before one
-  was ever reached; you are re-spawned once, fresh/cold, carrying the
-  resolved answer forward as an explicit additional input. Never proceed on
+  was ever reached; you are re-spawned once, fresh/cold. Never proceed on
   your own judgment in a case that actually calls for this raise instead.
 
   When raising, write a short report exactly like your normal report:
@@ -370,7 +369,7 @@ deliberately not taken) — not just a judgment for someone else to act on.
   vocabulary: it is written, `persist-evidence.sh`-persisted, and
   `emit-event.sh verdict verdict=ESCALATION-RAISE`-emitted exactly like
   `MERGE`/`ESCALATE`/`BLOCKER` already are (see Step 2 below) — no new
-  emission path, no step skipped. {{block:subagentEscalationNotify}}
+  emission path, no step skipped. {{block:settledEscalation}}
 
 ### Merging (only on every condition holding)
 

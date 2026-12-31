@@ -1,7 +1,7 @@
 {
   "name": "concertino",
   "description": "An evidence-gated agent orchestra for autonomous ticket delivery in Claude Code (orchestrator + executor + evaluator + cold skeptic).",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "types": "./types/index.d.ts",
   "author": { "name": "Matt" },
   "homepage": "https://github.com/matto00/concertino",

@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the `--inline` flag on `/concertino-deliver`: how it's parsed as a third independent trailing token, what it makes the calling Claude Code session do instead of spawning a `concertino-orchestrator` subagent, and the human-approved tool-scope guardrail it carries.
+
 ## Requirements
+
 ### Requirement: `/concertino-deliver` accepts an independent `--inline` trailing token
 `adapters/claude-code/command.md` (and its rendered `.claude/commands/concertino-deliver.md`) SHALL parse an optional trailing `--inline` token from `$ARGUMENTS`, independently of the existing `--agent-merge`/`--no-agent-merge` flag and the existing `fast`/`slow` speed token — each is its own independently optional trailing token, matching the existing parsing model documented in the Arguments section.
 
@@ -30,11 +32,11 @@ When `--inline` is present, the calling Claude Code session SHALL NOT make an `A
 - **THEN** the calling session surfaces it directly to the human and waits for the answer in its own turn, without relaying through or resuming a separate `concertino-orchestrator` subagent (there is none)
 
 ### Requirement: `--inline` absent preserves today's cold-spawn behavior unchanged
-When `--inline` is not present, `/concertino-deliver` SHALL behave exactly as before this change: make a single `Agent` call with `subagent_type: concertino-orchestrator`, and relay `ESCALATION`/`BLOCKER`/pause-for-"merged" between the human and that subagent.
+When `--inline` is not present, `/concertino-deliver` SHALL make a single `Agent` call with `subagent_type: concertino-orchestrator` and act on the pointer it returns: ask or rule an `ESCALATION <id>`, report a `DONE <pr>` or `BLOCKED <reason>` from the log, and resume that agent with `RESUME <ticket>`.
 
 #### Scenario: Default behavior is a no-op change
 - **WHEN** `/concertino-deliver` is invoked without `--inline`
-- **THEN** the calling session spawns `concertino-orchestrator` as a cold subagent and relays escalations/pauses exactly as it did before this change existed
+- **THEN** the calling session spawns `concertino-orchestrator` as a cold subagent and resumes it with `RESUME <ticket>`, carrying no answer
 
 ### Requirement: Inline mode instructs the session to self-limit to the orchestrator role's tool list
 Because a raw interactive Claude Code session invoking `--inline` inherits its own full tool set — which may be broader than `concertino-orchestrator`'s frontmatter-scoped tool list (`Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage, TaskCreate, TaskUpdate, TaskGet, TaskList`, plus the configured ticket-provider MCP tools) — the rendered inline-mode instructions in `.claude/commands/concertino-deliver.md` SHALL explicitly tell the session to use only that tool list while carrying out the orchestrator role, even though broader tools remain available to it.
@@ -43,11 +45,9 @@ Because a raw interactive Claude Code session invoking `--inline` inherits its o
 - **WHEN** a reader reaches the inline-mode branch of the rendered `/concertino-deliver` command
 - **THEN** it explicitly states the orchestrator role's allowed tool list and instructs the session to use only those tools for the duration of the inline-driven workflow, even though the session's own broader tool set remains technically available
 
-### Requirement: Inline mode never uses the escalation bubble-up path
-Because `--inline` places the orchestrator role directly in the top-level session (no subagent hop, per the existing "Escalations and pauses are handled directly, without a relay hop" requirement), `adapters/claude-code/command.md`'s inline branch SHALL instruct the session to use `--await` directly for every escalation, never `--raise-only`/`ESCALATION-PENDING`, and to never write a `PENDING_ESCALATION` record to `workflow-state.md`.
+### Requirement: An inline run asks by form in its own session
+Because `--inline` places the orchestrator role in the top-level session, the inline branch SHALL have it raise each question as the role describes, ask it with `concertino ask` and `AskUserQuestion` itself, and read the answer with `concertino verify`. It SHALL NOT use `--await`, and `AskUserQuestion` SHALL be among the tools the inline branch allows.
 
-#### Scenario: Inline mode presents then blocks, exactly as the escalation-bubble-up capability's inline requirement states
-- **GIVEN** `--inline` is active
-- **WHEN** the session needs to raise an escalation
-- **THEN** it presents to its own chat transcript immediately and then calls `--await` directly, never `--raise-only`, and `workflow-state.md` never gains a `PENDING_ESCALATION` entry for this run
-
+#### Scenario: Inline escalation
+- **WHEN** an inline run needs a decision
+- **THEN** it raises, asks in its own transcript and verifies, without any relay or wait call

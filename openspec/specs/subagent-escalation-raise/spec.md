@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the `ESCALATION`/`ESCALATION-RAISE` mid-flight raise procedure that lets executor, evaluator, skeptic, and auditor surface a genuine non-environmental decision to the orchestrator without proceeding on unilateral judgment, distinct from the environmental-only `BLOCKER` signal.
+
 ## Requirements
+
 ### Requirement: executor/evaluator/skeptic each document an `ESCALATION` raise procedure
 `core/roles/executor.md`, `core/roles/evaluator.md`, and `core/roles/skeptic.md` SHALL each
 document an `ESCALATION` raise procedure, distinct from `BLOCKER`, usable for any genuine
@@ -38,55 +40,16 @@ instruct the sub-agent to poll, sleep, or otherwise block waiting for an answer 
 - **THEN** its terminal step is returning the structured `ESCALATION` result; no step instructs the
   agent to poll or wait inline for a human or orchestrator reply before returning
 
-### Requirement: Raising sub-agents self-notify the orchestrator via SendMessage before returning (Claude Code only)
-On Claude Code, immediately before returning an `ESCALATION` result, the raising sub-agent SHALL
-call `SendMessage` to the orchestrator (addressed via an `ORCHESTRATOR_AGENT_REF` input the
-orchestrator supplies at spawn time), carrying the same question/options/context as its return
-value, as a durable, independently-timestamped record of the raise.
-
-#### Scenario: A Claude Code raise includes a SendMessage self-notify step
-- **WHEN** the `ESCALATION` raise procedure is rendered
-- **THEN** the rendered role file's raise procedure references sending a message to the
-  orchestrator before returning the `ESCALATION` result
-
-### Requirement: SendMessage self-notify does not block the sub-agent's own return
-The `SendMessage` self-notify step SHALL be fire-and-forget from the raising sub-agent's
-perspective: the sub-agent SHALL NOT wait for delivery confirmation or any reply before proceeding
-to return its `ESCALATION` result. This is what keeps the raise CON-15-safe from the sub-agent's
-own side: it never enters a wait-for-inbound-message state it can never exit, mirroring the
-constraint CON-15 places on the orchestrator from the other direction.
-
-#### Scenario: The self-notify is immediately followed by the return, not a wait
-- **WHEN** the raise procedure's `SendMessage` step (Claude Code) is read
-- **THEN** the very next instruction is returning the structured `ESCALATION` result, with no
-  intervening instruction to wait for a reply to that message
-
-### Requirement: `SendMessage` is granted to executor/evaluator/skeptic/auditor on Claude Code only
-`adapters/claude-code/agents.json` SHALL include `SendMessage` in `baseTools` for `executor`,
-`evaluator`, `skeptic`, and `auditor`.
-
-#### Scenario: Rendered Claude Code agent files carry the new tool
-- **WHEN** `concertino sync` renders `.claude/agents/concertino-executor.md`,
-  `concertino-evaluator.md`, `concertino-skeptic.md`, and `concertino-auditor.md`
-- **THEN** each rendered file's frontmatter `tools:` list includes `SendMessage`
-
 ### Requirement: The orchestrator relays a sub-agent `ESCALATION`/`ESCALATION-RAISE` without deciding it
-`core/roles/orchestrator.md` SHALL document that an `ESCALATION` verdict from
-executor/evaluator/skeptic, or an `ESCALATION-RAISE` verdict from auditor, is raised through the
-orchestrator's own existing topology-aware raise procedure (the same `--await`/`--raise-only`
-machinery already defined for the orchestrator's own escalations), tagging the event with
-`role=<raiser>` rather than `role=orchestrator`, and never deciding the substance of the question
-itself.
+`core/roles/orchestrator.md` SHALL document that an `ESCALATION` verdict from executor/evaluator/skeptic, or an `ESCALATION-RAISE` verdict from auditor, is raised through the orchestrator's own raise procedure, tagging the event with `role=<raiser>`, and never deciding the substance of the question itself. Adapting it to the form's limits SHALL follow the role's fixed rules.
 
 #### Scenario: A sub-agent ESCALATION reuses the existing raise procedure
-- **WHEN** `core/roles/orchestrator.md`'s escalation handling for a sub-agent `ESCALATION`/
-  `ESCALATION-RAISE` verdict is read
-- **THEN** it references reusing the existing `--await`/`--raise-only` procedure (not a new,
-  separate mechanism) and instructs tagging the raised event with the originating role
+- **WHEN** the role's handling of a sub-agent question is read
+- **THEN** it refers to the same raise procedure as the orchestrator's own questions and tags the originating role
 
 #### Scenario: The orchestrator never substitutes its own judgment
-- **WHEN** the orchestrator receives an `ESCALATION`/`ESCALATION-RAISE` verdict from a sub-agent
-- **THEN** its documented handling is to relay the question to the human, not to answer it itself
+- **WHEN** the orchestrator receives such a verdict
+- **THEN** its documented handling is to put the question to the owner, not to answer it itself
 
 ### Requirement: Sub-agents never call `emit-event.sh` or reason about TUI/topology state
 The `ESCALATION` raise procedure in `executor.md`/`evaluator.md`/`skeptic.md`/`auditor.md` SHALL
@@ -103,31 +66,25 @@ question and independent of whatever CON-126 (TUI detection, not built here) eve
 
 ### Requirement: Executor/evaluator are resumed warm after an `ESCALATION`; skeptic/auditor are re-spawned cold carrying the answer forward
 The orchestrator SHALL, once a sub-agent `ESCALATION` (or, for the auditor, `ESCALATION-RAISE`) is
-resolved, resume the raising executor or evaluator warm (via `SendMessage`, its existing
-resumability), supplying the human's answer as new input, preserving the agent's prior context.
-For a raising skeptic or auditor — always spawned fresh/cold by design — the orchestrator SHALL
-instead perform a fresh cold spawn that includes the resolved answer as an explicit additional
-input, so the re-spawned agent does not need to re-derive or re-ask the same question.
+settled, resume the raising executor or evaluator warm, and SHALL spawn a skeptic or auditor fresh.
+The input SHALL name the escalation id and not the answer, and the raiser SHALL read the answer with
+`concertino verify <id>`.
 
 #### Scenario: An escalating executor is resumed warm
-- **GIVEN** an executor raised an `ESCALATION` and the orchestrator has the human's answer
+- **GIVEN** an executor raised an `ESCALATION` and it is settled
 - **WHEN** the orchestrator continues the executor's work
-- **THEN** it resumes the same executor agent via `SendMessage` with the answer as new input,
-  rather than spawning a fresh executor
+- **THEN** it resumes the same executor agent with the escalation id, rather than spawning a fresh one
 
 #### Scenario: An escalating skeptic is re-spawned cold with the answer
-- **GIVEN** a skeptic raised an `ESCALATION` and the orchestrator has the human's answer
+- **GIVEN** a skeptic raised an `ESCALATION` and it is settled
 - **WHEN** the orchestrator continues the gate
-- **THEN** it spawns a fresh skeptic (consistent with skeptic always being cold), passing the
-  resolved answer as an explicit additional input
+- **THEN** it spawns a fresh skeptic with the escalation id as an additional input
 
 #### Scenario: An escalating auditor is re-spawned cold with the answer
-- **GIVEN** an auditor raised `ESCALATION-RAISE` and the orchestrator has the human's answer
+- **GIVEN** an auditor raised `ESCALATION-RAISE` and it is settled
 - **WHEN** the orchestrator continues the merge check
-- **THEN** it spawns a fresh auditor (consistent with auditor always being cold, one-shot), passing
-  the resolved answer as an explicit additional input, and this does not consume the auditor's
-  "one attempt, no retry" circuit-breaker entry (that entry governs `ESCALATE`/`BLOCKER` outcomes
-  reached after a completed pass, not this pre-verdict raise)
+- **THEN** it spawns a fresh auditor with the escalation id, and this does not consume the auditor's
+  "one attempt, no retry" circuit-breaker entry
 
 ### Requirement: `auditor`'s existing `ESCALATE` verdict is reconciled via a distinctly-named raise, not a bare `ESCALATION`
 `core/roles/auditor.md` SHALL retain `ESCALATE`'s existing meaning (a completed check found a
@@ -153,38 +110,19 @@ role doc and SHALL NOT be merged into one verdict.
   row used by executor/evaluator/skeptic
 
 ### Requirement: `ESCALATION`/`ESCALATION-RAISE` is an ordinary verdict value — the "a verdict must always be emitted" rule is unweakened
-`ESCALATION`/`ESCALATION-RAISE` SHALL be an ordinary verdict value, never a carve-out. Each role's
-existing "a verdict must always be emitted" rule (`evaluator.md`, `skeptic.md`, `auditor.md`)
-remains unweakened, and `ESCALATION` (or, for the auditor, `ESCALATION-RAISE`) is an ordinary
-member of that role's `verdict=` vocabulary, written and persisted as a report via
-`persist-evidence.sh` and emitted via the role's normal `emit-event.sh verdict` call exactly like
-any other verdict. `BLOCKER` and `ESCALATION`/`ESCALATION-RAISE` SHALL be distinguishable in
-reports and telemetry simply as two different values of that same `verdict=` field — no new event
-kind, and no additional caller-supplied field (e.g. a `kind=` parameter), is introduced for this
-purpose. Separately, and in addition to this normal verdict emission, the orchestrator SHALL raise
-the human-facing relay via its existing `escalation.raised`/`escalation.answered` events (tagged
-`role=<raiser>`), per the `escalation-bubble-up` capability.
+`ESCALATION`/`ESCALATION-RAISE` SHALL be an ordinary verdict value, never a carve-out. Each role's "a verdict must always be emitted" rule (`evaluator.md`, `skeptic.md`, `auditor.md`) remains unweakened; the report is persisted and the verdict emitted like any other, with no new event kind or field. Separately, the orchestrator SHALL raise the question to the owner as `escalation.raised` tagged `role=<raiser>`.
 
 #### Scenario: An ESCALATION verdict is emitted like any other verdict
-- **GIVEN** an evaluator raises `Overall: ESCALATION`
-- **WHEN** it reaches its report/emit step
-- **THEN** it writes and persists a report exactly as it would for `PASS`/`FAIL`/`BLOCKER`, and
-  calls `emit-event.sh verdict verdict=ESCALATION ref=<path>` exactly like any other verdict — the
-  "a verdict must always be emitted" rule is not carved out or weakened
+- **WHEN** an evaluator raises `Overall: ESCALATION`
+- **THEN** it writes and persists a report and emits `verdict=ESCALATION` like any other verdict
 
 #### Scenario: BLOCKER and ESCALATION are distinguished only by verdict value
-- **GIVEN** one sub-agent turn returns `BLOCKER` and another returns `ESCALATION`
-- **WHEN** their `verdict=` events are inspected in `events.jsonl`
-- **THEN** they are distinguishable solely by the `verdict=` field's value (`BLOCKER` vs.
-  `ESCALATION`), with no other structural difference in how they were emitted
+- **WHEN** one turn returns `BLOCKER` and another `ESCALATION`
+- **THEN** their events differ only in the `verdict=` value
 
 #### Scenario: The orchestrator's human-facing relay is additional, not a substitute
-- **GIVEN** the orchestrator has received an `ESCALATION`/`ESCALATION-RAISE` verdict from a
-  sub-agent
-- **WHEN** it processes that result
-- **THEN** it both observes the already-emitted `verdict=` event (unchanged mechanism) and
-  separately raises `escalation.raised` (per `escalation-bubble-up`) to relay the question to the
-  human — the human-facing relay does not replace or suppress the ordinary verdict emission
+- **WHEN** the orchestrator receives such a verdict
+- **THEN** it raises its own `escalation.raised` for the owner in addition to the emitted verdict
 
 ### Requirement: A sub-agent never proceeds on its own judgement instead of escalating
 Each of `executor.md`/`evaluator.md`/`skeptic.md`/`auditor.md` SHALL state explicitly, as a
@@ -196,4 +134,3 @@ absorbed into a report/verdict.
 - **WHEN** each of the four role docs is read
 - **THEN** it contains an explicit guardrail against proceeding on unilateral judgment in place of
   raising an `ESCALATION`
-

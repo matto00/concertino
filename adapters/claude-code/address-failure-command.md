@@ -28,15 +28,12 @@ Make a single `Agent` call with `subagent_type: concertino-orchestrator`. Prompt
 > then continue the ordinary Execution → Evaluation → final gate → Delivery →
 > Cleanup loop — passing the audit's findings to the first resumed executor
 > call the same way an ordinary FAIL cycle passes `EVALUATION_REPORT_PATH`.
-> Surface any `ESCALATION`, `BLOCKER`, or final PR presentation back to me.
 
 ## When the orchestrator returns
 
 Identical to `/concertino-deliver`'s own "When the orchestrator returns"
-section (`adapters/claude-code/command.md`) — the `ESCALATION-PENDING` bubble
-handling, `ESCALATION`/`BLOCKER` relay, the "merged" pause, and the
-`SendMessage`-unavailable `RESUME — do not start over` fallback all apply
-unchanged. This command differs only in how the orchestrator's turn _begins_
+section (`adapters/claude-code/command.md`): `ESCALATION <id>`, `DONE <pr>` or
+`BLOCKED <reason>`, resumed with `RESUME <ticket>`. This command differs only in how the orchestrator's turn _begins_
 (the Address-Failure entry point instead of ordinary Setup), never in how it
 ends or resumes across a compaction — the orchestrator is the same agent
 either way, given a different starting instruction.

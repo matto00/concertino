@@ -5,7 +5,9 @@ Bring local `main` forward automatically and safely as part of Phase 4 cleanup â
 silently when it's clean, escalating with a bounded retry/skip loop when it isn't, re-rendering
 afterward so rendered artifacts can't go stale, and letting `doctor` name this as the usual cause
 when it reports local `main` behind its remote.
+
 ## Requirements
+
 ### Requirement: cleanup.sh fast-forwards local main on a clean, unambiguous fast-forward
 `core/scripts/cleanup.sh --phase4`, after removing the worktree, SHALL fetch the configured base
 remote/branch (`CONCERTINO_BASE_REMOTE`/`CONCERTINO_BASE_BRANCH`, same defaults as
@@ -217,3 +219,9 @@ ahead of the fetched remote tip, `doctor` SHALL NOT print a warning for this che
 - **THEN** `doctor`'s `Git` check and `cleanup.sh --phase4`'s fast-forward step both resolve the
   base remote to `origin`, identical to behavior before this field existed
 
+### Requirement: The fast-forward question can be turned off by the caller
+With `CONCERTINO_CLEANUP_NO_ASK=1`, `cleanup.sh --phase4` SHALL take the same path as with no TUI attached, whatever `tui-attached.sh` says: no `escalation --await`, local `main` left as it is, and one `gate.warning`. This is an exception to "An unresolvable fast-forward escalates with a bounded retry/skip loop".
+
+#### Scenario: Switch set with a TUI attached
+- **WHEN** the fast-forward cannot complete, a TUI is attached and the variable is set
+- **THEN** no escalation is raised and a `gate.warning` names the reason

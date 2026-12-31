@@ -1137,7 +1137,8 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
   # does). Taken from the target repository's scripts/concertino/ when
   # present there, else from beside this script (CON-211 decision 3) —
   # never cwd-relative.
-  if "$TUI_ATTACHED"; then
+  # CON-342: a caller that waits for nothing sets CONCERTINO_CLEANUP_NO_ASK=1.
+  if [ "${CONCERTINO_CLEANUP_NO_ASK:-}" != "1" ] && "$TUI_ATTACHED"; then
     ANSWER="$("$EMIT_EVENT" escalation --await \
       ticket="$T" \
       question="can't fast-forward local ${BASE_BRANCH} (${REASON})" \
@@ -1150,7 +1151,9 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
     # Decision 3b (an unresolved escalation left open at the very end of
     # Phase 4 would make other_runs_live() false-positive forever, per
     # CON-121).
-    NO_TUI_NOTE="skipped fast-forward escalation: no TUI attached (${FF_STATUS}: ${REASON})"
+    NO_ASK_WHY="no TUI attached"
+    [ "${CONCERTINO_CLEANUP_NO_ASK:-}" != "1" ] || NO_ASK_WHY="CONCERTINO_CLEANUP_NO_ASK is set"
+    NO_TUI_NOTE="skipped fast-forward escalation: ${NO_ASK_WHY} (${FF_STATUS}: ${REASON})"
     echo "note: ${NO_TUI_NOTE}" >&2
     CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
       ticket="$T" gate=phase:cleanup resolved=false "reason=${NO_TUI_NOTE}" >/dev/null || true

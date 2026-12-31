@@ -273,7 +273,7 @@ export const register: Register = on => {
         void writeDraft($, escKey, size, d => ({ ...d, note }))
       },
       // The pane writes nothing: the answer goes into the person's prompt box as a draft for the
-      // driver, who records it with `concertino answer` and resumes the orchestrator.
+      // driver, who asks it by form and resumes the orchestrator.
       onDraft: (lane: Lane) => {
         const esc = lane.run.escalation
         if (!esc) return

@@ -53,8 +53,9 @@ for (const order of ['xy', 'yx']) {
     assert.equal(ev.find((e) => e.escalation_id === x).answer, 'a');
     assert.equal(ev.find((e) => e.escalation_id === y).answer, 'c');
     // The latest raise keeps answer.json; the older one has its own file.
-    assert.deepEqual(F.readJson(path.join(F.runDir(root, T), 'answer.json')), { answer: 'c' });
-    assert.deepEqual(F.readJson(path.join(F.runDir(root, T), 'answers', x + '.json')), { answer: 'a' });
+    const mark = { source: 'cli', channel: 'cli' }; // CON-342
+    assert.deepEqual(F.readJson(path.join(F.runDir(root, T), 'answer.json')), { answer: 'c', ...mark });
+    assert.deepEqual(F.readJson(path.join(F.runDir(root, T), 'answers', x + '.json')), { answer: 'a', ...mark });
   });
 }
 
@@ -338,14 +339,14 @@ test('multi-part: the parts already stored count toward the size limit', () => {
 
 // --- --channel on an older raise ------------------------------------------------
 
-for (const [channel, source] of [['dashboard', 'human'], ['cli', 'human'], ['chat', 'human']]) {
+for (const channel of ['dashboard', 'cli', 'chat']) {
   test('--channel=' + channel + ' by id on an older raise is recorded with that channel', () => {
     const { root, x } = two();
     const r = F.answer(root, [T, 'a', '--escalation-id', x, '--channel=' + channel]);
     assert.equal(r.status, 0, r.out);
     const e = F.answered(root, T)[0];
     assert.equal(e.resolution_channel, channel);
-    assert.equal(e.answer_source, source);
+    assert.equal('answer_source' in e, false);
     assert.equal(e.escalation_id, x);
   });
 }
@@ -426,12 +427,6 @@ test('a --sub that does not fit the escalation lists its sub-questions as withou
   const forX = F.printedCommands(r.out).filter((c) => c.includes(x));
   assert.equal(forX.length, 2);
   assert.ok(r.out.includes('first?') && r.out.includes('second?'));
-});
-
-test('the Claude Code command text says the command refuses when the id is MISSING', () => {
-  const text = fs.readFileSync(path.join(F.REPO, 'adapters', 'claude-code', 'command.md'), 'utf8');
-  assert.match(text.replace(/\s+/g, ' '), /several open and no `--escalation-id <id>`, it records nothing and lists them/);
-  assert.doesNotMatch(text.replace(/\s+/g, ' '), /when several are open: it then refuses/);
 });
 
 // --- the list itself ------------------------------------------------------------

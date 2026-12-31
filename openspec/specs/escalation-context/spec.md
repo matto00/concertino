@@ -5,7 +5,9 @@ Let a human decide an escalation from the dashboard screen alone, by gathering
 kind-specific structured context at raise time (via `gather-escalation-context.sh`) and
 carrying it on the `escalation.raised` event, truncated visibly with a durable
 `persist-evidence.sh` ref when it does not fit the 4000-byte line cap.
+
 ## Requirements
+
 ### Requirement: gather-escalation-context.sh formats structured context per escalation kind
 `core/scripts/gather-escalation-context.sh <KIND> [k=v ...]` SHALL accept one of five kinds —
 `dependency`, `api-change`, `budget`, `blocker`, `contradiction` — and the kind's specific
@@ -113,23 +115,15 @@ such back-off.
   marker's reported byte count matches the actual byte length of the inline `context` value
 
 ### Requirement: The orchestrator role gathers escalation context via the script before raising
-`core/roles/orchestrator.md`'s "How to raise one" procedure SHALL instruct the orchestrator to
-run `gather-escalation-context.sh` for the escalation's kind and pass its output as `context=`
-on the existing `emit-event.sh escalation --await` call, immediately before that call — adding
-no new decision point beyond identifying which of the five kinds already in the "Always
-reaches the human" table applies. It SHALL also state the fallback when gathering context is
-not applicable or fails: raise the escalation without `context=` rather than skip raising it.
+`core/roles/orchestrator.md`'s "How to raise one" procedure SHALL instruct the orchestrator to run `gather-escalation-context.sh` for the escalation's kind and pass its output as `context=` on the raise call that follows. It SHALL also state the fallback when gathering does not apply or fails: raise without `context=` rather than skip raising.
 
 #### Scenario: A reader finds the context-gathering step directly above the raise call
-- **WHEN** a reader reaches the "How to raise one" section of the rendered orchestrator role
-- **THEN** they find an instruction to call `gather-escalation-context.sh` for the relevant
-  kind and pass its output as `context=` on the `emit-event.sh escalation --await` call that
-  follows it
+- **WHEN** a reader reaches "How to raise one"
+- **THEN** they find the instruction to gather context and pass it as `context=` on the raise call that follows
 
 #### Scenario: A reader finds the documented fallback for ungatherable context
-- **WHEN** a reader looks for what to do if context-gathering does not apply or fails
-- **THEN** the role doc states that the escalation is still raised, without `context=`, rather
-  than being blocked on gathering context first
+- **WHEN** a reader looks for what to do if gathering does not apply or fails
+- **THEN** the role states that the question is still raised, without `context=`
 
 ### Requirement: The escalation screen renders context above the options, degrading honestly when absent
 `lib/ui/reducer.js`'s `escalation.raised` handling SHALL carry `context` (or `null`),
@@ -222,4 +216,3 @@ stdout.
 - **WHEN** any of the six pre-existing kinds (`dependency`, `api-change`, `budget`, `blocker`,
   `contradiction`, `ticket-ambiguity`) is invoked exactly as before this change
 - **THEN** its behavior, required fields, and output format are unchanged
-

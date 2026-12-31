@@ -69,6 +69,7 @@ function escalate(root, ticket, opts = {}) {
   const fields = ['ticket=' + ticket, 'project=demo', 'question=Which way?'];
   if (opts.subs) fields.push('sub_questions=' + JSON.stringify(opts.subs));
   else fields.push('options=' + (opts.options || 'proceed-to-delivery,halt'));
+  if (opts.form) fields.push('answer_via=form'); // CON-342
   emit(root, ['escalation', '--raise-only', ...fields]);
   return events(root, ticket).filter((e) => e.kind === 'escalation.raised').pop().escalation_id;
 }

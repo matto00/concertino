@@ -6,13 +6,29 @@ agent types it. Claude Code only.
 
 **Such an answer is the only thing that clears a refused gate.**
 
+## How a run uses it
+
+1. The orchestrator raises with `emit-event.sh escalation --raise-only answer_via=form`. The emitter prints
+   `ESCALATION <id>`.
+2. A spawned orchestrator ends its turn with that line. An `--inline` one asks in its own session.
+3. The driver reads the question (`concertino ask <id> --show`), rules what the policy delegates
+   (docs/driver-rulings.md), asks the owner the rest by form, runs `concertino verify <id>` and sends `RESUME <ticket>`.
+4. The orchestrator runs `verify` itself and acts on that only.
+
+No run polls or waits, and no agent records an answer. `answer_via=form` is the stamp: every behaviour below that is
+about a form question is keyed on it, so a role from before this flow behaves as it did.
+
 ## The commands
 
 ```
 concertino ask <escalation-id> --question "<wording>" \
   --option "<label>=<option>" [--means "<what it does>"] ... [--out=DIR]
+concertino ask <escalation-id> --show [--out=DIR]
 concertino verify <escalation-id> [--out=DIR]
 ```
+
+`ask --show` prints an open question from the log (ticket, role, question, options, context, gate descriptions) and
+registers nothing.
 
 `ask` prints the exact form input as JSON (`questions` and `metadata`). The driver passes it to `AskUserQuestion`
 unchanged.
@@ -96,17 +112,25 @@ The transcript fields are not documented by Claude Code. If they change, `verify
 it never guesses. The format was checked with Claude Code 2.1.355 to 2.1.358, and `concertino doctor` warns with any
 other version: answer one test form and run `concertino verify`.
 
-## The record closes nothing
+## What the hook writes
 
 The hook records only a question that equals a registered one word for word. It stores the option, the raw answer, notes,
 the commit the question was about, the session and the tool call, in
-`.concertino/runs/<ticket>/form-answers/<escalation-id>/<tool-call-id>.json`, and appends one `escalation.answered` event
-with `answer_source=form-hook`. Free text is stored word for word and is never one of the options. A dismissed,
-unanswered or timed-out form records nothing. A long answer is left out of the event; `record` names the file.
+`.concertino/runs/<ticket>/form-answers/<escalation-id>/<tool-call-id>.json`, and appends one `escalation.answered` event.
+Free text is stored word for word and is never one of the options. A dismissed, unanswered or timed-out form records
+nothing. A long answer is left out of the event; `record` names the file.
 
-**A `form-hook` event is not the recorded answer that the role files speak of.** It closes nothing: the question stays
-open and no waiter wakes. Close it through the current answer path as well (`concertino answer`, the dashboard, or
-`--await`), after `verify`. A form record also stops the driver ruling on that escalation (`concertino rule`).
+**A form question (`answer_via=form`):** that event is the answer. It carries `answer_source=owner` and closes the
+question, unless the question offers a gate option and a part was typed as free text: then it stays open and the same id
+is asked again. `concertino answer` refuses a form question, a dashboard answer to one is not read, and only an `owner`
+answer or a `driver` ruling closes it.
+
+**A question without the stamp:** the event carries `answer_source=form-hook` and closes nothing. The question stays open
+and no waiter wakes. Close it through the current answer path as well (`concertino answer`, the dashboard, or `--await`),
+after `verify`. A form record also stops the driver ruling on that escalation (`concertino rule`).
+
+`emit-event.sh` refuses a caller that supplies `answer_source=owner` or `human`. That is no security boundary: an agent
+can still append to the log by hand, and `verify` calls an `owner` line without a record a mismatch.
 
 ## The switch: answers given before this
 
@@ -118,6 +142,19 @@ Gates used to clear on the text of an `escalation.answered` line. They no longer
   answer it with `concertino ask` and the form. Or run the gate again.
 - A project that raises the evaluator budget question with only `extend-evaluator-gate,halt` (not yet synced) gets no
   driver ruling on it: sync.
+- A run that is open when its project syncs raises its pending question again, stamped. Sync a project when no lane runs.
+  Until it syncs, its lanes raise unstamped questions and answer them as before.
+
+## Counting ten real escalations
+
+The switch is proven once ten real escalations in helio were settled with none retyped. After helio syncs, in its run
+logs:
+
+1. Take `escalation.raised` events with `answer_via=form`, and the first ten whose `escalation.answered` has
+   `answer_source=owner`.
+2. `concertino verify <escalation-id>` must exit 0 for each. None of these can have been retyped: `concertino answer`
+   refuses a form question.
+3. Also count the form questions that ended with no `owner` or `driver` answer, and report that number beside the ten.
 
 ## When no answer can clear a gate, and the way out
 
@@ -137,8 +174,9 @@ Gates used to clear on the text of an `escalation.answered` line. They no longer
 
 **Getting through a refused gate without the form** (no hook, a changed format):
 
-1. Extend the gate (`extend-design-gate`, `extend-evaluator-gate`, `extend-final-gate`) for a fresh review. Any answer
-   path can give that, and a passing review needs no answer at all.
+1. Extend the gate (`extend-design-gate`, `extend-evaluator-gate`, `extend-final-gate`) for a fresh review. A driver
+   ruling can give that once (`concertino rule`), and a passing review needs no answer at all. For a question without the
+   form stamp any answer path can give it.
 2. Or halt.
 3. Or take the branch over: push it, open the pull request and merge it by hand on GitHub. The concertino delivery scripts
    stay refused for that run.
@@ -165,7 +203,7 @@ A project whose `.concertino` folder is itself a symbolic link gets no records, 
 
 ## Installing and updating
 
-The hook ships with plugin version 0.1.2. What it takes to get it depends on where Claude Code reads the plugin:
+The hook ships with plugin version 0.1.2, and closes form questions from 0.1.5. What it takes to get it depends on where Claude Code reads the plugin:
 
 - **In place, from a folder** (a marketplace added from a local path, with a relative-path plugin, as concertino's is):
   update the folder, then start a new session or run `/reload-plugins`. No plugin update is needed.

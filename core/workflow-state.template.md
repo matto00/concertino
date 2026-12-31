@@ -91,10 +91,9 @@ MODELS: {"orchestrator":"<model>","executor":"<model>","evaluator":"<model>","sk
 # core/roles/orchestrator.md for how each is used.
 SECOND_FINAL_GATE_SKEPTIC: true | false
 EVALUATOR_CLEAN_WORKTREE: true | false
-# escalation-bubble-up (CON-76). Set only while a --raise-only escalation is
-# outstanding and this orchestrator has returned control to its parent,
-# waiting to be SendMessage-resumed with the resolution. null otherwise.
-PENDING_ESCALATION: {"question":"...","options":"...","context_ref":"...","raised_at":<ms>,"kind":"planning|blocker|budget|followup|final-gate"} | null
+# verified-answer-flow (CON-342). Set from a raise until its answer is acted
+# on. `returns` counts the ESCALATION <id> returns made with no form answer.
+PENDING_ESCALATION: {"id":"<escalation id>","kind":"planning|blocker|budget|followup|final-gate","returns":0} | null
 # --- methodology-carryover (CON-161). CONSTRAINTS: standing methodology
 # constraints agreed at Planning or a design-gate/final-gate skeptic verdict,
 # binding for the rest of the run, mirrored as `- [C<n>] <text>` bullets under

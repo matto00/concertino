@@ -465,7 +465,7 @@ test('draftMessage: one question, picks, note and the instruction to the driver'
     "Answer SBX-4's skeptic escalation (e1):",
     'Which cache? → Map-based LRU',
     'Note: keep it small',
-    'Record it with `concertino answer` and resume the SBX-4 orchestrator.',
+    'Ask me this by form (`concertino ask`); after `concertino verify`, send RESUME SBX-4.',
   ].join('\n'))
 })
 
@@ -477,6 +477,6 @@ test('draftMessage: sub-questions are numbered; a missing pick says so; no role 
     "Answer SBX-4's escalation:",
     '1. Cache? → Map',
     '2. Scope? → (no answer)',
-    'Record it with `concertino answer` and resume the SBX-4 orchestrator.',
+    'Ask me this by form (`concertino ask`); after `concertino verify`, send RESUME SBX-4.',
   ].join('\n'))
 })

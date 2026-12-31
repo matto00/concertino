@@ -14,6 +14,10 @@ const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const POLICY = require('./answer-policy.json');
 
+// CON-342: the sources whose answer closes a question raised for the form
+// (answer_via=form). Every reader of the log that closes a question uses this.
+const FORM_SOURCES = ['owner', 'driver'];
+
 const TOOL = 'AskUserQuestion';
 const SOURCE_PREFIX = 'concertino:';
 const EXIT = { owner: 0, driver: 10, open: 11, mismatch: 12 };
@@ -357,5 +361,5 @@ function verify(root, id, opts = {}) {
 }
 
 module.exports = {
-  verify, questionCode, raiseOptions, isTicket, isEscalationId, isToolUseId, EXIT, SOURCE_PREFIX, TOOL,
+  verify, questionCode, raiseOptions, isTicket, isEscalationId, isToolUseId, EXIT, SOURCE_PREFIX, TOOL, FORM_SOURCES,
 };
