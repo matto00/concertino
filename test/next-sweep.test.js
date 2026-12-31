@@ -93,7 +93,7 @@ function stateOf(world, config) {
   };
   const owner = inferOwner(events, gateStatus(events, DIRS));
   const base = {
-    ticket: 'CON-1', events, gates: owner.gates, ownerChose: owner.ownerChose, covered: { evaluator: false, final: false },
+    ticket: 'CON-1', events, gates: owner.gates, ownerCleared: owner.ownerCleared,covered: { evaluator: false, final: false },
     tree: { dirty: false, hasCode: false }, limits: { evaluator: 0, final: 0 }, secondReview: false, models: {},
     head: '', worktree: '', branch: '', changedSince: () => null, isBehind: () => false, hasReport, problem: null,
   };

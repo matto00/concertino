@@ -170,6 +170,65 @@ test('a final override that does not cover HEAD asks for the review again, and o
   is(other, 'finished');
 });
 
+test('a gate the project\'s script did not compare is never taken as covered', () => {
+  for (const [name, options, role] of [['evaluator', EVALUATOR, 'FAIL'], ['final', FINAL, 'REFUTE']]) {
+    const p = project();
+    // The project's own copy of the scripts, whose policy words the options
+    // differently: it judges the gate refused where this package clears it.
+    const scripts = path.join(p.root, 'scripts', 'concertino');
+    const stub = fs.readFileSync(path.join(scripts, 'resolve-speed.sh'), 'utf8');
+    fs.cpSync(path.join(__dirname, '..', 'core', 'scripts'), scripts, { recursive: true });
+    fs.writeFileSync(path.join(scripts, 'resolve-speed.sh'), stub);
+    const file = path.join(scripts, 'lib', 'answer-policy.json');
+    const policy = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const token of Object.values(policy.gatePassing)) token.description = 'Other words.';
+    fs.writeFileSync(file, JSON.stringify(policy));
+    if (name === 'evaluator') evaluated(p, role);
+    else {
+      evaluated(p, 'PASS');
+      reviewed(p, role);
+    }
+    owner(p, options);
+    const got = next(p);
+    assert.strictEqual(got.action, 'raise', got.action + ' ' + got.why);
+    assert.match(got.why, /concertino sync/);
+  }
+});
+
+// A split the owner has let through, to start from.
+function letThrough() {
+  const p = project(true);
+  evaluated(p, 'PASS');
+  reviewed(p, 'REFUTE');
+  reviewed(p, 'CONFIRM');
+  return p;
+}
+
+test('a newer question about the split outlives an older answer to it', () => {
+  for (const later of ['rework-after-split', null]) {
+    const p = letThrough();
+    owner(p, SPLIT);
+    is(p, 'finished');
+    const id = 'CON-1-' + Date.now() + '-cd';
+    record(p, { kind: 'escalation.raised', role: 'orchestrator', escalation_id: id, options: SPLIT.join(',') });
+    if (later) record(p, { kind: 'escalation.answered', escalation_id: id, answer: later, answer_source: 'human' });
+    // Something happened since, so the open question no longer holds the run.
+    record(p, { kind: 'agent.spawn', agent: 'executor', agent_id: 'executor-1' },
+      { kind: 'agent.return', role: 'orchestrator', agent: 'executor', agent_id: 'executor-1', outcome: 'finished' });
+    const got = next(p);
+    assert.notStrictEqual(got.action, 'finished', String(later) + ': ' + got.why);
+  }
+});
+
+test('an answer to another ticket\'s question, copied into this log, settles nothing', () => {
+  const p = letThrough();
+  const made = answerForm(p.root, 'CON-2', { options: SPLIT, choose: SPLIT[0], head: head(p), config: CONFIG });
+  const other = fs.readFileSync(path.join(p.root, '.concertino', 'runs', 'CON-2', 'events.jsonl'), 'utf8').trim();
+  record(p, JSON.parse(other),
+    { kind: 'escalation.answered', escalation_id: made.id, answer: SPLIT[0], answer_source: 'human' });
+  is(p, 'raise final', /disagree/);
+});
+
 test('a split review is let through only by a verified answer', () => {
   const p = project(true);
   evaluated(p, 'PASS');

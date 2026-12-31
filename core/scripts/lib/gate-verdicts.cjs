@@ -63,8 +63,9 @@ function reportProblem(ref, dirs) {
 }
 
 // Whether the owner cleared the refusal at events[at]. `run` is { root, ticket };
-// without it nothing is cleared. Returns { sha } (the commit the answered
-// question was about) or { why }.
+// without it nothing is cleared. Returns { sha, raise } (the commit the answered
+// question was about, and the question) or { why }. The one rule for that:
+// `concertino next` asks it here too, so the two cannot disagree.
 function ownerAnswer(events, at, g, run) {
   const none = 'no question offering ' + g.answer + ' is open after this verdict';
   if (!run || !run.root || !run.ticket) return { why: none };
@@ -85,7 +86,7 @@ function ownerAnswer(events, at, g, run) {
   const since = events[at].t;
   if (!Number.isFinite(since) || parts.some((p) => !(p.since > since))) return no('it was answered before this verdict');
   if (parts.some((p) => p.headSha !== parts[0].headSha)) return no('its answers are about different commits');
-  return { sha: parts[0].headSha };
+  return { sha: parts[0].headSha, raise };
 }
 
 function judge(allEvents, dirs, g, run) {
@@ -238,4 +239,4 @@ if (require.main === module) {
   lines.forEach((line) => process.stdout.write(line + '\n'));
 }
 
-module.exports = { judge, reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES };
+module.exports = { judge, ownerAnswer,reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES };

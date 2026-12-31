@@ -64,7 +64,8 @@ set -uo pipefail
 # `offer-in-stack` (it need only exist: the stack reviews the fix).
 # The 6th argument `covers` (CON-339) is for `concertino next`, not a check: it
 # reports no missing or refused gate, only whether each gate that passed or that
-# the owner cleared covers HEAD (`STALE` lines, exit 4), and prints `COVERED`.
+# the owner cleared covers HEAD: `COVERED <role>` on stdout for each it compared
+# and found covering, `STALE <role> ...` lines (exit 4) for the others.
 # ===========================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -357,11 +358,21 @@ covered() {
   [ "$before" -eq 0 ] || STALE=1
 }
 
+# compare <role> <reviewed_sha> <answered_sha>: `covers` mode names each gate it
+# compared and found covering, so that silence is never read as covered.
+compare() {
+  local before="$STALE"
+  STALE=0
+  covered "$@"
+  [ "$MODE" = covers ] && [ "$STALE" -eq 0 ] && [ "$FAILED" -eq 0 ] && echo "COVERED $1"
+  [ "$before" -eq 0 ] || STALE=1
+}
+
 # Only when every gate is otherwise good: exit 1 wins over 4, and a verdict
 # that already fails has no reviewed SHA worth comparing.
 if [ "$FAILED" -eq 0 ]; then
-  [ "$EVAL_OK" = yes ] && [ "$MODE" != offer-in-stack ] && covered evaluator "$EVAL_SHA" "$EVAL_ANSWERED"
-  [ "$FINAL_OK" = yes ] && covered skeptic "$FINAL_SHA" "$FINAL_ANSWERED"
+  [ "$EVAL_OK" = yes ] && [ "$MODE" != offer-in-stack ] && compare evaluator "$EVAL_SHA" "$EVAL_ANSWERED"
+  [ "$FINAL_OK" = yes ] && compare skeptic "$FINAL_SHA" "$FINAL_ANSWERED"
 fi
 
 # An offer only: the owner's override of the ticket's own final gate counts when
@@ -396,4 +407,4 @@ fi
 [ "$FAILED" -ne 0 ] && exit 1
 [ "$STALE" -ne 0 ] && exit 4
 # `covers` judged no gate, so it never says PASS.
-if [ "$MODE" = covers ]; then echo "COVERED"; else echo "PASS"; fi
+[ "$MODE" = covers ] || echo "PASS"

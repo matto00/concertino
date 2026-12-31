@@ -53,8 +53,10 @@
 
 After merging CON-331 (`concertino next`):
 
-- `lib/next/answers.js` — the verified owner answer
-- `lib/next/facts.js` — owner answers reach the gate statuses; overrides are compared with HEAD
+- `core/scripts/lib/gate-verdicts.cjs` — `ownerAnswer` is shared with `next`
+- `scripts/concertino/lib/gate-verdicts.cjs` — rendered
+- `lib/next/answers.js` — reads the log only; a passing answer is the gate module's
+- `lib/next/facts.js` — owner answers reach the gate statuses; overrides are compared with HEAD, gate by gate
 - `lib/next/decide.js` — evaluator override, the evaluator option, stale overrides, the split
 - `lib/next/replay.js` — old logs' answers are inferred as verified
 - `core/scripts/check-gate-verdicts.sh` — the `covers` argument

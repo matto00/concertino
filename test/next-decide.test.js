@@ -47,7 +47,7 @@ function state(events, over) {
     ticket: 'CON-1',
     events: all,
     gates: owner.gates,
-    ownerChose: owner.ownerChose,
+    ownerCleared: owner.ownerCleared,
     covered: { evaluator: false, final: false },
     changedSince: (s) => (s === HEAD ? false : (s === OLD ? true : null)),
     isBehind: (s) => HEAD.startsWith(s) || OLD.startsWith(s),
