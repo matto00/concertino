@@ -7,9 +7,9 @@ BRANCH: task/remove-codex-opencode-ollama/CON-330
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
 PHASE: Delivery
-EXECUTOR_RUNS: 6
+EXECUTOR_RUNS: 8
 SKEPTIC_CYCLE: 1
-EVAL_CYCLES: 1
+EVAL_CYCLES: 2
 DEV_PORT: 5577
 BACKEND_PORT: 8484
 LAST_SKEPTIC_VERDICT: CONFIRM
@@ -25,13 +25,13 @@ DEBUG_ATTEMPTS: 2
 MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
 SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
-SKEPTIC_VERDICTS_TOTAL: 6
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"design","round":4,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":6,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 7
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"design","round":4,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":6,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":7,"gate":"final","round":3,"verdict":"CONFIRM","promoted":[]}]
 PENDING_ESCALATION: null (design budget escalation resolved: extend-design-gate, driver ruling, round 4 CONFIRMED)
 CONSTRAINTS: []
 
-# Where the run stands: origin/main 7df3edb4 is merged (merge f879d411). Not pushed. The evaluator and final
-# verdicts are for an older head and must be run again after CON-328 is merged in. PR 207 is open; do not merge it.
+# Where the run stands: CON-328 (origin/main 292b6dd7) is merged in; evaluator PASS (evaluation-5.md) and final
+# CONFIRM (skeptic-final-3.md) on 7edd56a. Next: the auditor, at the fleet driver's merge turn. The plan below is done.
 
 ## Plan for merging CON-328 (trial merge against 19f49030, not committed)
 
