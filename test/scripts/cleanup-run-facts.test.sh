@@ -29,7 +29,7 @@ new_run() {
   git init -q --bare -b main "$base/remote.git"
   git clone -q "$base/remote.git" "$primary" 2>/dev/null
   mkdir -p "$primary/scripts/concertino/lib"
-  for f in cleanup.sh emit-event.sh tui-attached.sh stop-servers.sh; do
+  for f in cleanup.sh emit-event.sh stop-servers.sh; do
     cp "$ROOT/core/scripts/$f" "$primary/scripts/concertino/$f"
   done
   for f in git-child-env.sh auditor-lease.sh run-end-status.sh now-ms.sh ticket-state.sh run-facts.cjs; do

@@ -4,23 +4,18 @@
 Defines the `phase.enter` event contract: the canonical `PHASE_ORDER` enum owned by `lib/ui/reducer.js`, how the reducer validates an incoming `phase` value, and the guarantee that an unrecognised value is surfaced as a malformed event rather than silently producing a zero-progress bar under a `telemetry: full` run.
 ## Requirements
 ### Requirement: Canonical phase enum is enforced, not just documented
-The dashboard SHALL maintain exactly one canonical, code-owned list of valid `phase.enter`
-values (`PHASE_ORDER`, defined in `lib/ui/reducer.js`), and every module that needs the list
-(the fleet screen, the drill-down screen) SHALL import it rather than defining or copying its
-own.
+There SHALL be one canonical, code-owned list of valid `phase.enter` values
+(`PHASE_ORDER`, defined in `lib/ui/reducer.js`).
 
-#### Scenario: Screens import the canonical list
-- **WHEN** `lib/ui/screens/fleet.js` or `lib/ui/screens/drilldown.js` compute a phase's position
-  in the pipeline
-- **THEN** they use the `PHASE_ORDER` array sourced from `lib/ui/reducer.js`, not a locally
-  redefined copy
+#### Scenario: The reducer validates against the list
+- **WHEN** the reducer reads a `phase.enter` event
+- **THEN** it accepts only a value in `PHASE_ORDER`
 
 ### Requirement: An unrecognised phase value is detected and surfaced, never silently applied
 When the reducer processes a `phase.enter` event, it SHALL validate `ev.phase` against
 `PHASE_ORDER`. A recognised value SHALL update `run.phase` as before. An unrecognised value
 SHALL NOT overwrite `run.phase`, and SHALL increment that run's `malformed` count by one, so it
-surfaces through the same "malformed events" indicator the fleet screen already renders for
-malformed event-log lines.
+surfaces through the same count as malformed event-log lines.
 
 #### Scenario: Valid phase value updates the run
 - **WHEN** a `phase.enter` event arrives with `phase: "Execution"`
@@ -32,7 +27,7 @@ malformed event-log lines.
   increments by one
 
 ### Requirement: The malformed counter's documented meaning covers both dropped and rejected events
-The doc comments describing the `run.malformed` counter in `lib/ui/store.js` and `lib/ui/screens/drilldown.js` SHALL state it covers two cases, not only the narrower original one:
+The `run.malformed` counter SHALL cover two cases, not only the narrower original one:
 an event-log line that never became an event at all (unparseable JSON, or missing `t`/`kind`), and
 an event that was recorded in `run.events` but carried a field the reducer rejected (e.g. an
 unrecognised `phase.enter` value).
@@ -41,14 +36,11 @@ unrecognised `phase.enter` value).
 - **WHEN** a run receives one dropped envelope-malformed line and one `phase.enter` event with
   an unrecognised `phase` value
 - **THEN** `run.malformed` is 2, and only the `phase.enter` event (not the dropped line, which
-  never became an event) appears in `run.events` / the drill-down timeline
+  never became an event) appears in `run.events`
 
-#### Scenario: Unrecognised phase never renders as false progress
-- **WHEN** the fleet screen renders a run whose most recent `phase.enter` value was
-  unrecognised and no valid phase was ever recorded
-- **THEN** the run's status line reads "phase unknown" and its progress bar shows zero fill,
-  the same rendering already used for a run with no phase at all — never a phantom phase label
-  with an empty bar
+#### Scenario: Unrecognised phase never reads as progress
+- **WHEN** a run's only `phase.enter` value was unrecognised
+- **THEN** `run.phase` is `null`, the same as for a run with no phase at all
 
 ### Requirement: The permitted phase values are stated at their point of use in role docs
 `core/roles/orchestrator.md` SHALL state the exact permitted `phase=` values inline at the

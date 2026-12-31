@@ -3,7 +3,7 @@
 # proceeds silently — via `git update-ref` when <base> isn't checked out
 # anywhere, via `git merge --ff-only` when it is and the tree is clean.
 # Anything else (a dirty tree, a diverged base) must change NOTHING and
-# escalate instead. Whatever happens, `cleanup.sh --phase4` must still exit 0
+# warn instead. Whatever happens, `cleanup.sh --phase4` must still exit 0
 # and print its normal `READY cleaned worktree=...` line — a stale base is a
 # risk for the NEXT run, never a reason to leave THIS teardown incomplete.
 #
@@ -23,7 +23,7 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/tmp-scratch.sh"
 trap con181_cleanup_scratch EXIT
 
-# See escalation-loop.test.sh's identical note: some shells export
+# Some shells export
 # FORCE_COLOR, which makes node wrap bare output in ANSI codes even off a TTY.
 export NO_COLOR=1
 unset FORCE_COLOR
@@ -43,43 +43,6 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$3] got [$2]
 
 echo "cleanup.sh (fast-forward local main)"
 
-write_answer() {
-  # Exercises the actual writer, exactly as the dashboard (or its new banner —
-  # CON-25) would after a human answers.
-  node -e '
-    const store = require(process.argv[1]);
-    store.writeAnswer(process.argv[2], process.argv[3], process.argv[4]);
-  ' "$ROOT/lib/ui/store.js" "$1" "$2" "$3"
-}
-
-wait_for_escalation() {
-  local log="$1"
-  # CON-320: the bound is a hang guard, not a timing assumption
-  for _ in $(seq 1 600); do
-    [ -f "$log" ] && grep -q escalation.raised "$log" 2>/dev/null && return 0
-    sleep 0.1
-  done
-  return 1
-}
-
-# CON-138: the fast-forward escalation's `--await` call is now gated on
-# `tui-attached.sh` — a real, live-owned pid written into a watch.lock
-# fixture, exactly as tui-attached.test.sh's own "live owned pid" case does,
-# is what makes tui-attached.sh report "attached" so the pre-CON-138
-# escalation scenarios below still exercise the --await path.
-simulate_tui_attached() {
-  # $1 = primary checkout dir
-  sleep 60 &
-  TUI_LIVE_PID=$!
-  mkdir -p "$1/.concertino/cache"
-  printf '{"pid":%d}' "$TUI_LIVE_PID" > "$1/.concertino/cache/watch.lock"
-}
-
-stop_tui_simulation() {
-  [ -n "${TUI_LIVE_PID:-}" ] && kill "$TUI_LIVE_PID" 2>/dev/null
-  wait "${TUI_LIVE_PID:-}" 2>/dev/null
-  TUI_LIVE_PID=""
-}
 
 # A bare "remote" plus a "primary" checkout cloned from it, with cleanup.sh
 # and emit-event.sh vendored in and COMMITTED — an uncommitted copy would
@@ -92,17 +55,16 @@ new_pair() {
   mkdir -p "$primary/scripts/concertino/lib"
   cp "$CLEANUP" "$primary/scripts/concertino/cleanup.sh"
   cp "$EMIT" "$primary/scripts/concertino/emit-event.sh"
-  cp "$ROOT/core/scripts/tui-attached.sh" "$primary/scripts/concertino/tui-attached.sh"
   cp "$ROOT/core/scripts/lib/git-child-env.sh" "$primary/scripts/concertino/lib/git-child-env.sh"
   cp "$ROOT/core/scripts/lib/auditor-lease.sh" "$primary/scripts/concertino/lib/auditor-lease.sh"
   cp "$ROOT/core/scripts/lib/run-end-status.sh" "$primary/scripts/concertino/lib/run-end-status.sh"
   cp "$ROOT/core/scripts/lib/now-ms.sh" "$primary/scripts/concertino/lib/now-ms.sh"
   cp "$ROOT/core/scripts/lib/ticket-state.sh" "$primary/scripts/concertino/lib/ticket-state.sh"
   chmod +x "$primary/scripts/concertino/"*.sh
-  # .concertino/ (the run log emit-event.sh --await writes to) must be
-  # gitignored here exactly as it is in the real project — otherwise the
-  # escalation this suite itself raises would register as its own "dirty
-  # tree", corrupting the very check under test.
+  # .concertino/ (the run log emit-event.sh writes to) must be gitignored here
+  # exactly as it is in the real project — otherwise the warning cleanup
+  # records would register as its own "dirty tree", corrupting the very check
+  # under test.
   echo ".concertino/" > "$primary/.gitignore"
   echo "hello" > "$primary/file.txt"
   git -C "$primary" add -A
@@ -261,171 +223,13 @@ hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
 hasnt "no escalation note (merge --ff-only path)" "note: local" "$ERR"
 rm -rf "$BASE"
 
-# --- dirty tree: escalates, changes nothing, skip leaves it untouched -------
-BASE="$(mktemp -d)"; new_pair "$BASE"
-simulate_tui_attached "$BASE/primary"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/primary/.concertino/TICK-4"
-LOG="$BASE/primary/.concertino/runs/TICK-4/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
-CPID=$!
-wait_for_escalation "$LOG" && ok "dirty tree raises an escalation" || bad "dirty tree raises an escalation" "escalation.raised never landed"
-write_answer "$BASE/primary" TICK-4 skip
-wait "$CPID"; RC=$?
-check "exits 0 after a dirty-tree escalation is skipped" "$RC" "0"
-AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "local main is untouched (dirty tree)" "$AFTER_MAIN" "$BEFORE_MAIN"
-grep -q "uncommitted local edit" "$BASE/primary/file.txt" && ok "the uncommitted edit itself is untouched" || bad "the uncommitted edit itself is untouched" "edit vanished"
-has "prints READY despite a dirty-tree escalation" "READY cleaned worktree=" "$OUT"
-hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-[ -f "$LOG" ] && grep -q escalation.answered "$LOG" && ok "the answered escalation is logged" || bad "the answered escalation is logged" "no escalation.answered"
-hasnt "no gate.warning on a skip (no retry attempted)" "gate.warning" "$LOG"
-stop_tui_simulation
-rm -rf "$BASE"
-
-# --- diverged base: escalates, changes nothing -------------------------------
-BASE="$(mktemp -d)"; new_pair "$BASE"
-simulate_tui_attached "$BASE/primary"
-git -C "$BASE/primary" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m "a local commit origin doesn't have"
-BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/primary/.concertino/TICK-5"
-LOG="$BASE/primary/.concertino/runs/TICK-5/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
-CPID=$!
-wait_for_escalation "$LOG" && ok "a diverged base raises an escalation" || bad "a diverged base raises an escalation" "escalation.raised never landed"
-write_answer "$BASE/primary" TICK-5 skip
-wait "$CPID"; RC=$?
-check "exits 0 after a diverged-base escalation is skipped" "$RC" "0"
-AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "local main is untouched (diverged)" "$AFTER_MAIN" "$BEFORE_MAIN"
-has "prints READY despite a diverged-base escalation" "READY cleaned worktree=" "$OUT"
-hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-hasnt "no gate.warning on a diverged-base skip (no retry attempted)" "gate.warning" "$LOG"
-stop_tui_simulation
-rm -rf "$BASE"
-
-# --- retry: a second attempt that now resolves cleanly succeeds -------------
-BASE="$(mktemp -d)"; new_pair "$BASE"
-simulate_tui_attached "$BASE/primary"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/primary/.concertino/TICK-6"
-LOG="$BASE/primary/.concertino/runs/TICK-6/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
-CPID=$!
-wait_for_escalation "$LOG" && ok "retry scenario: the first attempt raises an escalation" \
-  || bad "retry scenario: the first attempt raises an escalation" "escalation.raised never landed"
-# The human "stashes" the offending edit out of band, then answers retry.
-git -C "$BASE/primary" checkout -q -- file.txt
-write_answer "$BASE/primary" TICK-6 retry
-wait "$CPID"; RC=$?
-check "exits 0 after a successful retry" "$RC" "0"
-AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-REMOTE_MAIN="$(git -C "$BASE/primary" rev-parse origin/main)"
-check "local main fast-forwarded on the retried attempt" "$AFTER_MAIN" "$REMOTE_MAIN"
-has "prints READY after a successful retry" "READY cleaned worktree=" "$OUT"
-hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-hasnt "no 'remains behind' note after a successful retry" "remains behind" "$ERR"
-hasnt "no gate.warning after a successful retry" "gate.warning" "$LOG"
-stop_tui_simulation
-rm -rf "$BASE"
-
-# --- retry exhaustion, confirmed still-dirty: keeps "remains behind" wording -
-BASE="$(mktemp -d)"; new_pair "$BASE"
-simulate_tui_attached "$BASE/primary"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-WT="$BASE/primary/.concertino/TICK-7"
-LOG="$BASE/primary/.concertino/runs/TICK-7/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
-CPID=$!
-wait_for_escalation "$LOG" && ok "still-dirty retry: the first attempt raises an escalation" \
-  || bad "still-dirty retry: the first attempt raises an escalation" "escalation.raised never landed"
-# Answer retry WITHOUT clearing the uncommitted edit — the retry itself
-# completes its comparison and still finds the tree dirty.
-write_answer "$BASE/primary" TICK-7 retry
-wait "$CPID"; RC=$?
-check "exits 0 after a still-dirty retry exhaustion" "$RC" "0"
-AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "local main is untouched (still-dirty retry)" "$AFTER_MAIN" "$BEFORE_MAIN"
-has "prints READY despite a still-dirty retry exhaustion" "READY cleaned worktree=" "$OUT"
-hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-has "'remains behind' note after a still-dirty retry" "remains behind" "$ERR"
-hasnt "no 'could not determine' note after a still-dirty retry" "could not determine" "$ERR"
-has "gate.warning event emitted after a still-dirty retry exhaustion" "gate.warning" "$LOG"
-check "gate.warning gate=phase:cleanup (still-dirty retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.gate)' "$LOG")" \
-  "phase:cleanup"
-check "gate.warning resolved=false (still-dirty retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.resolved)' "$LOG")" \
-  "false"
-check "gate.warning reason names main as still behind (still-dirty retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(/remains behind/.test(l.reason))' "$LOG")" \
-  "true"
-check "gate.warning ticket tagged (still-dirty retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.ticket)' "$LOG")" \
-  "TICK-7"
-check "run.end still status=delivered alongside the gate.warning (still-dirty retry)" \
-  "$(run_end_ticket "$LOG")" "TICK-7/delivered"
-stop_tui_simulation
-rm -rf "$BASE"
-
-# --- retry exhaustion, retry's own fetch fails: reports unknown state -------
-BASE="$(mktemp -d)"; new_pair "$BASE"
-simulate_tui_attached "$BASE/primary"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/primary/.concertino/TICK-8"
-LOG="$BASE/primary/.concertino/runs/TICK-8/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" &
-CPID=$!
-wait_for_escalation "$LOG" && ok "fetch-failed retry: the first attempt raises an escalation" \
-  || bad "fetch-failed retry: the first attempt raises an escalation" "escalation.raised never landed"
-# Point origin at an unreachable path so the RETRIED attempt's own `git
-# fetch` fails — it never reaches a local-vs-remote comparison.
-git -C "$BASE/primary" remote set-url origin "$BASE/no-such-remote.git"
-write_answer "$BASE/primary" TICK-8 retry
-wait "$CPID"; RC=$?
-check "exits 0 after a fetch-failed retry exhaustion" "$RC" "0"
-has "prints READY despite a fetch-failed retry exhaustion" "READY cleaned worktree=" "$OUT"
-hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-has "'could not determine' note after a fetch-failed retry" "could not determine" "$ERR"
-hasnt "no 'remains behind' note after a fetch-failed retry" "remains behind" "$ERR"
-has "gate.warning event emitted after a fetch-failed retry exhaustion" "gate.warning" "$LOG"
-check "gate.warning gate=phase:cleanup (fetch-failed retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.gate)' "$LOG")" \
-  "phase:cleanup"
-check "gate.warning resolved=false (fetch-failed retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.resolved)' "$LOG")" \
-  "false"
-check "gate.warning reason names the base state as unknown, not behind (fetch-failed retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(/could not determine/.test(l.reason) && !/remains behind/.test(l.reason))' "$LOG")" \
-  "true"
-check "gate.warning ticket tagged (fetch-failed retry)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.ticket)' "$LOG")" \
-  "TICK-8"
-check "run.end still status=delivered alongside the gate.warning (fetch-failed retry)" \
-  "$(run_end_ticket "$LOG")" "TICK-8/delivered"
-stop_tui_simulation
-rm -rf "$BASE"
-
 # ===========================================================================
-# CON-138 — no TUI attached: never block on --await, skip straight to the
-# existing skip/timeout outcome, and emit exactly one gate.warning instead of
-# raising an escalation. No watch.lock fixture here at all, so
-# tui-attached.sh reports "not attached" exactly as it would with no real
-# dashboard running.
+# CON-345 — a fast-forward that cannot be done is never asked about: cleanup
+# prints a warning, records exactly one gate.warning, raises no escalation and
+# carries on.
 # ===========================================================================
 
-# --- dirty tree, no TUI: skips immediately, no escalation, one gate.warning
+# --- dirty tree: skips, no escalation, one gate.warning
 BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
 echo "uncommitted local edit" >> "$BASE/primary/file.txt"
@@ -435,31 +239,33 @@ LOG="$BASE/primary/.concertino/runs/TICK-9/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-9
 RC=$?
-check "exits 0 with no TUI attached (dirty tree)" "$RC" "0"
+check "exits 0 (dirty tree)" "$RC" "0"
 AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "local main is untouched (no TUI, dirty tree)" "$AFTER_MAIN" "$BEFORE_MAIN"
-grep -q "uncommitted local edit" "$BASE/primary/file.txt" && ok "the uncommitted edit itself is untouched (no TUI)" || bad "the uncommitted edit itself is untouched (no TUI)" "edit vanished"
-has "prints READY with no TUI attached (dirty tree)" "READY cleaned worktree=" "$OUT"
+check "local main is untouched (dirty tree)" "$AFTER_MAIN" "$BEFORE_MAIN"
+grep -q "uncommitted local edit" "$BASE/primary/file.txt" && ok "the uncommitted edit itself is untouched" || bad "the uncommitted edit itself is untouched" "edit vanished"
+has "prints READY (dirty tree)" "READY cleaned worktree=" "$OUT"
 hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-[ -f "$LOG" ] && grep -q escalation.raised "$LOG" && bad "no escalation.raised with no TUI attached" "escalation.raised was written" || ok "no escalation.raised with no TUI attached"
-has "gate.warning event emitted with no TUI attached (dirty tree)" "gate.warning" "$LOG"
-check "exactly one gate.warning with no TUI attached (dirty tree)" \
+has "stderr warns (dirty tree)" "note: skipped fast-forward (dirty:" "$ERR"
+[ -f "$LOG" ] && grep -q escalation.raised "$LOG" && bad "no escalation.raised (dirty tree)" "escalation.raised was written" || ok "no escalation.raised (dirty tree)"
+has "gate.warning event emitted (dirty tree)" "gate.warning" "$LOG"
+check "exactly one gate.warning (dirty tree)" \
   "$(grep -c '"kind":"gate.warning"' "$LOG" 2>/dev/null)" "1"
-check "gate.warning gate=phase:cleanup (no TUI, dirty tree)" \
+check "gate.warning gate=phase:cleanup (dirty tree)" \
   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.gate)' "$LOG")" \
   "phase:cleanup"
-check "gate.warning resolved=false (no TUI, dirty tree)" \
+check "gate.warning resolved=false (dirty tree)" \
   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.resolved)' "$LOG")" \
   "false"
-check "gate.warning reason names no TUI attached (no TUI, dirty tree)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(/no TUI attached/.test(l.reason))' "$LOG")" \
-  "true"
-check "gate.warning reason names the underlying dirty state (no TUI, dirty tree)" \
+check "gate.warning reason names the underlying dirty state" \
   "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(/dirty/.test(l.reason))' "$LOG")" \
   "true"
+check "gate.warning ticket tagged" \
+  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(l.ticket)' "$LOG")" \
+  "TICK-9"
+check "run.end still status=delivered alongside the gate.warning" "$(run_end_ticket "$LOG")" "TICK-9/delivered"
 rm -rf "$BASE"
 
-# --- diverged base, no TUI: skips immediately, no escalation, one gate.warning
+# --- diverged base: skips, no escalation, one gate.warning
 BASE="$(mktemp -d)"; new_pair "$BASE"
 git -C "$BASE/primary" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m "a local commit origin doesn't have"
 BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
@@ -468,73 +274,31 @@ LOG="$BASE/primary/.concertino/runs/TICK-10/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-10
 RC=$?
-check "exits 0 with no TUI attached (diverged)" "$RC" "0"
+check "exits 0 (diverged)" "$RC" "0"
 AFTER_MAIN="$(git -C "$BASE/primary" rev-parse main)"
-check "local main is untouched (no TUI, diverged)" "$AFTER_MAIN" "$BEFORE_MAIN"
-has "prints READY with no TUI attached (diverged)" "READY cleaned worktree=" "$OUT"
+check "local main is untouched (diverged)" "$AFTER_MAIN" "$BEFORE_MAIN"
+has "prints READY (diverged)" "READY cleaned worktree=" "$OUT"
 hasnt "no RECORDED line on stdout (CON-215)" "RECORDED" "$OUT"
-[ -f "$LOG" ] && grep -q escalation.raised "$LOG" && bad "no escalation.raised with no TUI attached (diverged)" "escalation.raised was written" || ok "no escalation.raised with no TUI attached (diverged)"
-has "gate.warning event emitted with no TUI attached (diverged)" "gate.warning" "$LOG"
-check "gate.warning reason names no TUI attached (no TUI, diverged)" \
-  "$(node -e 'const l=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse).find(e=>e.kind==="gate.warning");console.log(/no TUI attached/.test(l.reason))' "$LOG")" \
-  "true"
+has "stderr warns (diverged)" "note: skipped fast-forward (diverged:" "$ERR"
+[ -f "$LOG" ] && grep -q escalation.raised "$LOG" && bad "no escalation.raised (diverged)" "escalation.raised was written" || ok "no escalation.raised (diverged)"
+check "exactly one gate.warning (diverged)" "$(grep -c '"kind":"gate.warning"' "$LOG" 2>/dev/null)" "1"
 rm -rf "$BASE"
 
-# --- no TUI attached: the no-TUI branch resolves fast (sub-second), not on
-# the escalation timeout — CON-138 task 4.1's wall-clock demonstration,
-# following CON-126's own precedent of measuring actual elapsed time.
+# --- the fast-forward itself fails: a clean tree with a held index lock ------
 BASE="$(mktemp -d)"; new_pair "$BASE"
 advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
+: > "$BASE/primary/.git/index.lock"
+BEFORE_MAIN="$(git -C "$BASE/primary" rev-parse main)"
 WT="$BASE/primary/.concertino/TICK-11"
+LOG="$BASE/primary/.concertino/runs/TICK-11/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-START_MS=$(now_ms)
 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-11
-RC=$?
-END_MS=$(now_ms)
-ELAPSED_MS=$(( END_MS - START_MS ))
-check "exits 0 with no TUI attached (timing run)" "$RC" "0"
-echo "  .... no-TUI dirty-tree path elapsed: ${ELAPSED_MS}ms" >&2
-[ "$ELAPSED_MS" -lt 5000 ] && ok "no-TUI path resolves in well under a second-scale escalation timeout (${ELAPSED_MS}ms)" \
-  || bad "no-TUI path resolves in well under a second-scale escalation timeout" "took ${ELAPSED_MS}ms"
-rm -rf "$BASE"
-
-# --- TUI attached (stubbed): the --await call is still reached — task 4.2's
-# demonstration that the TUI-attached branch is not silently short-circuited.
-# tui-attached.sh is stubbed to exit 0 (a real live-pid watch.lock, exactly
-# as simulate_tui_attached() above does) and the escalation is answered
-# `skip` as soon as it lands, so the call is confirmed reached without
-# actually depending on a live dashboard process to answer it.
-BASE="$(mktemp -d)"; new_pair "$BASE"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/primary/.concertino/TICK-12"
-LOG="$BASE/primary/.concertino/runs/TICK-12/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-simulate_tui_attached "$BASE/primary"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-12 &
-CPID=$!
-wait_for_escalation "$LOG" && ok "TUI attached: the --await call is reached" \
-  || bad "TUI attached: the --await call is reached" "escalation.raised never landed"
-write_answer "$BASE/primary" TICK-12 skip
-wait "$CPID"
-stop_tui_simulation
-rm -rf "$BASE"
-
-# CON-342: CONCERTINO_CLEANUP_NO_ASK=1 asks nothing although a TUI is attached.
-# The one-minute deadline keeps a failing run from waiting for an hour.
-BASE="$(mktemp -d)"; new_pair "$BASE"
-advance_remote "$BASE/remote.git"
-echo "uncommitted local edit" >> "$BASE/primary/file.txt"
-WT="$BASE/primary/.concertino/TICK-13"
-LOG="$BASE/primary/.concertino/runs/TICK-13/events.jsonl"
-OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-simulate_tui_attached "$BASE/primary"
-CONCERTINO_CLEANUP_NO_ASK=1 CONCERTINO_ESCALATION_TIMEOUT_MIN=1 run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-13
-check "NO_ASK: exits 0 with a TUI attached" "$?" "0"
-stop_tui_simulation
-has "NO_ASK: a gate.warning names the switch and the reason" "CONCERTINO_CLEANUP_NO_ASK is set (dirty" "$LOG"
-check "NO_ASK: no escalation is raised" "$(grep -c '"kind":"escalation.raised"' "$LOG" 2>/dev/null)" "0"
+check "exits 0 (fast-forward failed)" "$?" "0"
+check "local main is untouched (fast-forward failed)" "$(git -C "$BASE/primary" rev-parse main)" "$BEFORE_MAIN"
+has "prints READY (fast-forward failed)" "READY cleaned worktree=" "$OUT"
+has "stderr warns (fast-forward failed)" "note: skipped fast-forward (failed:" "$ERR"
+check "no escalation.raised (fast-forward failed)" "$(grep -c '"kind":"escalation.raised"' "$LOG" 2>/dev/null)" "0"
+check "exactly one gate.warning (fast-forward failed)" "$(grep -c '"kind":"gate.warning"' "$LOG" 2>/dev/null)" "1"
 rm -rf "$BASE"
 
 # ===========================================================================
@@ -1010,14 +774,9 @@ squash_merge_into_main "$BASE/primary" "bug/x/TICK-1316"
 git -C "$BASE/primary" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m "local-only commit"
 LOG="$BASE/primary/.concertino/runs/TICK-1316/events.jsonl"
 OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
-simulate_tui_attached "$BASE/primary"
-run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1316 &
-CPID=$!
-wait_for_escalation "$LOG" && ok "diverged base + real branch deletion: escalation still raised" \
-  || bad "diverged base + real branch deletion: escalation still raised" "escalation.raised never landed"
-write_answer "$BASE/primary" TICK-1316 skip
-wait "$CPID"; RC=$?
-stop_tui_simulation
+run_cleanup "$BASE/primary" "$WT" "$OUT" "$ERR" TICK-1316
+RC=$?
+has "diverged base + real branch deletion: the warning is recorded" "gate.warning" "$LOG"
 check "exits 0 (diverged base tolerated, worktree/branch still cleaned up)" "$RC" "0"
 has  "RESULT worktree=ok despite a diverged/skipped base" "worktree=ok" "$ERR"
 has  "RESULT branch_local=ok despite a diverged/skipped base" "branch_local=ok" "$ERR"
@@ -1418,8 +1177,7 @@ check "target without fixtures.sh: the worktree remains" "$([ -d "$WT" ] && echo
 rm -rf "$BASE"
 
 # ===========================================================================
-# CON-232: unpushed ticket-state commits on <base> are not a divergence. No
-# TUI is attached here, so anything that still diverges returns at once.
+# CON-232: unpushed ticket-state commits on <base> are not a divergence.
 # ===========================================================================
 echo "cleanup.sh (CON-232: local ticket-state commits)"
 

@@ -1,6 +1,6 @@
 // hooks/fleet-pane/render.test.ts
 import { test, expect, mock } from 'claude-code/testing'
-import type { AnswerDraft, Escalation, Lane, Run } from '../../types'
+import type { Escalation,Lane, Run } from '../../types'
 import { humanEvent, unseenComments, NO_QUEUE } from './render'
 import { queueView } from './queue'
 
@@ -26,7 +26,7 @@ const ESC: Escalation = {
 }
 const needs = (over: Partial<Run> = {}): Lane => lane({ ticket: 'SBX-4', status: 'needs-you', escalation: ESC, ...over })
 
-type Seed = { selected?: string | null; showAll?: boolean; openGroups?: string[]; drafts?: Record<string, AnswerDraft>; error?: string | null; project?: string; detailTab?: 'overview' | 'ticket' | 'activity' | 'comments'; seenComments?: Record<string, number>
+type Seed = { selected?: string | null; showAll?: boolean; openGroups?: string[]; error?: string | null; project?: string; detailTab?: 'overview' | 'ticket' | 'activity' | 'comments'; seenComments?: Record<string, number>
   laneUsage?: Record<string, { tokens: number; weight: number; turns: number }>; usageMeter?: { weight: number; usdAtStart: number | null }
   account?: { rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[]; usd: number | null } | null
   /** The snapshot's `queue` field, read as the poll reads it. Left out: no poll has set one yet. */
@@ -43,7 +43,7 @@ type On = (name: any, fn: (...a: any[]) => any) => void
 function seed(on: On, lanes: Lane[], s: Seed = {}) {
   const store = new Map<string, unknown>([
     ['fleet', { lanes, error: s.error ?? null, fingerprint: 'f', generatedAt: 0, root: '/r', project: s.project ?? 'sandbox', ...(s.queue ? { queue: queueView(s.queue.raw) } : {}) }],
-    ['selected', s.selected ?? null], ['showAll', s.showAll ?? false], ['openGroups', s.openGroups ?? []], ['drafts', s.drafts ?? {}], ['detailTab', s.detailTab ?? 'overview'], ['seenComments', s.seenComments ?? {}],
+    ['selected', s.selected ?? null], ['showAll', s.showAll ?? false], ['openGroups', s.openGroups ?? []], ['detailTab', s.detailTab ?? 'overview'], ['seenComments', s.seenComments ?? {}],
     ['laneUsage', s.laneUsage ?? {}], ['usageMeter', s.usageMeter ?? { weight: 0, usdAtStart: null }], ['account', s.account ?? null],
   ])
   on('state.get', async (_$: unknown, e: { key: string }) => ({ value: { value: store.get(e.key), version: 1 } }))
@@ -299,7 +299,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
   // ── escalation card ──────────────────────────────────────────────────────────────────────────
 
-  test(`escalation: title, age, context, numbered questions and stripped options as buttons (${surface})`, async ($, on) => {
+  test(`escalation: title, age, context, numbered questions and stripped options as text (${surface})`, async ($, on) => {
     seed(on, [needs()])
     const ui = await mount($)
     const card = (await textOf(ui, 'escalation'))!
@@ -308,55 +308,26 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(card).toMatch(/We need a cache\./)
     expect(card).toMatch(/1\. Which cache\?/)
     expect(card).toMatch(/2\. Scope\?/)
-    const labels = (await ui.findAll({ type: 'Button' })).filter((b: any) => b.key.startsWith('opt:')).map((b: any) => [b.key, b.props.label])
-    expect(labels).toEqual([
-      ['opt:0:0', '○ Map-based LRU'], ['opt:0:1', '○ lru-cache package'], ['opt:1:0', '○ both'], ['opt:1:1', '○ reads only'],
-    ])
-    expect(await ui.find({ key: 'draft' })).toBeUndefined()
-    expect(await textOf(ui, 'esc-actions')).toMatch(/0 of 2 answered/)
+    for (const option of ['- Map-based LRU', '- lru-cache package', '- both', '- reads only']) expect(card).toContain(option)
+    expect(card).toContain('Answer in the driver session.')
   })
 
-  test(`escalation: pressing an option picks it; pressing it again clears it (${surface})`, async ($, on) => {
-    const store = seed(on, [needs()])
+  test(`escalation: an open question has no option button, input or draft button (${surface})`, async ($, on) => {
+    seed(on, [needs()])
     const ui = await mount($)
-    await ui.press({ key: 'opt:0:1' })
-    expect(store.get('drafts')).toEqual({ e1: { picks: ['lru-cache package', null], note: '' } })
-    await ui.redraw(PANE)
-    expect((await ui.find({ key: 'opt:0:1' }))?.props?.label).toBe('◉ lru-cache package')
-    expect((await ui.find({ key: 'opt:0:0' }))?.props?.dimColor).toBe(true)
-    expect(await textOf(ui, 'esc-actions')).toMatch(/1 of 2 answered/)
-    await ui.press({ key: 'opt:0:1' })
-    expect(store.get('drafts')).toEqual({ e1: { picks: [null, null], note: '' } })
+    const keys = (await ui.findAll({ type: 'Button' })).map((b: any) => String(b.key))
+    // The positive control: the pane's own buttons are found by the same query.
+    expect(keys).toContain('lane:SBX-4')
+    expect(keys.filter((k: string) => k.startsWith('opt:') || k === 'draft')).toEqual([])
+    expect(await ui.find({ type: 'Input' })).toBeUndefined()
+    expect(await ui.find({ key: 'esc-actions' })).toBeUndefined()
   })
 
-  test(`escalation: a draft for an escalation no lane carries is dropped on the next pick (${surface})`, async ($, on) => {
-    const store = seed(on, [needs()], { drafts: { gone: { picks: ['x'], note: '' } } })
+  test(`escalation: a free-text question is shown with no input (${surface})`, async ($, on) => {
+    seed(on, [needs({ escalation: { ...ESC, subQuestions: [{ question: 'Why?', options: [] }] } })])
     const ui = await mount($)
-    await ui.press({ key: 'opt:1:0' })
-    expect(store.get('drafts')).toEqual({ e1: { picks: [null, 'both'], note: '' } })
-  })
-
-  test(`escalation: the note Input writes the draft's note (${surface})`, async ($, on) => {
-    const store = seed(on, [needs()])
-    const ui = await mount($)
-    await ui.input({ key: 'note', text: 'keep it small', kind: 'change' })
-    expect(store.get('drafts')).toEqual({ e1: { picks: [null, null], note: 'keep it small' } })
-  })
-
-  test(`escalation: a free-text question gets an Input whose text is its answer (${surface})`, async ($, on) => {
-    const store = seed(on, [needs({ escalation: { ...ESC, subQuestions: [{ question: 'Why?', options: [] }] } })])
-    const ui = await mount($)
-    await ui.input({ key: 'free:0', text: 'because' })
-    expect(store.get('drafts')).toEqual({ e1: { picks: ['because'], note: '' } })
-  })
-
-  test(`escalation: once every question is answered the Draft answer button replaces the count (${surface})`, async ($, on) => {
-    seed(on, [needs()], { drafts: { e1: { picks: ['Map-based LRU', 'both'], note: '' } } })
-    const ui = await mount($)
-    const draft = await ui.find({ key: 'draft' })
-    expect(draft?.props).toMatchObject({ label: 'Draft answer', hotkey: 'd', variant: 'primary' })
-    expect(await textOf(ui, 'esc-actions')).not.toMatch(/answered/)
-    expect(await textOf(ui, 'esc-actions')).toMatch(/Ready/)
+    expect(await textOf(ui, 'escalation')).toMatch(/Why\?/)
+    expect(await ui.find({ type: 'Input' })).toBeUndefined()
   })
 
   test(`escalation: a single question with its options, no sub-questions, is not numbered (${surface})`, async ($, on) => {
@@ -366,18 +337,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(card).toMatch(/An agent needs you/)
     expect(card).toMatch(/Include unverifiable gates\?/)
     expect(card).not.toMatch(/1\. Include/)
-    expect((await ui.find({ key: 'opt:0:1' }))?.props?.label).toBe('○ exclude')
-    expect(await textOf(ui, 'esc-actions')).toMatch(/0 of 1 answered/)
+    expect(card).toContain('- exclude')
   })
 
-  test(`escalation: a pending answer hides the options, note and draft and says it is answered (${surface})`, async ($, on) => {
-    seed(on, [needs({ pendingAnswer: { answer: 'b' } })], { drafts: { e1: { picks: ['Map-based LRU', 'both'], note: '' } } })
+  test(`escalation: a pending answer hides the questions and says it is answered (${surface})`, async ($, on) => {
+    seed(on, [needs({ pendingAnswer: { answer: 'b' } })])
     const ui = await mount($)
-    expect(await textOf(ui, 'escalation')).toMatch(/Answered\. Waiting for the orchestrator/)
-    expect((await ui.findAll({ type: 'Button' })).filter((b: any) => b.key.startsWith('opt:'))).toEqual([])
-    expect(await ui.find({ key: 'draft' })).toBeUndefined()
-    expect(await ui.find({ key: 'esc-actions' })).toBeUndefined()
-    expect(await ui.find({ type: 'Input' })).toBeUndefined()
+    const card = await textOf(ui, 'escalation')
+    expect(card).toMatch(/Answered\. Waiting for the orchestrator/)
+    expect(card).not.toMatch(/Which cache\?/)
+    expect(card).not.toContain('Answer in the driver session.')
   })
 
   // ── gates, ticket, recent ────────────────────────────────────────────────────────────────────
@@ -861,19 +830,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
   const rowKeys = async (ui: any) => (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
     .filter((k: unknown) => typeof k === 'string' && k.startsWith('un:')).map((k: string) => k.slice(3))
 
-  test(`up next: below the selected lane's detail, its open question and its draft button (${surface})`, async ($, on) => {
-    seed(on, [needs(), lane({})], { selected: 'SBX-4', queue: queueOf(LONG_QUEUE),
-      drafts: { e1: { picks: ['a) Map-based LRU', '1. both'], note: '' } } })
+  test(`up next: below the selected lane's detail and its open question (${surface})`, async ($, on) => {
+    seed(on, [needs(), lane({})], { selected: 'SBX-4', queue: queueOf(LONG_QUEUE) })
     const ui = await mount($)
     const boxes = (await ui.findAll({ type: 'Box' })).map((b: any) => b.key)
-    for (const key of ['g:needs', 'g:here', 'detail', 'escalation', 'esc-actions']) {
+    for (const key of ['g:needs', 'g:here', 'detail', 'escalation', 'esc-how']) {
       expect(boxes.indexOf(key)).toBeGreaterThan(-1)
       expect(boxes.indexOf(key)).toBeLessThan(boxes.indexOf('upnext'))
-    }
-    const buttons = (await ui.findAll({ type: 'Button' })).map((b: any) => b.key)
-    for (const key of ['opt:0:0', 'opt:1:1', 'draft']) {
-      expect(buttons.indexOf(key)).toBeGreaterThan(-1)
-      expect(buttons.indexOf(key)).toBeLessThan(buttons.indexOf('queue-more'))
     }
   })
 

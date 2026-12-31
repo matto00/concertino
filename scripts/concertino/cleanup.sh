@@ -55,7 +55,7 @@ set -euo pipefail
 # the caller's cwd, and verified before any side effect; an underivable root
 # fails with every RESULT field `not-attempted` and nothing touched. GIT_* is
 # stripped from this process, the script cd's into the target repository, and
-# the helpers it runs (stop-servers.sh, emit-event.sh, tui-attached.sh) and
+# the helpers it runs (stop-servers.sh, emit-event.sh) and
 # its .concertino.env come from the target's scripts/concertino/ when present.
 # ===========================================================================
 
@@ -186,7 +186,7 @@ trap ts_lock_release EXIT
 
 # Decision 2: strip every GIT_* variable from THIS process (the same prefix
 # strip git_child applies per call). lease_resolve_root, emit-event.sh and
-# tui-attached.sh call bare `git`, and an inherited GIT_DIR/GIT_COMMON_DIR
+# the other helpers call bare `git`, and an inherited GIT_DIR/GIT_COMMON_DIR
 # would beat cwd and point the lease check at another repository, where it
 # would find no lease and fail open.
 # shellcheck disable=SC2046
@@ -308,7 +308,6 @@ _helper() {
 }
 STOP_SERVERS="$(_helper stop-servers.sh)"
 EMIT_EVENT="$(_helper emit-event.sh)"
-TUI_ATTACHED="$(_helper tui-attached.sh)"
 
 # _env_file: the target's own env file; else the one beside this script only
 # when this script lives inside the target; else none (built-in defaults).
@@ -349,7 +348,7 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # before the argument existed. Inference is not reliable — a branch without
 # the <type>/<desc>/<TICKET-ID> suffix makes the basename a non-ticket, and
 # the run.end at the bottom of this script would then never be tagged, leaving
-# the run permanently non-terminal on the dashboard. Resolved up front (moved
+# the run permanently non-terminal. Resolved up front (moved
 # ahead of the worktree-removal step) because branch resolution on the
 # worktree-absent path reads this ticket's run log (CON-205).
 T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
@@ -994,7 +993,7 @@ fi
 #   dirty         - <base> is checked out somewhere with uncommitted changes
 #   diverged      - local <base> carries commits the remote doesn't have
 #   failed        - the fast-forward attempt itself failed unexpectedly
-# and FF_REASON to a human-readable reason whenever escalation is warranted.
+# and FF_REASON to a human-readable reason whenever a warning is warranted.
 # Never touches a ref or a file outside of what the "updated" outcome itself
 # performs — every other outcome leaves everything exactly as it found it.
 # ===========================================================================
@@ -1120,83 +1119,23 @@ attempt_fast_forward() {
 
 attempt_fast_forward
 
-# Unresolvable: dirty tree, diverged base, or an unexpected failure — escalate
-# with a bounded retry/skip loop rather than ever touching either unilaterally
-# (the ticket's own "never fast-forward over uncommitted work or a diverged
-# base" requirement). `retry` re-runs the algorithm exactly once more; any
-# other answer — skip, free text, or a timeout — is left exactly as found and
-# does NOT raise a second escalation.
+# Unresolvable: dirty tree, diverged base, or an unexpected failure. Local
+# <base> is left exactly as found (never fast-forward over uncommitted work or a
+# diverged base), with a warning on stderr and in the run log. Nothing is asked:
+# an escalation left open at the very end of Phase 4 would make
+# other_runs_live() false-positive forever (CON-121).
 if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS" = "failed" ]; then
-  REASON="${FF_REASON:-fast-forward could not complete}"
-
-  # CON-138: never block on --await when no TUI can possibly answer it.
-  # `cleanup.sh` is a synchronous script with no chat channel and no
-  # resumable agent state to fall back on — unlike orchestrator.md's
-  # no-TUI branch, there is no live caller left to hand a "resolve me
-  # later" token to by the time this runs (this is the last thing Phase 4
-  # does). Taken from the target repository's scripts/concertino/ when
-  # present there, else from beside this script (CON-211 decision 3) —
-  # never cwd-relative.
-  # CON-342: a caller that waits for nothing sets CONCERTINO_CLEANUP_NO_ASK=1.
-  if [ "${CONCERTINO_CLEANUP_NO_ASK:-}" != "1" ] && "$TUI_ATTACHED"; then
-    ANSWER="$("$EMIT_EVENT" escalation --await \
-      ticket="$T" \
-      question="can't fast-forward local ${BASE_BRANCH} (${REASON})" \
-      options=retry,skip || true)"
-  else
-    # No TUI attached: leave local <base> exactly as found (the existing
-    # skip/timeout outcome) and make the outcome dashboard-visible via the
-    # same gate.warning family used below, rather than a silent `|| true`.
-    # Deliberately does NOT also call `--raise-only` here — see design.md
-    # Decision 3b (an unresolved escalation left open at the very end of
-    # Phase 4 would make other_runs_live() false-positive forever, per
-    # CON-121).
-    NO_ASK_WHY="no TUI attached"
-    [ "${CONCERTINO_CLEANUP_NO_ASK:-}" != "1" ] || NO_ASK_WHY="CONCERTINO_CLEANUP_NO_ASK is set"
-    NO_TUI_NOTE="skipped fast-forward escalation: ${NO_ASK_WHY} (${FF_STATUS}: ${REASON})"
-    echo "note: ${NO_TUI_NOTE}" >&2
-    CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
-      ticket="$T" gate=phase:cleanup resolved=false "reason=${NO_TUI_NOTE}" >/dev/null || true
-    ANSWER=""
-  fi
-
-  if [ "$ANSWER" = "retry" ]; then
-    attempt_fast_forward
-    if [ "$FF_STATUS" = "fetch-failed" ] || [ "$FF_STATUS" = "no-local-base" ]; then
-      # The retry itself never reached a local-vs-remote comparison (couldn't
-      # fetch the remote, or couldn't resolve the local base branch) — report
-      # that the base state is unknown, not that it is confirmed behind.
-      case "$FF_STATUS" in
-        fetch-failed) UNKNOWN_REASON="${FF_REASON:-fetch failed}" ;;
-        no-local-base) UNKNOWN_REASON="${FF_REASON:-no local ${BASE_BRANCH} branch}" ;;
-      esac
-      UNKNOWN_NOTE="could not determine whether local ${BASE_BRANCH} is behind ${BASE_REMOTE}/${BASE_BRANCH} after retry — ${UNKNOWN_REASON}"
-      echo "note: ${UNKNOWN_NOTE}" >&2
-      # CON-99: a retry that still can't even complete the comparison must
-      # not be silently indistinguishable from a clean run — emit the same
-      # gate.warning telemetry `assert-phase.sh delivery`'s stale-base
-      # warning already established (CON-80), so the dashboard's event
-      # log/timeline can surface it without a human watching a terminal.
-      CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
-        ticket="$T" gate=phase:cleanup resolved=false "reason=${UNKNOWN_NOTE}" >/dev/null || true
-    elif [ "$FF_STATUS" != "updated" ] && [ "$FF_STATUS" != "current" ]; then
-      NOTE="local ${BASE_BRANCH} remains behind ${BASE_REMOTE}/${BASE_BRANCH} after retry"
-      [ -n "${FF_REASON:-}" ] && NOTE="${NOTE} (${FF_REASON})"
-      echo "note: ${NOTE} — resolve manually" >&2
-      # CON-99: same as above — a retry that completed its comparison and
-      # still didn't resolve must be dashboard-visible, not stderr-only.
-      CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
-        ticket="$T" gate=phase:cleanup resolved=false "reason=${NOTE}" >/dev/null || true
-    fi
-  fi
+  FF_NOTE="skipped fast-forward (${FF_STATUS}: ${FF_REASON:-fast-forward could not complete})"
+  echo "note: ${FF_NOTE}" >&2
+  CONCERTINO_ROLE=script "$EMIT_EVENT" gate.warning \
+    ticket="$T" gate=phase:cleanup resolved=false "reason=${FF_NOTE}" >/dev/null || true
 fi
 
 # The re-render below rewrites EVERY rendered artifact at the repo root
 # (.claude/agents/*,
 # scripts/concertino/.concertino.env, speeds.json) — shared by all runs, not
 # owned by this one. Idempotent when the config is unchanged, but a pending
-# concertino.config.json edit (e.g. the TUI settings screen writes without
-# syncing) would land under other LIVE runs at an arbitrary moment, so the
+# concertino.config.json edit (written without a sync) would land under other LIVE runs at an arbitrary moment, so the
 # sync is skipped whenever any other run is live (CON-66).
 #
 # "Live" here is events.jsonl state plus a staleness bound (CON-121): a
@@ -1378,7 +1317,7 @@ if [ -f "$RUN_FACTS_CJS" ]; then
   fi
 fi
 
-# run.end is the run's terminal marker — the dashboard defines "terminal" as
+# run.end is the run's terminal marker — "terminal" is defined as
 # "has emitted run.end" (lib/ui/retention.js) — so the write must always be
 # ATTEMPTED, never pre-gated here on a ticket-shape regex whose silent failure
 # is indistinguishable from success (CON-64). emit-event.sh owns ticket

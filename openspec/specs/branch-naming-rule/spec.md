@@ -58,7 +58,7 @@ When a rule is set, the rendered step SHALL also tell the orchestrator that: the
 - **WHEN** `setup-worktree.sh` is given `rc/../<id>`
 - **THEN** it exits non-zero and creates no worktree and no branch
 
-### Requirement: The dashboard shows the description as the change name
+### Requirement: The description is shown as the change name
 
 For a run whose branch has three or more parts, the change name SHALL be the part before the last one. For a branch with two parts it SHALL be the second part.
 

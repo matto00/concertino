@@ -7,13 +7,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { mkTmpDir } = require('./support/tmp');
 
-// CON-20: `concertino validate` warns when a launch-pad-enabled project has
-// no explicit ticketProvider.teamKey — the derived fallback
-// (teamKeyFromConfig's idExample-derived last resort) is exactly the trap
-// that shipped this project's own "ABC" placeholder against a real "CON"
-// team. This exercises `bin/concertino validate` as a real subprocess (the
-// same way a user runs it), not by reaching into cmdValidate directly —
-// there is no exported unit-testable seam for it.
+// This exercises `bin/concertino validate` as a real subprocess (the same way a
+// user runs it), not by reaching into cmdValidate directly — there is no
+// exported unit-testable seam for it.
 
 const BIN = path.resolve(__dirname, '..', 'bin', 'concertino');
 
@@ -54,36 +50,12 @@ function runValidate(config, extraArgs) {
   }
 }
 
-test('launch pad enabled, teamKey absent — validate warns and names ticketProvider.teamKey', () => {
+test('dashboard.launchPad.enabled still validates, and nothing is warned or reported for it', () => {
   const { out, status } = runValidate(baseConfig({
     dashboard: { launchPad: { enabled: true } },
   }));
-  assert.equal(status, 0, 'a missing teamKey is a warning, not a validation failure:\n' + out);
-  assert.match(out, /ticketProvider\.teamKey/);
-  assert.match(out, /idExample/);
-});
-
-test('launch pad enabled, teamKey present — validate does not warn', () => {
-  const { out, status } = runValidate(baseConfig({
-    dashboard: { launchPad: { enabled: true } },
-    ticketProvider: { kind: 'linear', idExample: 'ABC-123', teamKey: 'CON' },
-  }));
-  assert.equal(status, 0);
-  assert.doesNotMatch(out, /ticketProvider\.teamKey not set/);
-});
-
-test('launch pad disabled (absent), teamKey absent — validate does not warn (the fetch path is unreachable)', () => {
-  const { out, status } = runValidate(baseConfig({}));
-  assert.equal(status, 0);
-  assert.doesNotMatch(out, /ticketProvider\.teamKey not set/);
-});
-
-test('launch pad explicitly disabled, teamKey absent — validate does not warn', () => {
-  const { out, status } = runValidate(baseConfig({
-    dashboard: { launchPad: { enabled: false } },
-  }));
-  assert.equal(status, 0);
-  assert.doesNotMatch(out, /ticketProvider\.teamKey not set/);
+  assert.equal(status, 0, out);
+  assert.doesNotMatch(out, /launchPad|ticketProvider\.teamKey/);
 });
 
 // CON-75: claude-code Ollama-routed with NO gateway configured is now the
@@ -97,7 +69,7 @@ test('launch pad explicitly disabled, teamKey absent — validate does not warn'
 
 // --- CON-88: agent-merge-permission-preflight -------------------------------
 // tasks.md 3.3: confirm the pre-existing byte-identical-output contract this
-// file already checks (the teamKey section above) still holds
+// file already checks still holds
 // for the default config (agentMerge.enabled: false, via withDefaults()) —
 // the new "Agent-merge" section must add nothing to that output.
 

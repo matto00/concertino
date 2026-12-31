@@ -15,7 +15,7 @@ npm install -g concertino     # then `concertino ...`
 Then, from your project root (or with `--out=DIR`):
 
 ```bash
-concertino init                    # interactive TUI (recommended)
+concertino init                    # interactive setup (recommended)
 concertino init --example=helio    # or start from an example profile
 concertino init --yes              # or non-interactive generic defaults
 ```

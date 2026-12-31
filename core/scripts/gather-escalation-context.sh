@@ -20,7 +20,7 @@ set -uo pipefail
 # match on `context` alone. On
 # success, prints a structured, human-readable plain-text block to stdout and
 # exits 0 — the caller passes that block through as `context=` on the
-# `emit-event.sh escalation --await` call that follows it.
+# `emit-event.sh escalation --raise-only` call that follows it.
 #
 # On a missing required field, or a kind not in the set above: prints
 # `FAIL <reason>` to stderr, exits non-zero, and prints nothing to stdout —
@@ -28,7 +28,7 @@ set -uo pipefail
 # established. The caller must not let a malformed call here block the
 # escalation itself: if this script fails, raise the escalation without
 # `context=` rather than skip raising it — missing context is a known,
-# honest degradation the escalation screen already handles.
+# honest degradation every reader of a question already handles.
 #
 # This script is a pure formatter. It does not know about emit-event.sh's
 # 4000-byte line cap and does not call persist-evidence.sh itself — that

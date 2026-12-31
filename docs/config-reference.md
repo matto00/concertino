@@ -33,6 +33,13 @@ After any edit, run `concertino sync` to re-render.
 | `devData` | object | none | How to remove the dev-datastore rows a run creates — see [`devData`](#devdata). |
 | `commitTrailer` | string | `""` | Trailer appended to commits. |
 
+## `dashboard`
+
+Only `dashboard.retentionDays` (default 30) is read: `concertino prune` keeps a
+finished run's log that long. `tmuxSession`, `launchCommand`, `maxConcurrent`,
+`escalationTimeoutMinutes`, `reapDeliveredAfterMinutes` and `launchPad.*` are no
+longer used. An existing config that sets them still validates.
+
 ## Claude Code only
 
 Concertino renders for Claude Code and nothing else. Earlier versions could
@@ -96,8 +103,8 @@ part, build the other parts from lowercase letters, digits and `-` (a version ma
 hold single dots), pick the narrowest option from the files the ticket is
 expected to change, keep the branch of a resumed run, never rename a branch, and
 put whatever the rule asks for into the PR body. No script checks a name against
-the rule; CI that reads branch names is the check. The dashboard shows the part
-before the ticket id as the change name. A stack's pull request head is named by
+the rule; CI that reads branch names is the check. `concertino fleet` shows the
+part before the ticket id as the change name. A stack's pull request head is named by
 concertino (`stack/STACK-<n>/a<k>/<ticket>`), not by your rule.
 
 ## `ticketProvider`
@@ -122,7 +129,7 @@ in your repo — no Linear or GitHub account needed. Each ticket lives at
 ```markdown
 ---
 id: CON-12
-title: Launch pad refuses non-linear providers
+title: Report refuses non-linear providers
 state: unstarted
 priority: 2
 epic: local-tickets
@@ -156,14 +163,14 @@ Frontmatter fields:
 | ----- | ------- | ----- |
 | `id` | Cross-check against the filename | Optional. If present, must equal the filename stem or the file is treated as malformed. |
 | `title` | Ticket title | Required; a missing or empty title makes the file malformed. |
-| `state` | Ticket state | Required — one of `backlog`, `unstarted`, `started`, `completed`, `canceled` (Linear's own vocabulary, shared so `launchPad.backlog: false` and the rest of the dashboard work identically for both providers). Any other value is malformed. |
+| `state` | Ticket state | One of `backlog`, `unstarted`, `started`, `completed`, `canceled` (Linear's own vocabulary). `concertino fleet --tickets` shows any other value as written. |
 | `priority` | Ticket priority | Optional, `0`–`4`. `0` is a real "None", not the same as omitting the field — an omitted `priority` reports as `null`, not `0`. A `priority:` line with nothing after the colon counts as absent, exactly as omitting the line does. Any *other* value outside `0`–`4` (`5`, `high`, `2.0`) makes the file malformed. |
-| `epic` | Groups tickets in the launch pad | Optional slug. Omit to leave the ticket in the unassigned bucket. |
+| `epic` | The ticket's epic | Optional slug. |
 | `labels` | Ticket labels (e.g. `type:design`) | Optional. See the exact grammar below. |
 | Everything after the closing `---` | Description | Copied verbatim into the ticket's description — write it as regular markdown, e.g. `## Description` / `## Acceptance criteria` sections. |
 
-There is no `url` or `comments` field — local tickets have neither; the
-dashboard shows `url: null` and an empty comment thread for every local
+There is no `url` or `comments` field — local tickets have neither; `concertino
+fleet --tickets` reports `url: null` and an empty comment thread for every local
 ticket.
 
 **Frontmatter grammar.** This is deliberately not a YAML parser — Concertino
@@ -185,16 +192,12 @@ quoted). This means:
 `tickets/#123.md` and `tickets/a_b_c-9.md` are all fine; `tickets/notes.md`
 and `tickets/fix-login.md` are not. The shape is the project-wide one — it
 starts with a letter or `#`, contains only letters, digits, `_` and `-`, and
-ends in a digit. No dots: a ticket id becomes a tmux window name, and tmux
-reads `.` as the window/pane separator. A file whose *name* doesn't conform is
-treated as malformed, the same as one with bad frontmatter, rather than
-listing a ticket the dashboard would refuse to launch.
+ends in a digit. No dots. A file whose *name* doesn't conform is treated as
+malformed, the same as one with bad frontmatter.
 
 A file whose frontmatter can't be parsed at all (no closing `---`, or a line
 that isn't `key: value`), or one that fails any of the per-field or filename
-checks above, is skipped rather than crashing the whole launch pad. The
-dashboard reports the count above the list — `N ticket file(s) unreadable —
-check frontmatter (title, state, matching id)` — and keeps showing the rest.
+checks above, is reported as malformed for that one ticket.
 
 ### Status write-back: local commits, push only if you ask
 
@@ -303,7 +306,7 @@ With the policy set, `followUpLabel` is required. `concertino validate`, and so 
 | `triage-followup.sh` | With the policy file beside it, `effort=small` is recommended as `fold-in` at any overlap, because work that fits in 1 or 2 rounds is done in the current PR. `pr=merged` keeps the older table, for after the merge. A recommendation, not a gate. |
 | `concertino report parked` | The owner's monthly review list. See below. |
 
-**Credentials.** On Linear, `dispatch` and `check` use `LINEAR_API_KEY`, the key the dashboard already uses, and send one request to Linear. Without the key every dispatch is refused. On GitHub they use `gh`. The key is never printed, not even in an error.
+**Credentials.** On Linear, `dispatch` and `check` use `LINEAR_API_KEY`, the key `report` and `fleet --tickets` use, and send one request to Linear. Without the key every dispatch is refused. On GitHub they use `gh`. The key is never printed, not even in an error.
 
 **Monthly review.** `concertino report parked` lists the open tickets that carry the parked label, oldest first: id, priority, age in days, title and link, with a note on a ticket that breaks the policy. The notes depend on what the tracker gives: on Linear a never-park label, a priority that is not parked, and a parent; on GitHub only the never-park label or a near miss, because the report reads no priority and no parent there. A ticket whose label is a near miss of the parked label (`Parked`, `"parked "`) is listed too, with a note that names the label as written and says `dispatch` refuses the ticket until the spelling is fixed; the total says how many are parked and how many only have a near-miss spelling. On Linear the query asks for label names that contain the parked name in any case and the code keeps exact names and near misses only; on GitHub the report judges what `gh issue list --label` returns (that filter is gh's, so a near miss that differs by white space may not be returned), and an issue whose label list cannot be read is a failed read, never dropped. Linear is read by `teamKey`, every page; GitHub through `gh issue list` (a full page of 1000 is reported as cut off). It never writes. A failed or cut-off read is an error, never "no parked tickets". On Linear it says so when no label with that exact name exists. The review replaces an automatic stale close: Concertino never closes a ticket for age. The owner reads the list, takes the label off a ticket to have it worked, or closes it.
 
@@ -642,8 +645,8 @@ instead of stopping for a human "merged" confirmation. This is a **two-part
 opt-in**, not one:
 
 1. **This config key** (`agentMerge.enabled: true`) is the project-level
-   default. A per-run override (`--agent-merge`/`--no-agent-merge`, the `n`
-   prompt, the launch plan) takes precedence over it for that one run.
+   default. A per-run override (`--agent-merge`/`--no-agent-merge` on the slash
+   command) takes precedence over it for that one run.
 2. **A matching Claude Code permission grant.** `agentMerge.enabled: true`
    alone is **not sufficient authorization to actually merge under Claude
    Code's auto mode** — the harness's own permission classifier has no
@@ -891,8 +894,7 @@ in for that role's own record.
 ### Seeing the figures
 
 `concertino report tokens [--json]` shows tokens per merged ticket, by role
-and by speed preset; the dashboard's METRICS panel shows the same when tall
-enough. A merged ticket missing a record for any role it used is **unknown**:
+and by speed preset. A merged ticket missing a record for any role it used is **unknown**:
 listed, and left out of every average.
 
 A `concertino-<role>` sub-agent whose ticket cannot be found leaves a line in

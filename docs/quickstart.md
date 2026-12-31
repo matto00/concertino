@@ -37,7 +37,7 @@ concertino init --yes                     # generic defaults, no prompts
 
 ## 3. Tune the config
 
-Open `concertino.config.json` and fill in the parts the TUI leaves at defaults —
+Open `concertino.config.json` and fill in the parts `init` leaves at defaults —
 mainly your **gates** (lint/test/build commands), **dev servers**, and
 **canonicalDocs** (your code-quality / design standards). Every field is
 documented in [`config-reference.md`](config-reference.md).

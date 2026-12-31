@@ -161,12 +161,12 @@ check "1.8 the copies are invisible to git in the worktree (nothing for git add 
 write_pv_evidence "$REPO" TEST-1
 OUT="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" TEST-1 2>&1)"
 check "1.9 assert-phase.sh setup passes with every rendered path present" "$OUT" "PASS setup"
-rm -f "$WT/scripts/concertino/tui-attached.sh" "$WT/.claude/agents/concertino-skeptic.md"
+rm -f "$WT/scripts/concertino/watchdog.sh" "$WT/.claude/agents/concertino-skeptic.md"
 ERR="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" TEST-1 2>&1 >/dev/null)"
 RC=$?
 check "1.10 assert-phase.sh setup fails once a rendered path is gone from the worktree" "$RC" "1"
 case "$ERR" in
-  *"rendered path(s) missing from worktree"*".claude/agents/concertino-skeptic.md"*"scripts/concertino/tui-attached.sh"*)
+  *"rendered path(s) missing from worktree"*".claude/agents/concertino-skeptic.md"*"scripts/concertino/watchdog.sh"*)
     ok "1.11 the failure names every missing rendered path" ;;
   *) bad "1.11 the failure names every missing rendered path" "$ERR" ;;
 esac
@@ -174,7 +174,7 @@ esac
 # Re-running setup for the reused worktree restores what was removed.
 run_setup "$REPO" TEST-1 feat/test-1
 check "1.12 re-running setup on a reused worktree exits 0" "$?" "0"
-if cmp -s "$REPO/scripts/concertino/tui-attached.sh" "$WT/scripts/concertino/tui-attached.sh"; then
+if cmp -s "$REPO/scripts/concertino/watchdog.sh" "$WT/scripts/concertino/watchdog.sh"; then
   ok "1.13 re-running setup restores a removed rendered path"
 else
   bad "1.13 re-running setup restores a removed rendered path" "still missing or different"

@@ -1,26 +1,27 @@
 ---
-description: Audit a FAILED {{project}} run and resume/re-drive delivery to a fix (Concertino orchestrator).
+description: Audit a stopped {{project}} run and resume/re-drive delivery to a fix (Concertino orchestrator).
 ---
 
-Spawn the `concertino-orchestrator` agent to audit the FAILED run referenced in
+Spawn the `concertino-orchestrator` agent to audit the run referenced in
 `$ARGUMENTS`, restore whatever it needs, and resume the ordinary ticket-delivery
-workflow to correct and finish it — this is the dashboard's `a` ("address") key
-on a FAILED fleet row, not a separate role from `/concertino-deliver`.
+workflow to correct and finish it. It is for a run that stopped before delivery:
+it failed, its agent died or it was left. It is not a separate role from
+`/concertino-deliver`.
 
 ## Arguments
 
 `$ARGUMENTS` contains a ticket id (e.g. `{{idExample}}`) — the same shape
-`/concertino-deliver` accepts, minus its optional trailing flags: this command
-is only ever invoked by the dashboard, against a run it already knows is
-FAILED, so there is no agent-merge/speed/inline token to parse here. Extract
-the ticket id.
+`/concertino-deliver` accepts, minus its optional trailing flags: there is no
+agent-merge/speed/inline token to parse here. Extract the ticket id.
+
+Do not run it for a run whose orchestrator is still working.
 
 ## What to do
 
 Make a single `Agent` call with `subagent_type: concertino-orchestrator`. Prompt:
 
-> TICKET_ID=`<extracted-id>`. ADDRESS_FAILURE=true. This run previously ended
-> in FAILED. Run the Address-Failure entry point (`core/roles/orchestrator.md`):
+> TICKET_ID=`<extracted-id>`. ADDRESS_FAILURE=true. This run stopped before
+> delivery. Run the Address-Failure entry point (`core/roles/orchestrator.md`):
 > audit `.concertino/runs/<TICKET_ID>/events.jsonl` in full first, restore the
 > worktree via `setup-worktree.sh`, resume planning state from
 > `workflow-state.md` (or reconstruct it from persisted evidence, or fall back

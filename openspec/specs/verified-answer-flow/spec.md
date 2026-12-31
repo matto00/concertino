@@ -52,10 +52,10 @@ For a question raised with `answer_via=form`, every reader that closes a questio
 - **THEN** it prints them as JSON and writes no file
 
 ### Requirement: A run does not wait inside cleanup
-With `CONCERTINO_CLEANUP_NO_ASK=1`, `cleanup.sh` SHALL raise no escalation about the base fast-forward and SHALL report the warning.
+`cleanup.sh` SHALL raise no escalation about the base fast-forward and SHALL report the warning.
 
-#### Scenario: Dirty base with the switch set
-- **WHEN** the fast-forward cannot complete and the variable is set, with a dashboard attached
+#### Scenario: Dirty base
+- **WHEN** the fast-forward cannot complete
 - **THEN** no `escalation.raised` is written and a `gate.warning` names the reason
 
 ### Requirement: The fleet-driver skill describes the new way

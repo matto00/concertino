@@ -84,9 +84,9 @@ The agent guard refuses tool calls that would read or print a secrets file. It i
 ## CLI reference
 
 ```
-concertino            [--config=PATH] [--out=DIR]
-                      Launch the live fleet dashboard. Default when no subcommand is
-                      given — same as `concertino watch` below. See docs/dashboard.md.
+concertino            [--json] [--all] [--tickets=A,B] [--out=DIR]
+                      Print the fleet snapshot. Default when no subcommand is given —
+                      same as `concertino fleet` below.
 
 concertino init       [--out=DIR] [--example=helio|generic] [--yes] [--core=PATH]
                       Interactive setup: config → scripts → agent files (all in one).
@@ -113,10 +113,9 @@ concertino doctor     [--config=PATH] [--out=DIR] [--core=PATH]
                       .concertino/, the agent files) against core and warns on drift — a
                       stale copy stops emitting telemetry silently.
 
-concertino watch      [--config=PATH] [--out=DIR]
-                      Live fleet dashboard — every active run, its phase, gates,
-                      and escalations. Needs tmux. Explicit alias for bare
-                      `concertino` above. See docs/dashboard.md.
+concertino fleet      [--json] [--all] [--tickets=A,B] [--out=DIR]
+                      Read-only snapshot of every active run: status, phase, gates,
+                      current agent. The Claude Code fleet pane reads its --json.
 
 concertino prune      [--dry-run] [--config=PATH] [--out=DIR]
                       Remove event logs under .concertino/runs/ that are both terminal
@@ -136,9 +135,6 @@ concertino eject      --role=<role> [--config=PATH] [--out=DIR] [--core=PATH]
 concertino migrate    [--config=PATH] [--out=DIR] [--dry-run]
                       Back-fill any config fields added in a newer version of concertino.
                       Never overwrites existing values.
-
-concertino answer     <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
-                      Answer a pending escalation from outside the dashboard TUI.
 
 concertino ask        <escalation-id> --question <text> --option <label>=<option> [...]
                       Print the form input for an escalation, so the plugin's hook

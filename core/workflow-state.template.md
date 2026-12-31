@@ -74,7 +74,7 @@ TICKET_TYPE: design | feature
 # discard/unactioned) — so a resumed/compacted session recovers exactly which
 # questions were raised, answered, and triaged. null for TICKET_TYPE: feature.
 DESIGN_QUESTIONS: [{"question":"...","answer":"...","verdict":"fold-in|standalone|discard","action_ref":"..."}] | null
-# --- delivery-speed-presets (CON-22) — resolved once at Setup from
+# --- delivery speeds (CON-22) — resolved once at Setup from
 # setup-worktree.sh's extended READY contract (speed=/budgets=/models=/
 # second_final_gate_skeptic=/evaluator_clean_worktree=), never recomputed —
 # every role reads the bound it needs from here instead of a sync-time-baked

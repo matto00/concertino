@@ -1,6 +1,6 @@
 ---
 name: concertino-fleet-driver
-description: Drive multiple concertino orchestrator runs concurrently from directly within a Claude Code session, without the concertino watch TUI. Use when a user asks to work a batch of tickets, run an epic end-to-end, or otherwise wants several concertino deliveries coordinated in parallel by the current session rather than one at a time or via the dashboard.
+description: Drive multiple concertino orchestrator runs concurrently from directly within a Claude Code session. Use when a user asks to work a batch of tickets, run an epic end-to-end, or otherwise wants several concertino deliveries coordinated in parallel by the current session rather than one at a time.
 license: MIT
 metadata:
   author: concertino
@@ -8,11 +8,9 @@ metadata:
 ---
 
 Coordinate several concertino ticket-delivery runs at once as their **driver** —
-the layer above the orchestrator that `concertino watch`'s TUI (fleet view,
-launch pad, `NEEDS YOU` queue) plays for a human operator, replayed here as
-Claude Code session discipline instead: `Agent` calls instead of tmux panes,
-a form and `RESUME <ticket>` instead of approve/deny keys, `gh pr checks`/`gh pr
-merge` yourself instead of a merge-confirmation screen.
+the layer above the orchestrator, carried out as Claude Code session discipline:
+`Agent` calls for the lanes, a form and `RESUME <ticket>` for the owner's
+answers, and `gh pr checks`/`gh pr merge` yourself for merges.
 
 Every rule below exists because skipping it caused a real, specific incident in
 production driving (helio, 2026-08-16/17 — one session, seven tickets, three
@@ -237,12 +235,12 @@ back, and show them the list from `concertino away`.
 ## 8. Known concertino tooling gaps to route around until fixed
 
 - **CON-121** — `cleanup.sh`'s `other_runs_live()` check has no staleness
-  bound: a run that ends on an unanswered escalation timeout stays "live"
+  bound: a run that ends on an unanswered escalation stays "live"
   forever and silently blocks `concertino sync` for every subsequent run.
   Confirmed recurring (twice in one week as of this writing). Before assuming
   a "run X is still live" message is real, check whether it actually is:
   ```bash
-  tail -5 .concertino/runs/<TICKET>/events.jsonl   # stale if the last event is old and terminal-looking (escalation.timeout, not run.end)
+  tail -5 .concertino/runs/<TICKET>/events.jsonl   # stale if the last event is old and terminal-looking (an unanswered escalation, not run.end)
   ps aux | grep <worktree-path>                     # confirm no live dev-server process is actually attached
   ```
   If genuinely stale, unstick it by hand (do **not** wait for the fix to

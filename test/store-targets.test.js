@@ -74,24 +74,3 @@ test('without a target the store behaves as before: answer.json, write once', ()
   assert.equal(store.writeAnswer(root, T, 'd').reason, 'answered');
   assert.equal(fs.readFileSync(path.join(dir, 'answer.json'), 'utf8'), '{"answer":"c"}');
 });
-
-test('sub-answers of an older raise go to answers/<id>.json and are read back from there', () => {
-  const { root, dir } = setup([raise('X', 1), raise('Y', 2)]);
-  const o = tgt('X', { allowOlder: true });
-  const first = store.writeSubAnswer(root, T, 0, 'yes', 2, 'q?', undefined, o);
-  assert.equal(first.ok, true);
-  assert.equal(first.complete, false);
-  assert.equal(fs.existsSync(path.join(dir, 'answer.json')), false);
-  assert.deepEqual(store.readSubAnswers(root, T, o).subAnswers, [{ question: 'q?', value: 'yes' }, null]);
-  assert.equal(store.readSubAnswers(root, T), null, 'the latest raise has no sub-answers of its own');
-  const second = store.writeSubAnswer(root, T, 1, 'no', 2, undefined, undefined, o);
-  assert.equal(second.complete, true);
-  assert.equal(fs.existsSync(path.join(dir, 'answers', 'X.json')), true);
-});
-
-test('a sub-answer for a superseded raise is refused without allowOlder', () => {
-  const { root, dir } = setup([raise('X', 1), raise('Y', 2)]);
-  const r = store.writeSubAnswer(root, T, 0, 'yes', 2, undefined, undefined, tgt('X'));
-  assert.equal(r.reason, 'superseded');
-  assert.equal(fs.existsSync(path.join(dir, 'answers')), false);
-});

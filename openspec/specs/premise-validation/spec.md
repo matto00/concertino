@@ -167,8 +167,7 @@ fully implemented, or a sibling collision that invalidates the ticket's enumerat
 escalation SHALL carry `claimed` set to what the ticket states, `actual` set to what the live
 tree/base branch shows, and `options` covering at least `proceed-as-written`,
 `proceed-with-restated-scope`, and `halt`, and SHALL be raised via the orchestrator's existing
-"How to raise one" escalation procedure (TUI-liveness check, topology branch, per-call
-timeout) rather than a bespoke raise path.
+"How to raise one" escalation procedure rather than a bespoke raise path.
 
 #### Scenario: A refuted root cause raises a ticket-drift escalation
 

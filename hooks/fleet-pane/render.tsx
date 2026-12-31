@@ -4,9 +4,9 @@
 // flex (titles shrink and truncate first) plus two breakpoints, never by padded fixed columns.
 import type { Elements, RenderSurface, RenderElement, ThemeKey } from 'claude-code'
 import type { AccountUsage, LaneUsage, UsageMeter } from '../../types'
-import type { AnswerDraft, DetailTab, FleetState, Lane, Run, TicketComment, TimelineEvent, TicketMeta } from '../../types'
+import type { DetailTab, FleetState, Lane, Run, TicketComment, TimelineEvent, TicketMeta } from '../../types'
 import {
-  answeredCount, draftFor, escalationKey, escalationTitle, groupLanes, laneState, newestComments,
+  escalationTitle, groupLanes, laneState, newestComments,
   pickDetailLane, questionsOf, stateColour, summaryParts, type GroupKey, type LaneGroup, type LaneState,
 } from './lanes'
 import { closedRows } from './queue'
@@ -20,7 +20,6 @@ export type PaneModel = {
   selected: string | null
   showAll: boolean
   openGroups: string[]
-  drafts: Record<string, AnswerDraft>
   detailTab: DetailTab
   seenComments: Record<string, number>
   laneUsage: Record<string, LaneUsage>
@@ -32,9 +31,6 @@ export type PaneModel = {
   now: number
   onSelect: (ticket: string) => void
   onToggleGroup: (key: GroupKey | 'queue') => void
-  onPick: (escKey: string, question: number, value: string | null, size: number) => void
-  onNote: (escKey: string, note: string, size: number) => void
-  onDraft: (lane: Lane) => void
   onTab: (tab: DetailTab, lane?: Lane) => void
 }
 
@@ -151,7 +147,9 @@ export function renderPane(els: PaneEls, model: PaneModel): RenderElement {
   )
 }
 
-export const NO_QUEUE = 'This concertino reports no queue. Upgrade it to see what runs next.'
+export const ANSWER_IN_DRIVER = 'Answer in the driver session.'
+
+export const NO_QUEUE ='This concertino reports no queue. Upgrade it to see what runs next.'
 
 const QUEUE_COLOUR: Record<string, ThemeKey> = { 'needs-you': 'warning', running: 'success', ready: 'text' }
 
@@ -223,7 +221,7 @@ export function driverWords(lane: Lane): string {
 }
 
 /**
- * What a lane cost, in words: the run's own ledger when it has one (TUI runs record run.cost),
+ * What a lane cost, in words: the run's own ledger when it has one (some runs record run.cost),
  * else what this pane metered for its orchestrator tree: tokens, share and API-equivalent dollars.
  */
 export function costWords(lane: Lane, model: Pick<PaneModel, 'laneUsage' | 'usageMeter' | 'account'>): string | null {
@@ -271,16 +269,13 @@ function stepper(els: PaneEls, lane: Lane, w: number): RenderElement {
   )
 }
 
+/** The open question, to read: the owner answers in the driver session, never here. */
 function escalationCard(els: PaneEls, model: PaneModel, lane: Lane): RenderElement | null {
-  const { Box, Text, Button, Input } = els as PaneEls & { Input?: Elements['terminal']['Input'] }
+  const { Box, Text } = els
   const r = lane.run
   const esc = r.escalation
   if (!esc) return null
-  const key = escalationKey(r.ticket, esc)
   const qs = questionsOf(esc)
-  const draft = draftFor(model.drafts, key, qs.length)
-  const answered = answeredCount(draft)
-  const complete = answered === qs.length
   return (
     <Box key="escalation" flexDirection="column" marginTop={1} borderStyle="round" borderColor="warning" paddingX={1}>
       <Box flexDirection="row" gap={1}>
@@ -294,43 +289,16 @@ function escalationCard(els: PaneEls, model: PaneModel, lane: Lane): RenderEleme
         : qs.map((q, i) => (
           <Box key={`q:${i}`} flexDirection="column" marginTop={1}>
             <Text wrap="wrap">{qs.length > 1 ? `${i + 1}. ${q.question}` : q.question}</Text>
-            {q.options.length > 0
-              ? (
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2} marginLeft={2}>
-                  {q.options.map((o, j) => {
-                    const chosen = draft.picks[i] === o
-                    return (
-                      <Button
-                        key={`opt:${i}:${j}`}
-                        plain
-                        label={`${chosen ? '◉' : '○'} ${o}`}
-                        {...(draft.picks[i] != null && !chosen ? { dimColor: true } : {})}
-                        onPress={() => model.onPick(key, i, chosen ? null : o, qs.length)}
-                      />
-                    )
-                  })}
-                </Box>
-              )
-              : Input && (
-                <Box marginLeft={2}>
-                  <Input key={`free:${i}`} placeholder="Your answer" value={draft.picks[i] ?? ''} submitLabel="save"
-                    onInput={v => model.onPick(key, i, v.trim() ? v : null, qs.length)}
-                    onSubmit={v => model.onPick(key, i, v.trim() ? v : null, qs.length)} />
-                </Box>
-              )}
+            {q.options.length > 0 && (
+              <Box flexDirection="column" marginLeft={2}>
+                {q.options.map((o, j) => <Text key={`opt:${i}:${j}`} wrap="wrap">{`- ${o}`}</Text>)}
+              </Box>
+            )}
           </Box>
         ))}
-      {!r.pendingAnswer && Input && (
-        <Box key="note" marginTop={1}>
-          <Input key="note" placeholder="Add a note for the driver (optional)" value={draft.note} submitLabel="save"
-            onInput={v => model.onNote(key, v, qs.length)} onSubmit={v => model.onNote(key, v, qs.length)} />
-        </Box>
-      )}
       {!r.pendingAnswer && (
-        <Box key="esc-actions" flexDirection="row" gap={1} marginTop={1}>
-          <Text dimColor>{complete ? 'Ready. Draft it, then send from the prompt box.' : `${answered} of ${qs.length} answered`}</Text>
-          <Box flexGrow={1} />
-          {complete && <Button key="draft" variant="primary" hotkey="d" label="Draft answer" onPress={() => model.onDraft(lane)} />}
+        <Box key="esc-how" marginTop={1}>
+          <Text dimColor wrap="wrap">{ANSWER_IN_DRIVER}</Text>
         </Box>
       )}
     </Box>

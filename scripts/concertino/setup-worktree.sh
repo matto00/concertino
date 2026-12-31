@@ -283,10 +283,6 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # across teams: same-numbered tickets from different teams (CON-55 vs HEL-55)
 # used to resolve to identical ports.
 #
-# KEEP IN LOCKSTEP with derivePorts() in lib/ui/screens/launchplan.js — the
-# launch plan's pre-flight port preview deliberately duplicates this exact
-# arithmetic, and its own comment points back here.
-#
 # Hash: over the team prefix (everything before the LAST '-'; empty when the
 # id has no '-'), h = (h*31 + charcode) % 1000 per character, then
 # TEAM_OFFSET = (h % 8) * 37 — bounded to 0..259, so with sane bases the
@@ -480,12 +476,11 @@ while IFS= read -r -d '' _lock; do
   echo "WARNING ${_dir} has a lock file but no ${_m}: tools there use the main checkout's packages. Add ${_m} to worktree.linkModules and run \`concertino sync\`" >&2
 done < <(git_child -C "$WORKTREE_PATH" ls-files -z -- package-lock.json '*/package-lock.json' npm-shrinkwrap.json '*/npm-shrinkwrap.json')
 
-# Tier-2 telemetry: the dashboard's run header, emitted by the script rather
+# Tier-2 telemetry: the run's header, emitted by the script rather
 # than the agent so a run can never appear without a truthful identity.
 # `speed=`/`models=` fold the resolve-speed.sh output computed above into
 # this same event, so a run's rigour is recorded truthfully alongside its
-# identity in the one place the dashboard already renders as the run's
-# header (design.md Decision 3a) — `models=` is the compact per-role JSON
+# identity in the run's header event (design.md Decision 3a) — `models=` is the compact per-role JSON
 # object; emit-event.sh already handles arbitrary key=value fields, JSON
 # value included (see its own `context=` handling for escalations).
 RUN_START_ARGS=(

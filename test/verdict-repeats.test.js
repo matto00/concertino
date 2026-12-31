@@ -1,8 +1,7 @@
 'use strict';
 // CON-215: readers ignore an immediate identical repeat of a verdict, so a
 // retried emit cannot change a count or a gate answer. The rule lives in
-// core/scripts/lib/verdict-repeats.cjs; gate-verdicts.cjs and the fleet
-// verdict rates use it.
+// core/scripts/lib/verdict-repeats.cjs; gate-verdicts.cjs uses it.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -12,7 +11,6 @@ const { mkTmpDir } = require('./support/tmp');
 const { answerForm } = require('./support/verified-answer');
 const R = require('../core/scripts/lib/verdict-repeats.cjs');
 const { judge, GATES } = require('../core/scripts/lib/gate-verdicts.cjs');
-const { metricsFor } = require('../lib/ui/screens/fleet');
 
 const v = (t, over) => Object.assign({
   t, kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM',
@@ -122,29 +120,4 @@ test('judge: a late re-emit of the older REFUTE does not supersede the newer CON
     const evs = [start(1), v(1000, refute), v(20000, { ref: f.report }), v(40000, refute)];
     assert.match(judge(evs, f.dirs, FINAL), /^GATE\|final\|ok\|CONFIRM\|/);
   } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
-});
-
-// ---- through the fleet verdict rates --------------------------------------
-
-const fleetRun = (events) => ({
-  ticket: 'CON-1', project: 'x', changeName: null, branch: null, worktree: null,
-  phase: null, cycle: null, gates: [], lastVerdict: null, escalation: null,
-  events, startedAt: null, endedAt: null, endStatus: null, elapsedMs: 1,
-  window: { alive: true, idleMs: 0 }, status: 'running', telemetry: 'full', malformed: 0,
-});
-
-test('metrics: a repeat is not counted in the verdict rate', () => {
-  const evs = [
-    v(1000, { role: 'evaluator', verdict: 'FAIL', ref: '/r/e1.md' }),
-    v(3000, { role: 'evaluator', verdict: 'FAIL', ref: '/r/e1.md' }),
-    v(9000, { role: 'evaluator', verdict: 'PASS', ref: '/r/e2.md' }),
-  ];
-  const m = metricsFor([fleetRun(evs)], 1000000);
-  assert.equal(m.verdictRates.evaluator, 1 / 2);
-});
-
-test('metrics: a verdict without a ref is still counted every time', () => {
-  const noRef = (t, verdict) => { const e = v(t, { role: 'evaluator', verdict }); delete e.ref; return e; };
-  const m = metricsFor([fleetRun([noRef(1000, 'FAIL'), noRef(2000, 'FAIL'), noRef(3000, 'PASS')])], 1000000);
-  assert.equal(m.verdictRates.evaluator, 1 / 3);
 });

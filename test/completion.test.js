@@ -4,11 +4,10 @@ const assert = require('node:assert');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-// CON-86 shell-completion-flag-tables: `lib/cli/completion.js`'s per-command
-// flag/value tables never mentioned `watch`/`prune`/`eject`/`migrate`/
-// `answer`. Exercises `bin/concertino completion <shell>` as a real
-// subprocess (mirrors test/answer.test.js's rationale — cmdCompletion is
-// simple enough not to need in-process mocking of process.stdout.write).
+// CON-86 shell-completion-flag-tables: the per-command flag/value tables of
+// `lib/cli/completion.js`. Exercises `bin/concertino completion <shell>` as a
+// real subprocess (cmdCompletion is simple enough not to need in-process
+// mocking of process.stdout.write).
 
 const BIN = path.resolve(__dirname, '..', 'bin', 'concertino');
 
@@ -34,17 +33,16 @@ test('fish completion: migrate offers --dry-run', () => {
   assert.match(out, /__fish_seen_subcommand_from migrate" -l dry-run/);
 });
 
-test('fish completion: answer offers --sub and --total', () => {
-  const out = runCompletion('fish');
-  assert.match(out, /__fish_seen_subcommand_from answer" -l escalation-id/);
-  assert.match(out, /__fish_seen_subcommand_from answer" -l sub/);
-  assert.match(out, /__fish_seen_subcommand_from answer" -l total/);
+test('no shell is offered a removed command or its flags', () => {
+  for (const shell of ['fish', 'zsh', 'bash']) {
+    const out = runCompletion(shell);
+    assert.match(out, /prune/, shell + ': the positive control');
+    assert.doesNotMatch(out, /\bwatch\b|\banswer\b|--sub\b|--total\b|--escalation-id/, shell);
+  }
 });
 
-test('fish completion: watch needs no new -n scoped block (already global)', () => {
+test('fish completion: --out and --config are offered for every subcommand', () => {
   const out = runCompletion('fish');
-  assert.doesNotMatch(out, /__fish_seen_subcommand_from watch/);
-  // --out/--config remain the pre-existing subcommand-independent lines
   assert.match(out, /complete -c concertino -l out {4}-r -d "Project root directory"/);
   assert.match(out, /complete -c concertino -l config -r -d "Path to concertino\.config\.json"/);
 });
@@ -75,16 +73,6 @@ test('zsh completion: migrate offers --dry-run', () => {
   assert.match(out, /migrate\) _arguments "--dry-run\[preview without writing\]" ;;/);
 });
 
-test('zsh completion: answer offers --sub and --total', () => {
-  const out = runCompletion('zsh');
-  assert.match(out, /answer\) _arguments "--sub=\[sub-answer index\]:index:" "--total=\[sub-answer total\]:total:" "--escalation-id=\[escalation id\]:id:" ;;/);
-});
-
-test('zsh completion: watch gets a dedicated args_map entry (zsh has no global mechanism)', () => {
-  const out = runCompletion('zsh');
-  assert.match(out, /watch\) _arguments "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" ;;/);
-});
-
 test('zsh completion: report keeps its report list and --out as separate words', () => {
   const out = runCompletion('zsh');
   assert.match(out, /report\) _arguments ":report:\(followup-survival parked tokens rounds\)" "--out=\[project root\]:dir:_files -\/" "--config=\[config path\]:file:_files" "--runs=\[runs folder\]:dir:_files -\/" .*"--defects=\[defect list\]:file:_files" ;;/);
@@ -103,19 +91,14 @@ test('zsh completion: pre-existing sync/diff/init/gates/completion entries uncha
 
 // --- bash -------------------------------------------------------------
 
-test('bash completion: --role and --sub/--total are in the flag-name catch-all', () => {
+test('bash completion: --role is in the flag-name catch-all', () => {
   const out = runCompletion('bash');
-  assert.match(out, /compgen -W "--out --config --dry-run --run --yes --example --role --sub --total --escalation-id"/);
+  assert.match(out, /compgen -W "--out --config --dry-run --run --yes --example --role"/);
 });
 
 test('bash completion: --role completes the five role names', () => {
   const out = runCompletion('bash');
   assert.match(out, /--role\) {5}COMPREPLY=\(\$\(compgen -W "orchestrator executor evaluator skeptic auditor" -- "\$cur"\)\) ;;/);
-});
-
-test('bash completion: --sub/--total take no suggested value', () => {
-  const out = runCompletion('bash');
-  assert.match(out, /--sub\|--total\|--escalation-id\) COMPREPLY=\(\) ;;/);
 });
 
 test('bash completion: --dry-run already generic for prune/migrate (no change needed)', () => {

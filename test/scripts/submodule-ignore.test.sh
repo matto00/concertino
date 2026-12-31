@@ -268,7 +268,7 @@ git -C "$PRIMARY" symbolic-ref HEAD refs/heads/main
 # Only what cleanup.sh needs: no stop-servers.sh and no ports, so it can stop
 # no process; its repository is this scratch clone.
 mkdir -p "$PRIMARY/scripts/concertino/lib"
-for f in cleanup.sh emit-event.sh tui-attached.sh lib/git-child-env.sh lib/auditor-lease.sh \
+for f in cleanup.sh emit-event.sh lib/git-child-env.sh lib/auditor-lease.sh \
          lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh; do
   cp "$SCRIPTS_DIR/$f" "$PRIMARY/scripts/concertino/$f"
 done

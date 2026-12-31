@@ -31,30 +31,6 @@ supported shells (fish, zsh, bash) — not just a subset of commands.
 - **THEN** the script offers `--role` when completing flags for the `eject`
   subcommand
 
-#### Scenario: answer completion offers --sub and --total
-- **WHEN** a user runs `concertino completion fish` (or `zsh`, or `bash`)
-  and inspects the generated script
-- **THEN** the script offers `--sub` and `--total` when completing flags
-  for the `answer` subcommand
-
-#### Scenario: watch completes --out/--config in every shell
-- **WHEN** a user runs `concertino completion fish`, `zsh`, or `bash` and
-  inspects the generated script
-- **THEN** the script offers `--out` and `--config` when completing flags
-  for the `watch` subcommand in all three shells — in fish and bash via the
-  existing global (subcommand-independent) completion, and in zsh via a
-  dedicated `watch` entry in `args_map` (zsh has no equivalent global
-  mechanism, so `watch` needs an explicit entry there even though fish and
-  bash do not)
-
-#### Scenario: answer's --sub/--total take no suggested value in bash
-- **WHEN** a user runs `concertino completion bash`, sources it, and types
-  `answer T V --sub <TAB>`
-- **THEN** no flag names are suggested as a value for `--sub` (or
-  `--total`) — the generated script's `case "$prev"` switch has a dedicated
-  `--sub|--total` case producing no completions, matching the existing
-  `--run` precedent, rather than falling through to the flag-name catch-all
-
 ### Requirement: eject --role completes the five role names
 `eject --role=<...>` completion SHALL complete exactly the five concertino
 agent role names: `orchestrator`, `executor`, `evaluator`, `skeptic`,

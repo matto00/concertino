@@ -650,13 +650,8 @@ test('runs sort attention-first', () => {
     { ticket: 'HEL-ESC', alive: true, idleMs: 0 },
   ];
   const runs = reduce(events, windows, NOW);
-  // Pins STATUS_ORDER (lib/ui/reducer.js) group-for-group against
-  // buildSections' canonical section order (lib/ui/screens/fleet.js):
-  // needs-you, failed, running, done. watch.js's `runs[selected]` attach
-  // logic relies on this array's order matching the fleet screen's render
-  // order — if a future reorder changes one without the other, this is the
-  // test that should catch it before it becomes a "attached to the wrong
-  // run" bug.
+  // STATUS_ORDER (lib/ui/reducer.js) is the order `concertino fleet` prints:
+  // needs-you, failed, running, done.
   assert.deepEqual(runs.map((r) => r.ticket), ['HEL-ESC', 'HEL-FAIL', 'HEL-RUN', 'HEL-DONE']);
 });
 

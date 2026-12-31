@@ -1,7 +1,7 @@
 # configured-gate-telemetry Specification
 
 ## Purpose
-Configured verification gates record their result in the run's event log, so the dashboard and fleet pane show a failing lint, test or typecheck run.
+Configured verification gates record their result in the run's event log, so `concertino fleet` and the fleet pane show a failing lint, test or typecheck run.
 
 ## Requirements
 

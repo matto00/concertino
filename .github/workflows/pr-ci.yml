@@ -52,7 +52,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       # GitHub-hosted runners have no git identity configured by default.
-      # test/answer.test.js, test/cli-help-flags.test.js, and
+      # test/cli-help-flags.test.js and
       # test/ticket-text.test.js build throwaway git repos via `git init` +
       # `git commit --allow-empty` as fixtures, which fails without one.
       - name: Configure git identity

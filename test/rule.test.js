@@ -8,12 +8,11 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const F = require('./support/form-answers');
 const { answerForm } = require('./support/verified-answer');
 const store = require('../lib/ui/store');
 const E = require('../lib/ui/escalations');
-const { buildEscalationHistory } = require('../lib/ui/screens/fleet/metrics');
 
 const T = 'CON-1';
 const TRIAGE = 'fold-in,standalone,discard';
@@ -38,7 +37,9 @@ function run(options, opts = {}) {
 }
 
 const raiseAgain = (root, options) => F.escalate(root, T, { options });
-const answerAs = (root, id, value) => F.cli(root, ['answer', T, value, '--escalation-id', id, '--channel=chat']);
+// An answer event without a driver source, as older logs hold the owner's.
+const answerAs = (root, id, value) => F.emit(root, ['escalation.answered', 'ticket=' + T, 'answer=' + value,
+  'escalation_id=' + id, 'resolution_channel=chat']);
 
 function refused(root, r, pattern, status = 1) {
   assert.strictEqual(r.status, status, r.stdout + r.stderr);
@@ -123,8 +124,8 @@ test('one extra round per gate per run, whoever granted the first', () => {
   for (const first of ['driver', 'owner']) {
     const { root, id } = run(FINAL);
     if (first === 'driver') assert.strictEqual(rule(root, id, 'extend-final-gate').status, 0);
-    else assert.strictEqual(answerAs(root, id, 'extend-final-gate').status, 0);
-    fs.rmSync(answerFile(root));
+    else answerAs(root, id, 'extend-final-gate');
+    fs.rmSync(answerFile(root), { force: true });
     F.emit(root, ['run.start', 'ticket=' + T, 'project=demo']);
     topology(root, 'spawned');
     const second = raiseAgain(root, FINAL);
@@ -170,7 +171,7 @@ test('refuses an unknown id (1), an answered one (2), and a missing or unusable 
   refused(root, rule(root, id, 'fold-in', '  '), /--reason/);
   refused(root, rule(root, id, 'fold-in', 'a\nb'), /one line/);
   refused(root, rule(root, id, 'fold-in', 'x'.repeat(5000)), /too long/);
-  assert.strictEqual(answerAs(root, id, 'discard').status, 0);
+  answerAs(root, id, 'discard');
   refused(root, rule(root, id, 'fold-in'), /already answered/, 2);
 });
 
@@ -219,20 +220,7 @@ test('a ruling that cannot be logged leaves no answer behind and the question op
   refused(root, rule(root, id, 'fold-in'), /event was not written[\s\S]*disk full/);
   assert.strictEqual(fs.existsSync(answerFile(root)), false);
   assert.strictEqual(fs.existsSync(path.join(runDir(root), 'rule.lock')), false);
-  const w = spawnSync('bash', [F.EMIT, 'escalation', '--wait-only', 'max_wait_sec=2', 'ticket=' + T], { cwd: root, env: F.ENV });
-  assert.strictEqual(w.status, 2);
-});
-
-test('an owner answer between a live ruling\'s file and its event overwrites and records nothing', () => {
-  const { root, id } = run(TRIAGE);
-  const out = path.join(root, 'owner.txt');
-  wrapEmit(root, 'node ' + JSON.stringify(F.BIN) + ' answer ' + T + ' discard --out=' + JSON.stringify(root)
-    + ' > ' + JSON.stringify(out) + ' 2>&1; echo "status $?" >> ' + JSON.stringify(out) + '\n'
-    + 'exec bash ' + JSON.stringify(F.EMIT) + ' "$@"');
-  accepted(root, id, 'fold-in');
-  const said = fs.readFileSync(out, 'utf8');
-  assert.match(said, /driver ruling is being written[\s\S]*answer\.json[\s\S]*status 1/);
-  assert.strictEqual(JSON.parse(fs.readFileSync(answerFile(root), 'utf8')).answer, 'fold-in');
+  assert.strictEqual(E.listEscalations(F.events(root, T))[0].open, true);
 });
 
 // A marker file whose event never made it, as a killed `rule` leaves it.
@@ -241,83 +229,13 @@ const deadRuling = (root) => fs.writeFileSync(answerFile(root), JSON.stringify({
 test('an unlogged ruling resolves nothing, and no writer replaces it', () => {
   const { root, id } = run(TRIAGE);
   deadRuling(root);
-  const w = spawnSync('bash', [F.EMIT, 'escalation', '--wait-only', 'max_wait_sec=2', 'ticket=' + T], { cwd: root, env: F.ENV });
-  assert.strictEqual(w.status, 2);
-  for (const r of [answerAs(root, id, 'discard'), rule(root, id, 'discard')]) {
-    assert.strictEqual(r.status, 1, r.stdout);
-    assert.match(r.stderr, /never logged[\s\S]*answer\.json/);
-  }
+  const r = rule(root, id, 'discard');
+  assert.strictEqual(r.status, 1, r.stdout);
+  assert.match(r.stderr, /never logged[\s\S]*answer\.json/);
   const target = { escalationId: id, allowOlder: true };
   assert.strictEqual(store.writeAnswer(root, T, 'discard', target).reason, 'driver-pending');
-  assert.strictEqual(store.writeSubAnswer(root, T, 0, 'discard', 2, undefined, undefined, target).reason, 'driver-pending');
   assert.strictEqual(answered(root).length, 0);
   assert.strictEqual(JSON.parse(fs.readFileSync(answerFile(root), 'utf8')).answer, 'fold-in');
-});
-
-const waiterEnv = (extra) => Object.assign({}, F.ENV, extra);
-
-// Starts a blocking waiter that raises its own question.
-function startWaiter(root, env) {
-  const child = spawn('bash', [F.EMIT, 'escalation', '--await', 'ticket=' + T, 'question=q', 'options=' + TRIAGE],
-    { cwd: root, env: waiterEnv(env) });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (d) => { stdout += d; });
-  child.stderr.on('data', (d) => { stderr += d; });
-  const done = new Promise((resolve) => child.on('close', (status) => resolve({ status, stdout, stderr })));
-  return { child, done };
-}
-
-async function raisedId(root) {
-  for (let i = 0; i < 200; i++) {
-    const e = F.events(root, T).filter((x) => x.kind === 'escalation.raised' && x.question === 'q').pop();
-    if (e) return e.escalation_id;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('the waiter raised nothing');
-}
-
-test('a running waiter returns the ruling and logs no second event', async () => {
-  const root = F.project();
-  F.escalate(root, T, { options: 'x,y' });
-  topology(root, 'spawned');
-  const w = startWaiter(root);
-  const id = await raisedId(root);
-  accepted(root, id, 'standalone');
-  const r = await w.done;
-  assert.strictEqual(r.status, 0, r.stderr);
-  assert.strictEqual(r.stdout, 'standalone\n');
-  assert.match(r.stderr, /driver ruling/);
-  assert.strictEqual(answered(root).length, 1);
-});
-
-const timeouts = (root) => F.events(root, T).filter((e) => e.kind === 'escalation.timeout');
-
-function endedUnanswered(root, status, stdout) {
-  assert.strictEqual(status, 1);
-  assert.strictEqual(stdout, '');
-  assert.strictEqual(answered(root).length, 0);
-  assert.strictEqual(timeouts(root).length, 1);
-}
-
-test('a killed blocking waiter records a timeout over an unlogged ruling', async () => {
-  const root = F.project();
-  F.escalate(root, T, { options: 'x,y' });
-  const w = startWaiter(root);
-  await raisedId(root);
-  deadRuling(root);
-  await new Promise((r) => setTimeout(r, 1500));
-  w.child.kill('SIGTERM');
-  const r = await w.done;
-  endedUnanswered(root, r.status, r.stdout);
-});
-
-test('the deadline records a timeout over an unlogged ruling', () => {
-  const { root } = run(TRIAGE);
-  deadRuling(root);
-  const w = spawnSync('bash', [F.EMIT, 'escalation', '--wait-only', 'max_wait_sec=5', 'ticket=' + T],
-    { cwd: root, env: waiterEnv({ CONCERTINO_ESCALATION_TIMEOUT_MIN: '0' }), encoding: 'utf8' });
-  endedUnanswered(root, w.status, w.stdout);
 });
 
 test('a driver ruling on a gate-passing token clears no gate', () => {
@@ -400,10 +318,8 @@ test('a stack run takes a ruling only once it records a spawned orchestrator', (
   assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
 });
 
-test('the dashboard history labels a driver ruling', () => {
+test('a driver ruling closes the question', () => {
   const { root, id } = run(TRIAGE);
   accepted(root, id, 'fold-in');
-  const events = F.events(root, T);
-  assert.strictEqual(buildEscalationHistory([{ events }])[0].decision, 'fold-in (driver ruling)');
-  assert.strictEqual(E.listEscalations(events)[0].open, false);
+  assert.strictEqual(E.listEscalations(F.events(root, T))[0].open, false);
 });

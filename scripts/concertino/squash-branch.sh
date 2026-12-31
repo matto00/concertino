@@ -819,8 +819,8 @@ restore_pre_squash_head() {
 }
 
 # --- CON-170 D2: arm an EXIT trap covering the reset->commit interval, so an
-# abnormal, catchable termination (SIGTERM/SIGINT/SIGHUP; a harness kill or
-# window-reap) between the reset and the commit also restores the branch
+# abnormal, catchable termination (SIGTERM/SIGINT/SIGHUP; a harness kill or a
+# closed terminal) between the reset and the commit also restores the branch
 # rather than leaving it stranded at the merge-base. SIGKILL is uncatchable
 # and is outside this guarantee. Disarmed immediately after a successful
 # commit so it can never fire on the success path. ---

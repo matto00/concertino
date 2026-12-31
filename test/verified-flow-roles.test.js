@@ -53,15 +53,16 @@ test('the orchestrator raises a stamped question, returns a pointer and acts on 
   ]) assert.ok(one.includes(phrase), phrase);
 });
 
-test('a leftover suggestion is raised before cleanup, and cleanup asks nothing', () => {
+// CON-345: cleanup.sh never asks, so no teardown call needs a switch.
+test('a leftover suggestion is raised before cleanup, and no teardown call sets the old switch', () => {
   const text = agent('orchestrator');
   const ask = text.indexOf('Before cleanup, raise any leftover suggestion');
-  const cleanup = text.indexOf('CONCERTINO_CLEANUP_NO_ASK=1 scripts/concertino/cleanup.sh --phase4');
+  const cleanup = text.indexOf('scripts/concertino/cleanup.sh --phase4 "');
   assert.ok(ask > 0 && cleanup > ask);
   // Every teardown call, the stack's included.
-  const calls = [...flat(text).matchAll(/(\S+) scripts\/concertino\/cleanup\.sh --phase4 ["<]/g)];
+  const calls = [...flat(text).matchAll(/scripts\/concertino\/cleanup\.sh --phase4 ["<]/g)];
   assert.equal(calls.length, 2);
-  for (const call of calls) assert.match(call[1], /^`?CONCERTINO_CLEANUP_NO_ASK=1$/);
+  assert.doesNotMatch(text, /CONCERTINO_CLEANUP_NO_ASK/);
 });
 
 test('the commands resume by pointer and record nothing', () => {

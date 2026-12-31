@@ -32,10 +32,10 @@ When the given event's line exceeds the 4000-byte cap on the plain write path, `
 - **THEN** one `truncated:true` line is appended, stdout is empty, stderr says the fields were dropped, and the exit status is non-zero
 
 ### Requirement: Escalation modes keep their stdout and fail their early checks non-zero
-`--raise-only`, `--await` and `--wait-only` SHALL keep their stdout contract: empty for `--raise-only`, except that a raise carrying `answer_via=form` prints `ESCALATION <id>`, and the answer for `--await`/`--wait-only`. Once a question has been raised, they SHALL keep their exit codes. When the ticket id is missing or malformed, the main checkout cannot be resolved, or the run folder cannot be created, they SHALL exit non-zero with a reason on stderr instead of exiting 0.
+`--raise-only` SHALL print nothing, except that a raise carrying `answer_via=form` prints `ESCALATION <id>`. When the ticket id is missing or malformed, the main checkout cannot be resolved, or the run folder cannot be created, it SHALL exit non-zero with a reason on stderr instead of exiting 0.
 
-#### Scenario: --await with a malformed ticket
-- **WHEN** `emit-event.sh escalation --await ticket=CON-X question=q options=a,b` is run
+#### Scenario: A raise with a malformed ticket
+- **WHEN** `emit-event.sh escalation --raise-only ticket=CON-X question=q options=a,b` is run
 - **THEN** it exits non-zero at once, prints nothing on stdout, and writes nothing
 
 #### Scenario: --raise-only still prints nothing
@@ -62,7 +62,7 @@ The procedure scripts that emit telemetry (`assert-phase.sh`, `start-servers.sh`
 - **THEN** its stdout holds no `RECORDED` line, only its `READY` lines
 
 ### Requirement: Readers ignore an immediate identical repeat of a verdict
-The gate-verdict assertion and the dashboard's verdict rates SHALL treat a `verdict` event as a repeat, and leave it out, when an earlier `verdict` event in the same log meets all of these: every field other than `t`, `session` and the two the emitter computes itself, `round` and `tree`, is identical; it has a non-empty `ref`; no `run.start` lies between the two; and it is at most 60 seconds older. The earlier verdict may be any verdict in that window, not only the one immediately before. A verdict with no `ref`, a verdict with a `run.start` between it and the earlier one, and two verdicts with different refs SHALL never be treated as repeats. The log itself SHALL NOT be modified.
+The gate-verdict assertion, `report rounds` and `next` SHALL treat a `verdict` event as a repeat, and leave it out, when an earlier `verdict` event in the same log meets all of these: every field other than `t`, `session` and the two the emitter computes itself, `round` and `tree`, is identical; it has a non-empty `ref`; no `run.start` lies between the two; and it is at most 60 seconds older. The earlier verdict may be any verdict in that window, not only the one immediately before. A verdict with no `ref`, a verdict with a `run.start` between it and the earlier one, and two verdicts with different refs SHALL never be treated as repeats. The log itself SHALL NOT be modified.
 
 #### Scenario: A retried verdict after an owner's override
 - **WHEN** the log holds a final-gate REFUTE, then an `escalation.answered` of `proceed-to-delivery`, then the same REFUTE again 5 seconds after the first

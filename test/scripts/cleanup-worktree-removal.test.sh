@@ -112,7 +112,7 @@ setup() {
   git clone -q "$BASE/remote.git" "$P" 2>/dev/null
   mkdir -p "$P/scripts/concertino/lib" "$P/openspec/changes/done"
   local f
-  for f in cleanup.sh emit-event.sh tui-attached.sh lib/git-child-env.sh lib/auditor-lease.sh \
+  for f in cleanup.sh emit-event.sh lib/git-child-env.sh lib/auditor-lease.sh \
     lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh; do
     cp "$ROOT/core/scripts/$f" "$P/scripts/concertino/$f"
   done

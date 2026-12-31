@@ -59,7 +59,7 @@ set -uo pipefail
 # gather-escalation-context.sh's kind blocks) stating all four inputs, the
 # computed overlap, the resulting recommendation, and the one-line rule that
 # produced it, then exits 0 — this is what the caller passes through as
-# `context=` on the `emit-event.sh escalation --await` call that follows.
+# `context=` on the `emit-event.sh escalation --raise-only` call that follows.
 #
 # CON-190: additionally prints one machine-readable line, prefixed
 # `TRIAGE_JSON:`, carrying a JSON object with `ac_relevant`, `effort`, the

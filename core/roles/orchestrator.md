@@ -23,13 +23,12 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 - `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
 - `AGENT_MERGE_OVERRIDE` (optional): `true`, `false`, or unset — a per-run
   override for whether agent-merge runs this delivery, forwarded from
-  `--agent-merge`/`--no-agent-merge` (the slash command, the `n` prompt, or
-  the launch plan). When unset, the config default `agentMerge.enabled`
-  applies. Resolved once at Setup — see below.
+  `--agent-merge`/`--no-agent-merge` on the slash command. When unset, the
+  config default `agentMerge.enabled` applies. Resolved once at Setup — see below.
 - `SPEED` (optional): `fast`, `slow`, or unset — a per-run trade of rigour
   against turnaround, forwarded from the trailing token on
-  `/concertino-deliver <TICKET_ID> [fast|slow]` (the slash command, the `n`
-  prompt, or the launch plan — same "typed token" precedent as
+  `/concertino-deliver <TICKET_ID> [fast|slow]` (the slash command — same
+  "typed token" precedent as
   `AGENT_MERGE_OVERRIDE`, just its own independent slot, not combined with it
   yet). When unset, resolves to `default`. Resolved once at Setup by
   `setup-worktree.sh` itself (via `scripts/concertino/resolve-speed.sh`) —
@@ -41,8 +40,8 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
   `SKEPTIC_CYCLE`) were already runtime state; the bounds they're compared
   against are runtime state too, for exactly the same resume-safety reason.
 - `ADDRESS_FAILURE` (optional, CON-98): `true`, or unset/`false` — forwarded
-  by `/concertino-address-failure <TICKET_ID>` (the dashboard's `a` key on a
-  FAILED fleet row). When `true`, run the **Address-Failure entry point**
+  by `/concertino-address-failure <TICKET_ID>`, which the driver runs for a run
+  that stopped before delivery. When `true`, run the **Address-Failure entry point**
   below **instead of** the ordinary Setup section — everything after that
   entry point (Phase 1 onward) is unchanged, reached only once the entry
   point has resolved a phase to resume from.
@@ -62,7 +61,7 @@ to end your turn before that call returns, and it does not mean a result
 "arrives" by any channel other than that same call resolving — there is no
 automatic wake signal, no notification you receive independent of the call
 itself returning. But if this orchestrator role is itself running as a
-**sub-agent** — a fleet driver, a queue runner, or another orchestrator
+**sub-agent** — a fleet driver or another orchestrator
 dispatched you — returning control before that child reports back is fatal,
 not merely slow: a suspended sub-agent is not resumed by any external event,
 so you will never see the child's result, and the child itself, now
@@ -264,11 +263,11 @@ The same counting fills both fields whenever you **rebuild** a missing
 
 ---
 
-## Dashboard telemetry
+## Run telemetry
 
 Every time you write `workflow-state.md`, also emit one event. This is what
-makes `concertino watch` able to show the run; it costs one bash call at points
-you are already stopping at.
+`concertino fleet` and the fleet pane show of the run; it costs one bash call at
+points you are already stopping at.
 
 ```bash
 scripts/concertino/emit-event.sh phase.enter \
@@ -280,8 +279,8 @@ scripts/concertino/emit-event.sh phase.enter \
 Delivery | Cleanup` (the same enum as `workflow-state.template.md`'s `PHASE:`
 line, enforced by `PHASE_ORDER` in `lib/ui/reducer.js`). A section heading
 like "Phase 2: Execution" is not a phase value — emit `phase=Execution`, never
-`phase=Phase 2`; an unrecognised value is rejected by the dashboard rather than
-silently applied.
+`phase=Phase 2`; a reader rejects an unrecognised value rather than silently
+applying it.
 
 Read what the emit answers (CON-215). Run it as its own command, with nothing
 chained after it: a failure in a chained command looks exactly like a failed
@@ -327,8 +326,8 @@ on their own, and this run is not actually over — you resume the SAME run
 once the human answers, often without ever spawning a new agent or writing a
 new `run.start`. Every consumer that treats `run.end`'s presence as "this
 lane is finished" (`watchdog.sh`'s lane-completion check, `cleanup.sh`'s
-`other_runs_live()`, `lib/ui/retention.js`'s `hasRunEnd()`, and the
-dashboard's `lib/ui/reducer.js`) was silently standing down or pruning a
+`other_runs_live()`, `lib/ui/retention.js`'s `hasRunEnd()`, and
+`lib/ui/reducer.js`) was silently standing down or pruning a
 still-live, about-to-resume run the moment this event landed — observed on
 helio HEL-1080, 2026-09-11, where a fleet watchdog stood down mid-run on
 exactly this event and nothing was watching for the rest of the delivery.
@@ -563,9 +562,9 @@ Never let telemetry block delivery: if a call fails, continue.
 ## Address-Failure entry point
 
 CON-98. Run this **instead of** the ordinary Setup section above whenever
-`ADDRESS_FAILURE=true` (the dashboard's `a` key on a FAILED fleet row, via
+`ADDRESS_FAILURE=true` (the driver runs
 `/concertino-address-failure <TICKET_ID>`). Its job is to figure out what
-actually happened to a run that already ended in `FAILED`, restore whatever
+actually happened to a run that stopped before delivery, restore whatever
 is needed to keep going, and then hand off into the **same** Execution →
 Evaluation → final gate → Delivery → Cleanup loop every ordinary run already
 uses below — this is explicitly a re-entry point into the existing machinery,
@@ -577,15 +576,14 @@ never a second, parallel implementation of it.
    - the most recent `run.start` event — its `branch`/`worktree`/`speed`
      fields, needed for step 2 below;
    - the full `phase.enter`/`gate.result`/`verdict`/`escalation.*` timeline —
-     the same data the dashboard's own drill-down TIMELINE/GATES panels
-     already render from this exact log, reused here rather than re-derived
-     a second way;
+     the same data `concertino fleet` and the fleet pane show from this exact
+     log;
    - the most recent evaluator/skeptic report path referenced by an
      `evidence` event, if any.
 
    Write a short audit summary (a few sentences: what phase the run reached,
    what the last verdict/gate/escalation said, and your own read on why it
-   likely ended in FAILED) — this becomes step 4's persisted evidence and
+   likely stopped) — this becomes step 4's persisted evidence and
    step 5's input to the first resumed executor call.
 
 2. **Restore the worktree, idempotently.** Call the canonical script with
@@ -595,7 +593,7 @@ never a second, parallel implementation of it.
    log already records this authoritatively, and the script is already
    idempotent by design ("re-running for an existing worktree reuses it"),
    so this is safe whether the worktree is still on disk (the common case —
-   a FAILED run never reaches Phase 4, so `cleanup.sh` never removed it) or
+   a run that stopped before delivery never reaches Phase 4, so `cleanup.sh` never removed it) or
    was manually deleted (recreates it fresh, checked out at the same branch —
    any committed executor work survives on the branch regardless of worktree
    lifecycle):
@@ -644,8 +642,7 @@ never a second, parallel implementation of it.
      by counting the event log as "Legacy state file" describes, never with 0:
      the earlier attempt's evaluator `FAIL`s still count.
 4. **Persist the audit as evidence**, via the same script Phase 1 step 6
-   already uses, so the audit shows up in the drill-down's EVIDENCE panel
-   like any other artifact:
+   already uses, so the copy survives the worktree like any other evidence:
 
    ```bash
    scripts/concertino/persist-evidence.sh "$TICKET_ID" "<path to the audit summary>"
@@ -685,7 +682,7 @@ from memory:
    `WORKTREE_PATH/<change-dir>/ticket.md`. Sub-agents read this instead of receiving
    ticket content inline. The title goes on the first line (`# <TICKET_ID>: <Title>`),
    immediately followed by a `## Description` heading whose content is the ticket's
-   description — this is what the dashboard's drill-down TICKET panel parses out of
+   description — this is what the fleet snapshot parses out of
    the persisted file. Anything else goes in its own `##` sections after it.
 
    Only `Done when` (the acceptance criteria) and `Must not` bind the plan. Older
@@ -1711,7 +1708,7 @@ holder only.
    Phase 4 (post-merge)** — never during proposal, implementation, or review:
 
    ```bash
-   CONCERTINO_CLEANUP_NO_ASK=1 scripts/concertino/cleanup.sh --phase4 "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
+   scripts/concertino/cleanup.sh --phase4 "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
    scripts/concertino/assert-phase.sh cleanup "$WORKTREE_PATH" "$DEV_PORT" "$BACKEND_PORT" "$TICKET_ID"
    ```
 
@@ -1870,7 +1867,7 @@ ends it. A follow-up is filed with the member it came from as its origin.
    or pushed to it. That is a person's decision: ask, and never close the stack
    to get around it.
    A closed stack's worktree stays: remove it with
-   `CONCERTINO_CLEANUP_NO_ASK=1 scripts/concertino/cleanup.sh --phase4 <worktree>
+   `scripts/concertino/cleanup.sh --phase4 <worktree>
    <dev port> <backend port> STACK-<n>`, all from that stack's `run.start`.
 4. **Open:** `scripts/concertino/stack.sh open STACK-<n>` (safe to repeat). If
    `open` stopped, run `open` again before `close` or `rebuild`: until then a PR
