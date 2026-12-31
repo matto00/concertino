@@ -109,7 +109,7 @@ around_tmpdir() {  # <dir> : prints file:line:text of each offending line
   local args=() p
   for p in "${AROUND[@]}"; do args+=(-e "$p"); done
   grep -rnIE "${args[@]}" "$1" --exclude=tmp-leak-guard.test.sh \
-    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//|\*)'
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|//|\*([[:space:]/]|$))'
 }
 
 . "$ROOT/test/scripts/lib/tmp-scratch.sh"
@@ -136,6 +136,7 @@ BAD_LINES=(
   'env -u TMPDIR mktemp -d'
   'env --unset=TMPDIR mktemp -d'
   "spawnSync('env', ['-u', 'TMPDIR', 'sh']);"
+  '*) mkdir /tmp/x ;;'
 )
 GOOD_LINES=(
   'S="$(mktemp -d "${TMPDIR:-/tmp}/concertino-test-scratch.XXXXXX")"'
@@ -147,6 +148,7 @@ GOOD_LINES=(
   'delete env.TMUX_TMPDIR; unset TMUX_TMPDIR'
   '  # mktemp -d /tmp/x in a comment'
   '  // unset TMPDIR in a comment'
+  '   * unset TMPDIR in a block comment'
 )
 mkdir "$TMPDIR/bad" "$TMPDIR/good"
 for i in "${!BAD_LINES[@]}"; do printf '%s\n' "${BAD_LINES[$i]}" > "$TMPDIR/bad/$i"; done

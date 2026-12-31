@@ -114,7 +114,7 @@ fi
 
 MUTANT="$OUT/orchestrator-mutant.md"
 { cat "$ORCH_UNMARKED"; printf '\nRun `openspec validate --change "<NAME>"` to check.\n'; } > "$MUTANT"
-if strip_documented_as_broken "$MUTANT" | grep -qF "validate --change"; then
+if STRIPPED="$(strip_documented_as_broken "$MUTANT")" && grep -qF "validate --change" <<<"$STRIPPED"; then
   ok "a.6 an UNMARKED broken usage is still caught (guard is failable)"
 else
   bad "a.6 an UNMARKED broken usage is still caught (guard is failable)" "the marker made the guard vacuous"

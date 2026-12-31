@@ -119,20 +119,20 @@ OUT1="$("$SCRIPT" "$BRANCH1" origin main "CON-129 test squash" "$CHANGE_DIR1" 2>
 RC1=$?
 if [ "$RC1" -eq 0 ]; then ok "3.3 real script exits 0 against the advanced-base fixture"; else bad "3.3 real script exits 0 against the advanced-base fixture" "exit=$RC1 output=$OUT1"; fi
 
-if git -C "$BRANCH1" show --name-only --pretty=format: HEAD 2>/dev/null | grep -qx "sibling-file.txt"; then
+if ! FILES="$(git -C "$BRANCH1" show --name-only --pretty=format: HEAD 2>/dev/null)" || grep -qx "sibling-file.txt" <<<"$FILES"; then
   bad "3.3 squash commit must not touch sibling-file.txt" "it appeared in HEAD's file list"
 else
   ok "3.3 squash commit does not touch sibling-file.txt"
 fi
 
-if git -C "$BRANCH1" show --name-only --pretty=format: HEAD 2>/dev/null | grep -qx "own-file.txt"; then
+if FILES="$(git -C "$BRANCH1" show --name-only --pretty=format: HEAD 2>/dev/null)" && grep -qx "own-file.txt" <<<"$FILES"; then
   ok "3.3 squash commit contains the branch's own file"
 else
   bad "3.3 squash commit contains the branch's own file" "own-file.txt missing from HEAD"
 fi
 
-echo "$OUT1" | grep -qi "base ${BASE1##*/}" 2>/dev/null # no-op guard against unbound var warnings
-if echo "$OUT1" | grep -qi "advanced"; then
+grep -qi "base ${BASE1##*/}" <<<"$OUT1" 2>/dev/null # no-op guard against unbound var warnings
+if grep -qi "advanced" <<<"$OUT1"; then
   ok "3.1/D3 base advancement is logged"
 else
   bad "3.1/D3 base advancement is logged" "no 'advanced' text in output: $OUT1"
@@ -171,7 +171,7 @@ NAIVE
 chmod +x "$SCRIPT"
 
 OUT1B="$("$SCRIPT" "$BRANCH1B" origin main "CON-129 naive squash" "$CHANGE_DIR1" 2>&1)"
-if git -C "$BRANCH1B" show --name-only --pretty=format: HEAD 2>/dev/null | grep -qx "sibling-file.txt"; then
+if FILES="$(git -C "$BRANCH1B" show --name-only --pretty=format: HEAD 2>/dev/null)" && grep -qx "sibling-file.txt" <<<"$FILES"; then
   ok "3.4 naive (mutated) script reproduces the revert (sibling-file.txt staged/committed)"
 else
   bad "3.4 naive (mutated) script reproduces the revert" "sibling-file.txt did not appear; naive fixture invalid: $OUT1B"
@@ -196,7 +196,7 @@ git -C "$BRANCH1C" fetch -q origin
 
 OUT1C="$("$SCRIPT" "$BRANCH1C" origin main "CON-129 restored squash" "$CHANGE_DIR1" 2>&1)"
 RC1C=$?
-if [ "$RC1C" -eq 0 ] && ! git -C "$BRANCH1C" show --name-only --pretty=format: HEAD 2>/dev/null | grep -qx "sibling-file.txt"; then
+if [ "$RC1C" -eq 0 ] && FILES="$(git -C "$BRANCH1C" show --name-only --pretty=format: HEAD 2>/dev/null)" && ! grep -qx "sibling-file.txt" <<<"$FILES"; then
   ok "3.4 real (restored) script passes again after trap-restore"
 else
   bad "3.4 real (restored) script passes again after trap-restore" "exit=$RC1C output=$OUT1C"
@@ -235,7 +235,7 @@ COMMIT_COUNT_BEFORE2="$(git -C "$BRANCH2" rev-list --count HEAD)"
 OUT2="$("$SCRIPT" "$BRANCH2" origin main "CON-129 should not commit" "$CHANGE_DIR2" 2>&1)"
 RC2=$?
 if [ "$RC2" -ne 0 ]; then ok "3.5 guard exits non-zero for an undeclared stray file"; else bad "3.5 guard exits non-zero for an undeclared stray file" "exit=0 output=$OUT2"; fi
-if echo "$OUT2" | grep -qF "stray-unrelated-file.txt"; then
+if grep -qF "stray-unrelated-file.txt" <<<"$OUT2"; then
   ok "3.5 guard output names the unexpected file explicitly"
 else
   bad "3.5 guard output names the unexpected file explicitly" "output: $OUT2"
@@ -262,7 +262,7 @@ fi
 # the index is legitimately clean after the fix (nothing was ever reset) —
 # the old "remains staged" form cannot hold under the new ordering. What
 # matters is that the file still exists on the branch's own history.
-if git -C "$BRANCH2" show --name-only --pretty=format: HEAD 2>/dev/null | grep -qx "stray-unrelated-file.txt"; then
+if FILES="$(git -C "$BRANCH2" show --name-only --pretty=format: HEAD 2>/dev/null)" && grep -qx "stray-unrelated-file.txt" <<<"$FILES"; then
   ok "3.5 the stray file remains reachable from HEAD after the guard trip (work not lost)"
 else
   bad "3.5 the stray file remains reachable from HEAD after the guard trip (work not lost)" "not found in HEAD's tree"
@@ -421,12 +421,12 @@ commit_all "$BRANCH3" "clean executor commit"
 OUT3="$("$SCRIPT" "$BRANCH3" origin main "CON-129 clean squash" "$CHANGE_DIR3" 2>&1)"
 RC3=$?
 if [ "$RC3" -eq 0 ]; then ok "3.6 clean squash exits 0"; else bad "3.6 clean squash exits 0" "exit=$RC3 output=$OUT3"; fi
-if echo "$OUT3" | grep -qF "Staged file count:"; then
+if grep -qF "Staged file count:" <<<"$OUT3"; then
   ok "3.6 staged file count is printed"
 else
   bad "3.6 staged file count is printed" "output: $OUT3"
 fi
-if echo "$OUT3" | grep -qF "clean-file.txt"; then
+if grep -qF "clean-file.txt" <<<"$OUT3"; then
   ok "3.6 staged file list names the staged file"
 else
   bad "3.6 staged file list names the staged file" "output: $OUT3"
@@ -476,7 +476,7 @@ HEAD_BEFORE4A="$(git -C "$BRANCH4A" rev-parse HEAD)"
 OUT4A="$("$SCRIPT" "$BRANCH4A" origin main "CON-129 unparseable, no opt-in" "$CHANGE_DIR4" 2>&1)"
 RC4A=$?
 if [ "$RC4A" -ne 0 ]; then ok "3.7 unparseable declaration fails loudly without --allow-empty-declaration"; else bad "3.7 unparseable declaration fails loudly without --allow-empty-declaration" "exit=0 output=$OUT4A"; fi
-if echo "$OUT4A" | grep -qF "outstanding-file.txt" && echo "$OUT4A" | grep -qi "190 files"; then
+if grep -qF "outstanding-file.txt" <<<"$OUT4A" && grep -qi "190 files" <<<"$OUT4A"; then
   ok "3.7 output includes both the raw declaration content and the outstanding staged path"
 else
   bad "3.7 output includes both the raw declaration content and the outstanding staged path" "output: $OUT4A"
@@ -544,12 +544,12 @@ for f in alpha beta sneaky; do echo "$f" > "$BRANCH5B/$f.txt"; done
 commit_all "$BRANCH5B" "executor commit (undeclared continuation-line file)"
 OUT5B="$("$SCRIPT" "$BRANCH5B" origin main "CON-151 no overshoot" "$CHANGE_DIR5" 2>&1)"
 RC5B=$?
-if [ "$RC5B" -ne 0 ] && echo "$OUT5B" | grep -qF "sneaky.txt"; then
+if [ "$RC5B" -ne 0 ] && grep -qF "sneaky.txt" <<<"$OUT5B"; then
   ok "CON-151 a continuation-line path is still undeclared and still trips the guard"
 else
   bad "CON-151 a continuation-line path is still undeclared and still trips the guard" "exit=$RC5B output=$OUT5B"
 fi
-if echo "$OUT5B" | grep -q "chained to one by a trailing comma"; then
+if grep -q "chained to one by a trailing comma" <<<"$OUT5B"; then
   ok "CON-151 refusal explains the bullet/continuation format rule"
 else
   bad "CON-151 refusal explains the bullet/continuation format rule" "output: $OUT5B"
@@ -595,7 +595,7 @@ COUNT_BEFORE6A="$(git -C "$BRANCH6A" rev-list --count HEAD)"
 OUT6A="$("$SCRIPT" "$BRANCH6A" origin main "CON-162 divergent declaration" "$CHANGE_DIR6" 2>&1)"
 RC6A=$?
 if [ "$RC6A" -ne 0 ]; then ok "4.1 divergent worktree declaration is refused"; else bad "4.1 divergent worktree declaration is refused" "exit=0 output=$OUT6A"; fi
-if echo "$OUT6A" | grep -qi "differs between the staged index and the worktree"; then
+if grep -qi "differs between the staged index and the worktree" <<<"$OUT6A"; then
   ok "4.1 refusal names the index/worktree divergence"
 else
   bad "4.1 refusal names the index/worktree divergence" "output: $OUT6A"
@@ -637,7 +637,7 @@ RC6B=$?
 # a bare non-zero exit is also satisfied by an unrelated early failure (e.g.
 # a broken merge-base computation), which would not actually exercise the
 # divergence guard this scenario is named for.
-if [ "$RC6B" -ne 0 ] && echo "$OUT6B" | grep -qi "differs between the staged index and the worktree"; then
+if [ "$RC6B" -ne 0 ] && grep -qi "differs between the staged index and the worktree" <<<"$OUT6B"; then
   ok "4.2 divergent worktree declaration cannot authorise an undeclared staged file"
 else
   bad "4.2 divergent worktree declaration cannot authorise an undeclared staged file" "exit=$RC6B (bypass succeeded, or wrong refusal fired) output=$OUT6B"
@@ -667,7 +667,7 @@ OUT6C="$("$SCRIPT" "$BRANCH6C" origin main "CON-162 divergence + flag" "$CHANGE_
 RC6C=$?
 # Pin the divergence refusal specifically -- see the 4.2 comment above for why
 # a bare non-zero exit is not sufficient evidence that this refusal fired.
-if [ "$RC6C" -ne 0 ] && echo "$OUT6C" | grep -qi "differs between the staged index and the worktree"; then
+if [ "$RC6C" -ne 0 ] && grep -qi "differs between the staged index and the worktree" <<<"$OUT6C"; then
   ok "4.3 --allow-empty-declaration does not suppress the divergence refusal"
 else
   bad "4.3 --allow-empty-declaration does not suppress the divergence refusal" "exit=$RC6C output=$OUT6C"
@@ -691,7 +691,7 @@ RC6D=$?
 # Pin the D4 not-in-index refusal specifically (its distinguishing text is the
 # same "no staged blob in the index" diagnostic 4.4 asserts) -- see the 4.2
 # comment above for why a bare non-zero exit is not sufficient evidence.
-if [ "$RC6D" -ne 0 ] && echo "$OUT6D" | grep -qi "no staged blob in the index"; then
+if [ "$RC6D" -ne 0 ] && grep -qi "no staged blob in the index" <<<"$OUT6D"; then
   ok "4.3b --allow-empty-declaration does not suppress the not-in-index refusal"
 else
   bad "4.3b --allow-empty-declaration does not suppress the not-in-index refusal" "exit=$RC6D output=$OUT6D"
@@ -717,7 +717,7 @@ EOF
 OUT6E="$("$SCRIPT" "$BRANCH6E" origin main "CON-162 untracked declaration" "$CHANGE_DIR6" 2>&1)"
 RC6E=$?
 if [ "$RC6E" -ne 0 ]; then ok "4.4 declaration on disk but not staged is refused"; else bad "4.4 declaration on disk but not staged is refused" "exit=0 output=$OUT6E"; fi
-if echo "$OUT6E" | grep -qF "git add ${CHANGE_DIR6}/files-modified.md"; then
+if grep -qF "git add ${CHANGE_DIR6}/files-modified.md" <<<"$OUT6E"; then
   ok "4.4 refusal states the self-service remedy (git add ...)"
 else
   bad "4.4 refusal states the self-service remedy (git add ...)" "output: $OUT6E"
@@ -753,7 +753,7 @@ fi
 # filename appearing anywhere (the routine "Staged files:" listing above the
 # refusal also contains sneaky.txt, so a bare grep for the filename would not
 # actually pin that the blob was enforced as the refusal's cause).
-if echo "$OUT6F" | grep -qi "exceeds the run's declared touched-file set" && echo "$OUT6F" | grep -qF "sneaky.txt"; then
+if grep -qi "exceeds the run's declared touched-file set" <<<"$OUT6F" && grep -qF "sneaky.txt" <<<"$OUT6F"; then
   ok "4.4b refusal names the undeclared file as the cause"
 else
   bad "4.4b refusal names the undeclared file as the cause" "output: $OUT6F"
@@ -867,12 +867,12 @@ if [ "$COUNT_BEFORE7A" = "$COUNT_AFTER7A" ]; then
 else
   bad "2.3 DRY_RUN=1 creates no squash commit (commit count unchanged)" "before=$COUNT_BEFORE7A after=$COUNT_AFTER7A"
 fi
-if echo "$OUT7A" | grep -qF "READY dry run: guard passed, nothing committed (DRY_RUN=1)"; then
+if grep -qF "READY dry run: guard passed, nothing committed (DRY_RUN=1)" <<<"$OUT7A"; then
   ok "2.3 DRY_RUN=1 output contains the dry-run marker"
 else
   bad "2.3 DRY_RUN=1 output contains the dry-run marker" "output: $OUT7A"
 fi
-if echo "$OUT7A" | grep -qF "squash commit created"; then
+if grep -qF "squash commit created" <<<"$OUT7A"; then
   bad "2.3 DRY_RUN=1 output does not contain the wet 'squash commit created' wording" "output: $OUT7A"
 else
   ok "2.3 DRY_RUN=1 output does not contain the wet 'squash commit created' wording"
@@ -944,7 +944,7 @@ if [ "$RC7C" -eq 0 ] && [ "$HEAD_BEFORE7C" != "$HEAD_AFTER7C" ]; then
 else
   bad "2.5 DRY_RUN=true (not exact-match '1') takes the wet path and commits" "exit=$RC7C before=$HEAD_BEFORE7C after=$HEAD_AFTER7C output=$OUT7C"
 fi
-if echo "$OUT7C" | grep -qF "squash commit created"; then
+if grep -qF "squash commit created" <<<"$OUT7C"; then
   ok "2.5 DRY_RUN=true output is the wet success message"
 else
   bad "2.5 DRY_RUN=true output is the wet success message" "output: $OUT7C"
@@ -1169,12 +1169,12 @@ if [ "$COUNT_BEFORE8" = "$COUNT_AFTER8" ]; then
 else
   bad "3.2 hook-rejected commit creates no new commit on the branch" "before=$COUNT_BEFORE8 after=$COUNT_AFTER8"
 fi
-if echo "$OUT8" | grep -qF "FAIL git commit failed after guard passed"; then
+if grep -qF "FAIL git commit failed after guard passed" <<<"$OUT8"; then
   ok "3.2 output names the commit failure"
 else
   bad "3.2 output names the commit failure" "output: $OUT8"
 fi
-if echo "$OUT8" | grep -qF "Branch restored to pre-squash HEAD"; then
+if grep -qF "Branch restored to pre-squash HEAD" <<<"$OUT8"; then
   ok "3.2 output names the restoration"
 else
   bad "3.2 output names the restoration" "output: $OUT8"
@@ -1407,12 +1407,12 @@ if [ "$HEAD_BEFORE10" != "$HEAD_AFTER10" ]; then
 else
   bad "3.5 successful squash moves HEAD to the new squash commit" "head unchanged: $HEAD_AFTER10"
 fi
-if echo "$OUT10" | grep -qF "squash commit created"; then
+if grep -qF "squash commit created" <<<"$OUT10"; then
   ok "3.5 successful squash prints the READY confirmation"
 else
   bad "3.5 successful squash prints the READY confirmation" "output: $OUT10"
 fi
-if echo "$OUT10" | grep -qF "Branch restored"; then
+if grep -qF "Branch restored" <<<"$OUT10"; then
   bad "3.5 successful squash does not print a restore message (trap/explicit restore misfired)" "output: $OUT10"
 else
   ok "3.5 successful squash does not print a restore message (no misfire)"
@@ -1457,7 +1457,7 @@ if [ "$STATUS_BEFORE11" = "$STATUS_AFTER11" ]; then
 else
   bad "3.6 DRY_RUN=1 leaves the index/worktree unchanged" "before=[$STATUS_BEFORE11] after=[$STATUS_AFTER11]"
 fi
-if echo "$OUT11" | grep -qF "READY dry run: guard passed, nothing committed (DRY_RUN=1)"; then
+if grep -qF "READY dry run: guard passed, nothing committed (DRY_RUN=1)" <<<"$OUT11"; then
   ok "3.6 DRY_RUN=1 output contains the dry-run marker"
 else
   bad "3.6 DRY_RUN=1 output contains the dry-run marker" "output: $OUT11"
@@ -1739,12 +1739,12 @@ HEAD_AFTER13="$(git -C "$BRANCH13" rev-parse HEAD)"
 rm -f "$BRANCH13/.git/refs/heads/${BRANCH13_NAME}.lock" 2>/dev/null || true
 
 if [ "$RC13" -ne 0 ]; then ok "3.9 restore-itself-fails case exits non-zero"; else bad "3.9 restore-itself-fails case exits non-zero" "exit=$RC13 output=$OUT13"; fi
-if echo "$OUT13" | grep -qF "could not restore HEAD to"; then
+if grep -qF "could not restore HEAD to" <<<"$OUT13"; then
   ok "3.9 restore-itself-fails diagnostic reports the restore failure explicitly"
 else
   bad "3.9 restore-itself-fails diagnostic reports the restore failure explicitly" "output: $OUT13"
 fi
-if echo "$OUT13" | grep -qF "Recover manually via the reflog"; then
+if grep -qF "Recover manually via the reflog" <<<"$OUT13"; then
   ok "3.9 restore-itself-fails diagnostic points at the reflog"
 else
   bad "3.9 restore-itself-fails diagnostic points at the reflog" "output: $OUT13"
@@ -1753,7 +1753,7 @@ fi
 # not happen. HEAD is genuinely left at the merge-base here (the forward
 # reset succeeded and the restore could not undo it), so this is the
 # scenario the false-positive line was printing on.
-if echo "$OUT13" | grep -qF "Branch restored to pre-squash HEAD"; then
+if grep -qF "Branch restored to pre-squash HEAD" <<<"$OUT13"; then
   bad "3.9 restore-itself-fails does NOT claim a restoration that did not happen" "output: $OUT13"
 else
   ok "3.9 restore-itself-fails does NOT claim a restoration that did not happen"
@@ -1800,7 +1800,7 @@ rm -f "$BRANCH13M/.git/refs/heads/${BRANCH13_NAME}-mutation.lock" 2>/dev/null ||
 mv "$SCRIPT.bak.$$" "$SCRIPT"
 chmod +x "$SCRIPT"
 
-if echo "$OUT13M" | grep -qF "Branch restored to pre-squash HEAD"; then
+if grep -qF "Branch restored to pre-squash HEAD" <<<"$OUT13M"; then
   ok "3.9 CR1 regression is mutation-failable: reverting the gate reproduces the false restoration claim"
 else
   bad "3.9 CR1 regression is mutation-failable: reverting the gate reproduces the false restoration claim" "expected the false claim to reappear; output: $OUT13M"
@@ -1860,17 +1860,17 @@ echo "stray" > "$BRANCH14B/e2e/undeclared-stray.spec.ts"
 commit_all "$BRANCH14B" "executor commit (one declared, one stray)"
 OUT14B="$("$SCRIPT" "$BRANCH14B" origin main "CON-158 stray file still trips" "$CHANGE_DIR14" 2>&1)"
 RC14B=$?
-if [ "$RC14B" -ne 0 ] && echo "$OUT14B" | grep -qF "e2e/undeclared-stray.spec.ts"; then
+if [ "$RC14B" -ne 0 ] && grep -qF "e2e/undeclared-stray.spec.ts" <<<"$OUT14B"; then
   ok "CON-158 a genuinely undeclared file still trips the guard"
 else
   bad "CON-158 a genuinely undeclared file still trips the guard" "exit=$RC14B output=$OUT14B"
 fi
-if echo "$OUT14B" | grep -qF "no span matching basename 'undeclared-stray.spec.ts'"; then
+if grep -qF "no span matching basename 'undeclared-stray.spec.ts'" <<<"$OUT14B"; then
   ok "CON-158 refusal names the specific reason (basename absent) rather than a fixed hypothesis"
 else
   bad "CON-158 refusal names the specific reason (basename absent) rather than a fixed hypothesis" "output: $OUT14B"
 fi
-if echo "$OUT14B" | grep -qF -- "--allow-empty-declaration"; then
+if grep -qF -- "--allow-empty-declaration" <<<"$OUT14B"; then
   bad "CON-158 the bypass flag is not suggested on this path" "output: $OUT14B"
 else
   ok "CON-158 the bypass flag is not suggested on this path"
@@ -1935,7 +1935,7 @@ for f in alpha beta sneaky; do echo "$f" > "$BRANCH15B/$f.txt"; done
 commit_all "$BRANCH15B" "executor commit (unchained continuation line)"
 OUT15B="$("$SCRIPT" "$BRANCH15B" origin main "CON-149 unchained continuation still undeclared" "$CHANGE_DIR15" 2>&1)"
 RC15B=$?
-if [ "$RC15B" -ne 0 ] && echo "$OUT15B" | grep -qF "sneaky.txt"; then
+if [ "$RC15B" -ne 0 ] && grep -qF "sneaky.txt" <<<"$OUT15B"; then
   ok "CON-149 an un-chained continuation line still declares nothing (CON-151 not reopened)"
 else
   bad "CON-149 an un-chained continuation line still declares nothing (CON-151 not reopened)" "exit=$RC15B output=$OUT15B"
@@ -1975,7 +1975,7 @@ echo "b" > "$BRANCH16A/lib/b.ts"
 commit_all "$BRANCH16A" "executor commit (prose-prefixed bullet)"
 OUT16A="$("$SCRIPT" "$BRANCH16A" origin main "review finding 1" "$CHANGE_DIR16" 2>&1)"
 RC16A=$?
-if [ "$RC16A" -ne 0 ] && echo "$OUT16A" | grep -qF "lib/b.ts"; then
+if [ "$RC16A" -ne 0 ] && grep -qF "lib/b.ts" <<<"$OUT16A"; then
   ok "16a a prose-prefixed bullet ('* Did not modify \`lib/b.ts\`') does NOT declare lib/b.ts"
 else
   bad "16a a prose-prefixed bullet ('* Did not modify \`lib/b.ts\`') does NOT declare lib/b.ts" "exit=$RC16A output=$OUT16A"
@@ -1995,7 +1995,7 @@ echo "s" > "$BRANCH16B/src/deep/secret.ts"
 commit_all "$BRANCH16B" "executor commit (untouched-file mention)"
 OUT16B="$("$SCRIPT" "$BRANCH16B" origin main "review finding 2" "$CHANGE_DIR16" 2>&1)"
 RC16B=$?
-if [ "$RC16B" -ne 0 ] && echo "$OUT16B" | grep -qF "src/deep/secret.ts"; then
+if [ "$RC16B" -ne 0 ] && grep -qF "src/deep/secret.ts" <<<"$OUT16B"; then
   ok "16b a bullet mentioning an untouched file in backticks does not declare it via the staged set"
 else
   bad "16b a bullet mentioning an untouched file in backticks does not declare it via the staged set" "exit=$RC16B output=$OUT16B"
@@ -2017,7 +2017,7 @@ echo "b" > "$BRANCH16C/lib/b.ts"
 commit_all "$BRANCH16C" "executor commit (prose continuation after trailing comma)"
 OUT16C="$("$SCRIPT" "$BRANCH16C" origin main "review finding 3" "$CHANGE_DIR16" 2>&1)"
 RC16C=$?
-if [ "$RC16C" -ne 0 ] && echo "$OUT16C" | grep -qF "lib/b.ts"; then
+if [ "$RC16C" -ne 0 ] && grep -qF "lib/b.ts" <<<"$OUT16C"; then
   ok "16c a prose continuation line does not extend the comma-chain even after a trailing comma"
 else
   bad "16c a prose continuation line does not extend the comma-chain even after a trailing comma" "exit=$RC16C output=$OUT16C"
@@ -2057,7 +2057,7 @@ echo "a" > "$BRANCH16E/src/a.ts"
 commit_all "$BRANCH16E" "executor commit (bare trailing colon)"
 OUT16E="$("$SCRIPT" "$BRANCH16E" origin main "review finding 4/7 (bare colon diagnostic)" "$CHANGE_DIR16" 2>&1)"
 RC16E=$?
-if [ "$RC16E" -ne 0 ] && echo "$OUT16E" | grep -qF "bare trailing ':' with no line number is not stripped"; then
+if [ "$RC16E" -ne 0 ] && grep -qF "bare trailing ':' with no line number is not stripped" <<<"$OUT16E"; then
   ok "16e a bare trailing ':' with no digits is refused with the SPECIFIC reason, not a generic hypothesis"
 else
   bad "16e a bare trailing ':' with no digits is refused with the SPECIFIC reason, not a generic hypothesis" "exit=$RC16E output=$OUT16E"
@@ -2077,7 +2077,7 @@ echo "a" > "$BRANCH16F/src/a.ts"
 commit_all "$BRANCH16F" "executor commit (GitHub-style anchor)"
 OUT16F="$("$SCRIPT" "$BRANCH16F" origin main "review finding 4/7 (github anchor diagnostic)" "$CHANGE_DIR16" 2>&1)"
 RC16F=$?
-if [ "$RC16F" -ne 0 ] && echo "$OUT16F" | grep -qF "is not a recognized line annotation here"; then
+if [ "$RC16F" -ne 0 ] && grep -qF "is not a recognized line annotation here" <<<"$OUT16F"; then
   ok "16f a '#L12' GitHub-style anchor is refused with the SPECIFIC reason, not a generic hypothesis"
 else
   bad "16f a '#L12' GitHub-style anchor is refused with the SPECIFIC reason, not a generic hypothesis" "exit=$RC16F output=$OUT16F"
@@ -2099,7 +2099,7 @@ echo "a" > "$BRANCH16G/a/foo.ts"
 commit_all "$BRANCH16G" "executor commit (same-basename different-dir undeclared file)"
 OUT16G="$("$SCRIPT" "$BRANCH16G" origin main "review finding 4 (different file not ambiguous)" "$CHANGE_DIR16" 2>&1)"
 RC16G=$?
-if [ "$RC16G" -ne 0 ] && echo "$OUT16G" | grep -qF "a different file with the same basename" && ! echo "$OUT16G" | grep -qiF "ambiguous match"; then
+if [ "$RC16G" -ne 0 ] && grep -qF "a different file with the same basename" <<<"$OUT16G" && ! grep -qiF "ambiguous match" <<<"$OUT16G"; then
   ok "16g a same-basename different-directory file is named as 'a different file', never as a generic 'ambiguous match'"
 else
   bad "16g a same-basename different-directory file is named as 'a different file', never as a generic 'ambiguous match'" "exit=$RC16G output=$OUT16G"
@@ -2147,7 +2147,7 @@ echo "s" > "$BRANCH16I/src/deep/secret.ts"
 commit_all "$BRANCH16I" "executor commit (legit bullet, second file mentioned same line)"
 OUT16I="$("$SCRIPT" "$BRANCH16I" origin main "review finding 2 isolated (same-line mention)" "$CHANGE_DIR16" 2>&1)"
 RC16I=$?
-if [ "$RC16I" -ne 0 ] && echo "$OUT16I" | grep -qF "src/deep/secret.ts"; then
+if [ "$RC16I" -ne 0 ] && grep -qF "src/deep/secret.ts" <<<"$OUT16I"; then
   ok "16i a second file mentioned on an otherwise-legitimate bullet's own line does not leak via staged-set matching"
 else
   bad "16i a second file mentioned on an otherwise-legitimate bullet's own line does not leak via staged-set matching" "exit=$RC16I output=$OUT16I"
@@ -2187,7 +2187,7 @@ echo "h" > "$BRANCH17A/src/helper.ts"
 commit_all "$BRANCH17A" "executor commit (same-dir same-line mention)"
 OUT17A="$("$SCRIPT" "$BRANCH17A" origin main "review3 finding 1 repro 1" "$CHANGE_DIR17" 2>&1)"
 RC17A=$?
-if [ "$RC17A" -ne 0 ] && echo "$OUT17A" | grep -qF "src/helper.ts"; then
+if [ "$RC17A" -ne 0 ] && grep -qF "src/helper.ts" <<<"$OUT17A"; then
   ok "17a same-directory same-line mention ('did NOT touch \`helper.ts\`') does not inherit and declare src/helper.ts"
 else
   bad "17a same-directory same-line mention ('did NOT touch \`helper.ts\`') does not inherit and declare src/helper.ts" "exit=$RC17A output=$OUT17A"
@@ -2207,7 +2207,7 @@ echo "h" > "$BRANCH17B/src/helper.ts"
 commit_all "$BRANCH17B" "executor commit (same-dir trailing-comma-then-prose continuation)"
 OUT17B="$("$SCRIPT" "$BRANCH17B" origin main "review3 finding 1 repro 2" "$CHANGE_DIR17" 2>&1)"
 RC17B=$?
-if [ "$RC17B" -ne 0 ] && echo "$OUT17B" | grep -qF "src/helper.ts"; then
+if [ "$RC17B" -ne 0 ] && grep -qF "src/helper.ts" <<<"$OUT17B"; then
   ok "17b same-directory trailing-comma continuation with prose ('helper.ts untouched (reverted)') does not inherit and declare src/helper.ts"
 else
   bad "17b same-directory trailing-comma continuation with prose ('helper.ts untouched (reverted)') does not inherit and declare src/helper.ts" "exit=$RC17B output=$OUT17B"
@@ -2227,7 +2227,7 @@ echo "t" > "$BRANCH17C/frontend/src/Panel.test.tsx"
 commit_all "$BRANCH17C" "executor commit (realistic same-dir sibling mention)"
 OUT17C="$("$SCRIPT" "$BRANCH17C" origin main "review3 finding 1 repro 3 (realistic)" "$CHANGE_DIR17" 2>&1)"
 RC17C=$?
-if [ "$RC17C" -ne 0 ] && echo "$OUT17C" | grep -qF "frontend/src/Panel.test.tsx"; then
+if [ "$RC17C" -ne 0 ] && grep -qF "frontend/src/Panel.test.tsx" <<<"$OUT17C"; then
   ok "17c realistic same-dir sibling mention ('mirrors the approach in \`Panel.test.tsx\` (unchanged)') does not declare it"
 else
   bad "17c realistic same-dir sibling mention ('mirrors the approach in \`Panel.test.tsx\` (unchanged)') does not declare it" "exit=$RC17C output=$OUT17C"
@@ -2311,7 +2311,7 @@ echo "a" > "$BRANCH18_2/src/a.ts"
 echo "h" > "$BRANCH18_2/src/helper.ts"
 commit_all "$BRANCH18_2" "executor commit (negation bullet, same dir)"
 OUT18_2="$("$SCRIPT" "$BRANCH18_2" origin main "review3 diag scenario 2" "$CHANGE_DIR18" 2>&1)"
-if echo "$OUT18_2" | grep -qF "found \`helper.ts\` (the exact same path)" && ! echo "$OUT18_2" | grep -qF "a different file"; then
+if grep -qF "found \`helper.ts\` (the exact same path)" <<<"$OUT18_2" && ! grep -qF "a different file" <<<"$OUT18_2"; then
   ok "18-2 negation bullet ('did NOT touch') is reported as found-but-dirty-connector, never as 'a different file'"
 else
   bad "18-2 negation bullet ('did NOT touch') is reported as found-but-dirty-connector, never as 'a different file'" "output=$OUT18_2"
@@ -2330,7 +2330,7 @@ echo "a" > "$BRANCH18_3/src/a.ts"
 echo "h" > "$BRANCH18_3/src/helper.ts"
 commit_all "$BRANCH18_3" "executor commit (trailing-comma-then-prose)"
 OUT18_3="$("$SCRIPT" "$BRANCH18_3" origin main "review3 diag scenario 3" "$CHANGE_DIR18" 2>&1)"
-if echo "$OUT18_3" | grep -qF "found \`helper.ts\` (the exact same path)" && ! echo "$OUT18_3" | grep -qF "a different file"; then
+if grep -qF "found \`helper.ts\` (the exact same path)" <<<"$OUT18_3" && ! grep -qF "a different file" <<<"$OUT18_3"; then
   ok "18-3 trailing-comma-then-prose continuation is reported as found-but-dirty-connector, never as 'a different file'"
 else
   bad "18-3 trailing-comma-then-prose continuation is reported as found-but-dirty-connector, never as 'a different file'" "output=$OUT18_3"
@@ -2355,7 +2355,7 @@ echo "r" > "$BRANCH18_4/real.txt"
 echo "o" > "$BRANCH18_4/orphan.txt"
 commit_all "$BRANCH18_4" "executor commit (prose-only bare mention, no bullet at all)"
 OUT18_4="$("$SCRIPT" "$BRANCH18_4" origin main "review3 diag scenario 4" "$CHANGE_DIR18" 2>&1)"
-if echo "$OUT18_4" | grep -qF "found \`orphan.txt\` (the exact same path)" && echo "$OUT18_4" | grep -qF "not treat as a declaration position" && ! echo "$OUT18_4" | grep -qF "a different file"; then
+if grep -qF "found \`orphan.txt\` (the exact same path)" <<<"$OUT18_4" && grep -qF "not treat as a declaration position" <<<"$OUT18_4" && ! grep -qF "a different file" <<<"$OUT18_4"; then
   ok "18-4 a prose-only bare mention with no bullet at all is reported as a position issue, never as 'a different file'"
 else
   bad "18-4 a prose-only bare mention with no bullet at all is reported as a position issue, never as 'a different file'" "output=$OUT18_4"
@@ -2364,7 +2364,7 @@ fi
 # 18-5 (re-assertion of 16g, named per the review's own five-scenario
 # list): bare `foo.ts` vs. actually-staged `a/foo.ts` -- genuinely a
 # different file, correctly still reported that way.
-if echo "$OUT16G" | grep -qF "a different file with the same basename" && ! echo "$OUT16G" | grep -qiF "ambiguous match"; then
+if grep -qF "a different file with the same basename" <<<"$OUT16G" && ! grep -qiF "ambiguous match" <<<"$OUT16G"; then
   ok "18-5 (= 16g) bare foo.ts vs. actually-staged a/foo.ts is correctly reported as 'a different file'"
 else
   bad "18-5 (= 16g) bare foo.ts vs. actually-staged a/foo.ts is correctly reported as 'a different file'" "output=$OUT16G"
@@ -2440,7 +2440,7 @@ echo "a" > "$BRANCH19C/other/a.ts"
 echo "h" > "$BRANCH19C/lib/helper.ts"
 commit_all "$BRANCH19C" "executor commit (ineligible bare span, wrong-directory prospective)"
 OUT19C="$("$SCRIPT" "$BRANCH19C" origin main "review4 clerical wording" "$CHANGE_DIR19" 2>&1)"
-if echo "$OUT19C" | grep -qF "would resolve to \`other/helper.ts\`" && ! echo "$OUT19C" | grep -qF "declared as \`other/helper.ts\`"; then
+if grep -qF "would resolve to \`other/helper.ts\`" <<<"$OUT19C" && ! grep -qF "declared as \`other/helper.ts\`" <<<"$OUT19C"; then
   ok "19c clerical: an ineligible bare span's message says 'would resolve to', never 'declared as'"
 else
   bad "19c clerical: an ineligible bare span's message says 'would resolve to', never 'declared as'" "output=$OUT19C"
@@ -2504,7 +2504,7 @@ run20() {
 # expect_refusal20 <label> <required output text> — non-zero, the stated
 # cause, and HEAD unmoved relative to HEAD_BEFORE20.
 expect_refusal20() {
-  if [ "$RC20" -ne 0 ] && echo "$OUT20" | grep -qF "$2" \
+  if [ "$RC20" -ne 0 ] && grep -qF "$2" <<<"$OUT20" \
     && [ "$(git -C "$B20" rev-parse HEAD)" = "$HEAD_BEFORE20" ]; then
     ok "$1"
   else
@@ -2650,7 +2650,7 @@ expect_refusal21() {
     return
   fi
   for want in "$@"; do
-    if ! printf '%s\n' "$OUT21" | grep -qF -- "$want"; then
+    if ! grep -qF -- "$want" <<<"$OUT21"; then
       bad "$label" "missing [$want] output=$OUT21"
       return
     fi
@@ -2659,7 +2659,7 @@ expect_refusal21() {
 }
 # reject_text21 <label> <text that must not appear>
 reject_text21() {
-  if printf '%s\n' "$OUT21" | grep -qF -- "$2"; then
+  if grep -qF -- "$2" <<<"$OUT21"; then
     bad "$1" "unexpected [$2] output=$OUT21"
   else
     ok "$1"
@@ -2829,8 +2829,8 @@ expect_refusal21 "21.4g brace forms and globs are named as not expanded" \
   "  src/a.js" "  src/b.js" '`src/{a,b}.js`' '`lib/{1..3}`' '`src/*.js`' '`src/?.js`' '`src/[ab].js`' "these declare no changed file"
 NOTICE21="$(printf '%s\n' "$OUT21" | grep -F "these declare no changed file")"
 if [ "$(printf '%s\n' "$NOTICE21" | grep -oF '`src/*.js`' | grep -c .)" -eq 1 ] \
-  && ! printf '%s\n' "$NOTICE21" | grep -qF 'Option' \
-  && ! printf '%s\n' "$NOTICE21" | grep -qF 'a ? b'; then
+  && ! grep -qF 'Option' <<<"$NOTICE21" \
+  && ! grep -qF 'a ? b' <<<"$NOTICE21"; then
   ok "21.4h each is listed once, and code that is not a path is left out"
 else
   bad "21.4h each is listed once, and code that is not a path is left out" "notice=$NOTICE21"

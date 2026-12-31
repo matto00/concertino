@@ -1,5 +1,14 @@
 - `test/run.js` — each test file gets its own temp folder through `TMPDIR` (and `TMUX_TMPDIR`), removed however the file ends; a folder that cannot be removed fails the file and is named
-- `test/runner.test.js` — states the whole expected `pr-ci.yml` with a case per bypass; covers each way a file can end, a read-only folder, an unremovable folder and the tmux socket place
+- `test/runner.test.js` — covers each way a file can end, a read-only folder, an unremovable folder and the tmux socket place; the workflow tests moved out
+- `test/pr-ci.test.js` — states the whole expected `pr-ci.yml`, check jobs included, with a case per bypass; needs only Node's built-ins
+- `.github/workflows/pr-ci.yml` — `test (16)` and `test (22)` check out and run the workflow test themselves, and require both its outcome and their parts; job names unchanged
+- `CONTRIBUTING.md` — says the required checks also run the workflow test
+- `test/scripts/cwd-guard-render.test.sh` — no pipe into `grep -q`
+- `test/scripts/harness-identity.test.sh` — no pipe into `grep -q`
+- `test/scripts/openspec-validate-cmd.test.sh` — no pipe into `grep -q`
+- `test/scripts/squash-branch.test.sh` — no pipe into `grep -q`; a failed `git show` fails its check
+- `test/scripts/standalone-triage-render.test.sh` — no pipe into `grep -q`
+- `test/scripts/watch-smoke.test.sh` — no pipe into `grep -q`
 - `test/scripts/check-pr-mergeable.test.sh` — the three fake judges of case M read their input; the checks are unchanged
 - `test/scripts/tmp-leak-guard.test.sh` — static check that no file under `test/` makes a folder around `TMPDIR`, with its own positive and negative cases
 - `test/queue-fixture.js` — `project()` uses `mkTmpDir`
