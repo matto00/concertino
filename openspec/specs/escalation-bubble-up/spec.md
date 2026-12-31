@@ -1,7 +1,7 @@
 # escalation-bubble-up Specification
 
 ## Purpose
-Defines how `emit-event.sh escalation` raises and polls a question (`--await`, `--raise-only`, `--wait-only`). How a run raises and is answered is `verified-answer-flow`.
+Defines how a raised escalation reaches the root's live chat channel immediately and, when raised by a `concertino-orchestrator` subagent, bubbles up (via `--raise-only`/`ESCALATION-PENDING`/`SendMessage` resume) to the true root of the spawn tree instead of only surfacing after the subagent's whole turn returns.
 
 ## Requirements
 
