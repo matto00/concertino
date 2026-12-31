@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the orchestrator role's turn-boundary contract: it must never return control while a sub-agent it spawned is outstanding, why that is harmless at the top level but fatal when the orchestrator itself runs as a sub-agent, and where the role states and handles that constraint.
+
 ## Requirements
+
 ### Requirement: The orchestrator role states the top-level-vs-sub-agent turn distinction, explained rather than asserted
 `core/roles/orchestrator.md`'s harness-resume guidance SHALL explain, not merely
 assert, why the orchestrator must never return control while a sub-agent it
@@ -91,81 +93,6 @@ existing "never end early" requirements already close off.
 - **THEN** the role states plainly that it does not — the rule applies only
   once all three Phase 4 conditions hold
 
-### Requirement: Any post-cleanup suggestion is raised through escalation, never bare chat
-`core/roles/orchestrator.md` SHALL require that, once Phase 4 is genuinely
-complete (per the definition above), any further suggestion, observation, or
-question the orchestrator has for the human (e.g. "should I file a
-follow-up ticket for X?") be raised through the "Triaging a suggested
-follow-up" sub-procedure (`followup-triage` capability) — running
-`triage-followup.sh` to compute a fold-in/standalone recommendation and
-raising it as an `emit-event.sh escalation --await` call with that output as
-`context=` and `options=fold-in,standalone,discard` — rather than as an
-unstructured bare-chat question or a generic `question=`/`options=` call.
-This escalation is one-shot: at most one such call is made per run, and it
-does not count against, or interact with, any of the workflow's bounded
-circuit-breaker counters.
-
-#### Scenario: A follow-up observation goes through the triage sub-procedure, not bare chat
-- **WHEN** the orchestrator has a follow-up suggestion after Phase 4 is
-  genuinely complete
-- **THEN** it runs the "Triaging a suggested follow-up" sub-procedure and
-  raises the resulting escalation via `emit-event.sh escalation --await`
-  (an `escalation.raised` event, dashboard-visible, carrying the triage
-  recommendation as `context=`) instead of asking in plain chat or via a
-  generic un-triaged question
-
-#### Scenario: No suggestion means no escalation is raised
-- **WHEN** the orchestrator has nothing further to suggest once Phase 4 is
-  genuinely complete
-- **THEN** it raises no escalation at all and proceeds directly to ending
-  its turn
-
-#### Scenario: A fold-in answer at this call site reopens Execution rather than ending the run
-- **GIVEN** the human selects `fold-in` for the Phase 4 post-cleanup
-  observation
-- **WHEN** the orchestrator proceeds
-- **THEN** it follows the `followup-triage` capability's fold-in requirement
-  (plan revision, re-validation, fresh design-gate `CONFIRM`) and re-enters
-  Execution for the added scope rather than treating the recorded answer
-  alone as sufficient
-
-### Requirement: The orchestrator ends its turn once Phase 4 and any follow-up escalation are settled
-`core/roles/orchestrator.md` SHALL require that once Phase 4 is genuinely
-complete and any one-shot follow-up escalation (if raised) has resolved —
-answered, timed out and answered via the chat fallback, or timed out with no
-further action — the orchestrator emits a single terminal summary message
-(what shipped, the merged PR link, and the outcome of any follow-up
-question) and then ends its turn: no further tool calls, no additional
-open-ended questions, no continued conversation inviting a reply.
-
-#### Scenario: The orchestrator stops after its terminal summary
-- **WHEN** Phase 4 is genuinely complete and any follow-up escalation has
-  resolved
-- **THEN** the orchestrator's next and final action is a terminal summary
-  message, after which it makes no further tool calls and asks no further
-  open-ended question
-
-#### Scenario: A resolved follow-up escalation does not spawn a second one
-- **WHEN** a one-shot follow-up escalation has already resolved (answered or
-  timed out)
-- **THEN** the orchestrator does not raise a second follow-up escalation
-  before ending its turn
-
-### Requirement: A single, narrow exception permits ending a turn to bubble a pending escalation
-`core/roles/orchestrator.md`'s "Harness resume model" section SHALL state exactly one exception to "never end your turn while artifacts of the current ticket are still incomplete": bubbling a `PENDING_ESCALATION` the orchestrator has just raised (via `--raise-only`) or received from a child it spawned, up to its own parent — and only once that escalation's full state is durably persisted in `workflow-state.md` so a cold re-spawn can reconstruct it. This exception SHALL be worded to state explicitly that it applies only when the orchestrator has no outstanding spawned child of its own at the moment of the return, and that it does not loosen the existing rule for any other case — most importantly, ending a turn while waiting on a spawned executor, evaluator, skeptic, or auditor remains exactly as forbidden as before.
-
-#### Scenario: The exception's precondition is stated explicitly
-- **WHEN** a reader reaches the turn-discipline exception in the rendered orchestrator role
-- **THEN** it states plainly that the only permitted early return is to bubble a pending escalation, that this requires no outstanding spawned child at the moment of the return, and that `workflow-state.md` must already hold everything needed to reconstruct the pending escalation before the return happens
-
-#### Scenario: The exception is distinguished from the CON-10/CON-15 failure mode
-- **WHEN** a reader compares the new exception against the original "never end your turn while a sub-agent is outstanding" rule
-- **THEN** the role doc explains why bubbling a pending escalation is not the same failure mode: nothing is orphaned by the return, because the escalation's full state is already persisted and the parent receiving the return is the one now responsible for resuming the orchestrator via `SendMessage`
-
-#### Scenario: The exception does not cover returning while a spawned child is outstanding
-- **WHEN** a reader checks whether the new exception permits returning while an executor, evaluator, skeptic, or auditor spawned by this orchestrator is still outstanding
-- **THEN** the role doc states that it does not — that case remains forbidden exactly as it was before this change
-
 ### Requirement: The "waiting is free" statement does not contradict the never-end-your-turn rule
 The **rendered** "Harness resume model" section SHALL NOT state or imply
 that ending a turn while a spawn/resume call is outstanding is costless, or
@@ -187,33 +114,15 @@ call has not yet returned.
   the sub-agent's result
 
 ### Requirement: A closed enumeration of legitimate turn-ending conditions is stated beside the corrected contradiction, contrasted against an explicit waiting anti-pattern
-`core/roles/orchestrator.md` SHALL state, directly beside the corrected
-"waiting is free" text in the "Harness resume model" section, a closed list
-of the only conditions under which the orchestrator may end its turn: (1)
-the run is genuinely finished, per the existing Phase 4 "genuinely complete"
-definition; (2) a decision is needed from the coordinator/human, raised as
-an explicit escalation carrying both a stated question and a recommendation
-— never a bare status report; (3) the existing CON-76 exception of bubbling
-a `PENDING_ESCALATION` to a parent, only when no spawned child is
-outstanding and full state is already persisted. Immediately beside this
-list, the document SHALL name "ending a turn merely to report that a
-sub-agent is in progress / working / will report back" as an explicit
-anti-pattern that is never one of the three legitimate conditions.
+`core/roles/orchestrator.md` SHALL state, beside the "waiting is free" text in "Harness resume model", a closed list of the only conditions under which the orchestrator may end its turn: (1) the run is genuinely finished (`DONE <pr>`); (2) a decision is needed (`ESCALATION <id>`), raised in the log with a stated question and recommendation; (3) the run cannot go on (`BLOCKED <reason>`). Each only with no spawned child outstanding and the state persisted. Beside the list it SHALL name ending a turn merely to report that a sub-agent is in progress as an anti-pattern that is none of the three.
 
 #### Scenario: The enumeration and anti-pattern read as one contrast, next to the corrected text
-- **WHEN** a reader reaches the corrected "waiting is free" passage in the
-  rendered orchestrator role
-- **THEN** the same passage states the three legitimate turn-ending
-  conditions and names the waiting anti-pattern beside them, rather than
-  requiring the reader to locate a separately-placed subsection
+- **WHEN** a reader reaches the "waiting is free" passage
+- **THEN** the same passage states the three conditions and names the waiting anti-pattern beside them
 
 #### Scenario: A status-report-only turn end is identifiable as the anti-pattern
-- **WHEN** a reader considers ending a turn with only a status update such as
-  "the executor is now working on cycle 2, waiting for it to complete"
-- **THEN** the role doc states this is never a legitimate turn-ending
-  condition, and that the orchestrator must instead consume the blocking
-  call's return value already in hand, or poll the sub-agent's artifact
-  directly
+- **WHEN** a reader considers ending a turn with only a status update
+- **THEN** the role states this is never legitimate, and that the orchestrator must consume the call's return value or poll the sub-agent's artifact
 
 ### Requirement: The rendered role document contains no language implying an automatic completion notification
 The **rendered** orchestrator role document SHALL NOT contain any language that can be read as implying a sub-agent completion notification arrives automatically, outside of the return value of the blocking spawn/resume call itself — "rendered" meaning `core/roles/orchestrator.md` **plus every `{{block:...}}` template it interpolates for the Claude Code
@@ -271,3 +180,23 @@ behavior is fixed.
 - **THEN** the report does not satisfy this requirement, and the final-gate
   skeptic SHALL treat this as a defect requiring REFUTE
 
+### Requirement: A leftover suggestion is raised before cleanup
+The role SHALL raise any leftover suggestion through the triage sub-procedure, as a stamped question, before `cleanup.sh` runs, at most once per run. A `fold-in` answer SHALL reopen Execution.
+
+#### Scenario: A suggestion after the merge
+- **WHEN** the orchestrator has a follow-up suggestion in Phase 4
+- **THEN** it raises and settles it before cleanup removes the worktree
+
+### Requirement: The run ends with one line
+Once Phase 4 is complete the orchestrator SHALL log what the driver needs, end with `DONE <pr>` and do nothing more.
+
+#### Scenario: Completion
+- **WHEN** Phase 4 is complete
+- **THEN** the final text is `DONE <pr>`
+
+### Requirement: Returning a pointer is the one early return
+The role SHALL allow ending a turn with artifacts incomplete only to return `ESCALATION <id>`, `DONE <pr>` or `BLOCKED <reason>`, with no spawned child outstanding and the state persisted.
+
+#### Scenario: A child is outstanding
+- **WHEN** a spawned agent has not returned
+- **THEN** the orchestrator does not end its turn

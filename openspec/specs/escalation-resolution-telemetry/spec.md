@@ -69,19 +69,19 @@ Every event that resolves, or reports on the resolution of, an escalation — `e
 
 ### Requirement: `escalation.answered` states the channel and the source of the answer
 
-Every `escalation.answered` event that closes an escalation SHALL carry a `resolution_channel` field whose value is exactly one of `dashboard`, `cli`, `chat`, or `self-approved`, identifying the path that collected the answer, and an `answer_source` field whose value is one of `human`, `driver` or `agent-default`. `answer_source` SHALL be `human` when a person supplied the decision (the `dashboard`, `cli` and `chat` channels of an owner's answer), `driver` for a ruling recorded by `concertino rule` (channel `cli`), and `agent-default` only on older records where the loop proceeded on its own default (the `self-approved` channel). `concertino answer` SHALL refuse the `self-approved` channel and name `concertino rule`. An answer resolved by `emit-event.sh`'s own poll loop observing an owner's `answer.json` SHALL be recorded as `dashboard`; an answer file written by a driver ruling SHALL NOT be recorded a second time.
+Every `escalation.answered` event that closes an escalation SHALL carry a `resolution_channel` of `dashboard`, `cli`, `chat` or `self-approved`. `answer_source` SHALL be `owner` only on the form hook's event and `driver` only for a ruling recorded by `concertino rule`. `concertino answer` and the poll loop SHALL write no `answer_source`, and `emit-event.sh` SHALL refuse any `answer_source` argument other than `driver`, `form-hook` or `agent-default`, so `owner` and `human` in particular, and SHALL judge each argument, and the event kind, as it would be written: control characters it drops from a line SHALL be dropped before any check. No code path SHALL write `human`; older events that carry `human` or `agent-default` SHALL still read. `concertino answer` SHALL refuse the `self-approved` channel and name `concertino rule`. A poll loop SHALL write no event when one that closes the escalation is already logged.
 
 #### Scenario: A dashboard answer is labelled
-- **WHEN** `--await`'s poll loop observes a complete `answer.json` and emits `escalation.answered`
-- **THEN** that event has `resolution_channel` `"dashboard"` and `answer_source` `"human"`
+- **WHEN** `--await`'s poll loop observes a complete `answer.json` with no logged answer
+- **THEN** its event has `resolution_channel` `"dashboard"` and no `answer_source`
 
 #### Scenario: A CLI answer is labelled
-- **WHEN** `concertino answer CON-1 approve` resolves an escalation with no explicit channel selector
-- **THEN** the emitted `escalation.answered` event has `resolution_channel` `"cli"` and `answer_source` `"human"`
+- **WHEN** `concertino answer CON-1 approve` resolves an escalation with no channel selector, with or without a `--wait-only` poll running
+- **THEN** exactly one `escalation.answered` is logged, with `resolution_channel` `"cli"` and no `answer_source`
 
 #### Scenario: A chat answer is labelled
-- **WHEN** an answer collected in chat is recorded through `concertino answer`'s chat channel selector
-- **THEN** the emitted `escalation.answered` event has `resolution_channel` `"chat"` and `answer_source` `"human"`
+- **WHEN** an answer is recorded through `concertino answer`'s chat channel selector
+- **THEN** the emitted event has `resolution_channel` `"chat"` and no `answer_source`
 
 #### Scenario: A self-approval is refused
 - **WHEN** `concertino answer` is called with `--channel=self-approved`
@@ -92,8 +92,16 @@ Every `escalation.answered` event that closes an escalation SHALL carry a `resol
 - **THEN** the command fails with a non-zero exit and a message naming the legal values, and no `escalation.answered` event is appended
 
 #### Scenario: A self-approval is distinguishable from a human answer
-- **WHEN** an older `escalation.answered` event records a decision the loop took on its own default rather than from a human
+- **WHEN** an older `escalation.answered` event records a decision the loop took on its own default
 - **THEN** that event has `resolution_channel` `"self-approved"` and `answer_source` `"agent-default"`
+
+#### Scenario: A caller supplies an owner answer
+- **WHEN** `emit-event.sh` is called with `answer_source=owner` or `answer_source=human`
+- **THEN** it exits non-zero and appends nothing
+
+#### Scenario: A control character in the key or the value
+- **WHEN** either holds a control character that the written line would drop
+- **THEN** the refusal is the same
 
 ### Requirement: `escalation.timeout` means no human answered and carries no resolution channel
 
@@ -111,28 +119,6 @@ An `escalation.timeout` event SHALL mean exactly "the wait for this escalation e
 #### Scenario: An unanswered timeout is distinguishable from an answered-elsewhere one
 - **WHEN** a consumer reads a run whose log has an `escalation.timeout` for `escalation_id` `X` and no `escalation.answered` for `X`
 - **THEN** that escalation is identifiable as never answered, whereas a log that also has an `escalation.answered` for `X` is identifiable as answered off-dashboard
-
-### Requirement: A chat-collected answer is recorded through the guarded authority, not a hand-written event
-
-`concertino answer` SHALL accept an explicit channel selector that records a chat-collected answer as `resolution_channel` `"chat"`, so the chat path writes `answer.json` through `lib/ui/store.js`'s existing `writeAnswer`/`writeSubAnswer` guard and records `escalation.answered` through the same delegated emission every other channel uses. `core/roles/orchestrator.md` SHALL instruct the chat fallback to use that command rather than composing a raw `emit-event.sh escalation.answered` invocation by hand, so the chat path's record is produced mechanically rather than depending on prose being followed exactly. The command's existing first-write-wins refusal SHALL apply to the chat channel unchanged.
-
-#### Scenario: A chat-answered run records an answer rather than a timeout
-- **GIVEN** an escalation was raised for `CON-1` and no answer reached the dashboard
-- **WHEN** the human answers in chat and that answer is recorded through the chat channel
-- **THEN** the run's log contains an `escalation.answered` event for that escalation's `escalation_id` with `resolution_channel` `"chat"`
-
-#### Scenario: The chat channel writes through the shared answer authority
-- **WHEN** an answer is recorded through the chat channel
-- **THEN** `answer.json` is written via `store.js`'s `writeAnswer`/`writeSubAnswer`, with the same atomicity and first-write-wins guarantees as a dashboard-given answer
-
-#### Scenario: A chat answer losing a race to the dashboard is refused
-- **GIVEN** an escalation for `CON-1` was already answered from the dashboard
-- **WHEN** an answer is subsequently recorded through the chat channel for the same escalation
-- **THEN** the command reports the existing "already answered" refusal and appends no second `escalation.answered` event
-
-#### Scenario: The orchestrator role points the chat fallback at the command
-- **WHEN** a reader reaches the chat-fallback handling in the rendered orchestrator role
-- **THEN** it instructs recording the answer via `concertino answer` with the chat channel, rather than composing a raw `emit-event.sh escalation.answered` call by hand
 
 ### Requirement: Adding these fields preserves every existing escalation contract
 
@@ -197,3 +183,10 @@ From the moment its `escalation.raised` line is in the log, an `emit-event.sh es
 - **GIVEN** an `answer.json` that was there before the question was raised
 - **WHEN** the `--await` call receives `TERM` before it has begun to poll
 - **THEN** the leftover answer is not recorded as the answer to the question
+
+### Requirement: The chat channel stays on the command
+`concertino answer` SHALL accept `--channel=chat`, writing `answer.json` through `lib/ui/store.js`'s guard with the same first-write-wins refusal and recording `escalation.answered` with `resolution_channel` `"chat"`. No role SHALL tell an agent to record an answer with it.
+
+#### Scenario: A second chat answer is refused
+- **WHEN** an answered escalation is answered again through the chat channel
+- **THEN** the command reports "already answered" and appends no event
