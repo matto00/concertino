@@ -232,7 +232,8 @@ file — so they stay generic and the config is the single source of truth.
   `core.sparseCheckout` is on for the worktree and `git sparse-checkout
   check-rules` (git 2.41 or later) says its path is outside the patterns. The
   worktree also has to be listed by the main checkout's `git worktree list`,
-  with its `.git` file pointing into that checkout and its HEAD on the branch
+  with its `.git` file pointing into that checkout, git run there reading that
+  same folder (`core.worktree` can name another) and its HEAD on the branch
   `run.start` names (`lib/own-worktree.cjs`, shared with `concertino next`).
   The repository's fsmonitor command is not run. Ignored files do not count. It is the state when the
   verdict is emitted: a change read and then removed before that is not seen. A

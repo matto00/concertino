@@ -285,6 +285,23 @@ test('the run\'s worktree has to be a worktree of the project, on the run\'s bra
   }
 });
 
+// Every link to the project holds, but git reads another, clean folder.
+test('a worktree whose git config reads another folder is not clean', () => {
+  for (const where of ['linked', 'main']) {
+    const other = world().wt;
+    const w = world({ start: false });
+    const worktree = where === 'main' ? w.main : w.wt;
+    const branch = where === 'main' ? 'main' : 'feature/x';
+    emit(w, ['run.start', `ticket=${T}`, `worktree=${worktree}`, `branch=${branch}`]);
+    write(worktree, 'src/a.js', 'not committed\n');
+    git(worktree, 'config', 'extensions.worktreeConfig', 'true');
+    git(worktree, 'config', '--worktree', 'core.worktree', other);
+    const e = recorded(w, AUDITOR, [], { cwd: w.main });
+    assert.strictEqual(e.clean, false, where);
+    assert.match(e.dirty, /not a worktree of this project/, where);
+  }
+});
+
 test('the repository\'s fsmonitor command is not run', () => {
   const w = world();
   const marker = path.join(w.main, '.concertino', 'ran');

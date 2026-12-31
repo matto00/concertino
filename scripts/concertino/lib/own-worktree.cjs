@@ -22,7 +22,7 @@ function ownWorktree(git, root, recorded) {
   if (listed.status !== 0) return null;
   const known = listed.stdout.split('\0').filter((l) => l.startsWith('worktree ')).map((l) => real(l.slice(9)));
   if (!known.includes(found)) return null;
-  if (found === real(root)) return found;
+  if (found === real(root)) return readsItself(git, found);
   // Still listed is not enough: the directory may since hold another repository.
   const common = git(root, ['rev-parse', '--git-common-dir']);
   const own = common.status === 0 ? real(path.resolve(root, common.stdout.trim())) : null;
@@ -30,7 +30,14 @@ function ownWorktree(git, root, recorded) {
   try { link = fs.readFileSync(path.join(found, '.git'), 'utf8'); } catch { return null; }
   const target = /^gitdir: (.+?)\r?\n?$/.exec(link);
   const gitDir = target && real(path.resolve(found, target[1]));
-  return own && gitDir && gitDir.startsWith(path.join(own, 'worktrees') + path.sep) ? found : null;
+  return own && gitDir && gitDir.startsWith(path.join(own, 'worktrees') + path.sep) ? readsItself(git, found) : null;
+}
+
+// `dir`, when git run there also reads that folder (core.worktree can name
+// another), else null. A git that fails is not trusted.
+function readsItself(git, dir) {
+  const top = git(dir, ['rev-parse', '--show-toplevel']);
+  return top.status === 0 && real(top.stdout.replace(/\n$/, '')) === dir ? dir : null;
 }
 
 // Any worktree of the project passes the check above, another run's too: its
