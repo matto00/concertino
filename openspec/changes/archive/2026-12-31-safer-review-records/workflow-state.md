@@ -10,7 +10,7 @@ PHASE: Delivery
 MERGE_HOLD: driver asked to stop at DONE <pr>; do not spawn the auditor until RESUME. On RESUME: step 7 with --update-base first (main had moved at delivery), then re-review if STALE, then auditor.
 LAST_EVAL_VERDICT: PASS
 LAST_SKEPTIC_VERDICT: CONFIRM
-EXECUTOR_RUNS: 11
+EXECUTOR_RUNS: 12
 EVAL_CYCLES: 2
 PENDING_ESCALATION: null
 EXECUTOR_AGENT_ID: aedba9381c90a20a9
