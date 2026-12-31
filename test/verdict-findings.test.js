@@ -448,3 +448,17 @@ test('check-since fails when it cannot read the snapshot', () => {
     assert.strictEqual(r.stdout, '');
   }
 });
+
+// CON-341, R4.1: a fix that is not committed leaves the commit as it was.
+test('a final review after an executor run is a new round on the same commit', () => {
+  const w = world();
+  commit(w);
+  const first = recorded(w, FINAL, 'REFUTE', BAD);
+  assert.strictEqual(emit(w, ['agent.return', `ticket=${T}`, 'role=orchestrator', 'agent=executor', 'outcome=finished']).status, 0);
+  write(w.wt, `${CHANGE}/design.md`, 'fixed\n');
+  const asked = ask(w, FINAL);
+  assert.deepStrictEqual([asked.round, asked.reports, asked.since], [2, [first.ref], first.tree]);
+  assert.strictEqual(recorded(w, FINAL, 'REFUTE', BAD).round, 2);
+  // And the second reviewer of that state is in the same round.
+  assert.strictEqual(ask(w, FINAL).round, 2);
+});

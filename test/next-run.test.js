@@ -7,6 +7,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const { gather } = require('../lib/next/facts');
 const { decide } = require('../lib/next/decide');
 const { check } = require('../lib/next/done');
+const { worktreeTree } = require('../core/scripts/lib/verdict-findings.cjs');
 const { mkTmpDir } = require('./support/tmp');
 
 // CON-331: `next` and `done` on a made-up repository and run log, through git,
@@ -16,7 +17,7 @@ const CLI = path.join(__dirname, '..', 'bin', 'concertino');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 // A project with one run: a worktree with one commit of code over origin/main.
-function project() {
+function project(second) {
   const base = fs.realpathSync(mkTmpDir('next-run-'));
   const root = path.join(base, 'project');
   fs.mkdirSync(root);
@@ -35,10 +36,10 @@ function project() {
   // The project's rendered budgets; the other scripts are the package's own.
   const scripts = path.join(root, 'scripts', 'concertino');
   fs.mkdirSync(scripts, { recursive: true });
-  const speed = { budgets: { executionCycles: 3, skepticFinalRounds: 2 }, secondFinalGateSkeptic: false, models: {} };
+  const speed = { budgets: { executionCycles: 3, skepticFinalRounds: 2, debugAttempts: 2 }, secondFinalGateSkeptic: !!second, models: {} };
   fs.writeFileSync(path.join(scripts, 'resolve-speed.sh'), '#!/bin/sh\necho \'' + JSON.stringify(speed) + '\'\n', { mode: 0o755 });
   const p = { base, root, worktree, runs, report: path.join(runs, 'report.md'), events: [] };
-  record(p, { kind: 'run.start', worktree, branch: 'work', speed: 'default', harness: 'claude-code' });
+  record(p, { kind: 'run.start', worktree, branch: 'work', speed: 'default', harness: 'claude-code', dev_port: 5001, backend_port: 8001 });
   record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report });
   return p;
 }
@@ -123,6 +124,232 @@ test('a missing worktree and a gate script that did not run are problems', () =>
   assert.deepStrictEqual([broken.action, broken.why], ['raise', 'check-gate-verdicts.sh did not run']);
   fs.rmSync(p.worktree, { recursive: true, force: true });
   assert.match(next(p).why, /worktree is missing/);
+});
+
+// ---------- CON-341: planning documents, the list and uncommitted work --------
+
+const CHANGE = 'openspec/changes/x';
+
+function write(p, name, text) {
+  const file = path.join(p.worktree, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text === undefined ? name + '\n' : text);
+}
+
+// The change folder as planning leaves it: untracked.
+function planned(p) {
+  write(p, CHANGE + '/ticket.md', '# CON-1: a change\n');
+  write(p, CHANGE + '/design.md');
+  write(p, CHANGE + '/tasks.md', '## Tasks\n\n- [ ] one\n');
+}
+
+// A verdict as the emitter writes it: with the tree of the whole worktree.
+const judged = (p, role, verdict, over) => review(p, role, verdict,
+  Object.assign({ tree: worktreeTree(p.worktree), findings: [] }, over));
+const LIST = { findings: [{ class: 'record', files: [CHANGE + '/design.md'] }] };
+const what = (a) => [a.action, a.role, a.gate].filter(Boolean).join(' ');
+
+// Code, then both reviews; `over` goes on the confirmation.
+function confirmed(p, over) {
+  planned(p);
+  ran(p, 'executor');
+  commit(p, 'b.txt');
+  ran(p, 'evaluator');
+  judged(p, 'evaluator', 'PASS');
+  ran(p, 'skeptic');
+  judged(p, 'skeptic', 'CONFIRM', over);
+}
+
+test('untracked planning files that did not change are no change, and nothing is written', () => {
+  const p = project();
+  confirmed(p, LIST);
+  const action = next(p);
+  assert.strictEqual(what(action), 'resume executor final', action.why);
+  assert.deepStrictEqual(action.inputs.fix_before_merge, [p.report]);
+  assert.strictEqual(done(p, action.id).done, false);
+  // The record edit, the orchestrator's constraint bullet and the move to committed.
+  write(p, CHANGE + '/design.md', 'corrected\n');
+  write(p, CHANGE + '/tasks.md', '## Tasks\n\n- [ ] one\n\n## Standing Constraints\n\n- [C1] binding\n');
+  write(p, CHANGE + '/skeptic-final-1.md');
+  write(p, CHANGE + '/workflow-state.md');
+  git(p.worktree, 'add', 'openspec');
+  git(p.worktree, 'commit', '-q', '-m', 'notes');
+  ran(p, 'executor');
+  const index = fs.statSync(path.join(p.root, '.git', 'worktrees', 'worktree', 'index')).mtimeMs;
+  assert.strictEqual(done(p, action.id).done, true, done(p, action.id).missing.join(', '));
+  const end = next(p);
+  assert.strictEqual(end.action, 'finished', end.why);
+  assert.strictEqual(fs.statSync(path.join(p.root, '.git', 'worktrees', 'worktree', 'index')).mtimeMs, index);
+});
+
+test('after the list, a stray uncommitted edit or deletion of a planning file is a review', () => {
+  for (const change of [
+    (p) => write(p, CHANGE + '/ticket.md', '# CON-1: another goal\n'),
+    (p) => fs.rmSync(path.join(p.worktree, CHANGE, 'ticket.md')),
+    (p) => write(p, 'openspec/specs/cap/spec.md'),
+  ]) {
+    const p = project();
+    confirmed(p, LIST);
+    change(p);
+    ran(p, 'executor');
+    const action = next(p);
+    assert.match(what(action), /evaluator|executor/, action.why);
+    assert.ok(!action.inputs.fix_before_merge);
+  }
+});
+
+test('an uncommitted spec delta or a file outside the change folders keeps a reviewer away', () => {
+  for (const name of [CHANGE + '/specs/cap/spec.md', 'openspec/config.yaml', 'new.txt']) {
+    const p = project();
+    planned(p);
+    ran(p, 'executor');
+    commit(p, 'b.txt');
+    assert.strictEqual(what(next(p)), 'spawn evaluator evaluator');
+    write(p, name);
+    const action = next(p);
+    assert.strictEqual(what(action), 'resume executor evaluator', name + ': ' + action.why);
+  }
+});
+
+test('a tree that cannot be read is reviewed once, then raised; with no list it is finished', () => {
+  const gone = { tree: '1'.repeat(40) };
+  const p = project();
+  confirmed(p, Object.assign({}, gone, LIST));
+  ran(p, 'executor');
+  assert.strictEqual(what(next(p)), 'resume evaluator evaluator');
+  ran(p, 'evaluator');
+  judged(p, 'evaluator', 'PASS');
+  ran(p, 'skeptic');
+  judged(p, 'skeptic', 'CONFIRM', Object.assign({}, gone, LIST));
+  ran(p, 'executor');
+  const action = next(p);
+  assert.strictEqual(action.action, 'raise', action.why);
+  assert.match(action.why, /cannot be told/);
+
+  const bare = project();
+  confirmed(bare, { tree: undefined });
+  assert.strictEqual(next(bare).action, 'finished', next(bare).why);
+});
+
+test('at slow speed a list on the first confirmation only is still checked', () => {
+  const p = project(true);
+  confirmed(p, LIST);
+  assert.strictEqual(what(next(p)), 'spawn skeptic final');
+  ran(p, 'skeptic');
+  judged(p, 'skeptic', 'CONFIRM');
+  assert.strictEqual(what(next(p)), 'resume executor final');
+  write(p, CHANGE + '/ticket.md', '# CON-1: another goal\n');
+  ran(p, 'executor');
+  assert.strictEqual(what(next(p)), 'resume evaluator evaluator');
+});
+
+test('a change folder archived since the confirmation gets no list step and no check', () => {
+  const p = project();
+  confirmed(p, LIST);
+  const to = 'openspec/changes/archive/2026-01-01-x';
+  fs.mkdirSync(path.join(p.worktree, 'openspec/changes/archive'), { recursive: true });
+  fs.renameSync(path.join(p.worktree, CHANGE), path.join(p.worktree, to));
+  const action = next(p);
+  assert.strictEqual(action.action, 'finished', action.why);
+});
+
+test('refusals fixed only in uncommitted documents are each a round, until the budget is asked about', () => {
+  const p = project();
+  planned(p);
+  ran(p, 'executor');
+  commit(p, 'b.txt');
+  ran(p, 'evaluator');
+  judged(p, 'evaluator', 'PASS');
+  for (const round of [1, 2]) {
+    ran(p, 'skeptic');
+    judged(p, 'skeptic', 'REFUTE', { round });
+    const action = next(p);
+    if (round === 2) {
+      assert.strictEqual(what(action), 'raise final', action.why);
+      break;
+    }
+    assert.strictEqual(what(action), 'resume executor final', action.why);
+    write(p, CHANGE + '/design.md', 'fix ' + round + '\n');
+    ran(p, 'executor');
+    assert.strictEqual(done(p, action.id).done, true, done(p, action.id).missing.join(', '));
+    assert.strictEqual(what(next(p)), 'spawn skeptic final', next(p).why);
+  }
+});
+
+// A fresh session builds its state from disk: at each step ask twice, carry the
+// action out, and check it.
+test('stopped at every kind of action, a fresh session gets the same one and continues the run', () => {
+  const p = project();
+  planned(p);
+  const seen = [];
+  const step = (carry) => {
+    const action = next(p);
+    assert.deepStrictEqual(next(p), action);
+    assert.strictEqual(done(p, action.id).done, action.action === 'finished', action.why);
+    seen.push(action.action);
+    carry(action);
+    assert.strictEqual(done(p, action.id).done, true, action.why + ': ' + done(p, action.id).missing.join(', '));
+  };
+  step(() => { ran(p, 'executor'); commit(p, 'b.txt'); });
+  step(() => { ran(p, 'evaluator'); judged(p, 'evaluator', 'BLOCKER'); });
+  step((a) => record(p, { kind: 'escalation.raised', role: 'orchestrator', escalation_id: 'CON-1-1-ab', options: a.inputs.options.join(',') }));
+  step(() => record(p, { kind: 'escalation.answered', escalation_id: 'CON-1-1-ab', answer: 'retry-review', answer_source: 'human' }));
+  step(() => { ran(p, 'evaluator'); judged(p, 'evaluator', 'PASS'); });
+  step(() => { ran(p, 'skeptic'); judged(p, 'skeptic', 'CONFIRM', LIST); });
+  step(() => { write(p, CHANGE + '/design.md', 'corrected\n'); ran(p, 'executor'); });
+  step(() => {});
+  assert.deepStrictEqual(seen, ['spawn', 'spawn', 'raise', 'wait', 'resume', 'spawn', 'resume', 'finished']);
+});
+
+// The command an answer names, run as the orchestrator runs it.
+function emit(p, argv) {
+  const script = path.join(__dirname, '..', 'core', 'scripts', path.basename(argv[0]));
+  const r = spawnSync('bash', [script, ...argv.slice(1)], { cwd: p.worktree, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  p.events = fs.readFileSync(path.join(p.runs, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+// An orchestrator is mostly stopped while an agent is out; a spent budget is the
+// one step that runs a command.
+test('stopped while an agent is out, and at a grant, a fresh session continues the run', () => {
+  const p = project();
+  planned(p);
+  ran(p, 'executor');
+  commit(p, 'b.txt');
+  const seen = [];
+  const step = (carry) => {
+    const action = next(p);
+    assert.deepStrictEqual(next(p), action);
+    assert.strictEqual(done(p, action.id).done, false, action.why);
+    seen.push([action.action, action.role, action.inputs.for].filter(Boolean).join(' '));
+    carry(action);
+    assert.strictEqual(done(p, action.id).done, true, action.why + ': ' + done(p, action.id).missing.join(', '));
+  };
+  assert.strictEqual(what(next(p)), 'spawn evaluator evaluator');
+  record(p, { kind: 'agent.spawn', agent: 'evaluator', agent_id: 'evaluator-1' });
+  step((a) => emit(p, a.inputs.if_it_returned_unrecorded_argv));
+  step(() => { ran(p, 'evaluator'); judged(p, 'evaluator', 'PASS'); });
+  step(() => { ran(p, 'skeptic'); judged(p, 'skeptic', 'REFUTE', { round: 1 }); });
+  step(() => { ran(p, 'executor'); commit(p, 'c.txt'); });
+  step(() => { ran(p, 'evaluator'); judged(p, 'evaluator', 'PASS'); });
+  step(() => { ran(p, 'skeptic'); judged(p, 'skeptic', 'REFUTE', { round: 2 }); });
+  step((a) => record(p, { kind: 'escalation.raised', role: 'orchestrator', escalation_id: 'CON-1-1-ab', options: a.inputs.options.join(',') }));
+  step(() => record(p, { kind: 'escalation.answered', escalation_id: 'CON-1-1-ab', answer: 'extend-final-gate', answer_source: 'human' }));
+  step((a) => emit(p, a.inputs.argv));
+  assert.deepStrictEqual(seen, ['wait evaluator agent', 'resume evaluator', 'spawn skeptic', 'resume executor',
+    'resume evaluator', 'spawn skeptic', 'raise', 'wait answer', 'run']);
+  assert.strictEqual(what(next(p)), 'resume executor final', next(p).why);
+});
+
+test('no answer names a worktree that was not proven to be the run\'s', () => {
+  const p = project();
+  const other = path.join(p.base, 'elsewhere');
+  fs.mkdirSync(other);
+  record(p, { kind: 'run.start', worktree: other, branch: 'work', speed: 'default' },
+    { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: p.report });
+  const action = next(p);
+  assert.strictEqual(action.action, 'raise', action.why);
+  assert.ok(!JSON.stringify(action).includes('elsewhere'), JSON.stringify(action));
 });
 
 const cli = (p, ...args) => spawnSync(process.execPath, [CLI, ...args, '--out=' + p.root], { encoding: 'utf8' });

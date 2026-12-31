@@ -465,7 +465,7 @@ pretending:
 A run you cannot see into looks conspicuously uninstrumented, never healthy.
 
 A run shows two counters. `eval fails` (`f` in narrow rows) is the number of
-evaluator `FAIL` verdicts, the only count `EXECUTION_CYCLES` bounds. `exec runs`
+evaluator `FAIL` verdicts, the only count the execution budget bounds. `exec runs`
 (`r`) is the number of executor spawns and resumes, which no budget bounds. A log
 written before the two were separated shows `cycle N` (or `cN`) as before; that
 number mixed the two and says nothing about the budget.

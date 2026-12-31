@@ -669,11 +669,20 @@ has "D7 orchestrator: a verdict with no record is no verdict" "$ORCH" "A verdict
 has "D8 orchestrator: never emits the verdict itself" "$ORCH" "Never emit the \`verdict\`"
 has "D9 orchestrator: the design gate's three options" "$ORCH" "options=proceed-to-execution,extend-design-gate,halt"
 has "D10 orchestrator: the second final skeptic split names its own options" "$ORCH" "options=proceed-to-delivery,rework-after-split,halt\`** (CON-340)"
-has "D11 orchestrator: the evaluator reviews a fix before the final skeptic" "$ORCH" "executor, evaluator,"
-has "D17 orchestrator: after both skeptics REFUTE the evaluator must PASS before the skeptics run again" "$ORCH" "then resume the evaluator, which
-   must \`PASS\` the fixed code (CON-185), and only then re-run **both** skeptics"
-has "D18 orchestrator: the extra evaluator run after a final REFUTE does not use up a cycle on PASS" "$ORCH" "does not use
-  up \`EXECUTION_CYCLES\` when it passes"
+# CON-341: the order of the reviews is `concertino next`'s (test/next-*.test.js).
+has "D11 orchestrator: building and review take each step from next" "$ORCH" 'concertino next "$TICKET_ID" --json'
+has "D17 orchestrator: a next that cannot be followed passes no gate" "$ORCH" "Never start a reviewer, clear a gate or go on to
+delivery on your own judgement"
+lacks "D18 orchestrator: the budget check over the state file is gone" "$ORCH" "check-cycle-budget"
+# next and done need each agent's return, and the hook is not wired everywhere.
+has "D22 orchestrator: a return the hook did not write is recorded" "$ORCH" "record its return yourself"
+has "D23 orchestrator: for every child, spawned or resumed" "$ORCH" "executor, evaluator, skeptic, auditor or a stack fix's executor, spawned or resumed"
+has "D24 orchestrator: where the agent id comes from then" "$ORCH" "the id the \`Agent\` call's result names"
+lacks "D25 orchestrator: waiting records a return for a child of this session too" "$ORCH" "For one it did not start, check"
+has "D26 orchestrator: a constraint review follows a skeptic verdict only" "$ORCH" "After each skeptic verdict"
+# CON-238's list check resumes the executor on top of a next answer, which moves HEAD.
+has "D27 orchestrator: the list check comes before an evaluator step of next" "$ORCH" "**List check (CON-238).** Before you carry out an evaluator"
+has "D28 orchestrator: after a list fix next is asked again" "$ORCH" "then ask \`next\` again and do what it says"
 has "D19 orchestrator: the guardrail names the owner's verified answer" "$ORCH" "cleared by the owner's verified form answer"
 has "D20 orchestrator: step 0a uses the recorded base, not placeholders" "$ORCH" 'BASE="$REVIEW_BASE_REMOTE/$REVIEW_BASE_BRANCH"'
 has "D21 README: an answer among several counts for its own question" "$(cat "$README")" "several questions counts for its own question only"
