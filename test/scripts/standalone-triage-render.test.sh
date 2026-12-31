@@ -57,7 +57,7 @@ RC=$?
 check "linear: sync exits zero" "$RC" "0"
 ORCH="$OUT/.claude/agents/concertino-orchestrator.md"
 BULLET="$(extract_standalone_bullet "$ORCH")"
-if printf '%s' "$BULLET" | grep -qF 'mcp__linear__CreateIssue'; then
+if grep -qF 'mcp__linear__CreateIssue' <<<"$BULLET"; then
   ok "linear: names the Linear MCP create call"
 else
   bad "linear: names the Linear MCP create call" "not found in: $BULLET"
@@ -67,12 +67,12 @@ if grep -qF 'origin_kind: followup' "$OUT/.concertino/ticket.md"; then
 else
   bad "linear: ticket description carries origin_kind: followup (CON-190)" "not found in the definition"
 fi
-if printf '%s' "$BULLET" | grep -qF 'ticket.filed'; then
+if grep -qF 'ticket.filed' <<<"$BULLET"; then
   ok "linear: emits ticket.filed (CON-190)"
 else
   bad "linear: emits ticket.filed (CON-190)" "not found in: $BULLET"
 fi
-if printf '%s' "$BULLET" | grep -qF 'origin_repo="$ORIGIN_REPO"'; then
+if grep -qF 'origin_repo="$ORIGIN_REPO"' <<<"$BULLET"; then
   ok "linear: ticket.filed records origin_repo derived from the running repository, not the ticket prefix"
 else
   bad "linear: ticket.filed records origin_repo derived from the running repository, not the ticket prefix" "not found in: $BULLET"
@@ -86,7 +86,7 @@ RC=$?
 check "github: sync exits zero" "$RC" "0"
 ORCH="$OUT/.claude/agents/concertino-orchestrator.md"
 BULLET="$(extract_standalone_bullet "$ORCH")"
-if printf '%s' "$BULLET" | grep -qF 'gh issue create'; then
+if grep -qF 'gh issue create' <<<"$BULLET"; then
   ok "github: files with gh issue create"
 else
   bad "github: files with gh issue create" "not found in: $BULLET"
@@ -100,7 +100,7 @@ for needle in '--body-file <path>' "--title '<title>'" "as \`'\\''\`" "--label '
   fi
 done
 lacks "github: no body on the command line" "$BULLET" '--body "'
-if printf '%s' "$BULLET" | grep -qF 'ticket.filed'; then
+if grep -qF 'ticket.filed' <<<"$BULLET"; then
   ok "github: emits ticket.filed (CON-190)"
 else
   bad "github: emits ticket.filed (CON-190)" "not found in: $BULLET"
@@ -132,7 +132,7 @@ if grep -qF 'next-ticket-id.sh' "$OUT/.concertino/ticket.md"; then
 else
   bad "local: names the id-allocator script" "not found in the definition"
 fi
-if printf '%s' "$BULLET" | grep -qF 'tickets/'; then
+if grep -qF 'tickets/' <<<"$BULLET"; then
   ok "local: mentions the tickets/ path convention"
 else
   bad "local: mentions the tickets/ path convention" "not found in: $BULLET"
@@ -148,7 +148,7 @@ if grep -qF 'origin_kind: followup' "$OUT/.concertino/ticket.md" && grep -qF 'tw
 else
   bad "local: frontmatter carries origin_kind: followup (CON-190)" "not found in the definition"
 fi
-if printf '%s' "$BULLET" | grep -qF 'ticket.filed'; then
+if grep -qF 'ticket.filed' <<<"$BULLET"; then
   ok "local: emits ticket.filed (CON-190)"
 else
   bad "local: emits ticket.filed (CON-190)" "not found in: $BULLET"
@@ -188,18 +188,18 @@ render_with_label() {
 }
 
 BULLET="$(render_with_label linear 'Follow-up')"
-if printf '%s' "$BULLET" | grep -qF 'labels: [{"name": "Follow-up"}]'; then
+if grep -qF 'labels: [{"name": "Follow-up"}]' <<<"$BULLET"; then
   ok "label: linear names labels with the configured label"
 else
   bad "label: linear names labels with the configured label" "not found in: $BULLET"
 fi
-if printf '%s' "$BULLET" | grep -qF 'origin_kind: followup'; then
+if grep -qF 'origin_kind: followup' <<<"$BULLET"; then
   ok "label: linear still carries the origin_kind description fallback"
 else
   bad "label: linear still carries the origin_kind description fallback" "not found in: $BULLET"
 fi
 
-if printf '%s' "$BULLET" | grep -qF 'isRelatedTo'; then
+if grep -qF 'isRelatedTo' <<<"$BULLET"; then
   ok "label: linear links the filed follow-up to its origin via isRelatedTo"
 else
   bad "label: linear links the filed follow-up to its origin via isRelatedTo" "not found in: $BULLET"
@@ -209,14 +209,14 @@ BULLET="$(render_with_label linear '')"
 lacks "label: linear with no followUpLabel emits no label instruction" "$BULLET" 'labels:'
 
 BULLET="$(render_with_label github 'Follow-up')"
-if printf '%s' "$BULLET" | grep -qF -- "--label 'Follow-up'"; then
+if grep -qF -- "--label 'Follow-up'" <<<"$BULLET"; then
   ok "label: github names --label with the configured label"
 else
   bad "label: github names --label with the configured label" "not found in: $BULLET"
 fi
 
 BULLET="$(render_with_label local 'Follow-up')"
-if printf '%s' "$BULLET" | grep -qF 'labels: ["Follow-up"]'; then
+if grep -qF 'labels: ["Follow-up"]' <<<"$BULLET"; then
   ok "label: local names frontmatter labels with the configured label"
 else
   bad "label: local names frontmatter labels with the configured label" "not found in: $BULLET"

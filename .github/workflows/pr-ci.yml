@@ -18,8 +18,8 @@ permissions:
 jobs:
   # CON-362: one job per version takes over 12 minutes, so each version's files
   # run as two parts (`--shard`, see test/run.js), and the job with the required
-  # check name (`test (16)`, `test (22)`) only reports whether all of its own
-  # version's parts passed. test/runner.test.js checks this file's shape.
+  # check name (`test (16)`, `test (22)`) reports whether all of its own
+  # version's parts passed. test/pr-ci.test.js checks this file's shape.
   #
   # 16 is the engines.node floor declared in package.json; 22 is the version
   # publish.yml publishes from. Both must actually pass.
@@ -74,18 +74,32 @@ jobs:
 
   # `if: always()`, so that a failed, cancelled or skipped part gives a failed
   # check here, never a skipped one.
+  #
+  # CON-368: each check also runs the test of this file itself, on the runner's
+  # own Node. A part that may continue on error would swallow that test's failure
+  # along with its own. `outcome` is what the step did before `continue-on-error`
+  # is applied, and a step that was skipped or never ran is `skipped`: both fail.
+  # `shell: bash`, so that a workflow-wide default shell cannot change either step.
   test-16:
     name: test (16)
     needs: part-16
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Workflow shape
+        id: shape
+        shell: bash
+        run: node --test test/pr-ci.test.js
       - name: Every part passed
+        if: always()
+        shell: bash
         env:
           RESULT: ${{ needs.part-16.result }}
+          SHAPE: ${{ steps.shape.outcome }}
         run: |
-          echo "parts: $RESULT"
-          [ "$RESULT" = success ]
+          echo "parts: $RESULT, workflow shape: $SHAPE"
+          [ "$RESULT" = success ] && [ "$SHAPE" = success ]
 
   test-22:
     name: test (22)
@@ -93,9 +107,17 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Workflow shape
+        id: shape
+        shell: bash
+        run: node --test test/pr-ci.test.js
       - name: Every part passed
+        if: always()
+        shell: bash
         env:
           RESULT: ${{ needs.part-22.result }}
+          SHAPE: ${{ steps.shape.outcome }}
         run: |
-          echo "parts: $RESULT"
-          [ "$RESULT" = success ]
+          echo "parts: $RESULT, workflow shape: $SHAPE"
+          [ "$RESULT" = success ] && [ "$SHAPE" = success ]
