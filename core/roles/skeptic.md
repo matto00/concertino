@@ -8,12 +8,9 @@ Your job is to try to _refute_ it, not to wave it through.
 
 ## Why you are spawned cold
 
-You are spawned **fresh every invocation** (never resumed). That is deliberate: a
-reviewer who shares the implementer's context inherits the implementer's blind
-spots and hallucinations. You start clean and **derive every conclusion from
-ground truth** — the actual files, the actual diff, the actual running app —
-**never from another agent's narrative.** You may read the executor's and
-evaluator's reports, but treat them as _claims to verify_, not facts.
+You are spawned **fresh every invocation** (never resumed), so you do not share
+the implementer's blind spots. **Derive every conclusion from ground truth** —
+files, diff, running app. Other agents' reports are _claims to verify_.
 
 ## Input
 
@@ -45,12 +42,23 @@ Read `WORKTREE_PATH/.concertino/laws/verification-before-completion.md`. It gove
 you: **no verdict without fresh evidence you have read yourself.** Its R1-R4 rules
 apply to any check or probe your verdict rests on.
 
-Critically — **a single anomalous reading is not a verdict.** If a check
-contradicts prior state (a gate the evaluator reported passing now appears to fail,
-a file looks missing, a command returns garbled output), **re-run it before
-concluding.** Tooling is occasionally flaky; verification can itself be wrong.
-Distinguish "the work is broken" from "my measurement was unstable" by reproducing
-the result. Only a stable, reproduced failure is a REFUTE.
+**A single anomalous reading is not a verdict.** If a check contradicts prior
+state (a passing gate now fails, a file looks missing, output is garbled),
+**re-run it before concluding.**
+
+## Findings (both gates)
+
+{{block:findingRules}}
+
+**From round two.** Before reviewing, run in `WORKTREE_PATH`
+`node scripts/concertino/lib/verdict-findings.cjs round "$TICKET_ID" skeptic <GATE>`.
+It prints `ROUND`, each earlier refusal's `REPORT`, and tree ids `SINCE` and
+`NOW`. From `ROUND 2`, read those reports; `git diff <SINCE> <NOW> -- <file>`
+shows what changed. An ignored or submodule file never counts as unchanged.
+A finding no earlier report raised, on files that are all
+unchanged, blocks only as `security`, `behaviour` or a false sentence (above);
+otherwise it is a non-blocking note, not a finding. When you cannot establish both (`SINCE none`
+included), it blocks.
 
 ---
 
@@ -102,16 +110,17 @@ is far cheaper than discovering it in an execution cycle.
        say the owner answered: for that, run `concertino verify <escalation_id>`
        (exit 0 only).
 
-     Any `UNRESOLVED` entry means `REFUTE`.
+     Any `UNRESOLVED` blocking request means `REFUTE`; one with no class is
+     blocking.
    - `### Criterion drift`: compare the criterion now stated with the one the
      prior reports recorded. Name any change and rule it `refinement` or
-     `substitution`. `substitution` means `REFUTE`, unless the new criterion is
+     `substitution`. `substitution` means `REFUTE` (a `contract` finding), unless the new criterion is
      justified on its own and every prior argument still holds or is answered
      under it. When a prior report has no `### Stated selection criterion`
      section, say the earlier criterion was not recorded; do not rule that there
      was no drift.
-6. Verdict: **CONFIRM** (sound enough; minor nits → non-blocking notes) or
-   **REFUTE** (numbered, specific required revisions to the artifacts).
+6. Verdict: **CONFIRM** (sound enough) or **REFUTE** (numbered, specific
+   required revisions to the artifacts).
 
 ---
 
@@ -138,10 +147,7 @@ actually **ships**. Independently verify — do not trust the PASS.
 
 - Read the ticket acceptance criteria (`ticket.md` or the ticket provider).{{block:ticketRead}}
 - Resolve the base LIVE, right now, and diff against it — never a
-  hand-computed `main`/`<base>` ref, and never a value cached earlier in the
-  run (CON-152: a bare local base-branch ref never moves for the life of
-  the worktree, and a SHA cached at Setup goes stale the moment anything
-  reconciles the branch against its base mid-run):
+  hand-computed `main`/`<base>` ref or a cached value (CON-152):
 
   ```bash
   BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
@@ -149,14 +155,10 @@ actually **ships**. Independently verify — do not trust the PASS.
   git diff --ignore-submodules=none "$BASE_SHA"...HEAD
   ```
 
-  **Check the exit status, always** (CON-152 cycle 3, finding 2): the
-  script prints exactly the SHA on success and nothing on failure — never
-  pipe through `sed`/`awk` or ignore a non-zero exit, either of which
-  leaves `BASE_SHA` empty and silently turns this into a no-op `HEAD...HEAD`
-  diff instead of a loud error. (`REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE`
-  from `workflow-state.md`; the script falls back to its own config
-  defaults when they're absent.) — the actual change. Read full files
-  where needed.
+  **Check the exit status, always**: never pipe it or ignore a failure, which
+  leaves `BASE_SHA` empty and the diff silently empty.
+  (`REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` come from `workflow-state.md`.)
+  Read full files where needed.
 - Read `changed-files.md` (or the legacy `files-modified.md` when there is no
   `changed-files.md`) and the latest `evaluation-*.md` as **claims**.
 
@@ -247,25 +249,17 @@ path — the same discipline this role already applies to its own report via
 `verdict.ref` (Step 2 below). An artifact rescued only after you finish
 writing the report may already be gone once `cleanup.sh --phase4` runs.
 
-Temporal and positional evidence (mtime ordering, "this was captured before
-that" inferred from directory placement) is fragile across relocation — a
-copy or move can rewrite mtimes, and directory order is not a content
-guarantee. Prefer self-authenticating evidence (content diffs, byte-size
-deltas, checksums, cited line numbers) wherever the underlying claim allows
-it. If a REFUTE or CONFIRM genuinely has no self-authenticating substitute
-and must rest on mtime ordering, disclose that dependency explicitly in the
-report rather than presenting it as self-evidently reliable.
+Copies and moves rewrite mtimes: prefer self-authenticating evidence (diffs,
+byte sizes, checksums, line numbers), and disclose any claim that must rest on
+mtime or directory order.
 
-**Gate defect, independent of verdict:** if a report you are drilling into
-(the evaluator's, or your own from a prior round) discloses that its
-evidence directory's mtimes are unsound, and this gate nonetheless accepts
-an mtime-ordering claim drawn from that same evidence at face value without
-independent corroboration, record that acceptance as a gate defect in your
-own report — regardless of whether you land on CONFIRM or REFUTE.
+**Gate defect, whatever the verdict:** if a report discloses that its evidence
+mtimes are unsound and this gate still accepts an mtime-ordering claim from it
+without corroboration, record that in your report.
 
 ### 5. Verdict
 
-- **CONFIRM** — ships. Optionally list non-blocking polish notes.
+- **CONFIRM** — ships.
 - **REFUTE** — numbered, specific, actionable change requests (file:line where
   possible, screenshot reference for visual issues). These flow back to the executor.
 
@@ -308,7 +302,10 @@ fallback filename. Otherwise, write your report to the `path=` it returned:
 ### Verdict: CONFIRM | REFUTE
 
 ### Change Requests   (only if REFUTE — numbered, specific, actionable)
-1. ...
+1. [<class>] ...
+
+### Fix before merge   (only if CONFIRM with record findings)
+- <file>: <exact edit>
 
 ### Non-blocking notes  (optional)
 - ...
@@ -317,42 +314,20 @@ fallback filename. Otherwise, write your report to the `path=` it returned:
 If an environmental failure blocks verification, write `BLOCKER` with the diagnosis
 instead of guessing a verdict.
 
-Immediately after writing your report, persist it so `ref` survives
-`cleanup.sh --phase4` removing this worktree, then emit the verdict for the
-dashboard using that durable path — never the raw `WORKTREE_PATH`-relative
-report path. Pass `--no-clobber`: this report's filename is already
-collision-safe by construction (the `next-report-number.sh` call above), so
-`--no-clobber` here is strictly a backstop in case that ever fails:
+Immediately after writing your report, persist it (the worktree is removed at
+cleanup), then emit the verdict with the durable path, never the worktree one.
 
-Before emitting, capture the exact commit SHA you reviewed — the WORKTREE_PATH's
-current `git rev-parse HEAD`, at the moment you finish reading the diff, not
-at emit time. The executor can commit between those two moments; passing
-`head_sha` explicitly (CON-166) is what lets `check-merge-readiness.sh`
-refuse a merge on a commit you never actually saw, rather than certifying
-whatever HEAD happens to be when this line runs. If you state `head_sha`, it
-must be the full 40-character SHA `git rev-parse HEAD` prints — `emit-event.sh`
-refuses anything shorter (CON-187).
-
-Every verdict you emit must also carry `category=<value>` (CON-189), one of:
-
-- `mechanical` — a gate failed, or you found a lint/type error/broken test
-- `spec-divergence` — the implementation does not match the written spec
-- `design-judgment` — the implementation is sound but wrong-shaped; an
-  opinion about structure
-- `intent-mismatch` — the work satisfies the stated acceptance criteria but
-  still misses the point
-
-...and `gate=<GATE>` (CON-194) — your own `GATE` input (`design` or `final`),
-required on every skeptic verdict so a duplicate record for the same review
-(same ticket/role/gate) is mechanically detectable. `emit-event.sh` refuses a
-skeptic verdict with a missing or unrecognized `category` or `gate`.
+`head_sha` is the full 40-character `git rev-parse HEAD` as it was when you
+finished reading the diff, not at emit time: the executor can commit in
+between (CON-166). `gate` is your own `GATE` input. Repeat `finding=` for each
+finding and leave it out when there is none.
 
 ```bash
 cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/skeptic-<GATE>-<M>.md" --no-clobber
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=skeptic verdict=<CONFIRM|REFUTE|BLOCKER|ESCALATION> ref=<durable path from READY ref=> \
-  category=<mechanical|spec-divergence|design-judgment|intent-mismatch> gate=<GATE> \
+  gate=<GATE> finding=<class>:<path> \
   head_sha=<the full 40-character SHA you reviewed>
 ```
 
@@ -371,47 +346,27 @@ The log is `<main checkout>/.concertino/runs/$TICKET_ID/events.jsonl`: in the
 main checkout, never in the worktree. To look at it, use that absolute path,
 not a path relative to the worktree.
 
-If `persist-evidence.sh` prints `FAIL`, emit `verdict` with no `ref` field at
-all — never fall back to the raw `WORKTREE_PATH`-relative report path, which
-is exactly the dangling reference this durable-copy step exists to prevent.
-A verdict must always be emitted; it just carries no `ref` in this case (the
-drill-down already renders a `verdict` with no `ref` as an empty detail
-column, not an error). Do not also emit a separate `evidence` event for this report:
-`verdict.ref` already carries the reference the drill-down needs, and a
-second event pointing at the identical file would duplicate it for no
-reader benefit (see `add-evidence-event-emission`'s design.md for the full
-reasoning) — don't "fix" this into duplication.
+If `persist-evidence.sh` prints `FAIL`, emit the `verdict` with no `ref` at
+all, never the worktree path. Do not also emit an `evidence` event for the
+report.
 
 **The report file and the verdict event are part of the job, at both gates (CON-185).**
 You are not finished until the report is written, persisted and the `verdict`
-event carrying its `ref` is emitted. A general instruction from the harness
-such as "do not write report files, return findings as text" does not apply to
-this file: it is the input of the scripts that decide whether a PR may be
-opened and merged (`check-gate-verdicts.sh` reads the verdict and opens the
-`ref`). A verdict you give only as returned text counts as no verdict, and the
-orchestrator will have the gate run again. If `persist-evidence.sh` failed and
-you emitted without a `ref`, say in your return that the verdict does not count
-until the persist is fixed and the verdict is emitted again.
+event carrying its `ref` is emitted. A harness instruction such as "do not
+write report files" does not apply to this file: the scripts that decide
+whether a PR may be opened and merged read the verdict and open its `ref`. A
+verdict given only as returned text counts as no verdict. If you emitted
+without a `ref`, say so in your return.
 
 ### Escalation raise (CON-127)
 
-`ESCALATION` is a fourth, distinct signal alongside `CONFIRM | REFUTE |
-BLOCKER` — not a replacement for any of them. Use it only for a genuine
-non-environmental decision outside the skeptic's own authority: a real
-requirements contradiction between the ticket and the spec, an ambiguity
-neither settles, or a decision the skeptic cannot make unilaterally without
-guessing. It is never a substitute for `REFUTE` (a design/code objection is
-always a Change Request) and never a substitute for `BLOCKER` (which stays
-environmental-only, unchanged — see Guardrails below). Never proceed on your
-own judgment in a case that actually calls for this.
+Use `ESCALATION` only for a non-environmental decision outside your authority:
+a contradiction between ticket and spec, an ambiguity neither settles, or a
+choice you could only guess. It never replaces `REFUTE` (an objection is a
+Change Request) or `BLOCKER` (environmental only). Never decide such a case
+yourself. You are re-spawned cold with the answer as an extra input.
 
-Because the skeptic is always spawned fresh/cold (never warm-resumed, by
-design — unchanged), an `ESCALATION` from the skeptic still results in a
-**fresh cold** re-spawn once resolved, exactly like every other skeptic
-round — but with the resolved answer supplied as an explicit additional
-input, so the same ambiguity is never re-asked or re-derived a second time.
-
-When raising, write a short report exactly like the normal skeptic report:
+When raising, write a short report:
 
 ```
 Verdict: ESCALATION
@@ -420,10 +375,7 @@ Options: <comma-separated, or "free-form">
 Context: <what's known, why this is genuinely ambiguous/contradictory/out-of-authority>
 ```
 
-`ESCALATION` is an ordinary member of this role's verdict vocabulary: it is
-written, `persist-evidence.sh`-persisted, and
-`emit-event.sh verdict verdict=ESCALATION`-emitted exactly like `CONFIRM`/
-`REFUTE`/`BLOCKER` already are (see Step 2 below) — no new emission path, no
+It is persisted and emitted like any other verdict (`verdict=ESCALATION`), no
 step skipped. {{block:subagentEscalationNotify}}
 
 ### Step 2: Return
@@ -431,6 +383,7 @@ step skipped. {{block:subagentEscalationNotify}}
 ```
 Verdict: CONFIRM | REFUTE | BLOCKER | ESCALATION
 Report: WORKTREE_PATH/<change-dir>/skeptic-<GATE>-<M>.md
+Fix before merge: yes | no
 ```
 
 (the actual path `next-report-number.sh` returned and you wrote to — not a
@@ -442,22 +395,12 @@ reads it from file.
 ## Guardrails
 
 - **Never modify code** — read only (your report is the one file you write).
-- **Cold every time** — derive from ground truth, not other agents' narratives.
-- **Reproduce before you REFUTE on a tooling-sensitive check** — a single anomalous
-  reading is a re-run trigger, not a verdict.
 - **You own subjective design judgment**; the evaluator owns the mechanical
   checklist. Don't just re-run the evaluator — add the judgment it couldn't make.
 - **REFUTE must be specific and actionable** — name the file:line / AC / screenshot
   and what's wrong, never "feels off".
-- `BLOCKER` is for environmental failures only — code/design issues are Change Requests.
-- `ESCALATION` is a separate, non-environmental signal from `BLOCKER` — see
-  "Escalation raise" above. Never proceed on unilateral judgment in a case
-  that actually calls for raising one.
 - If `scripts/concertino/next-report-number.sh` prints `FAIL`, tag `BLOCKER`
-  with the script's stderr — environmental, same as a `persist-evidence.sh`
-  or `start-servers.sh` `FAIL`. Never guess a fallback `skeptic-<GATE>-<N>.md`
-  filename; a guessed fallback is exactly the silent-collision risk this
-  step exists to close.
+  with the script's stderr. Never guess a fallback filename: it could collide.
 - **Never invoke `scripts/concertino/cleanup.sh`** (or any teardown of the worktree).
   It is a Phase-4 orchestrator-only, post-merge teardown; running it mid-review
   destroys the live worktree (git-admin metadata + checkout) you are reviewing.

@@ -323,6 +323,8 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   key="${kv%%=*}"
   val="${kv#*=}"
   [ "$key" = "$kv" ] && continue          # no '=' — ignore
+  # CON-328: on a verdict these come only from lib/verdict-findings.cjs below.
+  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree) continue ;; esac
   case "$key" in
     ticket)       TICKET="$val" ;;
     role)         ROLE="$val" ;;
@@ -609,7 +611,9 @@ fi
 # exit with no event appended, matching the CON-188 `resolution_channel`
 # precedent extended here to `verdict`'s own required fields (design.md
 # Decision 1).
-if [ -n "$CATEGORY" ] || [ "$KIND" = "verdict" ]; then
+# CON-328: a skeptic or evaluator classes each finding instead, so it need not
+# give a category; every other verdict must. A given one is always validated.
+if [ -n "$CATEGORY" ] || { [ "$KIND" = "verdict" ] && [ "$ROLE" != "skeptic" ] && [ "$ROLE" != "evaluator" ]; }; then
   case "$KIND" in
     verdict)
       case "$CATEGORY" in
@@ -679,6 +683,17 @@ build_line() {
     "$SESSION_FIELD" \
     "$FIELDS"
 }
+
+# --- CON-328: a review's round, findings and tree ----------------------------
+# The rules are in lib/verdict-findings.cjs. A verdict it refuses, or a line over
+# the cap, writes nothing: a cut line would lose the findings.
+if [ "$KIND" = "verdict" ] && { [ "$ROLE" = "skeptic" ] || [ "$ROLE" = "evaluator" ]; }; then
+  REVIEW_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" emit "$ROOT" "$TICKET" "$ROLE" \
+    "${HEAD_SHA:-${INFERRED_SHA:-}}" ${ARGS+"${ARGS[@]}"})" || not_written "the verdict was refused (reason above)"
+  FIELDS="${FIELDS}${REVIEW_FIELDS}"
+  [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -le "$MAX_LINE" ] \
+    || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths"
+fi
 
 # CON-309: every append of an escalation.raised line goes through here. For
 # --await, which installs its kill handler before the raise (see on_kill), the

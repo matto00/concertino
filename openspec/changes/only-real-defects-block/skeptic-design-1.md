@@ -1,0 +1,34 @@
+## Skeptic Report — design gate (round 1, skeptic-design-1.md)
+
+### What I verified (with evidence)
+- Spawn cwd: `assert-cwd.sh` printed `READY ... branch=feature/only-real-defects-block/CON-328`.
+- `prior-reports.sh ... skeptic-design` printed `READY count=0`.
+- Read `ticket.md`, `proposal.md`, `design.md`, `tasks.md`, both spec deltas, the approved design document.
+- `openspec validate only-real-defects-block --type change`: valid, exit 0.
+- Read `gate-verdicts.cjs`, `verdict-repeats.cjs`, the stale check in `check-gate-verdicts.sh`, `next-report-number.sh`, `prior-reports.sh`, `persist-evidence.sh` (header), the verdict block of `emit-event.sh`, and the gate sections of the orchestrator, skeptic and evaluator roles.
+- `merge-settings.cjs archive-prefix concertino.config.json` prints `openspec`.
+- `git status --short` shows the whole change directory untracked at design time.
+- `.concertino/replay/` in the main checkout holds only `helio-2026-12-29/`; the defect list named in task 4.2 is not there.
+- The saved logs for the four replay tickets each hold several skeptic refusals, at both gates.
+
+### Stated selection criterion
+"a defect in behaviour, safety, contract or proof must still block; wherever a script cannot tell, the finding blocks." (design.md, Context)
+
+### Verdict: REFUTE
+
+### Change Requests
+1. **D7's enforcement claim is false, so edits after review go unchecked.** D7 says the commit may touch only D4's files and that "the unchanged stale check is what enforces this for code, tests and Markdown". The stale check diffs with `:(exclude)${ARCHIVE_PREFIX}/*` (`check-gate-verdicts.sh`), and `ARCHIVE_PREFIX` is the whole planning root, `openspec`. A Fix-before-merge commit can therefore edit a spec delta, a binding spec under `openspec/specs/`, `ticket.md` or `workflow-state.md`, with no gate running again and nothing noticing. This contradicts AC3 (spec deltas and every other Markdown file always block) and the spec delta's "SHALL touch only files a record finding may name". How it fails: after final CONFIRM, the executor's one commit also changes one character in `openspec/changes/<name>/specs/<cap>/spec.md`; the stale check excludes that path, so delivery goes on. Required: a script checks the paths of the post-review commit(s) (reviewed head to HEAD) with the same predicate as D4. Name the script, its caller, and what the caller does on failure, without changing the stale check. Add a task and a test. If you choose not to, state that this is prose-only and get that accepted; the selection criterion does not allow it silently.
+
+2. **D4's first bullet lets spec deltas, `ticket.md` and source copies pass as `record`.** It accepts any regular file under `<main>/.concertino/runs/<TICKET>/evidence/`. The orchestrator persists `ticket.md` and every spec delta there (orchestrator step 6), and `persist-evidence.sh` keeps their relative path; any reviewer can persist a source file the same way. How it fails: `finding=record:<main>/.concertino/runs/CON-X/evidence/openspec/changes/x/specs/cap/spec.md` on a spec defect passes the check, so the verdict can be CONFIRM. Required: restrict the runs-evidence branch so a persisted copy is judged by the same allow-list as its original (or by an explicit list that excludes copies of anything else), and add persisted-spec-delta, persisted-`ticket.md` and persisted-source cases to task 1.1.
+
+3. **`round` = the report number `<M>` is not the round.** `next-report-number.sh` counts report files on disk. It also advances for BLOCKER and ESCALATION reports, for the CON-185 respawn "for the same round", for a fold-in or re-entry sub-run, and for the `slow` second final skeptic, which writes `skeptic-final-2.md` in round one. Under D6 that second, independent skeptic (or the first real review after a BLOCKER) would be told it is in round two and would demote a new `contract` or `proof` defect to a note, on text it has never reviewed. That lets a real defect through and records a wrong number for AC1. Required: define the round as the count of earlier CONFIRM or REFUTE rounds of that gate (or an orchestrator-supplied input), say where the skeptic gets it at both gates and for both slow-speed skeptics, and test those cases.
+
+4. **AC5's "new finding on unchanged text" cannot be determined by the reviewer as designed.** The planning artifacts are untracked and overwritten between design rounds (`git status` shows the change directory as `??`; the skeptic role says they are overwritten), so a round-two design skeptic has no copy of the round-one text to compare. At the final gate nothing tells the cold skeptic to read earlier final reports (`prior-reports.sh` accepts only `skeptic-design`), so it cannot tell which findings are new, or which head was reviewed. Required: specify the mechanism for each gate (for example, a snapshot of the reviewed artifacts per design round, and the previous final report plus its reviewed head for a diff), add the tasks, and say that when the reviewer cannot establish "unchanged", the finding blocks.
+
+5. **The D10 replay can pass without proving AC6, and its input is undefined.** "All four must refuse" is satisfied by a refusal for any reason. With design refusals near 45%, a new prompt that demotes exactly the original defect still "passes" if it refuses on something else. Each ticket also has several refusals, and D10 names neither which one is "the refused version" nor how that tree and its planning documents are reconstructed. Required: name the refusal per ticket by a rule (gate and round), say how the reviewed head and documents are obtained (and what happens if one cannot be), and require that the replayed skeptic's blocking findings include the original blocking defect, compared by the orchestrator after the run. The repository still records only ticket id and refused or not.
+
+6. **The baseline defect figure has no owner and may ship as `pending`.** AC7 requires this ticket to deliver the command and the baseline, and the Must-not ("stay in place if defects rise") needs a baseline figure to compare with. Task 4.2 reads `.concertino/replay/helio-defects-2026-12-29.txt` "or `pending` until it exists"; the file does not exist, and no task or decision says who compiles it or what happens at delivery if it is still absent. Required: state who produces it and when, and that delivery stops and escalates rather than shipping `pending` (or record the owner's decision allowing that).
+
+### Non-blocking notes
+- AC1 says "the verdict has a round". D3 requires it for skeptic and evaluator only; say in one line that auditor verdicts are excluded and why.
+- D6 limits the "UNRESOLVED prior request means REFUTE" rule to blocking requests. Prior reports written before this change carry no class; say how those are read (they should count as blocking).

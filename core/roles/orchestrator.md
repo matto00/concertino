@@ -789,15 +789,14 @@ from memory:
    Codex or OpenCode there is no equivalent per-spawn call (see that same section).
    **Wait for its verdict inside this turn before proceeding**; if the harness
    can't wait inline, poll for the skeptic's report file, or escalate.
-   - **CONFIRM** → proceed.
+   - **CONFIRM** → apply any "Fix before merge" list (below), then proceed.
    - **REFUTE** → read the report and treat each numbered required revision as a
      **checklist**: revise the artifacts so every item is addressed, then re-run the
      design gate (fresh spawn). Budget: read `SKEPTIC_DESIGN_ROUNDS` from
      `workflow-state.md` (resolved once at Setup from the run's speed — the
      `default` speed's value is **{{var:budgets.skepticDesignRounds}}**, shown
      here only as an illustrative example; the live run's authoritative bound
-     is whatever `workflow-state.md` actually holds) REFUTE rounds (design
-     iteration is cheap). **If the _same_ change request survives a round you
+     is whatever `workflow-state.md` actually holds) REFUTE rounds. **If the _same_ change request survives a round you
      believed you fixed, do not burn further rounds** — present that item to
      the human as an `ESCALATION` immediately. If still REFUTE at the last
      round, escalate. **Every escalation of a design-gate `REFUTE`** — at the
@@ -844,9 +843,7 @@ from memory:
    If a call prints `FAIL` instead (e.g. the artifact was never written
    because Planning escalated first), skip that artifact's `evidence` event
    and continue — never block the phase transition on a failed persist.
-   (Evaluator and skeptic reports are handled at their own emission point,
-   not here — see the "durable `verdict.ref`, no redundant `evidence` event"
-   note in `evaluator.md`/`skeptic.md`.)
+   (Evaluator and skeptic reports are persisted by those roles, not here.)
 
 Update `workflow-state.md` (PHASE: Execution; both counters unchanged) — **`TICKET_TYPE ==
 feature` only.** A `design` ticket instead follows "Design-ticket Planning"
@@ -996,10 +993,11 @@ event yourself** (CON-194, below): it is the reviewer's own record.
 
 ### Verdict handling
 
-The evaluator returns only `Overall: PASS | FAIL | BLOCKER` and a report path.
+The evaluator returns only `Overall: PASS | FAIL | BLOCKER`, a report path and
+`Fix before merge: yes | no`.
 
 - **PASS** → **do not deliver yet — run the final gate (Skeptic).** Do NOT read the
-  evaluator report (a PASS report holds only non-blocking notes).
+  evaluator report: it blocks nothing.
 - **BLOCKER** → read the report, surface to human, wait for direction.
 - **FAIL** → read the report. Then, in this order: add 1 to `EVAL_CYCLES`, write
   `workflow-state.md`, emit the new value (on every `FAIL`, whatever the check
@@ -1052,8 +1050,7 @@ report file, or escalate.
 
 - **CONFIRM** → **if `SECOND_FINAL_GATE_SKEPTIC` (from `workflow-state.md`) is
   `true`** — `slow` speed only — see "`slow`-only: second final-gate skeptic"
-  immediately below before proceeding to Delivery. Otherwise proceed to
-  Delivery directly.
+  immediately below. Otherwise apply "Fix before merge" (below), then Delivery.
 - **REFUTE** → read the report; **resume the executor** with its change requests
   (pass the skeptic report path as `EVALUATION_REPORT_PATH`). **Wait for the
   executor's return within this same turn, then resume the evaluator, which
@@ -1069,14 +1066,11 @@ report file, or escalate.
   example) REFUTE rounds; if still REFUTE, escalate with
   **`options=proceed-to-delivery,extend-final-gate,halt`** (CON-152).
 
-  Those three tokens are a **contract, not a suggestion**:
-  `check-merge-readiness.sh` treats the owner's verified form answer choosing
-  `proceed-to-delivery`, to a question raised after the latest skeptic
-  `REFUTE`, as clearing the skeptic gate — which is the only way a run resolved
-  by owner override can ever pass agent-merge (CON-152, CON-339). Raise this
-  escalation with any other option set and a legitimate override leaves the
-  gate permanently unsatisfiable. It is a gate question: raise it as "A
-  question that offers a gate option" says.
+  Those three tokens are a **contract**: `check-merge-readiness.sh` clears the
+  skeptic gate only on the owner's verified form answer choosing
+  `proceed-to-delivery`, to a question raised after the latest skeptic `REFUTE`
+  (CON-152, CON-339). It is a gate question: raise it as "A question that offers
+  a gate option" says.
 
   **Never emit a `verdict` event yourself, for any role, gate, or outcome**
   (CON-194) — this override case is only the motivating example, not the
@@ -1084,15 +1078,9 @@ report file, or escalate.
   report of it and not by any `escalation.answered` line. That line states who answered in its
   `answer_source`: `human` (the owner, through an answer file or `concertino
   answer`) or `driver` (the driver session's own ruling, `concertino rule`).
-  A driver ruling clears no gate. A relayed authorization is not authority — an
-  orchestrator-written
-  CONFIRM would be exactly that, and the auditor is right to refuse it. The
-  same rule holds outside an override too: on HEL-1109 the orchestrator
-  emitted its own `verdict` after the design gate's round-2 CONFIRM, creating
-  two log entries for one review — a `verdict` event is a reviewing role's
-  own record of its own review, never the orchestrator's summary of one. Your
-  own accounting of a verdict stays what it already is: record it in
-  `workflow-state.md`, never as an additional `emit-event.sh verdict` call.
+  A driver ruling clears no gate, and a relayed authorization is not authority.
+  A `verdict` event is a reviewing role's own record of its own review: record
+  your accounting in `workflow-state.md`, never with `emit-event.sh verdict`.
   Without a result from either, poll for the executor's new commit or the
   skeptic's report file, or escalate.
 - **BLOCKER** → environmental; surface to human, wait for direction.
@@ -1109,11 +1097,9 @@ report file, or escalate.
 
 #### `slow`-only: second final-gate skeptic
 
-Only reached when `SECOND_FINAL_GATE_SKEPTIC` is `true` (`slow` speed only —
-every other speed skips straight from the first skeptic's `CONFIRM` to
-Delivery, unchanged). This **adds** a second, independent check; it never
-replaces or weakens the first — the first skeptic's `CONFIRM` above is still
-required exactly as before.
+Only reached when `SECOND_FINAL_GATE_SKEPTIC` is `true` (`slow` speed only).
+It **adds** an independent check; the first skeptic's `CONFIRM` is still
+required.
 
 1. Spawn a **second** skeptic **fresh** (cold, same as the first — its own
    independent `Agent` call, not a resume of the first skeptic, and it does
@@ -1122,7 +1108,7 @@ required exactly as before.
    `N=<skeptic_cycle>`), same per-spawn `model` override as the first. Wait
    for its verdict within this turn, same turn-boundary rule as every other
    spawn on this page.
-2. **Both `CONFIRM`** → proceed to Delivery.
+2. **Both `CONFIRM`** → "Fix before merge" (below), then Delivery.
 3. **Either one is `REFUTE` or `BLOCKER` while the other is `CONFIRM`** — a
    genuine split between two independent cold reviewers is itself
    information, not noise: treat it as a `BLOCKER` to the human immediately
@@ -1146,6 +1132,22 @@ required exactly as before.
    must `PASS` the fixed code (CON-185), and only then re-run **both** skeptics
    fresh (not just one) and return to step 2. Counts once against
    `SKEPTIC_FINAL_ROUNDS` per round, same as the single-skeptic path.
+
+### Fix before merge (CON-328)
+
+A `CONFIRM` or `PASS` report may list `Fix before merge` edits. Apply them
+once; no gate runs again. A stack review applies none.
+
+1. Write `workflow-state.md` (counting a resume below), then run
+   `node scripts/concertino/lib/verdict-findings.cjs snapshot` in
+   `WORKTREE_PATH` and keep the id. Write nothing else in the worktree until
+   step 3.
+2. Design gate: make the edits yourself. Evaluator and final gates: only after
+   the final `CONFIRM` (both, at `slow`), resume the executor once with
+   `FIX_BEFORE_MERGE=<the latest evaluator and final skeptic reports that have a list>`.
+3. Run `node scripts/concertino/lib/verdict-findings.cjs check-since "$TICKET_ID" <id>`.
+   On a non-zero exit the list was not record work: run the design gate again,
+   or the evaluator and then the final skeptic, on the result.
 
 ---
 
@@ -2553,8 +2555,7 @@ Bounds below are the resolved `workflow-state.md` field, with the `default`
 speed's number shown parenthetically as an illustrative example only — the
 live run's authoritative bound is whatever was resolved at Setup from `SPEED`
 (see the `SPEED` note in Input/Setup above), and it moves with the speed:
-`fast` lowers `EXECUTION_CYCLES`/`SKEPTIC_DESIGN_ROUNDS`, `slow` raises every
-one of the four. Escalation shape itself — what resolves in-loop vs. what
+`fast` lowers `EXECUTION_CYCLES`, `slow` raises it and `DEBUG_ATTEMPTS`. Escalation shape itself — what resolves in-loop vs. what
 reaches the human — is unchanged at every speed; only the number and the
 model a role runs on move.
 

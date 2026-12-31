@@ -1,0 +1,40 @@
+- `core/scripts/lib/verdict-findings.cjs` — new: finding classes, record-file check, round, snapshot, check-since (D2-D5, D7)
+- `core/scripts/emit-event.sh` — one block calls the module; reviews no longer require `category`
+- `core/scripts/lib/verdict-repeats.cjs` — `round` and `tree` are not part of the repeat identity
+- `core/scripts/lib/gate-verdicts.cjs` — exports `readEvents`
+- `core/scripts/README.md` — names the new refusals
+- `scripts/concertino/lib/verdict-findings.cjs` — rendered copy
+- `scripts/concertino/emit-event.sh` — rendered copy
+- `scripts/concertino/lib/verdict-repeats.cjs` — rendered copy
+- `scripts/concertino/lib/gate-verdicts.cjs` — rendered copy
+- `scripts/concertino/README.md` — rendered copy
+- `lib/cli/render.js` — `findingRules` block shared by skeptic and evaluator
+- `core/roles/skeptic.md` — classes, late-finding rule, `Fix before merge`, new emit line; prose shortened
+- `core/roles/evaluator.md` — classes, `Fix before merge`, new emit line; prose shortened
+- `core/roles/executor.md` — `FIX_BEFORE_MERGE` input; prose shortened
+- `core/roles/orchestrator.md` — `Fix before merge` steps, budget text; prose shortened
+- `lib/config.js` — design budget default 2
+- `lib/cli/init.js` — design budget 2 in a new config
+- `config/concertino.schema.json` — design budget default 2
+- `config/examples/concertino.json` — design budget 2, no skeptic overrides in speeds
+- `config/examples/generic.json` — design budget 2, no skeptic overrides in speeds
+- `config/examples/helio.json` — design budget 2, no skeptic overrides in speeds
+- `config/examples/opencode-ollama.json` — design budget 2
+- `docs/config-reference.md` — two rounds, the line a consuming repo changes, what a refusal needs
+- `docs/blocking-rule-baseline.md` — new: the baseline, totals only
+- `lib/cli/report-rounds.js` — new: `concertino report rounds`
+- `lib/cli/report.js` — registers `rounds`
+- `lib/cli/help.js` — help for `rounds`
+- `lib/cli/completion.js` — completion for `rounds`
+- `lib/next/verdicts.js` — a stated round says nothing across runs; final refusals group by commit
+- `test/next-decide.test.js` — a restarted run's round 1 still spends a round
+- `test/scripts/lib/selftest-assert.js` — the helio example's design budget is 2
+- `test/answer-gates.test.js` — refusals carry a finding
+- `test/verdict-findings.test.js` — new
+- `test/report-rounds.test.js` — new
+- `test/ask-record-readers.test.js` — refusal carries a finding
+- `test/rule.test.js` — refusals carry a finding
+- `test/scripts/emit-event.test.sh` — missing category is an auditor refusal
+- `test/completion.test.js` — new report and options
+- `test/config.test.js` — two rounds by default and in every example
+- `test/design-gate-prior-reports.test.js` — only blocking requests force a refusal

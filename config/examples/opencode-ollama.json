@@ -17,7 +17,7 @@
   ],
   "canonicalDocs": [],
   "ui": { "enabled": false, "tool": "none" },
-  "budgets": { "executionCycles": 3, "skepticDesignRounds": 3, "skepticFinalRounds": 2, "debugAttempts": 2 },
+  "budgets": { "executionCycles": 3, "skepticDesignRounds": 2, "skepticFinalRounds": 2, "debugAttempts": 2 },
   "models": {
     "opencode": { "skeptic": "anthropic/claude-opus-4-1" }
   },
