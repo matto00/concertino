@@ -9,7 +9,7 @@ Makes every file concertino sync owns say that it is rendered and name its sourc
 Every file that `concertino sync` owns outright SHALL carry a marker saying it must not be edited by hand and naming the source it was rendered from, except files on a documented exception list.
 
 #### Scenario: A full sync
-- **WHEN** sync renders all supported harnesses into an empty project
+- **WHEN** sync renders into an empty project
 - **THEN** every path in the render manifest carries the marker with a source path that exists in concertino, or is a documented exception
 
 #### Scenario: The marker does not change how a file is read

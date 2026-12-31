@@ -62,12 +62,18 @@ test('a second write replaces the first', () => {
   assert.deepEqual(presetsCache.read(root).presets, []);
 });
 
-test('null/undefined harness and provider round-trip unchanged', () => {
+test('an entry saved without harness and provider fields loads', () => {
   const root = tmpRoot();
-  presetsCache.write(root, [samplePreset({ harness: null, provider: null })]);
-  const { presets } = presetsCache.read(root);
-  assert.equal(presets[0].harness, null);
-  assert.equal(presets[0].provider, null);
+  const entry = samplePreset();
+  delete entry.harness;
+  delete entry.provider;
+  presetsCache.write(root, [entry]);
+  assert.deepEqual(presetsCache.read(root).presets, [entry]);
+});
+
+test('an old entry is kept whatever its harness and provider fields say', () => {
+  const root = seed(tmpRoot(), JSON.stringify({ presets: [samplePreset({ harness: 'gpt', provider: 'openai' })] }));
+  assert.equal(presetsCache.read(root).presets.length, 1);
 });
 
 // --- cold reads are never errors ----------------------------------------
@@ -108,18 +114,8 @@ test('one malformed entry among valid ones is dropped, not the whole list', () =
   assert.deepEqual(presets.map((p) => p.id), ['good-1', 'good-2']);
 });
 
-test('an entry with an invalid harness is dropped', () => {
-  const root = seed(tmpRoot(), JSON.stringify({ presets: [samplePreset({ harness: 'gpt' })] }));
-  assert.deepEqual(presetsCache.read(root).presets, []);
-});
-
 test('an entry with an invalid speed is dropped', () => {
   const root = seed(tmpRoot(), JSON.stringify({ presets: [samplePreset({ speed: 'ludicrous' })] }));
-  assert.deepEqual(presetsCache.read(root).presets, []);
-});
-
-test('an entry with an invalid provider is dropped', () => {
-  const root = seed(tmpRoot(), JSON.stringify({ presets: [samplePreset({ provider: 'openai' })] }));
   assert.deepEqual(presetsCache.read(root).presets, []);
 });
 

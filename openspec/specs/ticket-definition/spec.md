@@ -6,15 +6,11 @@ One outcome-first ticket definition for every project using concertino, rendered
 ## Requirements
 
 ### Requirement: Sync renders the ticket definition as a command
-With `claude-code` among the harnesses, `concertino sync` SHALL render the definition from concertino core to `.claude/commands/concertino-ticket.md` and, with the same body, to `.concertino/ticket.md`, both carrying the do-not-edit marker. Agent text that points to the definition SHALL point to `.concertino/ticket.md`. `diff` SHALL compare both and `doctor` SHALL report either when missing. No Codex or OpenCode copy of the command SHALL be written.
+`concertino sync` SHALL render the definition from concertino core to `.claude/commands/concertino-ticket.md` and, with the same body, to `.concertino/ticket.md`, both carrying the do-not-edit marker. Agent text that points to the definition SHALL point to `.concertino/ticket.md`. `diff` SHALL compare both and `doctor` SHALL report either when missing.
 
-#### Scenario: Claude Code project
-- **WHEN** a project with `claude-code` runs sync
+#### Scenario: Sync
+- **WHEN** a project runs sync
 - **THEN** both files exist with the marker, the same body and no unsubstituted placeholder
-
-#### Scenario: Other harnesses only
-- **WHEN** a project without `claude-code` runs sync
-- **THEN** no ticket command is written
 
 ### Requirement: The definition states a checkable format
 The command SHALL define: a first line with no heading saying what is true afterwards; `Why`, for a bug what happens now marked `reproduced`, `measured`, `read from code` or `reported`; `Done when`, at least one observable result, for a bug one that fails today, never a code instruction; optional `Must not`; `Decide` (an open question and who settles it, or `none`); `Surfaces` (risk surfaces or `none`); `Check` for mechanical work only; and a non-binding Agent notes block dated by commit. Part names SHALL be fixed. It SHALL give one invented example each for a feature, a bug and mechanical work. It SHALL say that a ruling which changes scope edits the body, that `Decide` is `none` before pickup, that a ticket has one outcome, and that the approach in the notes is never binding.

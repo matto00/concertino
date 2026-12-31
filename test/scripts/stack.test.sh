@@ -466,17 +466,17 @@ setup() { run "$MAIN" "$S/setup-worktree.sh" "$@"; }
 setup STACK-5 stack/STACK-5/work
 check "T1 a stack id without members refuses" "$RC" "1"
 has "T1.1 says so" "needs its members" "$ERR"
-setup CON-9 feature/x/CON-9 default "" CON-1,CON-2
+setup CON-9 feature/x/CON-9 default CON-1,CON-2
 check "T2 members for a ticket id refuse" "$RC" "1"
-setup STACK-5 stack/STACK-5/work default "" CON-1,STACK-2
+setup STACK-5 stack/STACK-5/work default CON-1,STACK-2
 check "T3 a stack as a member refuses" "$RC" "1"
 check "T3.1 no worktree was made" "$([ -e "$MAIN/.concertino/worktrees/stack" ] && echo made || echo none)" "none"
-setup STACK-5 stack/STACK-5/work default "" CON-1,CON-2
+setup STACK-5 stack/STACK-5/work default CON-1,CON-2
 check "T4 control: with members it sets up" "$RC:$(jq -r 'select(.kind=="run.start") | .stack' "$RUNS/STACK-5/events.jsonl")" "0:CON-1,CON-2"
 # the follow-up dispatch check runs for each member, not for the stack
 printf '{}\n' > "$S/follow-up-policy.json"
 printf 'process.stdout.write("checked " + process.argv[3] + "\\n"); process.exit(process.argv[3] === "CON-2" ? 1 : 0);\n' > "$S/follow-up-policy.cjs"
-setup STACK-6 stack/STACK-6/work default "" CON-1,CON-2
+setup STACK-6 stack/STACK-6/work default CON-1,CON-2
 check "T5 a parked member stops setup" "$RC" "1"
 has "T5.1 it was the member that was checked" "checked CON-2" "$ERR"
 done_world

@@ -63,4 +63,4 @@ The rendered executor, evaluator and skeptic roles SHALL tell the agent to run e
 #### Scenario: Rendered roles
 
 - **WHEN** `concertino sync` renders a project with configured gates
-- **THEN** the executor, evaluator and skeptic definitions of every harness contain one `run-gate.sh` call per gate
+- **THEN** the executor, evaluator and skeptic definitions contain one `run-gate.sh` call per gate

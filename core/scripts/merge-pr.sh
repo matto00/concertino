@@ -86,16 +86,16 @@ ROOT="$(cd "$(dirname "$common")" 2>/dev/null && pwd)" || die "could not resolve
 stack_run_members "$ROOT" "$TICKET_ID" >/dev/null
 [ $? -eq 1 ] || die "$(stack_run_refusal "$TICKET_ID")"
 
-# --- the run's record: worktree, branch, harness -------------------------------
+# --- the run's record: worktree, branch ----------------------------------------
 LOG="${ROOT}/.concertino/runs/${TICKET_ID}/events.jsonl"
 [ -f "$LOG" ] || die "no event log for ${TICKET_ID} at ${LOG}"
 RUN_START="$(jq -R -s -r '
   split("\n") | map(select(length > 0) | try fromjson catch empty)
   | map(select(.kind == "run.start")) | last
-  | if . == null then empty else [(.worktree // ""), (.branch // ""), (.harness // "")] | @tsv end
+  | if . == null then empty else [(.worktree // ""), (.branch // "")] | @tsv end
 ' "$LOG" 2>/dev/null)"
 [ -n "$RUN_START" ] || die "no run.start event for ${TICKET_ID}: cannot tell which worktree and branch are this run's"
-IFS=$'\t' read -r RUN_WORKTREE BRANCH HARNESS <<< "$RUN_START"
+IFS=$'\t' read -r RUN_WORKTREE BRANCH <<< "$RUN_START"
 [ -n "$RUN_WORKTREE" ] && [ -n "$BRANCH" ] || die "the run.start event for ${TICKET_ID} has no worktree or branch"
 
 # --- what the main checkout's config says -------------------------------------
@@ -122,16 +122,7 @@ fi
 WORKTREE="$TOP"
 
 # --- 2: the permission grant ---------------------------------------------------
-# Skipped only for a run recorded as codex or opencode that is not inside Claude
-# Code (the same presence test setup-worktree.sh uses). A missing or `unknown`
-# harness, and a `codex` run inside Claude Code, are checked.
-SKIP_PERMISSION=0
-case "$HARNESS" in
-  codex|opencode) [ -z "${CLAUDECODE:-}" ] && SKIP_PERMISSION=1 ;;
-esac
-if [ "$SKIP_PERMISSION" -eq 0 ]; then
-  "${SCRIPT_DIR}/check-agent-merge-permission.sh" "$WORKTREE" >/dev/null || exit 1
-fi
+"${SCRIPT_DIR}/check-agent-merge-permission.sh" "$WORKTREE" >/dev/null || exit 1
 
 # --- 3: the pull request -------------------------------------------------------
 # Prints gh's answer, or its error text when gh fails (then returns non-zero).

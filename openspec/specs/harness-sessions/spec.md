@@ -6,8 +6,7 @@ Gives the dashboard visibility into every live harness process on the machine â€
 ### Requirement: Discovery enumerates live harness processes system-wide
 The dashboard SHALL be able to enumerate live harness processes on the local
 machine, not only those inside its own tmux session, by matching each
-process's binary name against the project's configured `harnesses` (mapped
-through the existing CLI-binary/harness-id mapping) plus a static recognised
+process's binary name against `claude` plus a static recognised
 extras list (`hermes`, `copilot`, `qwen`). Each matched process SHALL be
 reported with, at minimum, its pid, resolved binary path (best-effort), and
 working directory (best-effort).

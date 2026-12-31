@@ -1,7 +1,7 @@
 # run-archive Specification
 
 ## Purpose
-Defines the fleet-reachable, filterable run-archive screen (`A`): lists every retained run under `.concertino/runs/`, filters live by ticket id/title substring, harness, and startedAt date range, and opens the existing run drill-down for a selected run — reusing the fleet view's own `S.runs` and `matchesQuery`/`rowMatches` predicate rather than a parallel read path.
+Defines the fleet-reachable, filterable run-archive screen (`A`): lists every retained run under `.concertino/runs/`, filters live by ticket id/title substring and startedAt date range, and opens the existing run drill-down for a selected run — reusing the fleet view's own `S.runs` and `matchesQuery`/`rowMatches` predicate rather than a parallel read path.
 ## Requirements
 ### Requirement: `A` opens the run-archive screen listing every retained run
 
@@ -34,10 +34,10 @@ of live status (RUNNING/FAILED/DONE/NEEDS YOU/unknown all included).
 - **THEN** every one of those runs is listed, not only the capped subset the
   fleet view itself renders
 
-### Requirement: Live filtering by ticket id/title substring, harness, and date range
+### Requirement: Live filtering by ticket id/title substring and date range
 
 While the archive screen is open, the operator SHALL be able to filter the
-listed runs by three independent, simultaneously-applicable criteria:
+listed runs by two independent, simultaneously-applicable criteria:
 
 1. **Ticket id/title substring** — a live, as-you-type, case-insensitive
    substring match against a run's ticket id or its title (`changeName`).
@@ -52,14 +52,11 @@ listed runs by three independent, simultaneously-applicable criteria:
    `/` search prompt's own empty-query behavior (highlighting nothing) —
    here an empty filter means "show everything," the natural default for a
    filterable list screen the operator hasn't started narrowing yet.
-2. **Harness** — a selectable filter restricting the list to runs whose
-   `harness` field matches the selected value; unset (default) SHALL apply
-   no harness filtering.
-3. **Date range** — an optional from/to bound against each run's
+2. **Date range** — an optional from/to bound against each run's
    `startedAt` timestamp; a run whose `startedAt` is unset SHALL be excluded
    whenever either bound is set, and included when neither bound is set.
 
-All three filters SHALL apply simultaneously (a run must satisfy every
+Both filters SHALL apply simultaneously (a run must satisfy every
 active filter to remain listed) and SHALL update the displayed list
 immediately as any filter's value changes, with no additional confirmation
 step.
@@ -75,27 +72,23 @@ step.
 - **THEN** every run in the archive's run set is listed, unfiltered by
   substring
 
-#### Scenario: Harness filter narrows to one harness
-- **WHEN** the operator selects a specific harness value
-- **THEN** only runs whose `harness` field equals that value remain listed
-
 #### Scenario: Date range excludes runs outside the bound
 - **GIVEN** a from/to date range is set
 - **WHEN** a run's `startedAt` falls outside that range
 - **THEN** that run is excluded from the list
 
 #### Scenario: Filters combine
-- **GIVEN** a substring filter and a harness filter are both active
-- **WHEN** a run matches the substring but not the selected harness
+- **GIVEN** a substring filter and a date bound are both active
+- **WHEN** a run matches the substring but falls outside the bound
 - **THEN** that run is excluded from the list
 
 ### Requirement: The archive screen tracks which of its several controls has keyboard focus
 
-The archive screen SHALL track, in its own state, which one of its five
-interactive zones — the substring input, the harness selector, the
-date-from field, the date-to field, or the results list — currently
-receives keystrokes, defaulting to the substring input when the screen
-opens. `Tab` SHALL move focus forward through those five zones in a fixed
+The archive screen SHALL track, in its own state, which one of its four
+interactive zones — the substring input, the date-from field, the date-to
+field, or the results list — currently receives keystrokes, defaulting to the
+substring input when the screen opens. `Tab` SHALL move focus forward through
+those four zones in a fixed
 order, wrapping from the last back to the first; `Shift-Tab` SHALL move
 focus backward, wrapping symmetrically. Typing, and each zone's own
 selection/cycling keys (below), SHALL apply only to whichever zone
@@ -108,34 +101,13 @@ currently holds focus.
 #### Scenario: `Tab` moves focus to the next zone
 - **GIVEN** the substring input holds focus
 - **WHEN** the operator presses `Tab`
-- **THEN** the harness selector holds focus, and typing no longer affects
+- **THEN** the date-from field holds focus, and typing no longer affects
   the substring filter
 
 #### Scenario: `Tab` wraps from the last zone back to the first
 - **GIVEN** the results list holds focus (the last zone in order)
 - **WHEN** the operator presses `Tab`
 - **THEN** the substring input holds focus again
-
-### Requirement: Harness selector cycles through observed values
-
-While the harness selector holds focus, `↵` (or `space`) SHALL cycle to the
-next distinct, non-null `harness` value observed among the runs currently
-in `S.runs`, wrapping from the last observed value back to "any" (no
-harness filter applied) rather than stopping. The set of cyclable values
-SHALL be computed fresh each time, not fixed at screen-open time.
-
-#### Scenario: Cycling selects the next observed harness
-- **GIVEN** the harness selector holds focus with no harness filter active
-  and runs with harnesses `claude-code` and `codex` both exist in `S.runs`
-- **WHEN** the operator presses `↵`
-- **THEN** the harness filter becomes `claude-code` (or whichever value is
-  first in cycle order), and the list narrows accordingly
-
-#### Scenario: Cycling wraps back to "any"
-- **GIVEN** the harness selector holds focus with the last observed
-  harness value currently selected
-- **WHEN** the operator presses `↵`
-- **THEN** the harness filter clears back to "any" (no harness filtering)
 
 ### Requirement: Date-range fields accept `YYYY-MM-DD` via a text prompt, reject invalid input without crashing
 

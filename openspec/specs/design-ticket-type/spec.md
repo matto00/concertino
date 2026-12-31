@@ -9,15 +9,13 @@ sub-procedure, and defining what "done" and Phase 4 cleanup mean when no
 code was ever executed.
 ## Requirements
 ### Requirement: A ticket is detected as a design ticket via label or title convention
-The orchestrator SHALL check, at Setup, immediately alongside the existing
-CON-62 `harness:` label check, whether the fetched ticket is a design
+The orchestrator SHALL check, at Setup, whether the fetched ticket is a design
 ticket. A Linear label matching exactly `type:design` SHALL mark it as one.
 Absent that label, a title starting with the literal prefix `[DESIGN] `
 SHALL also mark it as one. When neither signal is present, the ticket
 SHALL be treated as an ordinary (`feature`/`task`/`bug`) ticket, unchanged
 from today. The resolved value SHALL be recorded as `TICKET_TYPE: design |
-feature` in `workflow-state.md` at Setup, alongside `AGENT_MERGE` and the
-harness resolution.
+feature` in `workflow-state.md` at Setup, alongside `AGENT_MERGE`.
 
 #### Scenario: Label marks a design ticket
 - **WHEN** the orchestrator fetches a ticket labeled `type:design`

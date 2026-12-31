@@ -1,58 +1,27 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { parseHarnessList } = require('../lib/cli/shared');
+const { harnessFlagError } = require('../lib/cli/shared');
 
-// CON-84 unify-harness-flag-semantics, tasks.md 5.1: direct unit coverage of
-// the shared `--harness` comma-list parsing/validation helper used by
-// sync/diff/eject alike (design.md Decision 1) — exercised in-process since
-// it's a pure function (never calls process.exit itself).
+// `--harness` on sync/diff/eject accepts claude-code and nothing else (CON-330).
+// The helper is pure (never calls process.exit), so it is tested in-process.
 
-test('parseHarnessList: single valid value', () => {
-  const { harnesses, error } = parseHarnessList('codex', ['claude-code']);
-  assert.equal(error, null);
-  assert.deepEqual(harnesses, ['codex']);
+test('harnessFlagError: an omitted or empty flag is fine', () => {
+  assert.equal(harnessFlagError(undefined), null);
+  assert.equal(harnessFlagError(''), null);
 });
 
-test('parseHarnessList: valid comma-separated list', () => {
-  const { harnesses, error } = parseHarnessList('claude-code,codex,opencode', []);
-  assert.equal(error, null);
-  assert.deepEqual(harnesses, ['claude-code', 'codex', 'opencode']);
+test('harnessFlagError: claude-code is accepted, with spaces and empty entries dropped', () => {
+  assert.equal(harnessFlagError('claude-code'), null);
+  assert.equal(harnessFlagError(' claude-code ,,claude-code,'), null);
 });
 
-test('parseHarnessList: whitespace around commas is trimmed', () => {
-  const { harnesses, error } = parseHarnessList('claude-code , codex , opencode', []);
-  assert.equal(error, null);
-  assert.deepEqual(harnesses, ['claude-code', 'codex', 'opencode']);
+test('harnessFlagError: every other value is named in one error', () => {
+  const error = harnessFlagError('codex,claude-code,bogus');
+  assert.match(error, /unknown harness "codex,bogus"/);
+  assert.match(error, /valid: claude-code\)/);
 });
 
-test('parseHarnessList: a trailing comma drops the resulting empty entry', () => {
-  const { harnesses, error } = parseHarnessList('claude-code,codex,', []);
-  assert.equal(error, null);
-  assert.deepEqual(harnesses, ['claude-code', 'codex']);
-});
-
-test('parseHarnessList: repeated commas drop every resulting empty entry', () => {
-  const { harnesses, error } = parseHarnessList('claude-code,,codex', []);
-  assert.equal(error, null);
-  assert.deepEqual(harnesses, ['claude-code', 'codex']);
-});
-
-test('parseHarnessList: one invalid entry is named in the error, valid set listed', () => {
-  const { harnesses, error } = parseHarnessList('claude-code,bogus', []);
-  assert.equal(harnesses, null);
-  assert.match(error, /unknown harness "bogus"/);
-  assert.match(error, /valid: claude-code, codex, opencode/);
-});
-
-test('parseHarnessList: multiple invalid entries are all named together in one error', () => {
-  const { harnesses, error } = parseHarnessList('bogus,claude-code,also-bogus', []);
-  assert.equal(harnesses, null);
-  assert.match(error, /unknown harness "bogus,also-bogus"/);
-});
-
-test('parseHarnessList: empty/undefined raw falls back to the given fallback array', () => {
-  const fallback = ['claude-code', 'codex'];
-  assert.deepEqual(parseHarnessList(undefined, fallback), { harnesses: fallback, error: null });
-  assert.deepEqual(parseHarnessList('', fallback), { harnesses: fallback, error: null });
+test('harnessFlagError: the flag with no value is refused', () => {
+  assert.match(harnessFlagError(true), /unknown harness "true"/);
 });

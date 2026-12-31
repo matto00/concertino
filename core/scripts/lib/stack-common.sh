@@ -62,7 +62,7 @@ stack_emit() {
 # stack_load <STACK>: the current record. Sets STACK_ID, REC (its path), M_N,
 # the M_* arrays (bottom first), REC_BASE, REC_BASE_BRANCH, REC_HUMAN,
 # REC_ATTEMPT, REC_NUMBER (GitHub's stack number), RUN_WORKTREE, RUN_BRANCH,
-# RUN_HARNESS, RUN_HUMAN, TOP and STATE.
+# RUN_HUMAN, TOP and STATE.
 stack_load() {
   local built run
   STACK_ID="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
@@ -96,7 +96,6 @@ stack_load() {
   run="$(stack_cjs run "$ROOT" "$STACK_ID")" || stack_die "could not read the run.start of ${STACK_ID}"
   RUN_WORKTREE="$(printf '%s' "$run" | jq -r '.worktree // ""' 2>/dev/null)"
   RUN_BRANCH="$(printf '%s' "$run" | jq -r '.branch // ""' 2>/dev/null)"
-  RUN_HARNESS="$(printf '%s' "$run" | jq -r '.harness // ""' 2>/dev/null)"
   RUN_HUMAN="$(printf '%s' "$run" | jq -r '.human == true' 2>/dev/null)"
   [ -n "$RUN_WORKTREE" ] && [ -n "$RUN_BRANCH" ] || stack_die "the run.start of ${STACK_ID} has no worktree or branch"
   STATE="$(stack_cjs state "$ROOT" "$STACK_ID")" || stack_die "could not read the state of ${STACK_ID}"

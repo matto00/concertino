@@ -1,10 +1,10 @@
 # 🎼 Concertino
 
-**A harness-agnostic, evidence-gated agent orchestra for autonomous ticket delivery.**
+**An evidence-gated agent orchestra for autonomous ticket delivery, for Claude Code.**
 
 A *concertino* is the small group of soloists that leads a concerto grosso, set against the full ensemble. Here it's the five agents that drive a ticket from spec to merged PR — an **orchestrator** conducting an **executor**, an **evaluator**, a cold adversarial **skeptic**, and (opt-in, via **agent-merge**) a cold **auditor** that can verify a finished delivery and merge it itself — bound by hard, re-read-just-in-time behavioral laws so the loop stays diligent and self-correcting with the human out of it.
 
-Concertino runs on **Claude Code** (full fidelity: native sub-agents, warm resume), **OpenAI Codex CLI**, and **OpenCode** (both a documented, degraded sequential flow). One neutral core, three harness adapters, one per-project config. Any role on any harness can optionally be routed through a locally-hosted **Ollama** model instead of a hosted one — see `providers.ollama` in [`docs/config-reference.md`](docs/config-reference.md).
+Concertino runs on **Claude Code** (native sub-agents, warm resume). One core, one per-project config.
 
 ---
 
@@ -36,7 +36,7 @@ Every loop is bounded by a circuit breaker with a defined escalation — nothing
 
 ```
 concertino/
-├── core/                     # harness- & project-neutral source of truth
+├── core/                     # project-neutral source of truth
 │   ├── laws/                 #   the Iron Laws (evidence-gated behavioral rules)
 │   ├── roles/                #   the 5 agent role specs as templates ({{placeholders}})
 │   ├── scripts/              #   idempotent procedure scripts (READY/FAIL contract)
@@ -44,16 +44,14 @@ concertino/
 │   └── workflow-state.template.md
 ├── config/
 │   ├── concertino.schema.json     # the per-project config schema
-│   └── examples/{helio,generic,opencode-ollama}.json
+│   └── examples/{helio,generic}.json
 ├── adapters/
-│   ├── claude-code/          # frontmatter + plugin manifest templates (full fidelity)
-│   ├── codex/                # AGENTS.md skeleton + agent TOML templates (degraded)
-│   └── opencode/              # agent/command markdown templates (degraded)
+│   └── claude-code/          # frontmatter + command templates
 ├── bin/concertino            # the sync CLI (Node, zero deps)
 └── docs/
 ```
 
-**Single source, no drift.** Role bodies live once in `core/roles/`. The `concertino` CLI renders them — substituting your project config (gates, providers, canonical docs, budgets) — into each harness's native layout. Edit core or config, re-run `concertino sync`, every configured harness updates.
+**Single source, no drift.** Role bodies live once in `core/roles/`. The `concertino` CLI renders them — substituting your project config (gates, providers, canonical docs, budgets) — into Claude Code's layout. Edit core or config, re-run `concertino sync`.
 
 ## Quick start
 
@@ -75,7 +73,7 @@ concertino init
 
 Then in Claude Code: `/concertino-deliver <TICKET_ID>`. To file a ticket in the format agents deliver from: `/concertino-ticket <description>`.
 
-Prefer a starting profile over the prompts? `concertino init --example=helio` (or `--example=generic`, or `--example=opencode-ollama` to start from an OpenCode + local-Ollama profile, or `--yes` for non-interactive defaults with gate auto-detection).
+Prefer a starting profile over the prompts? `concertino init --example=helio` (or `--example=generic`, or `--yes` for non-interactive defaults with gate auto-detection).
 
 After editing `concertino.config.json`, re-render with `concertino sync`.
 
@@ -93,8 +91,8 @@ concertino            [--config=PATH] [--out=DIR]
 concertino init       [--out=DIR] [--example=helio|generic] [--yes] [--core=PATH]
                       Interactive setup: config → scripts → agent files (all in one).
 
-concertino sync       [--config=PATH] [--out=DIR] [--harness=claude-code,codex,opencode] [--core=PATH] [--dry-run]
-                      Render harness files from core + config. Re-run after every edit.
+concertino sync       [--config=PATH] [--out=DIR] [--core=PATH] [--dry-run]
+                      Render the Claude Code files from core + config. Re-run after every edit.
 
 concertino update     <key=value> [...] [--config=PATH] [--out=DIR] [--core=PATH] [--dry-run]
                       Update one or more config fields via dot-notation, then re-sync.
@@ -105,13 +103,12 @@ concertino validate   [--config=PATH] [--out=DIR]
                       Validate concertino.config.json — structure, gate commands, model
                       aliases, devServer health URLs, canonicalDocs paths.
 
-concertino diff       [--config=PATH] [--out=DIR] [--harness=...] [--core=PATH]
+concertino diff       [--config=PATH] [--out=DIR] [--core=PATH]
                       Show a unified diff between what sync would write and what's on disk.
 
 concertino doctor     [--config=PATH] [--out=DIR] [--core=PATH]
-                      Check the environment: node, git identity, gh auth, each selected
-                      harness's CLI (claude/codex/opencode), Linear MCP, Playwright, and
-                      Ollama/gateway reachability (if providers.ollama is configured).
+                      Check the environment: node, git identity, gh auth, the claude
+                      CLI, Linear MCP and Playwright.
                       Also byte-compares the rendered artifacts (scripts/concertino/,
                       .concertino/, the agent files) against core and warns on drift — a
                       stale copy stops emitting telemetry silently.
@@ -132,13 +129,9 @@ concertino upgrade    [--out=DIR]
 concertino gates      [--run=NAME] [--config=PATH] [--out=DIR]
                       List all configured gates, or run one by name.
 
-concertino eject      --role=<role> [--harness=claude-code,codex,opencode] [--config=PATH] [--out=DIR] [--core=PATH]
+concertino eject      --role=<role> [--config=PATH] [--out=DIR] [--core=PATH]
                       Print the fully-rendered agent file for a role to stdout.
                       Respects local overrides in .concertino/roles/. Good for debugging.
-                      --harness accepts a comma-separated list, same as sync/diff; naming
-                      more than one prints each harness's section in turn, preceded by a
-                      "# ---- harness: <name> ----" header. The default single-harness
-                      case (claude-code) is unchanged: raw rendered file, no header.
 
 concertino migrate    [--config=PATH] [--out=DIR] [--dry-run]
                       Back-fill any config fields added in a newer version of concertino.
@@ -162,7 +155,7 @@ concertino completion [fish|zsh|bash]
 concertino --version
 ```
 
-See [`docs/quickstart.md`](docs/quickstart.md) to get running, [`docs/config-reference.md`](docs/config-reference.md) for every config field, [`docs/adapting-to-your-project.md`](docs/adapting-to-your-project.md) for the full walkthrough, and [`docs/harness-capabilities.md`](docs/harness-capabilities.md) for what differs between Claude Code, Codex, and OpenCode.
+See [`docs/quickstart.md`](docs/quickstart.md) to get running, [`docs/config-reference.md`](docs/config-reference.md) for every config field, and [`docs/adapting-to-your-project.md`](docs/adapting-to-your-project.md) for the full walkthrough.
 
 ## Acknowledgements / Prior Art
 
@@ -177,7 +170,7 @@ The **laws** are **inspired by [obra/superpowers](https://github.com/obra/superp
 | Worktree procedure scripts | `using-git-worktrees` |
 | Evaluator / Skeptic two-stage review | `requesting-code-review` / `subagent-driven-development` |
 
-**What is original here:** the *orchestration* — the worktree-per-ticket fleet model, the executor/evaluator/skeptic topology, the escalation taxonomy and circuit-breaker budgets, the cold-vs-warm reviewer split, and the harness-agnostic render layer. Superpowers provides laws and skills; it has no orchestrator. The laws were rewritten from scratch — there is **no runtime dependency** on superpowers; credit travels with the code.
+**What is original here:** the *orchestration* — the worktree-per-ticket fleet model, the executor/evaluator/skeptic topology, the escalation taxonomy and circuit-breaker budgets, the cold-vs-warm reviewer split, and the render layer. Superpowers provides laws and skills; it has no orchestrator. The laws were rewritten from scratch — there is **no runtime dependency** on superpowers; credit travels with the code.
 
 ## License
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Shell tests for CON-24 (agent-merge-role): the fifth `auditor` role must be
-# rendered into both harnesses, reported by doctor/diff when missing, and the
+# rendered, reported by doctor/diff when missing, and the
 # `models["claude-code"].auditor` / `agentMerge.*` config fields must validate
 # cleanly. (`models.auditor` was the pre-delivery-speed-presets (CON-22) flat
 # shape — updated here to the per-harness, per-role shape that replaced it.)
 #
 # SAFETY: every invocation below runs against a throwaway --out directory,
-# never this checkout's own scripts/concertino/ or .claude/.codex directories.
+# never this checkout's own scripts/concertino/ or .claude directory.
 set -uo pipefail
 
 # CON-181: scope every mktemp/mktemp -d call in this file to a scratch
@@ -31,13 +31,12 @@ hasnt(){ assert_lacks "$@"; }
 echo "auditor rendering (CON-24 agent-merge-role)"
 
 # ===========================================================================
-# (a) claude-code + codex: sync renders the auditor into both harnesses
+# (a) sync renders the auditor
 # ===========================================================================
 OUT="$(mktemp -d)"
 node -e '
   const fs = require("fs");
   const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-  cfg.harnesses = ["claude-code", "codex"];
   cfg.models = { "claude-code": { auditor: "opus" } };
   cfg.agentMerge = { enabled: true, mergeMethod: "squash" };
   fs.writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
@@ -52,16 +51,6 @@ AUDITOR_MD="$OUT/.claude/agents/concertino-auditor.md"
 has "a.3 auditor model resolved from models[\"claude-code\"].auditor" "model: opus" "$AUDITOR_MD"
 has "a.4 auditor has its own tools: frontmatter" "tools:" "$AUDITOR_MD"
 hasnt "a.5 auditor is not the skeptic's UI tool grant" "mcp__playwright__browser_navigate" "$AUDITOR_MD"
-
-# CON-74: role bodies are no longer inlined into AGENTS.md — it carries an
-# INDEX and each body is its own file, so a Codex turn pays for one role
-# rather than all five. Assert both halves of that contract.
-has "a.6 AGENTS.md indexes the auditor role file" ".codex/roles/concertino-auditor.md" "$OUT/AGENTS.md"
-has "a.6b the auditor role body lives in its own file" "Auditor" "$OUT/.codex/roles/concertino-auditor.md"
-has "a.7 AGENTS.md describes agent-merge as the seventh sequential stage" "Auditor" "$OUT/.codex/prompts/concertino-deliver.md"
-
-AUDITOR_TOML="$OUT/.codex/agents/concertino-auditor.toml"
-[ -f "$AUDITOR_TOML" ] && ok "a.8 concertino-auditor.toml (optional worker) is written" || bad "a.8 concertino-auditor.toml is written" "missing: $AUDITOR_TOML"
 
 rm -rf "$OUT"
 
@@ -107,23 +96,20 @@ rm -rf "$OUT"
 
 # ===========================================================================
 # (d) CON-236: the merge goes through merge-pr.sh and BASE-MOVED is handled by
-#     the orchestrator, in every harness that renders the roles
+#     the orchestrator, in the rendered roles
 # ===========================================================================
 OUT="$(mktemp -d)"
 node -e '
   const fs = require("fs");
   const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-  cfg.harnesses = ["claude-code", "codex", "opencode"];
   cfg.agentMerge = { enabled: true, mergeMethod: "squash" };
   fs.writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
 ' "$ROOT/config/examples/generic.json" "$OUT/concertino.config.json"
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync-out.txt" 2>&1
-check "d.0 sync exits zero for all three harnesses" "$?" "0"
+check "d.0 sync exits zero" "$?" "0"
 
 for pair in \
-  ".claude/agents/concertino-auditor.md:.claude/agents/concertino-orchestrator.md" \
-  ".codex/roles/concertino-auditor.md:.codex/roles/concertino-orchestrator.md" \
-  ".opencode/agents/concertino-auditor.md:.opencode/agents/concertino-orchestrator.md"; do
+  ".claude/agents/concertino-auditor.md:.claude/agents/concertino-orchestrator.md"; do
   A="$OUT/${pair%%:*}"; O="$OUT/${pair##*:}"; H="${pair%%/*}"
   [ -f "$A" ] && [ -f "$O" ] || { bad "d.1 $H role files exist" "missing $A or $O"; continue; }
   has "d.1 $H auditor runs merge-pr.sh with the audited head" 'scripts/concertino/merge-pr.sh "$TICKET_ID"' "$A"

@@ -268,23 +268,3 @@ test('the not-found message tells you to create a ticket, not to check a team ke
 test('createTicket rejects — TUI authoring is a later ticket', async () => {
   await assert.rejects(() => local.createTicket({ title: 'x' }), /not supported/);
 });
-
-// --- fetchOneTicket (CON-93 item 4) -----------------------------------------
-
-test('fetchOneTicket reads the one file directly and returns linear.js\'s fetchOneTicket shape', async () => {
-  const root = seed(tmpRoot(), { 'CON-12.md': GOOD });
-  const t = await local.fetchOneTicket({ id: 'CON-12', root });
-  assert.equal(t.id, 'CON-12');
-  assert.equal(t.identifier, 'CON-12');
-  assert.deepEqual(t.labels, ['harness:codex', 'ui']);
-});
-
-test('fetchOneTicket rejects with a named-file message when the ticket file is missing', async () => {
-  const root = tmpRoot();
-  await assert.rejects(() => local.fetchOneTicket({ id: 'CON-99', root }), /local:.*CON-99/);
-});
-
-test('fetchOneTicket rejects, not throws synchronously, on a malformed file', async () => {
-  const root = seed(tmpRoot(), { 'CON-1.md': 'no frontmatter here\n' });
-  await assert.rejects(() => local.fetchOneTicket({ id: 'CON-1', root }), /local:/);
-});

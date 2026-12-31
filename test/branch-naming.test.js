@@ -28,8 +28,8 @@ function raw(project) {
   };
 }
 
-function render(project, harness) {
-  return renderLib.renderBody(template, configLib.withDefaults(raw(project)), harness || 'claude-code');
+function render(project) {
+  return renderLib.renderBody(template, configLib.withDefaults(raw(project)));
 }
 
 function step3(rendered) {
@@ -47,12 +47,10 @@ const RULE = [
 ];
 
 test('no rule: step 3 is the built-in format, byte for byte', () => {
-  for (const harness of ['claude-code', 'codex', 'opencode']) {
-    const rendered = render({}, harness);
-    assert.equal(step3(rendered), BUILT_IN);
-    assert.ok(!rendered.includes('BRANCH_PR_NOTE'));
-    assert.ok(!rendered.includes('{{block:branchNaming}}'));
-  }
+  const rendered = render({});
+  assert.equal(step3(rendered), BUILT_IN);
+  assert.ok(!rendered.includes('BRANCH_PR_NOTE'));
+  assert.ok(!rendered.includes('{{block:branchNaming}}'));
 });
 
 test('a rule replaces the built-in format and changes nothing outside step 3', () => {

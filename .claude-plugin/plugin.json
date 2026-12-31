@@ -1,6 +1,6 @@
 {
   "name": "concertino",
-  "description": "A harness-agnostic, evidence-gated agent orchestra for autonomous ticket delivery (orchestrator + executor + evaluator + cold skeptic).",
+  "description": "An evidence-gated agent orchestra for autonomous ticket delivery in Claude Code (orchestrator + executor + evaluator + cold skeptic).",
   "version": "0.1.4",
   "types": "./types/index.d.ts",
   "author": { "name": "Matt" },

@@ -83,19 +83,10 @@ The orchestrator holds *only* IDs, paths, and counters (`workflow-state.md`).
 Re-derive every procedure from scripts/files at the point of use. Compaction can't
 drift what isn't held as prose.
 
-## Harness-agnostic layer
+## The render layer
 
 The role specs (`core/roles/`) are neutral templates. The `concertino` CLI renders
-them — substituting your project config — into each harness's native layout:
-
-- **Claude Code** (full fidelity): four sub-agents with frontmatter; the
-  orchestrator spawns the others via the `Agent` tool and resumes them warm via
-  `SendMessage`. Distributed as a plugin (`.claude-plugin/plugin.json`).
-- **Codex CLI** (degraded): the orchestration protocol + laws + standards are
-  concatenated into `AGENTS.md`; executor/evaluator are `.codex/agents/*.toml`.
-  Codex has no programmatic multi-tier dispatch or warm-resume routing, so the loop
-  runs **sequentially** — a single agent role-plays the phases, reading the same
-  role specs and calling the same scripts. See `docs/harness-capabilities.md`.
-
-The bash procedure scripts are the strongest portability anchor: both harnesses
-just shell out to identical procedures.
+them — substituting your project config — into Claude Code's layout: four
+sub-agents with frontmatter; the orchestrator spawns the others via the `Agent`
+tool and resumes them warm via `SendMessage`. Distributed as a plugin
+(`.claude-plugin/plugin.json`).

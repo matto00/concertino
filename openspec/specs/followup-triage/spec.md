@@ -192,12 +192,11 @@ Under `ticketProvider.kind: "linear"` or `"github"`, this SHALL be filing a new 
 that provider's create action (the Linear create tool named in `core/scripts/lib/linear-tools.cjs` (`CreateIssue`) on Linear, or `gh issue create` on GitHub),
 and a GitHub project SHALL name no Linear tool.
 
-On Claude Code the orchestrator text SHALL name that action and SHALL tell the orchestrator to read
+The orchestrator text SHALL name that action and SHALL tell the orchestrator to read
 the rendered ticket definition (`.concertino/ticket.md`) before filing and to follow
-its format and its follow-up rules with `$TICKET_ID` as the origin, instead of restating them. The
-renders for harnesses that get no ticket command keep the filing rules inline.
+its format and its follow-up rules with `$TICKET_ID` as the origin, instead of restating them.
 
-Under `ticketProvider.kind: "local"`, the filing rules, in the ticket definition or inline, SHALL be:
+Under `ticketProvider.kind: "local"`, the filing rules in the ticket definition SHALL be:
 1. Derive `<prefix>` from the origin ticket id by stripping its trailing `-<digits>` (e.g. `CON-91`
    → `CON`).
 2. Run `scripts/concertino/next-ticket-id.sh <tickets-dir> <prefix>` (this project's rendered copy

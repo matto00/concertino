@@ -59,7 +59,7 @@ test('sync --help prints sync\'s own usage, exits 0, performs no sync', () => {
     const { out: text, status } = run(['sync', '--help', '--out=' + out]);
     assert.equal(status, 0, text);
     assert.match(text, /concertino sync \[--config=PATH\]/);
-    assert.match(text, /Render the harness files/);
+    assert.match(text, /Render the Claude Code files/);
     assert.ok(!fs.existsSync(path.join(out, 'scripts', 'concertino', '.concertino.env')),
       '--help must not perform the sync side effect');
   } finally {

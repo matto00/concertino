@@ -97,13 +97,7 @@ A project's own `.concertino/roles/<role>.md` override replaces the role body, s
 
 ## Where it is enforced
 
-| Harness | Wiring | Enforced |
-| ------- | ------ | -------- |
-| Claude Code | A `PreToolUse` entry in `.claude/settings.json` for `Bash`, `Monitor`, `Read` and `Grep`, and the Linear filing tools when the follow-up policy is set. | Yes. |
-| Codex | A `PreToolUse` entry in `.codex/hooks.json` for `Bash`. | Yes, after you trust the hook with `/hooks` in Codex. Until then Codex skips it. `concertino doctor` reminds you. The in place rule is off. |
-| OpenCode | The plugin `.opencode/plugins/concertino-agent-guard.js`. | Tested against the documented plugin shapes only, not a live session. The minimum version for the V1 shape is 1.18.29. The in place rule is off. |
-
-The OpenCode plugin runs `node` from PATH. If `node` cannot run, or a call does not have the documented arguments, the plugin logs that the call was not checked and lets it go ahead.
+A `PreToolUse` entry in `.claude/settings.json` for `Bash`, `Monitor`, `Read` and `Grep`, and the Linear filing tools when the follow-up policy is set.
 
 Every Bash, Read and Grep call starts a Node process, about 40 ms.
 
@@ -119,7 +113,7 @@ Both default to `true`. `enabled: false` removes Concertino's entries on the nex
 
 ## Worktrees
 
-A lane worktree holds only tracked files, and `setup-worktree.sh` refuses a rendered path that is neither tracked nor ignored. Track `.claude/settings.json`. Track or ignore `.codex/hooks.json` and `.opencode/plugins/concertino-agent-guard.js`. See [Rendered output](config-reference.md#rendered-output-track-it-or-gitignore-it).
+A lane worktree holds only tracked files, and `setup-worktree.sh` refuses a rendered path that is neither tracked nor ignored. Track `.claude/settings.json`. See [Rendered output](config-reference.md#rendered-output-track-it-or-gitignore-it).
 
 ## Evidence redaction
 

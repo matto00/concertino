@@ -7,7 +7,7 @@ set -uo pipefail
 #
 # The telemetry seam for the Concertino dashboard. Called by the other
 # procedure scripts and by the agent roles at the moments they already write
-# workflow-state.md, so the dashboard works identically on every harness.
+# workflow-state.md.
 #
 # Usage:
 #   emit-event.sh <kind> k=v [k=v ...]
@@ -1530,8 +1530,7 @@ fi
 
 # --- blocking escalation ---------------------------------------------------
 # Poll for the answer file the dashboard writes. This is the whole control
-# plane: no keystroke injection, no detecting when a harness is at a prompt,
-# and identical on Codex or a local-model harness.
+# plane: no keystroke injection, no detecting when a harness is at a prompt.
 TIMEOUT_MIN="${CONCERTINO_ESCALATION_TIMEOUT_MIN:-60}"
 DEADLINE=$(( $(date +%s) + TIMEOUT_MIN * 60 ))
 # From here a kill takes a stored answer first (see close_unanswered).

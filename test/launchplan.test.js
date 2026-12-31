@@ -18,8 +18,6 @@ function plan(over) {
     tickets: [ticket('CON-338', 'spec-delta-validation'), ticket('CON-341', 'csv-connector-retry'), ticket('CON-349', 'pipeline-shape-presets')],
     mode: 'parallel',
     concurrency: 2,
-    harness: 'claude',
-    harnesses: ['claude'],
     baseBranch: 'main',
     commitSha: '3b2023c',
     worktreeBase: '.concertino/worktrees',
@@ -260,27 +258,16 @@ test('render(state, opts) derives activeCount from the live fleet, not a snapsho
   assert.match(out, /fleet would be 2 concurrent/);
 });
 
-// --- harness / base ------------------------------------------------------------
+// --- base ----------------------------------------------------------------------
 
-test('shows harness and base branch @ commit', () => {
+test('shows the base branch @ commit, and no harness or provider row', () => {
   const out = plain(renderLaunchPlan(plan({}), 0, OPTS));
-  assert.match(out, /harness\s+claude/);
   assert.match(out, /base\s+main @ 3b2023c/);
+  assert.doesNotMatch(out, /harness|provider/);
+  for (const key of ['h', 'H', 'p', 'P']) assert.equal(handleKey(key, { plan: plan({ perRowEditable: true }) }), null, key);
 });
 
-test('h is not advertised (or bound) with only one harness configured', () => {
-  const out = plain(renderLaunchPlan(plan({ harnesses: ['claude'] }), 0, OPTS));
-  assert.doesNotMatch(out, /h harness/);
-  assert.equal(handleKey('h', { plan: plan({ harnesses: ['claude'] }) }), null);
-});
-
-test('h cycles the harness when more than one is configured', () => {
-  const out = plain(renderLaunchPlan(plan({ harnesses: ['claude', 'codex'] }), 0, OPTS));
-  assert.match(out, /h harness/);
-  assert.deepEqual(handleKey('h', { plan: plan({ harnesses: ['claude', 'codex'] }) }), { type: 'cycle-harness' });
-});
-
-// --- CON-24: agent-merge toggle, shown pre-flight like ports/harness --------
+// --- CON-24: agent-merge toggle, shown pre-flight like ports ----------------
 
 test('withAgentMergeFlag inserts --agent-merge immediately after {{TICKET}}, inside the quotes', () => {
   assert.equal(
@@ -300,13 +287,6 @@ test('withAgentMergeFlag replaces a previously-set flag rather than appending a 
   const once = withAgentMergeFlag('claude "/concertino-deliver {{TICKET}}"', true);
   const twice = withAgentMergeFlag(once, false);
   assert.equal(twice, 'claude "/concertino-deliver {{TICKET}} --no-agent-merge"');
-});
-
-test('withAgentMergeFlag survives a harness change (re-applied, not dropped)', () => {
-  const withFlag = withAgentMergeFlag('claude "/concertino-deliver {{TICKET}}"', true);
-  const afterHarnessSwitch = withAgentMergeFlag('codex "/concertino-deliver {{TICKET}}"', true);
-  assert.equal(afterHarnessSwitch, 'codex "/concertino-deliver {{TICKET}} --agent-merge"');
-  assert.notEqual(withFlag, afterHarnessSwitch);
 });
 
 test('the plan shows the resolved agent-merge value pre-flight', () => {
@@ -383,8 +363,8 @@ test('a null resolvedModels renders "models unknown" rather than throwing', () =
   assert.match(out, /models unknown/);
 });
 
-test('s is always advertised and bound, unlike h/m', () => {
-  const out = plain(renderLaunchPlan(plan({ harnesses: ['claude'], agentMergeEditable: false }), 0, OPTS));
+test('s is always advertised and bound, unlike m', () => {
+  const out = plain(renderLaunchPlan(plan({ agentMergeEditable: false }), 0, OPTS));
   assert.match(out, /s speed/);
   assert.deepEqual(handleKey('s', { plan: plan({}) }), { type: 'cycle-speed' });
 });
@@ -478,21 +458,7 @@ test('parseLaunchCommand agrees with withAgentMergeFlag/withSpeedFlag round-trip
 // marker on exactly the rows whose label re-dispatches them away from the
 // CURRENT batch harness.
 
-test('a ticket whose harness label differs from the batch harness gets a ⇒ marker', () => {
-  const out = plain(renderLaunchPlan(plan({ ticketHarness: { 'CON-341': 'opencode' } }), 0, OPTS));
-  const row = out.split('\n').find((l) => l.includes('CON-341'));
-  assert.match(row, /⇒ opencode/);
-  const other = out.split('\n').find((l) => l.includes('CON-338'));
-  assert.doesNotMatch(other, /⇒/);
-});
-
-test('a ticket whose harness label matches the batch harness renders no marker', () => {
-  const out = plain(renderLaunchPlan(plan({ ticketHarness: { 'CON-341': 'claude' } }), 0, OPTS));
-  const row = out.split('\n').find((l) => l.includes('CON-341'));
-  assert.doesNotMatch(row, /⇒/);
-});
-
-test('a plan with no ticketHarness map renders exactly as before', () => {
+test('a plan with no row override renders no marker', () => {
   const out = plain(renderLaunchPlan(plan({}), 0, OPTS));
   assert.doesNotMatch(out, /⇒/);
 });
@@ -513,18 +479,12 @@ test('a plan without rowIndex renders no cursor (legacy fixtures unchanged)', ()
   assert.doesNotMatch(out, /▸/);
 });
 
-test('a row override note labels each dimension it overrides', () => {
-  const p = plan({
-    harnesses: ['claude', 'codex'],
-    rowIndex: 0,
-    rowOverrides: { 'CON-338': { harness: 'codex', speed: 'fast', provider: 'ollama' } },
-  });
+test('a row override note names its dimension', () => {
+  const p = plan({ rowIndex: 0, rowOverrides: { 'CON-338': { speed: 'fast' } } });
   const out = plain(renderLaunchPlan(p, 0, OPTS));
   const row = out.split('\n').find((l) => l.includes('│') && l.includes('CON-338'));
-  // Each part names its own dimension: a bare "default"/"fast" next to the
-  // batch's own `speed` line was unreadable, and 'ollama'/'default' are
-  // rendered as the operator-facing local/subscription words.
-  assert.match(row, /⇒ codex speed:fast via:local/);
+  // A bare "fast" next to the batch's own `speed` line would be unreadable.
+  assert.match(row, /⇒ speed:fast/);
 });
 
 test('a row speed override matching the batch speed shows no speed note', () => {
@@ -534,31 +494,16 @@ test('a row speed override matching the batch speed shows no speed note', () => 
   assert.doesNotMatch(row, /⇒/);
 });
 
-test('H/S/P emit their cycle actions only when per-row editing is enabled', () => {
-  const editable = plan({ perRowEditable: true, providerConfigured: true, harnesses: ['claude', 'codex'] });
-  assert.deepEqual(handleKey('H', { plan: editable }), { type: 'cycle-row-harness' });
-  assert.deepEqual(handleKey('S', { plan: editable }), { type: 'cycle-row-speed' });
-  assert.deepEqual(handleKey('P', { plan: editable }), { type: 'cycle-row-provider' });
-  const pinned = plan({ perRowEditable: false, providerConfigured: true, harnesses: ['claude', 'codex'] });
-  assert.equal(handleKey('H', { plan: pinned }), null);
-  assert.equal(handleKey('S', { plan: pinned }), null);
-  assert.equal(handleKey('P', { plan: pinned }), null);
+test('S emits its cycle action only when per-row editing is enabled', () => {
+  assert.deepEqual(handleKey('S', { plan: plan({ perRowEditable: true }) }), { type: 'cycle-row-speed' });
+  assert.equal(handleKey('S', { plan: plan({ perRowEditable: false }) }), null);
 });
 
-test('H needs a second harness; P needs a configured provider', () => {
-  const oneHarness = plan({ perRowEditable: true, providerConfigured: false });
-  assert.equal(handleKey('H', { plan: oneHarness }), null);
-  assert.equal(handleKey('P', { plan: oneHarness }), null);
-});
-
-test('per-row hints are advertised exactly when their keys are live', () => {
-  const p = plan({ perRowEditable: true, providerConfigured: true, harnesses: ['claude', 'codex'] });
-  const out = plain(renderLaunchPlan(p, 0, OPTS));
-  assert.match(out, /H row-harness/);
+test('the per-row hint is advertised exactly when its key is live', () => {
+  const out = plain(renderLaunchPlan(plan({ perRowEditable: true }), 0, OPTS));
   assert.match(out, /S row-speed/);
-  assert.match(out, /P row-provider/);
   const pinned = plain(renderLaunchPlan(plan({}), 0, OPTS));
-  assert.doesNotMatch(pinned, /row-harness|row-speed|row-provider/);
+  assert.doesNotMatch(pinned, /row-speed/);
   assert.match(pinned, /j\/k row/);
 });
 
@@ -603,27 +548,6 @@ test('rows stay column-aligned whether or not they carry an override marker', ()
   assert.equal(rows[0].indexOf(':5'), rows[1].indexOf(':5'));
 });
 
-test('the config table says WHY H and P are unavailable, rather than hiding them silently', () => {
-  const out = plain(renderLaunchPlan(
-    plan({ harnesses: ['claude'], perRowEditable: true, providerConfigured: false }), 0, { cols: 110 }));
-  assert.match(out, /only 1 harness — add `harnesses` to use H/);
-  assert.match(out, /set `providers\.ollama` in config to use p\/P/);
-});
-
-test('the config table advertises H and P once the project enables them', () => {
-  const out = plain(renderLaunchPlan(
-    plan({ harnesses: ['claude', 'codex'], perRowEditable: true, providerConfigured: true }), 0, { cols: 110 }));
-  assert.match(out, /harness\s+claude\s+h cycles\s+·\s+H per-row/);
-  assert.match(out, /provider\s+subscription\s+p cycles\s+·\s+P per-row/);
-});
-
-test('the provider row names the batch default in operator vocabulary', () => {
-  const local = plain(renderLaunchPlan(plan({ providerDefault: 'ollama', providerConfigured: true }), 0, { cols: 110 }));
-  assert.match(local, /provider\s+local/);
-  const sub = plain(renderLaunchPlan(plan({ providerDefault: 'default', providerConfigured: true }), 0, { cols: 110 }));
-  assert.match(sub, /provider\s+subscription/);
-});
-
 test('a long models line wraps instead of being clipped at narrow widths', () => {
   const models = { orchestrator: 'sonnet', executor: 'haiku', evaluator: 'haiku', skeptic: 'opus', auditor: 'sonnet' };
   const out = plain(renderLaunchPlan(plan({ resolvedModels: { models } }), 0, { cols: 78 }));
@@ -631,45 +555,6 @@ test('a long models line wraps instead of being clipped at narrow widths', () =>
   // fall off the edge.
   for (const [role, m] of Object.entries(models)) assert.match(out, new RegExp(role + '=' + m));
   assert.ok(out.split('\n').filter((l) => /=/.test(l) && !l.includes('│')).length >= 2, 'expected the models value to wrap onto a second row');
-});
-
-// --- batch-level provider (lowercase p), mirroring h/m/s --------------------
-
-test('lowercase p cycles the batch provider, gated like h is on a second harness', () => {
-  const on = plan({ perRowEditable: true, providerConfigured: true });
-  assert.deepEqual(handleKey('p', { plan: on }), { type: 'cycle-provider' });
-  // No provider configured -> nothing to cycle to, so p is unbound.
-  assert.equal(handleKey('p', { plan: plan({ perRowEditable: true, providerConfigured: false }) }), null);
-  // A pinned launchCommand disables the whole provider layer, as for H/S/P.
-  assert.equal(handleKey('p', { plan: plan({ perRowEditable: false, providerConfigured: true }) }), null);
-});
-
-test('the header shows the batch provider choice, not just the project default', () => {
-  const local = plain(renderLaunchPlan(
-    plan({ providerConfigured: true, perRowEditable: true, providerDefault: 'default', provider: 'ollama' }),
-    0, { cols: 110 }));
-  assert.match(local, /provider\s+local/);
-  assert.match(local, /p cycles/);
-});
-
-test('a row is not tagged for merely matching the batch provider', () => {
-  const p = plan({
-    tickets: [ticket('CON-1', 'first'), ticket('CON-2', 'second')],
-    providerConfigured: true, perRowEditable: true, provider: 'ollama',
-    rowOverrides: { 'CON-1': { provider: 'ollama' }, 'CON-2': { provider: 'default' } },
-  });
-  const rows = plain(renderLaunchPlan(p, 0, { cols: 120 })).split('\n')
-    .filter((l) => l.includes('│') && /CON-[12]\b/.test(l));
-  // CON-1 agrees with the batch -> no marker; CON-2 diverges -> marked.
-  assert.doesNotMatch(rows[0], /via:/);
-  assert.match(rows[1], /via:subscription/);
-});
-
-test('the footer advertises p only alongside the per-row keys it belongs with', () => {
-  const out = plain(renderLaunchPlan(
-    plan({ perRowEditable: true, providerConfigured: true, harnesses: ['claude', 'codex'] }), 0, { cols: 120 }));
-  assert.match(out, /p provider/);
-  assert.match(out, /P row-provider/);
 });
 
 // --- CON-111: the launch plan's preset row + w key --------------------------
@@ -682,7 +567,7 @@ test('with no presets saved, the preset row explains why and w is neither bound 
 });
 
 test('with presets saved but none applied yet, the preset row says so and w is bound/hinted', () => {
-  const presets = [{ id: 'p1', name: 'fast local', harness: null, speed: 'fast', provider: null, agentMerge: false }];
+  const presets = [{ id: 'p1', name: 'quick', speed: 'fast', agentMerge: false }];
   const out = plain(renderLaunchPlan(plan({ presets, presetIndex: null }), 0, { cols: 110 }));
   assert.match(out, /preset\s+none applied/);
   assert.match(out, /w preset/);
@@ -691,9 +576,9 @@ test('with presets saved but none applied yet, the preset row says so and w is b
 
 test('once applied, the preset row names the applied preset', () => {
   const presets = [
-    { id: 'p1', name: 'fast local', harness: null, speed: 'fast', provider: null, agentMerge: false },
-    { id: 'p2', name: 'slow sub', harness: null, speed: 'slow', provider: null, agentMerge: false },
+    { id: 'p1', name: 'quick', speed: 'fast', agentMerge: false },
+    { id: 'p2', name: 'careful', speed: 'slow', agentMerge: false },
   ];
   const out = plain(renderLaunchPlan(plan({ presets, presetIndex: 1 }), 0, { cols: 110 }));
-  assert.match(out, /preset\s+slow sub/);
+  assert.match(out, /preset\s+careful/);
 });

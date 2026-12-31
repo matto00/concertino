@@ -133,17 +133,16 @@ test('the key names no path or ticket, and follows the command, gate and platfor
   assert.strictEqual(records.computeKey(mkTmpDir('gate-nogit-'), gate, null).key, '', 'no repository, no key');
 });
 
-test('every role that decides on gates gets them, and the spot check, on all harnesses', () => {
+test('every role that decides on gates gets them, and the spot check', () => {
   const out = mkTmpDir('gate-roles-');
   const config = example();
-  config.harnesses = ['claude-code', 'codex', 'opencode'];
   fs.writeFileSync(path.join(out, 'concertino.config.json'), JSON.stringify(config));
   execFileSync(process.execPath, [path.join(ROOT, 'bin', 'concertino'), 'sync', '--out=' + out], { stdio: 'pipe' });
   const files = {
-    executor: ['.claude/agents/concertino-executor.md', '.codex/roles/concertino-executor.md', '.opencode/agents/concertino-executor.md'],
-    evaluator: ['.claude/agents/concertino-evaluator.md', '.codex/roles/concertino-evaluator.md', '.opencode/agents/concertino-evaluator.md'],
-    skeptic: ['.claude/agents/concertino-skeptic.md', '.codex/roles/concertino-skeptic.md', '.opencode/agents/concertino-skeptic.md'],
-    auditor: ['.claude/agents/concertino-auditor.md', '.codex/roles/concertino-auditor.md', '.opencode/agents/concertino-auditor.md'],
+    executor: ['.claude/agents/concertino-executor.md'],
+    evaluator: ['.claude/agents/concertino-evaluator.md'],
+    skeptic: ['.claude/agents/concertino-skeptic.md'],
+    auditor: ['.claude/agents/concertino-auditor.md'],
   };
   const wanted = {
     executor: [/Commit first, then run the gates/, /run-gate\.sh" "\$TICKET_ID" 'test'/, /answer\s+`REUSED`/],

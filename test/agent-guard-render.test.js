@@ -1,14 +1,13 @@
 'use strict';
-// CON-261: rendering the guard into each harness. Pure merge functions first,
+// CON-261: wiring the guard into Claude Code. Pure merge functions first,
 // then a real `sync`, `diff` and `doctor` into a throwaway --out directory.
 //
-// SAFETY: nothing here touches this repo's own .claude/, .codex/ or .opencode/.
+// SAFETY: nothing here touches this repo's own .claude/.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
 const { mkTmpDir } = require('./support/tmp');
 
 const REPO = path.resolve(__dirname, '..');
@@ -152,148 +151,6 @@ test('claude: a file that is not a JSON object, or has hooks of an unexpected ty
   }
 });
 
-// ---------- Codex hooks file ---------------------------------------------------
-test('codex: a fresh hooks file has our Bash handler with the git-root command', () => {
-  const r = guard.mergeCodexHooks(null, ON);
-  const s = JSON.parse(r.text);
-  const g = groups(s, 'PreToolUse');
-  assert.equal(g.length, 1);
-  assert.equal(g[0].matcher, 'Bash');
-  assert.equal(g[0].hooks[0].command, 'node "$(git rev-parse --show-toplevel)/scripts/concertino/agent-guard.cjs" --in-place-edits=allow');
-});
-test('codex: merge keeps foreign hooks, is idempotent, and removal deletes an emptied file', () => {
-  const foreign = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo x' }] }], Stop: [{ hooks: [{ type: 'command', command: 'echo s' }] }] } };
-  const a = guard.mergeCodexHooks(JSON.stringify(foreign, null, 2) + '\n', ON);
-  assert.equal(countOurs(JSON.parse(a.text)), 1);
-  assert.equal(guard.mergeCodexHooks(a.text, ON).changed, false);
-  assert.deepEqual(JSON.parse(guard.mergeCodexHooks(a.text, OFF).text), foreign);
-
-  const fresh = guard.mergeCodexHooks(null, ON).text;
-  const gone = guard.mergeCodexHooks(fresh, OFF);
-  assert.equal(gone.delete, true);
-  assert.equal(guard.mergeCodexHooks(null, OFF).delete, undefined);
-});
-test('codex: a malformed hooks file is an error', () => {
-  assert.ok(guard.mergeCodexHooks('{oops', ON).error);
-  assert.ok(guard.mergeCodexHooks('[]', ON).error);
-});
-
-// ---------- OpenCode plugin ----------------------------------------------------
-function pluginProject() {
-  const dir = mkTmpDir('con261-oc-');
-  fs.mkdirSync(path.join(dir, 'scripts', 'concertino', 'lib'), { recursive: true });
-  const src = path.join(REPO, 'core', 'scripts');
-  fs.copyFileSync(path.join(src, 'agent-guard.cjs'), path.join(dir, 'scripts', 'concertino', 'agent-guard.cjs'));
-  for (const f of fs.readdirSync(path.join(src, 'lib')).filter((n) => n.endsWith('.cjs'))) {
-    fs.copyFileSync(path.join(src, 'lib', f), path.join(dir, 'scripts', 'concertino', 'lib', f));
-  }
-  fs.mkdirSync(path.join(dir, 'backend'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'backend', '.env'), 'DATABASE_URL=invented\n');
-  return dir;
-}
-async function loadPlugin(dir) {
-  const text = guard.renderOpencodePlugin(ON);
-  assert.ok(guard.isOwnedPlugin(text));
-  const file = path.join(dir, 'plugin-under-test.mjs');
-  fs.writeFileSync(file, text);
-  return (await import(pathToFileURL(file).href)).default;
-}
-test('opencode: the plugin carries a generated-by header and one default export with both entry points', async () => {
-  const dir = pluginProject();
-  const mod = await loadPlugin(dir);
-  assert.equal(typeof mod.id, 'string');
-  assert.equal(typeof mod.server, 'function');
-  assert.equal(typeof mod.setup, 'function');
-  assert.equal(guard.isOwnedPlugin('// hand written'), false);
-});
-test('opencode V1: tool.execute.before throws the refusal for an env read and passes an ordinary call', async () => {
-  const dir = pluginProject();
-  const mod = await loadPlugin(dir);
-  const hooks = await mod.server({ directory: dir, worktree: dir });
-  const before = hooks['tool.execute.before'];
-  await assert.rejects(() => before({ tool: 'bash' }, { args: { command: 'cat backend/.env' } }), /env-file-read/);
-  await assert.rejects(() => before({ tool: 'read' }, { args: { filePath: path.join(dir, 'backend', '.env') } }), /env-file-read/);
-  await assert.rejects(() => before({ tool: 'grep' }, { args: { pattern: 'X', path: path.join(dir, 'backend', '.env') } }), /env-file-read/);
-  await assert.rejects(() => before({ tool: 'bash' }, { args: { command: 'printenv' } }), /env-dump/);
-  await before({ tool: 'bash' }, { args: { command: 'ls backend' } });
-  await before({ tool: 'read' }, { args: { filePath: path.join(dir, 'backend', '.env.example') } });
-  await before({ tool: 'edit' }, { args: { filePath: path.join(dir, 'backend', '.env') } });
-});
-test('opencode V1: the in-place rule is off, because OpenCode gives the hook no role', async () => {
-  const dir = pluginProject();
-  const hooks = await (await loadPlugin(dir)).server({ directory: dir });
-  await hooks['tool.execute.before']({ tool: 'bash' }, { args: { command: 'sed -i s/a/b/ f' } });
-});
-test('opencode V2: setup registers execute.before with the documented event shape (event.tool, event.input)', async () => {
-  const dir = pluginProject();
-  const mod = await loadPlugin(dir);
-  const seen = {};
-  // The documented V2 context: ctx.location.directory (not ctx.directory), and
-  // ctx.tool.hook returns a promise that setup awaits.
-  const ctx = { location: { directory: dir }, tool: { hook: async (name, fn) => { seen[name] = fn; } } };
-  await mod.setup(ctx);
-  assert.equal(typeof seen['execute.before'], 'function');
-  await assert.rejects(() => seen['execute.before']({ tool: 'bash', input: { command: 'cat backend/.env' } }), /env-file-read/);
-  await assert.rejects(() => seen['execute.before']({ tool: 'read', input: { filePath: path.join(dir, 'backend', '.env') } }), /env-file-read/);
-  await assert.rejects(() => seen['execute.before']({ tool: 'grep', input: { pattern: 'X', path: path.join(dir, 'backend', '.env') } }), /env-file-read/);
-  await seen['execute.before']({ tool: 'bash', input: { command: 'ls' } });
-  await seen['execute.before']({ tool: 'read', input: { filePath: path.join(dir, 'backend', '.env.example') } });
-});
-test('opencode V2: setup awaits ctx.tool.hook', async () => {
-  const dir = pluginProject();
-  const mod = await loadPlugin(dir);
-  let finished = false;
-  await mod.setup({ location: { directory: dir }, tool: { hook: () => new Promise((res) => setTimeout(() => { finished = true; res(); }, 30)) } });
-  assert.equal(finished, true);
-});
-test('opencode: a call whose arguments are not the documented shape is logged and goes ahead', async () => {
-  // The vendor docs do not promise that a bash call always carries a string command, so the plugin does not invent a refusal.
-  const dir = pluginProject();
-  const mod = await loadPlugin(dir);
-  const hooks = await mod.server({ directory: dir });
-  await hooks['tool.execute.before']({ tool: 'bash' }, { args: {} });
-  await hooks['tool.execute.before']({ tool: 'read' }, { args: { filePath: 42 } });
-});
-// The plugin runs inside OpenCode, where process.execPath is the compiled opencode
-// binary and not node. Each case runs in a child process so the override is real.
-function runPluginChild(dir, body, env) {
-  const file = path.join(dir, 'plugin-under-test.mjs');
-  fs.writeFileSync(file, guard.renderOpencodePlugin(ON));
-  const script = path.join(dir, 'child.mjs');
-  fs.writeFileSync(script, body.split('PLUGIN').join(JSON.stringify(pathToFileURL(file).href)));
-  return spawnSync(process.execPath, [script], { encoding: 'utf8', env });
-}
-test('opencode: the plugin spawns node, not process.execPath', () => {
-  const dir = pluginProject();
-  const r = runPluginChild(dir, [
-    'Object.defineProperty(process, "execPath", { value: "/nonexistent/opencode" });',
-    'const mod = (await import(PLUGIN)).default;',
-    `const hooks = await mod.server({ directory: ${JSON.stringify(dir)} });`,
-    'try { await hooks["tool.execute.before"]({ tool: "bash" }, { args: { command: "cat backend/.env" } }); console.log("ALLOWED"); }',
-    'catch (e) { console.log("REFUSED " + e.message.split("\\n")[1]); }',
-  ].join('\n'), process.env);
-  assert.match(r.stdout, /REFUSED Rule: env-file-read/, r.stderr);
-});
-test('opencode: node absent from PATH is logged and the call goes ahead', () => {
-  const dir = pluginProject();
-  const empty = path.join(dir, 'emptybin');
-  fs.mkdirSync(empty);
-  const r = runPluginChild(dir, [
-    'const mod = (await import(PLUGIN)).default;',
-    `const hooks = await mod.server({ directory: ${JSON.stringify(dir)} });`,
-    'try { await hooks["tool.execute.before"]({ tool: "bash" }, { args: { command: "cat backend/.env" } }); console.log("ALLOWED"); }',
-    'catch (e) { console.log("REFUSED"); }',
-  ].join('\n'), Object.assign({}, process.env, { PATH: empty }));
-  assert.match(r.stdout, /ALLOWED/);
-  assert.match(r.stderr, /did not run/);
-});
-test('opencode: a missing guard script is logged and the call goes ahead', async () => {
-  const dir = pluginProject();
-  fs.rmSync(path.join(dir, 'scripts', 'concertino', 'agent-guard.cjs'));
-  const hooks = await (await loadPlugin(dir)).server({ directory: dir });
-  await hooks['tool.execute.before']({ tool: 'bash' }, { args: { command: 'cat backend/.env' } });
-});
-
 // ---------- a real sync, diff and doctor --------------------------------------
 function run(args) {
   const r = spawnSync(process.execPath, [BIN].concat(args), { encoding: 'utf8' });
@@ -302,7 +159,6 @@ function run(args) {
 function project(mutate) {
   const dir = mkTmpDir('con261-sync-');
   const cfg = JSON.parse(fs.readFileSync(EXAMPLE, 'utf8'));
-  cfg.harnesses = ['claude-code', 'codex', 'opencode'];
   if (mutate) mutate(cfg);
   fs.writeFileSync(path.join(dir, 'concertino.config.json'), JSON.stringify(cfg, null, 2));
   return dir;
@@ -311,18 +167,16 @@ function sync(dir, extra) { return run(['sync', '--out=' + dir].concat(extra || 
 const rd = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
 const has = (dir, rel) => fs.existsSync(path.join(dir, rel));
 
-test('sync wires all three harnesses by default, and a second sync changes no bytes', () => {
+test('sync wires the guard by default, and a second sync changes no bytes', () => {
   const dir = project();
   const first = sync(dir);
   assert.equal(first.status, 0, first.err + first.out);
   assert.equal(countOurs(JSON.parse(rd(dir, '.claude/settings.json'))), 1);
-  assert.equal(countOurs(JSON.parse(rd(dir, '.codex/hooks.json'))), 1);
-  assert.ok(guard.isOwnedPlugin(rd(dir, '.opencode/plugins/concertino-agent-guard.js')));
   assert.ok(has(dir, 'scripts/concertino/agent-guard.cjs'));
   assert.ok(has(dir, 'scripts/concertino/lib/shell-words.cjs'));
   assert.ok(has(dir, 'scripts/concertino/env-keys.cjs'));
   assert.ok(has(dir, 'scripts/concertino/redact-secrets.cjs'));
-  const files = ['.claude/settings.json', '.codex/hooks.json', '.opencode/plugins/concertino-agent-guard.js'];
+  const files = ['.claude/settings.json'];
   const before = files.map((f) => rd(dir, f));
   const second = sync(dir);
   assert.equal(second.status, 0, second.err);
@@ -332,9 +186,7 @@ test('sync lists the guard files in the render manifest so worktrees receive the
   const dir = project();
   sync(dir);
   const m = JSON.parse(rd(dir, 'scripts/concertino/.instrumentation-manifest.json'));
-  for (const f of ['.claude/settings.json', '.codex/hooks.json', '.opencode/plugins/concertino-agent-guard.js']) {
-    assert.ok(m.rendered.includes(f), f);
-  }
+  assert.ok(m.rendered.includes('.claude/settings.json'));
   // An unchanged settings file is still listed on the second run.
   sync(dir);
   const m2 = JSON.parse(rd(dir, 'scripts/concertino/.instrumentation-manifest.json'));
@@ -362,11 +214,9 @@ test('diff reports the same result as sync: unchanged after a sync, changed when
   const s = JSON.parse(fs.readFileSync(p, 'utf8'));
   s.hooks.PreToolUse = [];
   fs.writeFileSync(p, JSON.stringify(s, null, 2) + '\n');
-  fs.rmSync(path.join(dir, '.codex/hooks.json'));
   const dirty = run(['diff', '--out=' + dir]);
   assert.doesNotMatch(dirty.out, /0 changed/);
   assert.match(dirty.out, /settings\.json/);
-  assert.match(dirty.out, /hooks\.json/);
 });
 test('turning the guard off removes only what sync added', () => {
   const dir = project((c) => { c.costTracking = { tokens: false }; });
@@ -380,15 +230,6 @@ test('turning the guard off removes only what sync added', () => {
   const r = sync(dir);
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(JSON.parse(rd(dir, '.claude/settings.json')), FOREIGN);
-  assert.equal(has(dir, '.codex/hooks.json'), false);
-  assert.equal(has(dir, '.opencode/plugins/concertino-agent-guard.js'), false);
-});
-test('a plugin file that is not ours is never deleted on disable', () => {
-  const dir = project((c) => { c.agentGuard = { enabled: false }; });
-  fs.mkdirSync(path.join(dir, '.opencode/plugins'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.opencode/plugins/concertino-agent-guard.js'), '// written by hand\n');
-  sync(dir);
-  assert.equal(rd(dir, '.opencode/plugins/concertino-agent-guard.js'), '// written by hand\n');
 });
 test('a settings file that is not valid JSON is left untouched, with a warning and a non-zero exit', () => {
   const dir = project();
@@ -402,7 +243,6 @@ test('a settings file that is not valid JSON is left untouched, with a warning a
   assert.equal(rd(dir, '.claude/settings.json'), bad);
   // The rest of the render is complete.
   assert.ok(has(dir, '.claude/agents/concertino-executor.md'));
-  assert.ok(has(dir, '.codex/hooks.json'));
   assert.ok(has(dir, 'scripts/concertino/agent-guard.cjs'));
 });
 test('a malformed settings file is also left alone by the agentMerge and costTracking mergers', () => {
@@ -422,26 +262,21 @@ test('diff on a malformed settings file reports it and prints no replacement', (
   assert.match(r.out + r.err, /not valid JSON|malformed|unexpected/i);
   assert.doesNotMatch(r.out, /PreToolUse/);
 });
-test('doctor warns when the hook is wired and the script is missing, and says Codex needs trust', () => {
+test('doctor warns when the hook is wired and the script is missing', () => {
   const dir = project();
   sync(dir);
   const ok = run(['doctor', '--out=' + dir]);
   assert.match(ok.out, /Agent guard/);
-  assert.match(ok.out, /\/hooks/);
   fs.rmSync(path.join(dir, 'scripts/concertino/agent-guard.cjs'));
   const bad = run(['doctor', '--out=' + dir]);
   assert.match(bad.out, /Agent guard/);
   assert.match(bad.out, /agent-guard\.cjs.*(missing|not found)|(missing|not found).*agent-guard\.cjs/i);
 });
-test('the secrets rule is in every rendered role of every harness, and in the fleet-driver skill', () => {
+test('the secrets rule is in every rendered role, and in the fleet-driver skill', () => {
   const dir = project();
   sync(dir);
   const roles = ['orchestrator', 'executor', 'evaluator', 'skeptic', 'auditor'];
-  const files = [];
-  for (const r of roles) {
-    files.push('.claude/agents/concertino-' + r + '.md', '.codex/roles/concertino-' + r + '.md', '.opencode/agents/concertino-' + r + '.md');
-  }
-  for (const r of ['executor', 'evaluator', 'auditor']) files.push('.codex/agents/concertino-' + r + '.toml');
+  const files = roles.map((r) => '.claude/agents/concertino-' + r + '.md');
   for (const f of files) {
     const t = rd(dir, f);
     assert.match(t, /Never read, search or print a secrets file/, f);
@@ -472,32 +307,14 @@ test('agentMerge off: a wrongly typed permissions value is not our business', ()
   assert.equal(r.status, 0, r.out + r.err);
   assert.deepEqual(JSON.parse(rd(dir, '.claude/settings.json')).permissions, ['Bash(x)']);
 });
-test('a hand-written plugin file with no header of ours is not overwritten on enable: left, warned, non-zero exit', () => {
-  const dir = project();
-  fs.mkdirSync(path.join(dir, '.opencode/plugins'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.opencode/plugins/concertino-agent-guard.js'), '// written by hand\n');
-  const r = sync(dir);
-  assert.notEqual(r.status, 0);
-  assert.match(r.out + r.err, /concertino-agent-guard\.js/);
-  assert.equal(rd(dir, '.opencode/plugins/concertino-agent-guard.js'), '// written by hand\n');
-  const d = run(['diff', '--out=' + dir]);
-  assert.match(d.out + d.err, /concertino-agent-guard\.js/);
-});
-
 // ---- final gate round 1, note 1: a disabled guard writes nothing it did not write ----
-test('final gate: disabling the guard leaves an empty hooks object alone, in both formats', () => {
+test('final gate: disabling the guard leaves an empty hooks object alone', () => {
   const claude = JSON.stringify({ hooks: {} }, null, 2) + '\n';
   const r = guard.mergeClaudeSettings(claude, OFF);
   assert.equal(r.changed, false);
   assert.equal(r.text, claude);
-  const codex = guard.mergeCodexHooks(claude, OFF);
-  assert.equal(codex.changed, false);
-  assert.notEqual(codex.delete, true);
 });
 test('final gate: disabling the guard still removes an empty hooks object after removing a handler of ours', () => {
-  const on = guard.mergeCodexHooks(null, ON);
-  const off = guard.mergeCodexHooks(on.text, OFF);
-  assert.equal(off.delete, true);
   const c = guard.mergeClaudeSettings(guard.mergeClaudeSettings(null, ON).text, OFF);
   assert.deepEqual(JSON.parse(c.text), {});
 });
@@ -527,17 +344,13 @@ test('policy on with Linear: the matcher also matches the filing calls, the guar
   assert.equal(sync(dir).status, 0);
   assert.equal(rd(dir, '.claude/settings.json'), before);
 });
-test('policy on with GitHub: the matcher is unchanged, and Codex and OpenCode are unchanged', () => {
+test('policy on with GitHub: the matcher is unchanged', () => {
   for (const kind of ['github']) {
     const off = project((c) => { c.ticketProvider = { kind, idExample: 'CON-1' }; });
     const on = project(withPolicy(kind));
     sync(off); sync(on);
     assert.equal(matcherOf(on), 'Bash|Monitor|Read|Grep', kind);
   }
-  const off = project(); const on = project(withPolicy('linear'));
-  sync(off); sync(on);
-  assert.equal(rd(on, '.codex/hooks.json'), rd(off, '.codex/hooks.json'));
-  assert.equal(rd(on, '.opencode/plugins/concertino-agent-guard.js'), rd(off, '.opencode/plugins/concertino-agent-guard.js'));
 });
 test('the policy removed from the config: the next sync puts the matcher back', () => {
   const dir = project(withPolicy('linear'));

@@ -42,18 +42,12 @@ instruct the sub-agent to poll, sleep, or otherwise block waiting for an answer 
 On Claude Code, immediately before returning an `ESCALATION` result, the raising sub-agent SHALL
 call `SendMessage` to the orchestrator (addressed via an `ORCHESTRATOR_AGENT_REF` input the
 orchestrator supplies at spawn time), carrying the same question/options/context as its return
-value, as a durable, independently-timestamped record of the raise. This step SHALL be
-harness-guarded — omitted entirely for Codex/OpenCode, where no equivalent tool exists.
+value, as a durable, independently-timestamped record of the raise.
 
 #### Scenario: A Claude Code raise includes a SendMessage self-notify step
-- **WHEN** the `ESCALATION` raise procedure is rendered for the `claude-code` harness
+- **WHEN** the `ESCALATION` raise procedure is rendered
 - **THEN** the rendered role file's raise procedure references sending a message to the
-  orchestrator (via the harness-specific block) before returning the `ESCALATION` result
-
-#### Scenario: A Codex/OpenCode raise has no SendMessage step
-- **WHEN** the `ESCALATION` raise procedure is rendered for `codex` or `opencode`
-- **THEN** the rendered role file's raise procedure contains no reference to `SendMessage` or any
-  equivalent tool call
+  orchestrator before returning the `ESCALATION` result
 
 ### Requirement: SendMessage self-notify does not block the sub-agent's own return
 The `SendMessage` self-notify step SHALL be fire-and-forget from the raising sub-agent's
@@ -69,8 +63,7 @@ constraint CON-15 places on the orchestrator from the other direction.
 
 ### Requirement: `SendMessage` is granted to executor/evaluator/skeptic/auditor on Claude Code only
 `adapters/claude-code/agents.json` SHALL include `SendMessage` in `baseTools` for `executor`,
-`evaluator`, `skeptic`, and `auditor`. No equivalent grant SHALL be made for Codex or OpenCode
-adapters (out of scope — CON-135).
+`evaluator`, `skeptic`, and `auditor`.
 
 #### Scenario: Rendered Claude Code agent files carry the new tool
 - **WHEN** `concertino sync` renders `.claude/agents/concertino-executor.md`,
@@ -94,27 +87,6 @@ itself.
 #### Scenario: The orchestrator never substitutes its own judgment
 - **WHEN** the orchestrator receives an `ESCALATION`/`ESCALATION-RAISE` verdict from a sub-agent
 - **THEN** its documented handling is to relay the question to the human, not to answer it itself
-
-### Requirement: The orchestrator's new sub-agent-escalation prose stays harness-guarded in `orchestrator.md`
-New `core/roles/orchestrator.md` text for this capability naming `SendMessage` SHALL be harness-guarded.
-This covers the resume-warm mechanism and the `ORCHESTRATOR_AGENT_REF` spawn-input note, routed through
-a harness-guarded `{{block:...}}` mechanism (the existing `{{block:harnessResume}}` claude-code
-branch, or an equivalent sibling block), identically to the constraint already placed on
-`executor.md`/`evaluator.md`/`skeptic.md`/`auditor.md`. It SHALL NOT be written as bare shared
-prose that would render unchanged into the `codex`/`opencode` outputs.
-
-#### Scenario: New orchestrator.md SendMessage-naming text is harness-guarded
-- **WHEN** the new resume-warm and `ORCHESTRATOR_AGENT_REF` text added to
-  `core/roles/orchestrator.md` for this capability is located
-- **THEN** it is inside a `{{block:...}}` placeholder resolved differently per harness in
-  `lib/cli/render.js`, not bare text in the shared body
-
-#### Scenario: codex/opencode renders of orchestrator.md gain zero new SendMessage occurrences
-- **WHEN** `core/roles/orchestrator.md` is rendered for `codex` and for `opencode`, before and
-  after this change
-- **THEN** the count of `SendMessage` occurrences in each rendered file is unchanged (it may be
-  nonzero already, from pre-existing `{{block:harnessResume}}` text — the criterion is a delta of
-  zero, not an absolute count of zero)
 
 ### Requirement: Sub-agents never call `emit-event.sh` or reason about TUI/topology state
 The `ESCALATION` raise procedure in `executor.md`/`evaluator.md`/`skeptic.md`/`auditor.md` SHALL

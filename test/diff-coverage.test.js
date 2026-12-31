@@ -158,53 +158,6 @@ test('settings.json is NOT diffed at all when agentMerge, costTracking and the a
   }
 });
 
-test('a local edit to a codex role file is reported as changed', () => {
-  const target = newSyncedTarget({ harnesses: ['claude-code', 'codex'] });
-  try {
-    const p = path.join(target, '.codex', 'roles', 'concertino-executor.md');
-    fs.appendFileSync(p, '\n# LOCAL-EDIT-MARKER\n');
-    const r = run(['diff', '--out=' + target]);
-    assert.equal(r.status, 0, r.err);
-    assert.match(r.out, /concertino-executor\.md/);
-    assert.doesNotMatch(r.out, /0 changed/);
-  } finally {
-    fs.rmSync(target, { recursive: true, force: true });
-  }
-});
-
-test('a drifted CONCERTINO-managed region in AGENTS.md is reported as changed, hand-authored content untouched', () => {
-  const target = newSyncedTarget({ harnesses: ['claude-code', 'codex'] });
-  try {
-    const p = path.join(target, 'AGENTS.md');
-    const original = fs.readFileSync(p, 'utf8');
-    fs.writeFileSync(p, '# My hand-authored project notes\n\nDo not clobber this.\n\n' + original);
-    const clean = run(['diff', '--out=' + target]);
-    assert.equal(clean.status, 0, clean.err);
-    assert.match(clean.out, /unchanged {2}.*AGENTS\.md/);
-
-    const withMarkerDrift = fs.readFileSync(p, 'utf8').replace('CONCERTINO:END', 'STALE-DRIFT\nCONCERTINO:END');
-    fs.writeFileSync(p, withMarkerDrift);
-    const dirty = run(['diff', '--out=' + target]);
-    assert.equal(dirty.status, 0, dirty.err);
-    assert.match(dirty.out, /^(?!.*unchanged).*AGENTS\.md/m);
-  } finally {
-    fs.rmSync(target, { recursive: true, force: true });
-  }
-});
-
-test('a local edit to .codex/prompts/concertino-deliver.md is reported as changed', () => {
-  const target = newSyncedTarget({ harnesses: ['claude-code', 'codex'] });
-  try {
-    const p = path.join(target, '.codex', 'prompts', 'concertino-deliver.md');
-    fs.appendFileSync(p, '\n# LOCAL-EDIT-MARKER\n');
-    const r = run(['diff', '--out=' + target]);
-    assert.equal(r.status, 0, r.err);
-    assert.match(r.out, /concertino-deliver\.md/);
-  } finally {
-    fs.rmSync(target, { recursive: true, force: true });
-  }
-});
-
 test('sync --dry-run writes nothing to the target directory', () => {
   const dir = mkTmpDir('concertino-diffcov-dryrun-');
   fs.copyFileSync(EXAMPLE_CONFIG, path.join(dir, 'concertino.config.json'));

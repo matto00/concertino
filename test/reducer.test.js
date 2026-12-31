@@ -13,12 +13,15 @@ test('folds run.start into identity fields', () => {
   const [run] = reduce(log('HEL-1', [
     { t: 100, kind: 'run.start', ticket: 'HEL-1', project: 'helio', role: 'script',
       branch: 'feature/panel-resize-handles/HEL-1', worktree: '/w/HEL-1',
-      dev_port: 5334, backend_port: 8334, harness: 'claude', model: 'opus-5' },
+      // an old log: `harness` and `provider` are still in it, and ignored
+      dev_port: 5334, backend_port: 8334, harness: 'codex', provider: 'ollama', model: 'opus-5' },
   ]), [], NOW);
 
   assert.equal(run.branch, 'feature/panel-resize-handles/HEL-1');
   assert.equal(run.devPort, 5334);
-  assert.equal(run.harness, 'claude');
+  assert.equal(run.model, 'opus-5');
+  assert.equal('harness' in run, false);
+  assert.equal('provider' in run, false);
   assert.equal(run.startedAt, 100);
 });
 

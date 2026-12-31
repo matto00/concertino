@@ -85,9 +85,7 @@ SKEPTIC_DESIGN_ROUNDS: <n>
 SKEPTIC_FINAL_ROUNDS: <n>
 DEBUG_ATTEMPTS: <n>
 # Per-role resolved model (Claude Code only — see core/roles/orchestrator.md's
-# per-spawn model override instruction). Codex's model is fixed at the last
-# `concertino sync`, not re-resolved per invocation — this field is still
-# written on Codex for audit/reference, just not read for a per-spawn override.
+# per-spawn model override instruction).
 MODELS: {"orchestrator":"<model>","executor":"<model>","evaluator":"<model>","skeptic":"<model>","auditor":"<model>"}
 # slow-only flags — false at every other speed; see core/roles/evaluator.md /
 # core/roles/orchestrator.md for how each is used.

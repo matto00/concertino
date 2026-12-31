@@ -1,7 +1,7 @@
 {
   "name": "concertino",
   "version": "0.1.5",
-  "description": "A harness-agnostic, evidence-gated agent orchestra for autonomous ticket delivery (orchestrator + executor + evaluator + cold skeptic). Renders into Claude Code, OpenAI Codex, and OpenCode from one neutral core, with optional local-model (Ollama) routing per role.",
+  "description": "An evidence-gated agent orchestra for autonomous ticket delivery in Claude Code (orchestrator + executor + evaluator + cold skeptic), rendered from one core and a per-project config.",
   "bin": {
     "concertino": "bin/concertino"
   },
@@ -28,9 +28,6 @@
   },
   "keywords": [
     "claude-code",
-    "codex",
-    "opencode",
-    "ollama",
     "agents",
     "subagents",
     "agent-orchestration",

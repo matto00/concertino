@@ -161,10 +161,8 @@ wait: stop, and either read the return value you already have, or, if you
 genuinely are not holding one (e.g. you are re-entering this role after a
 compaction or a gap), inspect the worktree directly — the sub-agent's report
 file, new commits on the branch, `workflow-state.md` — and report what you
-find. (This describes the ordinary spawn/resume call every harness uses for
-these four roles; it is not a claim that no dispatched worker anywhere can
-ever call back on its own — see the harness-specific notes below for any
-such exception, e.g. Codex's optional worker-dispatch path.) On this
+find. (This describes the ordinary spawn/resume call used for
+these four roles.) On this
 ordinary path, never end a turn on the belief that a sub-agent will contact
 you later by some means other than that call returning; it cannot.
 
@@ -226,7 +224,7 @@ scripts/concertino/emit-event.sh run.topology ticket=$TICKET_ID role=orchestrato
 ```
 
 `spawned`: you are a Claude Code subagent. `root`: you have no parent
-orchestrator (`--inline`, or Codex/OpenCode's sequential flow). Every entry
+orchestrator (`--inline`). Every entry
 means each of these, before that entry raises anything or resumes a sub-agent:
 
 - after Setup step 5 (a premise escalation in step 2 comes earlier; a driver
@@ -374,26 +372,12 @@ Never let telemetry block delivery: if a call fails, continue.
    status to *In Progress*.{{block:followUpDispatch}}
    {{block:ticketProvider}}
 
-   **Check for a per-ticket harness override (CON-62).** Immediately after the
-   fetch, inspect the ticket's `labels` ({{block:ticketLabels}} — no additional call) for labels matching `^harness:(.+)$`.
-   - **No match** → proceed unchanged; no override for this run.
-   - **Exactly one match, value in the implemented set** (see
-     `CONCERTINO_IMPLEMENTED_HARNESSES` in `.concertino.env` for the current
-     set — today `claude-code`, `codex`, `opencode`) → record the value as
-     `HARNESS_OVERRIDE` for step 4 below.
-   - **Exactly one match, value NOT implemented (e.g. `local-llm`), OR more
-     than one matching label (ambiguous)** → **hard stop here.** Do not derive
-     a branch name (step 3) or call `setup-worktree.sh` (step 4) — no
-     worktree is created. Surface the ticket id and the unsupported/ambiguous
-     value(s) to the human exactly like the `FAIL` → `BLOCKER` treatment in
-     step 4 below.
-
    **Check for a design-ticket type (CON-100).** Also immediately after the
-   fetch, alongside the check above: a label matching exactly `type:design`
+   fetch: a label matching exactly `type:design`
    marks the ticket as one. Absent that label, a title starting with the
    literal prefix `[DESIGN] ` also marks it as one. Absent both, the ticket
    is an ordinary (`feature`/`task`/`bug`) ticket. The label wins when both
-   are present. Unlike the harness-label check above, there is no
+   are present. There is no
    "unsupported value"/ambiguity case to hard-stop on — "design" is a single
    boolean-ish signal (a ticket either is or isn't one), two agreeing signals
    is not a conflict, and there is no open value set to validate against.
@@ -495,26 +479,23 @@ Never let telemetry block delivery: if a call fails, continue.
 {{block:branchNaming}}
 4. **Create the worktree** by calling the canonical script (do not hand-roll
    `git worktree` / env-copy / port math — the script is the source of truth),
-   passing `SPEED` (or `default` if unset) as the third argument and any
-   `HARNESS_OVERRIDE` recorded in step 1 as the optional fourth — this is
+   passing `SPEED` (or `default` if unset) as the third argument — this is
    also where the run's speed gets resolved, once, authoritatively:
 
    ```bash
-   scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch>" "${SPEED:-default}" "${HARNESS_OVERRIDE:-}"
+   scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch>" "${SPEED:-default}"
    ```
 
    Parse its `READY` lines for `worktree=`, `dev_port=`, `backend_port=` and store
    them as `WORKTREE_PATH`, `DEV_PORT`, `BACKEND_PORT`. **These are now the
    authoritative ports** — do not recompute them later. Also parse `speed=`,
    `budgets=` (a JSON object), `models=` (a JSON object, per role),
-   `second_final_gate_skeptic=`, `evaluator_clean_worktree=`, `harness=`, and
-   `harness_source=` — these are the run's one authoritative speed/harness
+   `second_final_gate_skeptic=` and `evaluator_clean_worktree=`
+   — these are the run's one authoritative speed
    resolution (`setup-worktree.sh` already called `resolve-speed.sh`
    internally; **do not call it again yourself**).
    If the script prints `FAIL` instead (including a failed speed resolution —
-   an unrecognized speed name, or a harness with no model-tier data — or an
-   unsupported `HARNESS_OVERRIDE`, re-validated here independently of step 1's
-   own check as defense in depth), treat it as a `BLOCKER`: surface to the
+   an unrecognized speed name, or missing model-tier data), treat it as a `BLOCKER`: surface to the
    human rather than guessing a resolution.
 5. **Gate before advancing:** `scripts/concertino/assert-phase.sh setup "$WORKTREE_PATH" "$TICKET_ID"`.
    If it prints `FAIL`, do not proceed — re-run setup or escalate. Then record
@@ -614,8 +595,8 @@ never a second, parallel implementation of it.
 1. **Audit.** Read `.concertino/runs/$TICKET_ID/events.jsonl` **in full,
    before taking any write action** — no worktree, branch, or file is
    created or modified until this read completes. Extract at minimum:
-   - the most recent `run.start` event — its `branch`/`worktree`/`speed`/
-     `harness` fields, needed for step 2 below;
+   - the most recent `run.start` event — its `branch`/`worktree`/`speed`
+     fields, needed for step 2 below;
    - the full `phase.enter`/`gate.result`/`verdict`/`escalation.*` timeline —
      the same data the dashboard's own drill-down TIMELINE/GATES panels
      already render from this exact log, reused here rather than re-derived
@@ -641,7 +622,7 @@ never a second, parallel implementation of it.
    lifecycle):
 
    ```bash
-   scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch from run.start>" "<speed from run.start>" "<harness from run.start>"
+   scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch from run.start>" "<speed from run.start>"
    ```
 
    This call writes a new `run.start`, and every verdict recorded before it
@@ -785,8 +766,7 @@ from memory:
    resumed) with `GATE=design`, `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`. On
    Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
    `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
-   "Per-spawn model overrides" below for the full contract this relies on; on
-   Codex or OpenCode there is no equivalent per-spawn call (see that same section).
+   "Per-spawn model overrides" below for the full contract this relies on.
    **Wait for its verdict inside this turn before proceeding**; if the harness
    can't wait inline, poll for the skeptic's report file, or escalate.
    - **CONFIRM** → apply any "Fix before merge" list (below), then proceed.
@@ -951,8 +931,7 @@ escalate.
 
 Both spawns above are on Claude Code: pass each role's resolved model
 (`workflow-state.md`'s `MODELS.executor` / `MODELS.evaluator`) as the `Agent`
-call's own `model` parameter — see "Per-spawn model overrides" below. Codex
-and OpenCode have no equivalent per-spawn call.
+call's own `model` parameter — see "Per-spawn model overrides" below.
 
 Record agent IDs in `workflow-state.md` for resume.
 
@@ -1169,16 +1148,6 @@ model only, no per-spawn override) — this is a degraded-but-safe outcome, not
 a `BLOCKER`. Budgets and the final-gate/second-skeptic behavior are
 unaffected either way; only the model-tuning half of a speed fails to take
 effect on that harness.
-
-**Codex**: orchestration is sequential in a single thread (no subagent spawn
-with a call-time model override — see "Harness resume model" above).
-`models.codex.<role>` / `modelTiers.codex.<tier>` only affect what
-`concertino sync` bakes into `.codex/agents/concertino-<role>.toml`, which
-reflects the **default speed only** — a `fast`/`slow` run under Codex still
-gets its budgets/round-counts tuned at runtime (read from `workflow-state.md`
-exactly like Claude Code), just not a different model per role. This is a
-stated, documented limit of this feature on Codex, not a silent gap — see
-`adapters/codex/prompt.md`.
 
 ---
 
@@ -2042,11 +2011,9 @@ call block it.
 below (CON-76).** Post the question — and, for the multi-part form, every
 sub-question — plus its options and any gathered context into your own
 transcript first, whichever branch you take next. This alone closes the gap
-whenever you already own the human-visible chat channel (an `--inline` run,
-the top-level `/concertino-deliver` session itself, or Codex/OpenCode's
-default sequential single-thread flow, which has no subagent hop to bubble
-across in the first place — see `inline-orchestrator-mode` and
-`docs/harness-capabilities.md`). It costs nothing when you don't own that
+whenever you already own the human-visible chat channel (an `--inline` run or
+the top-level `/concertino-deliver` session itself — see
+`inline-orchestrator-mode`). It costs nothing when you don't own that
 channel either; the topology branch below is what additionally reaches the
 human in that case.
 
@@ -2079,7 +2046,7 @@ below; do not let `TUI_ATTACHED=0` short-circuit past the topology check
 itself, or a non-root run silently loses its only path to the human (CON-76).
 
 - **You are the root** — this session has no parent orchestrator that spawned
-  it (`--inline`, or Codex/OpenCode's default sequential single-thread flow,
+  it (`--inline`,
   where the one thread reading this file *is* the root by construction).
   Only include `context=` when `CONTEXT` is non-empty — an event with
   `context=""` is not the same as one with no `context` field at all, and the
@@ -2210,9 +2177,7 @@ long before `--await` ever times out on its own.** Claude Code's Bash tool
 defaults to a 120000 ms (two minute) timeout — nowhere near `--await`'s own
 wait — and only honors a longer one if you ask for it. So the Bash tool call
 that runs the **root** branch's `--await` above must pass `timeout: 600000`
-(600000 ms — ten minutes, its maximum) explicitly. On another harness, find
-and set the equivalent per-call timeout parameter to its longest allowed
-value. With that in place, `--await`'s own timeout
+(600000 ms — ten minutes, its maximum) explicitly. With that in place, `--await`'s own timeout
 (`CONCERTINO_ESCALATION_TIMEOUT_MIN`, a few minutes by default — see
 `dashboard.escalationTimeoutMinutes`) is deliberately shorter than the call
 timeout, so the wait itself is what ends this call, not an external cutoff
@@ -2421,7 +2386,7 @@ whatever the topology and `TUI_ATTACHED`:
 Note each exit 12 and its gate in `workflow-state.md`, so that a resumed session
 counts them.
 
-**Where no form can be used** (Codex or OpenCode, the hook missing or disabled,
+**Where no form can be used** (the hook missing or disabled,
 no `AskUserQuestion`, a changed transcript format, or any other cause of a second
 exit 12): the question keeps its options, but say outright that no answer can
 pass the gate here, and do not ask for one again. The ways out are: extend the
@@ -2567,7 +2532,7 @@ model a role runs on move.
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
 | Executor debug (per symptom) | `DEBUG_ATTEMPTS` ({{var:budgets.debugAttempts}})             | executor escalates the symptom         |
 | Server start                 | 1 attempt (health-wait timeout)        | `BLOCKER` → human                      |
-| Speed resolution (`resolve-speed.sh`, via `setup-worktree.sh`) | 1 attempt | `BLOCKER` → human (unrecognized speed, or a harness with no model-tier data) |
+| Speed resolution (`resolve-speed.sh`, via `setup-worktree.sh`) | 1 attempt | `BLOCKER` → human (unrecognized speed, or missing model-tier data) |
 | Agent-merge permission grant (pre-check, claude-code only) | 1 attempt per ask (`retry` re-runs the check, does not consume a budget) | `FAIL` → escalate `options=retry,fallback`; `fallback` lands on the `AGENT_MERGE = false` flow |
 | Agent-merge (auditor)        | 1 attempt, no retry                    | `ESCALATE`/`BLOCKER` → human decides next step |
 | Agent-merge base updates (`BASE_UPDATES`) | 3 updates per run (`update-again` resets to 0) | `BASE-MOVED` a fourth time → escalate `options=update-again,human-merge,halt` |

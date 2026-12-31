@@ -37,6 +37,6 @@ Each wait call SHALL end within its stated bound, reporting pending when the com
 
 The orchestrator's Delivery instructions SHALL run each commit through the wait, SHALL state that ending a turn while a commit or CI poll is outstanding is a stall, and SHALL forbid re-running a commit as a recovery, stating that this overrides the generic long-command rule's permission to re-run a command that ended without a result.
 
-#### Scenario: Rendered for any harness
+#### Scenario: Rendered by sync
 - **WHEN** a consumer is synced
 - **THEN** the rendered orchestrator doc carries the Delivery commit wait and the no-stall and no-re-run rules

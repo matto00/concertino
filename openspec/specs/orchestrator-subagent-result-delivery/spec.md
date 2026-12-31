@@ -43,14 +43,4 @@ rather than ending its turn believing a message will arrive later.
   the orchestrator is not holding a result, in addition to the
   harness-cannot-wait-inline case
 
-### Requirement: No new SendMessage-shaped instructions leak into Codex/OpenCode
-Rendering any of `core/roles/{orchestrator,executor,evaluator,skeptic,auditor}.md` for `codex` or `opencode` SHALL NOT introduce new text naming `SendMessage`, and SHALL NOT increase confusion by
-contradicting each harness's own `harnessResume` block in the same rendered file. This
-requirement now also covers the four sub-agent role files (previously only the orchestrator file
-was in scope), since `subagent-escalation-raise` adds new shared-prose sections to all of them.
-
-#### Scenario: Codex/OpenCode renders show no new SendMessage occurrences
-- **WHEN** `core/roles/{orchestrator,executor,evaluator,skeptic,auditor}.md` are rendered for
-  `codex` and for `opencode`, before and after this change
-- **THEN** the count of `SendMessage` occurrences in each rendered file is unchanged
 

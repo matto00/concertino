@@ -199,12 +199,10 @@ test('commit: the covering verdict is taken as the gate script takes it, without
   assert.strictEqual(passSha([first, second, Object.assign({}, first, { t: 3000 })], 'evaluator'), second.head_sha);
 });
 
-test('run.start: a hostile speed or harness is a problem', () => {
+test('run.start: a hostile speed is a problem', () => {
   const p = project();
-  for (const field of ['speed', 'harness']) {
-    log(p.root, [Object.assign(start(p.worktree), { [field]: '$(id)' })]);
-    assert.match(gather(p.root, 'CON-1').problem, new RegExp('unsafe value in ' + field));
-  }
+  log(p.root, [Object.assign(start(p.worktree), { speed: '$(id)' })]);
+  assert.match(gather(p.root, 'CON-1').problem, /unsafe value in speed/);
 });
 
 // `String()` throws on an object that carries its own `toString`, which a log

@@ -5,8 +5,7 @@
 concertino.config.json
 # Config-derived renders (the .sh files beside them come from core/ and stay
 # tracked; these are generated from concertino.config.json, so they carry
-# whatever this checkout happens to be configured for — local model ids and
-# endpoints included).
+# whatever this checkout happens to be configured for).
 scripts/concertino/.concertino.env
 scripts/concertino/speeds.json
 # CON-234: the gate list run-gate.sh reads.
@@ -17,11 +16,12 @@ scripts/concertino/follow-up-policy.json
 # setup-worktree.sh reads it from the main checkout, never a worktree.
 scripts/concertino/.instrumentation-manifest.json
 
-# Rendered harness output when this repo is used as a consuming project.
-# Scoped to the concertino-* files each adapter writes, so the openspec
-# skills/commands tracked under .codex/ and .opencode/ are unaffected.
+# Rendered output when this repo is used as a consuming project.
 /.claude/agents/concertino-*.md
 /.claude/commands/concertino-*.md
+
+# Files that earlier versions rendered. Nothing writes them now; they stay
+# ignored so that leftovers in an existing checkout do not show as untracked.
 /AGENTS.md
 /.codex/agents/concertino-*.toml
 /.codex/prompts/concertino-*.md
@@ -30,7 +30,6 @@ scripts/concertino/.instrumentation-manifest.json
 /.opencode/agents/concertino-*.md
 /.opencode/commands/concertino-*.md
 /opencode.json
-# CON-261: the agent guard's Codex hooks file and OpenCode plugin (`concertino sync`).
 /.codex/hooks.json
 /.opencode/plugins/concertino-agent-guard.js
 

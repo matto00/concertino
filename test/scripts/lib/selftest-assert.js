@@ -23,7 +23,6 @@ const { listFilesRecursive } = require(path.join(REPO, 'lib', 'cli', 'shared'));
 const [out, coreUnderTest, configUnderTest] = process.argv.slice(2);
 
 const ROLES = ['orchestrator', 'executor', 'evaluator', 'skeptic', 'auditor'];
-const CODEX_AGENT_ROLES = ['executor', 'evaluator', 'auditor'];
 const PROJECT = 'helio';
 const TICKET_ID = 'HEL-26';
 const TRAILER = 'Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>';
@@ -41,15 +40,11 @@ const PINNED_ENV = [
   'CONCERTINO_FRONTEND_PORT_BASE=5173',
   'CONCERTINO_BACKEND_PORT_BASE=8080',
 ];
-// The guard wiring each harness's hook file must hold for this config.
+// The guard wiring the hook file must hold for this config.
 const HOOK_FILES = {
   '.claude/settings.json': {
     matcher: 'Bash|Monitor|Read|Grep',
     command: 'node "$CLAUDE_PROJECT_DIR"/scripts/concertino/agent-guard.cjs --in-place-edits=refuse',
-  },
-  '.codex/hooks.json': {
-    matcher: 'Bash',
-    command: 'node "$(git rev-parse --show-toplevel)/scripts/concertino/agent-guard.cjs" --in-place-edits=allow',
   },
 };
 // Text that looks like an unrendered token and is literal in its source.
@@ -73,29 +68,13 @@ function text(rel) {
 
 // ---------- prompt files: present, substantive, no unrendered token ---------
 const stripFrontmatter = (s) => s.replace(/^---\n[\s\S]*?\n---\n/, '');
-const stripMarker = (s) => s.replace(/^<!--.*concertino:sync.*-->\n/i, '');
-const codexRoleBody = (s) => stripMarker(s).replace(/^# Concertino .*\n\n/, '');
-const tomlBody = (s) => {
-  const m = /developer_instructions = """\n([\s\S]*)\n"""/.exec(s);
-  return m ? m[1] : '';
-};
-const agentsBody = (s) => {
-  const m = /<!-- CONCERTINO:BEGIN.*-->\n([\s\S]*)<!-- CONCERTINO:END -->/.exec(s);
-  return m ? m[1] : '';
-};
 
 const prompts = [];
 for (const role of ROLES) {
   prompts.push(['.claude/agents/concertino-' + role + '.md', stripFrontmatter, MIN_ROLE_BODY]);
-  prompts.push(['.codex/roles/concertino-' + role + '.md', codexRoleBody, MIN_ROLE_BODY]);
-}
-for (const role of CODEX_AGENT_ROLES) {
-  prompts.push(['.codex/agents/concertino-' + role + '.toml', tomlBody, MIN_ROLE_BODY]);
 }
 prompts.push(['.claude/commands/concertino-deliver.md', stripFrontmatter, MIN_ENTRY_BODY]);
 prompts.push(['.claude/commands/concertino-address-failure.md', stripFrontmatter, MIN_ENTRY_BODY]);
-prompts.push(['.codex/prompts/concertino-deliver.md', stripMarker, MIN_ENTRY_BODY]);
-prompts.push(['AGENTS.md', agentsBody, MIN_ENTRY_BODY]);
 
 // The claude-code files are unloadable without their frontmatter, and the body
 // strippers above pass a file that has none, so require it here.
@@ -181,15 +160,11 @@ function pinned(value, files) {
     if (s !== null && !s.includes(value)) fail('pinned', rel + ' does not contain ' + JSON.stringify(value));
   }
 }
-const roleFiles = (role) => ['.claude/agents/concertino-' + role + '.md', '.codex/roles/concertino-' + role + '.md'];
+const roleFiles = (role) => ['.claude/agents/concertino-' + role + '.md'];
 const commands = ['.claude/commands/concertino-deliver.md', '.claude/commands/concertino-address-failure.md'];
-pinned(PROJECT, [].concat(...ROLES.map(roleFiles), commands, ['AGENTS.md'],
-  CODEX_AGENT_ROLES.map((r) => '.codex/agents/concertino-' + r + '.toml')));
-pinned(TICKET_ID, [].concat(roleFiles('orchestrator'), roleFiles('executor'), commands,
-  ['.codex/agents/concertino-executor.toml']));
-pinned(TRAILER, [].concat(roleFiles('orchestrator'), roleFiles('executor'),
-  ['.codex/agents/concertino-executor.toml']));
-for (const role of ROLES) pinned('.codex/roles/concertino-' + role + '.md', ['AGENTS.md']);
+pinned(PROJECT, [].concat(...ROLES.map(roleFiles), commands));
+pinned(TICKET_ID, [].concat(roleFiles('orchestrator'), roleFiles('executor'), commands));
+pinned(TRAILER, [].concat(roleFiles('orchestrator'), roleFiles('executor')));
 
 // ---------- manifest and file count ------------------------------------------
 const written = listFilesRecursive(out).sort();

@@ -9,7 +9,7 @@ On invocation with a `TICKET_ID`, `/concertino-address-failure` SHALL spawn
 orchestrator's Address-Failure entry point SHALL read
 `.concertino/runs/<TICKET_ID>/events.jsonl` in full before taking any
 write action, extracting at minimum: the most recent `run.start` event
-(branch/worktree/speed/harness), the phase/gate/verdict/escalation timeline,
+(branch/worktree/speed), the phase/gate/verdict/escalation timeline,
 and any evaluator/skeptic report referenced by an `evidence` event.
 
 #### Scenario: The audit reads the full event log before any write
@@ -101,14 +101,11 @@ this entry point.
 - **THEN** the executor receives the audit's findings the same way it would
   receive `EVALUATION_REPORT_PATH` on an ordinary FAIL cycle
 
-### Requirement: `/concertino-address-failure` is scoped to the claude-code harness only
-The Address-Failure entry point SHALL only be reachable via a claude-code
-slash command in this change; no Codex or OpenCode prompt file is added for
-it.
+### Requirement: `/concertino-address-failure` is a Claude Code slash command
+The Address-Failure entry point SHALL be reachable via a Claude Code slash
+command.
 
-#### Scenario: No Codex/OpenCode prompt file exists for address-failure
-- **GIVEN** a project synced with `harnesses: ["claude-code", "codex"]`
+#### Scenario: The command is rendered
 - **WHEN** `concertino sync` runs
 - **THEN** `.claude/commands/concertino-address-failure.md` is written
-- **AND** no equivalent file is written under `.codex/` or `.opencode/`
 

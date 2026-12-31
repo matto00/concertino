@@ -61,14 +61,7 @@ METHOD="$(node "${SCRIPT_DIR}/lib/merge-settings.cjs" method "$CONFIG" 2>&1)" ||
 [ "$STATE" != abandoned ] || stack_die "${STACK_ID} was closed"
 WT="$(git rev-parse --show-toplevel 2>/dev/null)" || stack_die "not inside a git working tree"
 stack_require_worktree "$WT"
-# The same rule as merge-pr.sh for which harnesses have no grant to check.
-SKIP_PERMISSION=0
-case "$RUN_HARNESS" in
-  codex|opencode) [ -z "${CLAUDECODE:-}" ] && SKIP_PERMISSION=1 ;;
-esac
-if [ "$SKIP_PERMISSION" -eq 0 ]; then
-  "${SCRIPT_DIR}/check-agent-merge-permission.sh" "$WT" --stack >/dev/null || exit 1
-fi
+"${SCRIPT_DIR}/check-agent-merge-permission.sh" "$WT" --stack >/dev/null || exit 1
 for ((i = 0; i < M_N; i++)); do
   [ -n "${M_PR[$i]}" ] || stack_die "${M_TICKET[$i]} has no pull request yet: run stack.sh open ${STACK_ID}"
 done

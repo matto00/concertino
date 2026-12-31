@@ -1,7 +1,7 @@
 # delivery-speed-presets Specification
 
 ## Purpose
-Defines the per-invocation `speed` dial (`fast`/`default`/`slow`) that trades verification rigour against turnaround — named `speeds` presets in `concertino.config.json` resolving to a budgets override plus per-harness, per-role model tiers, always with the final skeptic gate unconditional, auditable via `run.start` and the dashboard drill-down, and selectable from the `n` prompt and launch plan before a run starts.
+Defines the per-invocation `speed` dial (`fast`/`default`/`slow`) that trades verification rigour against turnaround — named `speeds` presets in `concertino.config.json` resolving to a budgets override plus per-role model tiers, always with the final skeptic gate unconditional, auditable via `run.start` and the dashboard drill-down, and selectable from the `n` prompt and launch plan before a run starts.
 ## Requirements
 ### Requirement: A speed is accepted on invocation and defaults to `default`
 `/concertino-deliver <TICKET> [fast|slow]` SHALL accept an optional trailing speed token immediately after the ticket id. Only the exact strings `fast` and `slow` are recognized; any other trailing token SHALL be rejected the same way an unrecognized ticket id is rejected today, rather than silently coerced. When no speed token is present, the run SHALL resolve `SPEED` to `default`.
@@ -37,30 +37,23 @@ Defines the per-invocation `speed` dial (`fast`/`default`/`slow`) that trades ve
 - **WHEN** a project's `concertino.config.json` has no `speeds` key at all
 - **THEN** every run resolves identically to `default` using the project's existing top-level `budgets`, with no behavioral change from before this feature shipped
 
-### Requirement: Model configuration is per harness and per role
-`concertino.config.json`'s `models` object SHALL be keyed first by harness (`claude-code`, `codex`), then by role, replacing the previous flat-per-role/flat-`codex` shape. A `modelTiers` object SHALL map each harness to its `cheap`/`standard`/`capable` model strings. A speed's `roleTiers` entry for a role SHALL resolve to a concrete model by looking up that role's tier in `modelTiers[<harness>]`.
+### Requirement: Model configuration is per role
+`concertino.config.json`'s `models` object SHALL be keyed first by `claude-code`, then by role. A `modelTiers` object SHALL map `claude-code` to its `cheap`/`standard`/`capable` model strings. A speed's `roleTiers` entry for a role SHALL resolve to a concrete model by looking up that role's tier in `modelTiers.claude-code`.
 
-#### Scenario: Two harnesses resolve the same tier to different models
-- **WHEN** `speeds.fast.roleTiers.executor` is `cheap`, `modelTiers.claude-code.cheap` is `haiku`, and `modelTiers.codex.cheap` is `codex-mini-latest`
-- **THEN** a `fast` run under Claude Code resolves the executor's model to `haiku`, and the same speed under Codex resolves it to `codex-mini-latest`
+#### Scenario: A tier resolves to a model
+- **WHEN** `speeds.fast.roleTiers.executor` is `cheap` and `modelTiers.claude-code.cheap` is `haiku`
+- **THEN** a `fast` run resolves the executor's model to `haiku`
 
 #### Scenario: A project pins a role's model regardless of speed
 - **WHEN** `models.claude-code.skeptic` is explicitly set to `opus`
 - **THEN** every speed's skeptic resolves to `opus` on Claude Code, ignoring whatever tier that speed's `roleTiers.skeptic` names
 
 ### Requirement: Explicit model overrides beat preset tier resolution
-For a given harness and role, an explicit entry in `models.<harness>.<role>` SHALL always be used in preference to the tier resolved from the active speed's `roleTiers` and `modelTiers`.
+For a given role, an explicit entry in `models.claude-code.<role>` SHALL always be used in preference to the tier resolved from the active speed's `roleTiers` and `modelTiers`.
 
 #### Scenario: Explicit override wins over a fast run's cheap tier
 - **WHEN** `speeds.fast.roleTiers.evaluator` is `cheap` and `models.claude-code.evaluator` is explicitly `sonnet`
 - **THEN** a `fast` run's evaluator resolves to `sonnet`, not the `cheap` tier's model
-
-### Requirement: The Codex model path is fully config-driven per role
-`adapters/codex/agent.toml.tmpl` rendering SHALL resolve each Codex role's (`executor`, `evaluator`, `auditor`) model independently from `models.codex.<role>` or the resolved tier, rather than substituting one flat model shared by every role. No hardcoded model constant SHALL remain in the Codex rendering path as a value used when config is absent — the fallback SHALL itself come from `modelTiers.codex`'s default-populated `standard` entry.
-
-#### Scenario: Two Codex roles render different models
-- **WHEN** `models.codex.evaluator` is explicitly `gpt-5.1-codex-mini` and `models.codex.auditor` is unset (resolving to the `standard` tier's `gpt-5.1-codex`)
-- **THEN** `concertino sync` renders `.codex/agents/concertino-evaluator.toml` with `model = "gpt-5.1-codex-mini"` and `concertino-auditor.toml` with `model = "gpt-5.1-codex"`
 
 ### Requirement: The final skeptic gate runs at every speed
 No speed preset SHALL be able to skip, weaken to a non-cold spawn, or omit the final skeptic gate. `secondFinalGateSkeptic` and any other speed-specific flag MAY only *add* verification (a second independent final-gate skeptic under `slow`), never remove the baseline cold final gate any speed already requires.

@@ -28,7 +28,6 @@ REPO_SETTINGS_BEFORE="$(cksum < "$ROOT/.claude/settings.json" 2>/dev/null || ech
 node -e '
   const fs = require("fs");
   const cfg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-  cfg.harnesses = ["claude-code", "codex", "opencode"];
   fs.writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
 ' "$ROOT/config/examples/generic.json" "$OUT/concertino.config.json"
 
@@ -92,11 +91,11 @@ check "3.3 env-keys.cjs is allowed and prints key names only" \
 
 # --- idempotence -------------------------------------------------------------------------
 rm -f "$OUT/scripts/concertino/fake-source.sh"
-FILES=".claude/settings.json .codex/hooks.json .opencode/plugins/concertino-agent-guard.js"
+FILES=".claude/settings.json"
 BEFORE="$(cd "$OUT" && cat $FILES | cksum)"
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync2.txt" 2>&1
 check "4.1 second sync exits zero" "$?" "0"
-check "4.2 second sync leaves the three files byte-identical" "$(cd "$OUT" && cat $FILES | cksum)" "$BEFORE"
+check "4.2 second sync leaves the settings file byte-identical" "$(cd "$OUT" && cat $FILES | cksum)" "$BEFORE"
 check "4.3 the guard appears once in settings.json" "$(grep -c 'scripts/concertino/agent-guard.cjs' "$OUT/.claude/settings.json")" "1"
 
 # --- disable and compare with the original ------------------------------------------------
@@ -110,9 +109,6 @@ node -e '
 node "$ROOT/bin/concertino" sync --out="$OUT" --config="$OUT/concertino.config.json" > "$OUT/sync3.txt" 2>&1
 check "5.1 disabled sync exits zero" "$?" "0"
 check "5.2 settings.json is byte-identical to the original" "$(cmp -s "$OUT/.claude/settings.json" "$OUT/original-settings.json" && echo same || echo different)" "same"
-check "5.3 the Codex hooks file is gone" "$([ -e "$OUT/.codex/hooks.json" ] && echo present || echo gone)" "gone"
-check "5.4 the OpenCode plugin is gone" "$([ -e "$OUT/.opencode/plugins/concertino-agent-guard.js" ] && echo present || echo gone)" "gone"
-
 # --- this checkout's own settings are never written by these tests -------------------------------
 check "6.1 the repo's own settings file is unchanged by these tests" "$(cksum < "$ROOT/.claude/settings.json" 2>/dev/null || echo absent)" "$REPO_SETTINGS_BEFORE"
 

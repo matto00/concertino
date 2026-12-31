@@ -2,7 +2,7 @@
 // CON-225: Delivery's commit wait. Real git repos with real hooks. Nothing is
 // killed: every launched commit is awaited before its test ends.
 //
-// SAFETY: nothing here touches this repo's own .claude/, .codex/ or .opencode/.
+// SAFETY: nothing here touches this repo's own .claude/.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -171,10 +171,9 @@ test('usage errors, unreadable state and a junk status exit 2', () => {
   }
 });
 
-test('every harness renders the Delivery commit wait and its two rules', () => {
+test('a sync renders the Delivery commit wait and its two rules', () => {
   const out = mkTmpDir('await-commit-sync-');
   const config = JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'examples', 'generic.json'), 'utf8'));
-  config.harnesses = ['claude-code', 'codex', 'opencode'];
   const file = path.join(out, 'concertino.config.json');
   fs.writeFileSync(file, JSON.stringify(config));
   execFileSync(process.execPath, [path.join(REPO, 'bin', 'concertino'), 'sync', `--out=${out}`, `--config=${file}`],
@@ -191,9 +190,7 @@ test('every harness renders the Delivery commit wait and its two rules', () => {
   const rendered = docs
     .map((f) => ({ f: path.relative(out, f), text: fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ') }))
     .filter((d) => d.text.includes('## Phase 3: Delivery'));
-  for (const root of ['.claude/', '.codex/', '.opencode/']) {
-    assert.ok(rendered.some((d) => d.f.startsWith(root)), `no orchestrator doc under ${root}: ${docs.join(' ')}`);
-  }
+  assert.ok(rendered.some((d) => d.f.startsWith('.claude/')), `no orchestrator doc under .claude/: ${docs.join(' ')}`);
   for (const { f, text } of rendered) {
     for (const wanted of [
       'scripts/concertino/await-commit.sh start "$WORKTREE_PATH"',

@@ -26,7 +26,6 @@ function project(kind, tp, over) {
   const dir = mkTmpDir('ticket-command-');
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'examples', 'generic.json'), 'utf8'));
   delete cfg.$schema;
-  cfg.harnesses = ['claude-code', 'codex', 'opencode'];
   cfg.ticketProvider = Object.assign({ kind, idExample: 'ABC-1' }, tp);
   Object.assign(cfg, over);
   fs.writeFileSync(path.join(dir, 'concertino.config.json'), JSON.stringify(cfg));
@@ -71,16 +70,6 @@ test('both files are written with the marker, one body, no placeholder, under 13
     const words = command.split(/\s+/).filter(Boolean).length;
     assert.ok(words < 1300, name + ' has ' + words + ' words');
   }
-});
-
-test('sync writes no Codex or OpenCode copy, and nothing without claude-code', () => {
-  const dir = RENDERS.linear;
-  for (const rel of ['.codex/prompts/concertino-ticket.md', '.opencode/commands/concertino-ticket.md']) {
-    assert.equal(has(dir, rel), false, rel);
-  }
-  const other = render('linear', {}, { harnesses: ['codex', 'opencode'] });
-  assert.equal(has(other, COMMAND), false);
-  assert.equal(has(other, REFERENCE), false);
 });
 
 test('parts, rules and three examples with the fixed part names', () => {
@@ -201,14 +190,10 @@ test('a document bound to ticket is listed', () => {
   assert.match(rd(RENDERS.linear, COMMAND), /## This project's ticket rules[^]*\(none configured\)/);
 });
 
-test('validate accepts a ticket binding and warns when nothing renders it', () => {
+test('validate accepts a ticket binding', () => {
   const docs = { canonicalDocs: [{ path: 'concertino.config.json', bindTo: ['ticket'] }] };
   const yes = concertino(['validate'].concat(at(project('linear', {}, docs))));
   assert.equal(yes.status, 0, yes.stdout);
-  assert.doesNotMatch(yes.stdout + yes.stderr, /renders nowhere/);
-  const no = concertino(['validate'].concat(at(project('linear', {}, Object.assign({ harnesses: ['codex'] }, docs)))));
-  assert.equal(no.status, 0, no.stdout);
-  assert.match(no.stdout + no.stderr, /bound to "ticket", which renders nowhere/);
   const schema = JSON.parse(rd(ROOT, 'config/concertino.schema.json'));
   assert.ok(schema.properties.canonicalDocs.items.properties.bindTo.items.enum.includes('ticket'));
 });
@@ -219,15 +204,13 @@ test('a hand-written command is left alone, reported, not listed, and the rules 
   assert.ok(JSON.parse(rd(dir, MANIFEST).replace(/^\/\/.*\n/, '')).rendered.includes(COMMAND));
   const mine = '# My own ticket command\n';
   fs.writeFileSync(path.join(dir, COMMAND), mine);
-  for (const extra of [[], ['--harness=codex']]) {
-    const r = sync(dir, extra);
-    assert.equal(r.status, extra.length ? 0 : 1, r.stdout + r.stderr);
-    if (!extra.length) assert.match(r.stderr, /concertino-ticket\.md was written by hand/);
-    assert.equal(rd(dir, COMMAND), mine);
-    const rendered = JSON.parse(rd(dir, MANIFEST)).rendered;
-    assert.equal(rendered.includes(COMMAND), false);
-    assert.ok(rendered.includes(REFERENCE));
-  }
+  const r = sync(dir);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /concertino-ticket\.md was written by hand/);
+  assert.equal(rd(dir, COMMAND), mine);
+  const rendered = JSON.parse(rd(dir, MANIFEST)).rendered;
+  assert.equal(rendered.includes(COMMAND), false);
+  assert.ok(rendered.includes(REFERENCE));
   const reference = rd(dir, REFERENCE);
   for (const needle of ['origin_kind: followup', 'origin_ticket', 'follow-up-policy.cjs labels', 'follow-up-policy.cjs check']) {
     assert.ok(reference.includes(needle), needle);
@@ -249,7 +232,7 @@ test('diff compares both files and doctor reports them missing', () => {
   assert.ok(line && line.includes(COMMAND) && line.includes(REFERENCE), doc);
 });
 
-test('the Claude Code orchestrator points to the definition; the others keep the rules and placement', () => {
+test('the orchestrator points to the definition', () => {
   const action = { linear: 'mcp__linear__CreateIssue', github: 'gh issue create', local: 'under `tickets/`' };
   for (const [name, dir] of Object.entries(RENDERS)) {
     const kind = name.split('+')[0];
@@ -259,12 +242,6 @@ test('the Claude Code orchestrator points to the definition; the others keep the
     }
     assert.doesNotMatch(claude, /\*\*Placement\.\*\*|origin_ticket: \$TICKET_ID|isRelatedTo|follow-up-policy/, name);
     assert.equal(claude.includes('ticket_id="#<number>"'), kind === 'github', name);
-    for (const other of ['.codex/roles', '.opencode/agents']) {
-      const step = standalone(dir, other);
-      assert.match(step, /\*\*Placement\.\*\*/, name);
-      assert.match(step, /origin_ticket/, name);
-      assert.doesNotMatch(step, /\.concertino\/ticket\.md/, name);
-    }
   }
 });
 

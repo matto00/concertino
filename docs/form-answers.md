@@ -123,7 +123,7 @@ Gates used to clear on the text of an `escalation.answered` line. They no longer
 
 | State | What you see | Way out |
 | --- | --- | --- |
-| Codex, OpenCode, or no `AskUserQuestion` | nothing to ask with | below |
+| No `AskUserQuestion` | nothing to ask with | below |
 | The hook is missing or disabled | `verify` exits 11 after you answered | `concertino doctor`; fix the plugin, start a new session, ask again |
 | A record does not verify (hook-supplied, edited, conflicting answers) | exit 12; `ask` refuses the id | raise the question again |
 | The transcript is gone or ambiguous (deleted, two config folders) | exit 12 | raise the question again in the current session |
@@ -135,7 +135,7 @@ Gates used to clear on the text of an `escalation.answered` line. They no longer
 | The code is what the review read, but the answer was about other code (changed, then changed back) | `STALE` | raise the question again, or run the gate again |
 | A stack member with an evaluator override | refused at offer and in the stack | deliver it as a single ticket |
 
-**Getting through a refused gate without the form** (no hook, another harness, a changed format):
+**Getting through a refused gate without the form** (no hook, a changed format):
 
 1. Extend the gate (`extend-design-gate`, `extend-evaluator-gate`, `extend-final-gate`) for a fresh review. Any answer
    path can give that, and a passing review needs no answer at all.

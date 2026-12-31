@@ -1189,7 +1189,7 @@ if [ "$FF_STATUS" = "dirty" ] || [ "$FF_STATUS" = "diverged" ] || [ "$FF_STATUS"
 fi
 
 # The re-render below rewrites EVERY rendered artifact at the repo root
-# (.claude/agents/*, AGENTS.md, .codex/config.toml, opencode.json,
+# (.claude/agents/*,
 # scripts/concertino/.concertino.env, speeds.json) — shared by all runs, not
 # owned by this one. Idempotent when the config is unchanged, but a pending
 # concertino.config.json edit (e.g. the TUI settings screen writes without

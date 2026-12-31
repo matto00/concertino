@@ -1,10 +1,10 @@
 # launch-presets Specification
 
 ## Purpose
-Let an operator save a named batch-level harness/speed/provider/agent-merge combination and reapply it to a later launch-plan batch in one keystroke, persisted across dashboard restarts and managed from a dedicated PRESETS screen off the settings screen.
+Let an operator save a named batch-level speed/agent-merge combination and reapply it to a later launch-plan batch in one keystroke, persisted across dashboard restarts and managed from a dedicated PRESETS screen off the settings screen.
 ## Requirements
 ### Requirement: Presets persist on disk across dashboard restarts
-The dashboard SHALL persist named batch-level presets to `.concertino/cache/presets.json`, containing an array of records each with `id`, `name`, `harness`, `speed`, `provider`, `agentMerge`, `createdAt`, `updatedAt`. Reads of a missing file, malformed JSON, a non-array `presets` field, or an individual entry failing shape validation SHALL degrade to treating only the invalid part as absent (a malformed single entry is dropped; the rest of the list still loads) rather than failing the whole read. Writes SHALL go through a temp file and rename, matching `lib/ui/queue-cache.js`'s existing write contract.
+The dashboard SHALL persist named batch-level presets to `.concertino/cache/presets.json`, containing an array of records each with `id`, `name`, `speed`, `agentMerge`, `createdAt`, `updatedAt`. A record carrying the `harness`/`provider` fields an earlier version wrote SHALL still load, with them ignored. Reads of a missing file, malformed JSON, a non-array `presets` field, or an individual entry failing shape validation SHALL degrade to treating only the invalid part as absent (a malformed single entry is dropped; the rest of the list still loads) rather than failing the whole read. Writes SHALL go through a temp file and rename, matching `lib/ui/queue-cache.js`'s existing write contract.
 
 #### Scenario: Presets survive a dashboard restart
 - **WHEN** one or more presets have been saved and the dashboard process is restarted
@@ -26,23 +26,15 @@ The settings screen SHALL bind the `p` key to open a new PRESETS screen (`mode =
 - **THEN** the app discards every staged change and returns to `mode = 'settings'` without writing to `presets.json`
 
 ### Requirement: A new preset is created with named defaults and edited via the launch plan's own field-cycling keys
-The PRESETS screen SHALL bind `n` to create a new preset: prompting for a name (a single-line text prompt, seeded empty), then appending a row seeded with `speed: 'default'`, `provider: null`, `agentMerge` from `agentMerge.enabled` in the project config, and `harness` from the project's first configured harness (or `null` if none is configured). On the row cursor's currently-selected preset, `h` SHALL cycle `harness` through `null` plus the project's configured harnesses (canonical ids), `s` SHALL cycle `speed` through `default`/`fast`/`slow`, `p` SHALL cycle `provider` through the values `harnessCmd.providerChoices()` returns for that row's current harness (bound only when `providers.ollama` is configured), and `m` SHALL toggle `agentMerge`.
+The PRESETS screen SHALL bind `n` to create a new preset: prompting for a name (a single-line text prompt, seeded empty), then appending a row seeded with `speed: 'default'` and `agentMerge` from `agentMerge.enabled` in the project config. On the row cursor's currently-selected preset, `s` SHALL cycle `speed` through `default`/`fast`/`slow` and `m` SHALL toggle `agentMerge`.
 
 #### Scenario: Creating a preset seeds it with project defaults
 - **WHEN** the operator presses `n` on the PRESETS screen and submits a non-empty name
-- **THEN** a new preset row is appended with `speed: 'default'`, `provider: null`, `agentMerge` matching the project's configured default, and `harness` matching the project's first configured harness (or none), and the row cursor moves to it
-
-#### Scenario: Cycling a preset's harness
-- **WHEN** the row cursor is on a preset and the operator presses `h`
-- **THEN** that preset's staged `harness` value advances to the next value in `null` plus the project's configured harnesses, wrapping after the last
+- **THEN** a new preset row is appended with `speed: 'default'` and `agentMerge` matching the project's configured default, and the row cursor moves to it
 
 #### Scenario: Cycling a preset's speed
 - **WHEN** the row cursor is on a preset and the operator presses `s`
 - **THEN** that preset's staged `speed` value advances through `default` → `fast` → `slow`, wrapping
-
-#### Scenario: Cycling a preset's provider only when configured
-- **WHEN** `providers.ollama` is not configured for the project
-- **THEN** pressing `p` on the PRESETS screen has no effect on the selected preset's `provider` value
 
 #### Scenario: Toggling a preset's agent-merge setting
 - **WHEN** the row cursor is on a preset and the operator presses `m`
@@ -71,14 +63,14 @@ The PRESETS screen SHALL bind `S` to validate the full staged preset list — ev
 - **THEN** `presets.json` is not written, and an inline error names the duplicate
 
 ### Requirement: The launch plan applies a saved preset to the current batch with the `w` key
-The launch plan SHALL bind `w` to apply the next saved preset (cycling through the presets available when the plan was opened, wrapping after the last) to the current batch: setting `harness` (only when the preset's `harness` is non-null and present among the batch's configured harnesses), `agentMerge` (only when agent-merge is editable for this batch), `speed` (always), and `provider` (only when the batch's own per-row overrides are editable AND a provider is configured for the project — the identical two-part condition `plan.perRowEditable && plan.providerConfigured` the existing `p`/cycle-provider key already requires — and the preset's provider value is reachable from the resulting harness) — each dimension the preset does not specify, or cannot reach, is left unchanged. After applying, the launch command and the resolved-models preview SHALL be rebuilt exactly as they already are after cycling any one of `h`/`s`/`p`/`m` individually. `w` SHALL be unbound, and its footer hint omitted, when no presets exist.
+The launch plan SHALL bind `w` to apply the next saved preset (cycling through the presets available when the plan was opened, wrapping after the last) to the current batch: setting `agentMerge` (only when agent-merge is editable for this batch) and `speed` (always) — each dimension the preset does not specify, or cannot reach, is left unchanged. After applying, the launch command and the resolved-models preview SHALL be rebuilt exactly as they already are after cycling either of `s`/`m` individually. `w` SHALL be unbound, and its footer hint omitted, when no presets exist.
 
 #### Scenario: Applying a preset sets every reachable dimension at once
 - **WHEN** the operator presses `w` on the launch plan and at least one preset is saved
-- **THEN** the batch's harness, speed, provider, and agent-merge setting are all updated to match the applied preset wherever each is reachable for this project/batch, and the launch command / models preview reflect the change immediately
+- **THEN** the batch's speed and agent-merge setting are updated to match the applied preset wherever each is reachable for this project/batch, and the launch command / models preview reflect the change immediately
 
 #### Scenario: An unreachable dimension is left unchanged, not errored
-- **WHEN** an applied preset names a harness the current batch's `harnesses` list does not include, or a provider that is not configured for the project, or a provider while the batch is running under a `dashboard.launchCommand` override (`plan.perRowEditable` is false)
+- **WHEN** an applied preset sets `agentMerge` while agent-merge is not editable for the batch
 - **THEN** that specific dimension is left at its prior value and every other reachable dimension is still applied
 
 #### Scenario: w is unavailable with no saved presets
@@ -90,7 +82,7 @@ The launch plan SHALL bind `w` to apply the next saved preset (cycling through t
 - **THEN** each press applies the next preset in order, wrapping back to the first after the last
 
 ### Requirement: The launch plan shows which preset is currently applied
-The launch plan SHALL render a `preset` row alongside its existing `harness`/`agent-merge`/`speed`/`provider` rows, showing the name of the most recently applied preset (or an explanatory placeholder when none has been applied, or when none exist to apply) — visible before anything launches, matching the pre-flight visibility every other batch-level knob on this screen already has.
+The launch plan SHALL render a `preset` row alongside its existing `agent-merge`/`speed` rows, showing the name of the most recently applied preset (or an explanatory placeholder when none has been applied, or when none exist to apply) — visible before anything launches, matching the pre-flight visibility every other batch-level knob on this screen already has.
 
 #### Scenario: The preset row names the applied preset
 - **WHEN** the operator has applied a preset via `w`

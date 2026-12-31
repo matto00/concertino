@@ -44,30 +44,20 @@ block claims or suppresses `a`/`d` the way both already suppress
   `address-failure` nor `open-mark-done-confirm` is resolved against the
   off-screen FAILED row
 
-### Requirement: `a` on a claude-code FAILED run opens a new tmux window running `/concertino-address-failure` in the run's existing worktree
-The dashboard SHALL, on `address-failure` for a resolved run whose `harness`
-is `claude-code`, launch a new tmux window addressed by that run's ticket id,
-running `/concertino-address-failure <TICKET>` — reusing the existing
+### Requirement: `a` on a FAILED run opens a new tmux window running `/concertino-address-failure` in the run's existing worktree
+The dashboard SHALL, on `address-failure` for a resolved run, launch a new tmux
+window addressed by that run's ticket id, running
+`/concertino-address-failure <TICKET>` — reusing the existing
 `session.spawn`/launcher spawn path, which already replaces any existing
 (dead) window under that ticket's name rather than requiring new
-window-addressing plumbing. When the resolved run's `harness` is not
-`claude-code`, `a` SHALL instead be a no-op that sets an inline notice
-explaining `/concertino-address-failure` is not yet available for that
-harness, rather than silently doing nothing or attempting to spawn anyway.
+window-addressing plumbing.
 
-#### Scenario: `a` on a claude-code FAILED run spawns the address-failure window
-- **GIVEN** a FAILED run with `harness: 'claude-code'`
+#### Scenario: `a` on a FAILED run spawns the address-failure window
+- **GIVEN** a FAILED run
 - **WHEN** the operator presses `a` while that run is selected
 - **THEN** a tmux window addressed by that run's ticket id is created (or
   replaced, if one already existed) running `/concertino-address-failure
   <TICKET>`
-
-#### Scenario: `a` on a non-claude-code FAILED run shows an inline notice instead of spawning
-- **GIVEN** a FAILED run with `harness: 'codex'`
-- **WHEN** the operator presses `a` while that run is selected
-- **THEN** no tmux window is created or replaced
-- **AND** an inline notice explains `/concertino-address-failure` is not yet
-  available for that harness
 
 ### Requirement: `d` marks the run DONE on the dashboard, behind a `y` confirmation with an on-screen banner, without rewriting telemetry
 `open-mark-done-confirm` SHALL set `state.markDoneConfirm = { ticket }`.
@@ -212,7 +202,7 @@ re-resolve the ticket fresh from `state.runs` (never a value cached from
 before the confirmation opened) and apply that section's existing
 single-row action logic to it — for `mark-done`, appending a
 `run.override` event with `status: 'done'`; for `address`, the existing
-claude-code-only spawn-or-notice branch. The outcome of each (success,
+address-failure spawn. The outcome of each (success,
 stale/no-longer-present, or spawn error) SHALL be recorded as `{ ticket,
 ok, error }` in `state.bulkResult.results`, and `state.bulkResult` SHALL be
 rendered as a per-row result list (ticket id + ✓ or ✗ with its error text)

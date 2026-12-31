@@ -59,9 +59,9 @@ test('an unknown kind fails loudly rather than silently behaving like linear', (
 
 // The throw is what watch.js's ensureLaunchPad renders verbatim as the launch
 // pad's gate text, and `github` is `concertino init`'s DEFAULT kind (shipped
-// in config/examples/generic.json and opencode-ollama.json) — so the commonest
-// way to reach it is a valid project with no dashboard provider. It must read
-// as a provider gate naming the offending kind, never as an internal error.
+// in config/examples/generic.json) — so the commonest way to reach it is a
+// valid project with no dashboard provider. It must read as a provider gate
+// naming the offending kind, never as an internal error.
 test('the unresolvable-kind message reads as a provider gate and names the configured kind', () => {
   assert.throws(
     () => provider.launchPadStatus({ ticketProvider: { kind: 'github' } }, {}),

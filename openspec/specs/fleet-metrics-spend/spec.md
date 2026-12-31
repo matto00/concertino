@@ -34,7 +34,7 @@ make an incomplete total look complete) and never treated as a genuine `$0`
 spend (which would understate coverage as accuracy).
 
 #### Scenario: Mixed reporting and non-reporting runs
-- **WHEN** two runs ended today, one Claude-Code run reporting `$1.50` total
-  and one OpenCode run reporting no cost data
+- **WHEN** two runs ended today, one reporting `$1.50` total and one
+  reporting no cost data
 - **THEN** METRICS' spend line shows `$1.50 (1/2 runs reporting)` for today,
   not `$1.50` alone and not `$0.75` (an averaged or silently-diluted figure)

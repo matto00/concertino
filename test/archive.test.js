@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const {
   renderArchive, handleKey, render, routeHandleKey,
-  filterArchiveRuns, observedHarnesses, nextHarness,
+  filterArchiveRuns,
   formatDateBound, parseDateBoundValue, FOCUS_ORDER,
 } = require('../lib/ui/screens/archive');
 
@@ -12,7 +12,7 @@ const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
 function run(over) {
   return Object.assign({
-    ticket: 'CON-1', changeName: 'a change', harness: 'claude-code',
+    ticket: 'CON-1', changeName: 'a change',
     status: 'done', startedAt: Date.UTC(2026, 6, 1, 0, 0, 0),
   }, over);
 }
@@ -21,7 +21,6 @@ function baseState(over) {
   return Object.assign({
     runs: [],
     archiveQuery: null,
-    archiveHarnessFilter: null,
     archiveDateFrom: null,
     archiveDateTo: null,
     archiveSelected: 0,
@@ -51,22 +50,6 @@ test('a non-empty query narrows by ticket id or title, case-insensitively, via t
   assert.deepEqual(byTitle.map((r) => r.ticket), ['CON-1']);
 });
 
-// --- filterArchiveRuns: harness ---------------------------------------------
-
-test('an unset harness filter applies no harness filtering', () => {
-  const runs = [run({ harness: 'claude-code' }), run({ harness: 'codex' })];
-  assert.equal(filterArchiveRuns(runs, baseState()).length, 2);
-});
-
-test('a set harness filter narrows to exactly that harness', () => {
-  const runs = [
-    run({ ticket: 'CON-1', harness: 'claude-code' }),
-    run({ ticket: 'CON-2', harness: 'codex' }),
-  ];
-  const filtered = filterArchiveRuns(runs, baseState({ archiveHarnessFilter: 'codex' }));
-  assert.deepEqual(filtered.map((r) => r.ticket), ['CON-2']);
-});
-
 // --- filterArchiveRuns: date range -------------------------------------------
 
 test('with neither date bound set, a run with no startedAt is still included', () => {
@@ -91,12 +74,12 @@ test('a run whose startedAt falls outside the [from, to] bound is excluded', () 
 
 // --- filterArchiveRuns: filters combine --------------------------------------
 
-test('filters combine — a run matching the substring but not the harness is excluded', () => {
+test('filters combine — a run matching the substring but not the date bound is excluded', () => {
   const runs = [
-    run({ ticket: 'CON-1', changeName: 'share button', harness: 'claude-code' }),
-    run({ ticket: 'CON-2', changeName: 'share dialog', harness: 'codex' }),
+    run({ ticket: 'CON-1', changeName: 'share button', startedAt: Date.UTC(2026, 6, 15) }),
+    run({ ticket: 'CON-2', changeName: 'share dialog', startedAt: Date.UTC(2026, 5, 1) }),
   ];
-  const state = baseState({ archiveQuery: 'share', archiveHarnessFilter: 'claude-code' });
+  const state = baseState({ archiveQuery: 'share', archiveDateFrom: Date.UTC(2026, 6, 1) });
   assert.deepEqual(filterArchiveRuns(runs, state).map((r) => r.ticket), ['CON-1']);
 });
 
@@ -114,32 +97,6 @@ test('a run beyond the fleet view\'s own DONE/FAILED display cap (MAX_FINISHED =
   for (let i = 0; i < 8; i++) runs.push(run({ ticket: 'CON-' + i, status: 'failed' }));
   const filtered = filterArchiveRuns(runs, baseState({ runs }));
   assert.equal(filtered.length, 8, 'every FAILED run must be listed, not just the fleet view\'s own capped subset');
-});
-
-// --- observedHarnesses / nextHarness -----------------------------------------
-
-test('observedHarnesses: distinct, non-null values in first-seen order', () => {
-  const runs = [
-    run({ harness: 'claude-code' }), run({ harness: 'codex' }),
-    run({ harness: 'claude-code' }), run({ harness: null }),
-  ];
-  assert.deepEqual(observedHarnesses(runs), ['claude-code', 'codex']);
-});
-
-test('nextHarness: from "any" (null), cycles to the first observed value', () => {
-  assert.equal(nextHarness(null, ['claude-code', 'codex']), 'claude-code');
-});
-
-test('nextHarness: advances through the observed list', () => {
-  assert.equal(nextHarness('claude-code', ['claude-code', 'codex']), 'codex');
-});
-
-test('nextHarness: wraps from the last observed value back to "any" (null)', () => {
-  assert.equal(nextHarness('codex', ['claude-code', 'codex']), null);
-});
-
-test('nextHarness: no observed harnesses at all stays "any"', () => {
-  assert.equal(nextHarness(null, []), null);
 });
 
 // --- date bound formatting/parsing ------------------------------------------
@@ -221,12 +178,12 @@ test('render shows the open date prompt\'s error notice', () => {
 // --- handleKey: focus cycling -------------------------------------------
 
 test('Tab moves focus to the next zone, in FOCUS_ORDER', () => {
-  assert.deepEqual(FOCUS_ORDER, ['query', 'harness', 'dateFrom', 'dateTo', 'list']);
+  assert.deepEqual(FOCUS_ORDER, ['query', 'dateFrom', 'dateTo', 'list']);
   assert.deepEqual(handleKey('\t', baseState({ archiveFocus: 'query' })), { type: 'archive-focus-next' });
 });
 
 test('Shift-Tab moves focus backward', () => {
-  assert.deepEqual(handleKey('\x1b[Z', baseState({ archiveFocus: 'harness' })), { type: 'archive-focus-prev' });
+  assert.deepEqual(handleKey('\x1b[Z', baseState({ archiveFocus: 'dateFrom' })), { type: 'archive-focus-prev' });
 });
 
 // --- handleKey: per-focus dispatch ---------------------------------------
@@ -241,14 +198,6 @@ test('query focus: backspace produces archive-query-backspace', () => {
 
 test('query focus: Enter is a no-op (filtering is already live)', () => {
   assert.equal(handleKey('\r', baseState({ archiveFocus: 'query' })), null);
-});
-
-test('harness focus: Enter cycles the harness filter', () => {
-  assert.deepEqual(handleKey('\r', baseState({ archiveFocus: 'harness' })), { type: 'cycle-archive-harness' });
-});
-
-test('harness focus: space also cycles the harness filter', () => {
-  assert.deepEqual(handleKey(' ', baseState({ archiveFocus: 'harness' })), { type: 'cycle-archive-harness' });
 });
 
 test('date-from focus: Enter opens the date prompt for dateFrom', () => {

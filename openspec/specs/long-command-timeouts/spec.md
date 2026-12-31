@@ -13,10 +13,6 @@ Every rendered role doc (orchestrator, executor, evaluator, skeptic, auditor) SH
 - **WHEN** a consumer is synced for Claude Code
 - **THEN** each of the five role docs states `timeout: 600000` for those commands
 
-#### Scenario: Other harnesses
-- **WHEN** a consumer is synced for Codex or OpenCode
-- **THEN** each role doc requires the harness's longest per-call timeout and does not claim a Claude Code parameter value
-
 ### Requirement: Backgrounded commands are waited on in-turn
 
 The rule SHALL tell the agent that a command still running after its call returned must be waited on within the same turn, until the harness reports that it exited, and MUST NOT be started a second time or killed. A command that was killed or ended without a result SHALL have its effect checked before any re-run.

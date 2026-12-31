@@ -55,7 +55,7 @@ An agent merge SHALL be performed by one script that runs every readiness condit
 
 ### Requirement: The merge script acts only on its own run
 
-The merge script SHALL accept only a ticket id and a full commit SHA. It SHALL take the worktree, branch, method and excluded prefix from the run's record and the main checkout's configuration, and SHALL refuse when it is not run from that run's worktree on that run's branch, or when the pull request found is not open or not for that branch. It SHALL check the owner's permission grant itself, and skip that check only on a run recorded as Codex or OpenCode that is not running inside Claude Code.
+The merge script SHALL accept only a ticket id and a full commit SHA. It SHALL take the worktree, branch, method and excluded prefix from the run's record and the main checkout's configuration, and SHALL refuse when it is not run from that run's worktree on that run's branch, or when the pull request found is not open or not for that branch. It SHALL check the owner's permission grant itself, on every run.
 
 #### Scenario: Extra or malformed arguments
 - **WHEN** it is given any other argument, flag, or a shortened SHA

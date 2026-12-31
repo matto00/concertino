@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   buildFrame, attachAndRestore, computeLiveEscalations, idleMsFromActivity,
-  canonicalHarness, resolveModelsForPlan, openInBrowser, sessionsAutoRefreshDue,
+  resolveModelsForPlan, openInBrowser, sessionsAutoRefreshDue,
   parseMouseClick,
   CURSOR_HOME, ALT_SCREEN_ENTER, ALT_SCREEN_EXIT, CURSOR_SHOW,
   MOUSE_REPORT_ENTER, MOUSE_REPORT_EXIT,
@@ -625,25 +625,9 @@ test('reap.reapFinished runs once per draw(), against the runs snapshot reduce()
 });
 
 // ===========================================================================
-// CON-22 — canonicalHarness() + resolveModelsForPlan(), the two pure/thin
-// helpers `open-launchplan`/`cycle-harness`/`cycle-speed` build on. The
-// applyAction switch itself is a private closure inside watch() (no seam to
-// unit-test it directly without a real tmux session — covered end to end by
-// test/scripts/watch-smoke.test.sh instead), but these two are exactly the
-// design's own "one small helper" / "one child-process call" — testable in
-// isolation, and that IS the design-gate-required assertion: cycling to (or
-// opening on) harness 'claude' must invoke resolve-speed.sh with
-// 'claude-code', never 'claude', as $2.
+// CON-22 — resolveModelsForPlan(), the thin helper `open-launchplan`/
+// `cycle-speed` build on: one child-process call, testable in isolation.
 // ===========================================================================
-
-test('canonicalHarness maps the CLI-binary label to the canonical harness id', () => {
-  assert.equal(canonicalHarness('claude'), 'claude-code');
-});
-
-test('canonicalHarness passes codex and claude-code through unchanged', () => {
-  assert.equal(canonicalHarness('codex'), 'codex');
-  assert.equal(canonicalHarness('claude-code'), 'claude-code');
-});
 
 // A throwaway project root with a fake resolve-speed.sh that just echoes its
 // own argv back as JSON — enough to prove exactly what resolveModelsForPlan
@@ -654,27 +638,16 @@ function fakeProjectRoot() {
   const scriptsDir = path.join(root, 'scripts', 'concertino');
   fs.mkdirSync(scriptsDir, { recursive: true });
   const scriptPath = path.join(scriptsDir, 'resolve-speed.sh');
-  fs.writeFileSync(scriptPath, '#!/usr/bin/env bash\nprintf \'{"speed":"%s","harness":"%s"}\' "$1" "$2"\n');
+  fs.writeFileSync(scriptPath, '#!/usr/bin/env bash\nprintf \'{"speed":"%s"}\' "$1"\n');
   fs.chmodSync(scriptPath, 0o755);
   return root;
 }
 
-test('resolveModelsForPlan invokes resolve-speed.sh with the given speed/harness and parses its stdout', () => {
+test('resolveModelsForPlan invokes resolve-speed.sh with the given speed and parses its stdout', () => {
   const root = fakeProjectRoot();
   try {
-    const result = resolveModelsForPlan(root, 'fast', 'claude-code');
-    assert.deepEqual(result, { speed: 'fast', harness: 'claude-code' });
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('resolveModelsForPlan is called with the CANONICAL harness id, never the CLI-binary label, when fed through canonicalHarness first', () => {
-  const root = fakeProjectRoot();
-  try {
-    const result = resolveModelsForPlan(root, 'slow', canonicalHarness('claude'));
-    assert.equal(result.harness, 'claude-code');
-    assert.notEqual(result.harness, 'claude');
+    const result = resolveModelsForPlan(root, 'fast');
+    assert.deepEqual(result, { speed: 'fast' });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

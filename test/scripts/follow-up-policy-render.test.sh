@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CON-295: what `concertino sync` renders with ticketProvider.followUpPolicy set
-# and unset, for each provider (linear, github, local) and all three harnesses. The policy is
+# and unset, for each provider (linear, github, local). The policy is
 # for linear and github only: with the local provider (or its old name manual) it is refused.
 #
 # The unset case compares the whole rendered tree against a render of the same
@@ -38,7 +38,6 @@ mkcfg() {
     const fs = require("fs");
     const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     delete c["$schema"];
-    c.harnesses = ["claude-code", "codex", "opencode"];
     c.ticketProvider = { kind: process.argv[3], idExample: "CON-1" };
     if (process.argv[4] === "1") c.ticketProvider.followUpLabel = "Follow-up";
     if (process.argv[5] === "1") c.ticketProvider.followUpPolicy = { parkedLabel: "parked", neverParkLabels: ["Bug"] };
@@ -88,7 +87,7 @@ for provider in linear github local; do
     check "1.$provider.$label unset: no policy file" "$([ -e "$A/scripts/concertino/follow-up-policy.json" ] && echo yes || echo no)" "no"
     # Counts of files only: grep -l names files, and the env file is checked with grep -q, never shown.
     check "1.$provider.$label unset: no rendered file names the policy" \
-      "$(grep -l "follow-up-policy" "$A"/.claude/agents/*.md "$A"/.codex/roles/*.md "$A"/.opencode/agents/*.md "$A/.claude/settings.json" "$A/scripts/concertino/speeds.json" 2>/dev/null | wc -l | tr -d ' ')" "0"
+      "$(grep -l "follow-up-policy" "$A"/.claude/agents/*.md "$A/.claude/settings.json" "$A/scripts/concertino/speeds.json" 2>/dev/null | wc -l | tr -d ' ')" "0"
     check "1.$provider.$label unset: the env file does not name the policy" "$(grep -q "follow-up-policy" "$A/scripts/concertino/.concertino.env" && echo yes || echo no)" "no"
     hasnt "1.$provider.$label unset: no save_issue in the hook matcher" "$(al_run cat "$A/.claude/settings.json")" "save_issue"
     hasnt "1.$provider.$label unset: no CreateIssue in the hook matcher" "$(al_run cat "$A/.claude/settings.json")" "CreateIssue"
@@ -121,7 +120,7 @@ for provider in linear github; do
   ORCH="$(cat "$S/.claude/agents/concertino-orchestrator.md")"
   has "2.$provider orchestrator: dispatch check at Setup step 1" "$ORCH" 'follow-up-policy.cjs dispatch "$TICKET_ID"'
   check "2.$provider orchestrator: the Setup block runs dispatch in a code fence" \
-    "$(printf '%s\n' "$ORCH" | awk '/Dispatch check \(follow-up policy\)/{on=1} /Check for a per-ticket harness override/{on=0} on && /^   node scripts\/concertino\/follow-up-policy.cjs dispatch "\$TICKET_ID"$/{n++} END{print n+0}')" "1"
+    "$(printf '%s\n' "$ORCH" | awk '/Dispatch check \(follow-up policy\)/{on=1} /Check for a design-ticket type/{on=0} on && /^   node scripts\/concertino\/follow-up-policy.cjs dispatch "\$TICKET_ID"$/{n++} END{print n+0}')" "1"
   has "2.$provider orchestrator: the resume check" "$ORCH" "Before you resume a run from"
   has "2.$provider orchestrator: pr=merged at the Phase 4 call site" "$ORCH" 'add `pr=merged`'
   # CON-332: on Claude Code the filing text is the ticket definition.
@@ -136,6 +135,7 @@ for provider in linear github; do
   else
     has "2.$provider definition: the filing text runs check" "$TDEF" 'follow-up-policy.cjs check "<new ticket id>"'
   fi
+  # CON-295 cycle 7: the `standalone` step names the way to file that the provider's agent can use.
   CSTEP="$(awk '/^   - \*\*`standalone`\*\* — /{on=1} /^   - \*\*`fold-in`\*\* — /{on=0} on' "$S/.claude/agents/concertino-orchestrator.md")"
   has "7.$provider claude keeps the ticket.filed step" "$CSTEP" 'emit-event.sh ticket.filed'
   if [ "$provider" = github ]; then
@@ -145,41 +145,12 @@ for provider in linear github; do
   else
     has "7.$provider claude files with CreateIssue" "$CSTEP" 'mcp__linear__CreateIssue'
   fi
-  # CON-295 cycle 7: the `standalone` step names the way to file that the provider's agent can use.
-  # The harnesses with no ticket command keep the rules inline.
-  for HDIR in .codex/roles .opencode/agents; do
-    STEP="$(awk '/^   - \*\*`standalone`\*\* — /{on=1} /^   - \*\*`fold-in`\*\* — /{on=0} on' "$S/$HDIR/concertino-orchestrator.md")"
-    check "7.$provider$HDIR the standalone step was found" "$([ -n "$STEP" ] && echo found || echo none)" "found"
-    if [ "$provider" = github ]; then
-      has "7.$provider$HDIR files with gh issue create" "$STEP" 'gh issue create'
-      has "7.$provider$HDIR one --label per label" "$STEP" '--label "<name>"'
-      has "7.$provider$HDIR reads back with the issue number quoted" "$STEP" 'check "#<number>" priority='
-      has "7.$provider$HDIR links the origin issue by its number" "$STEP" '#<its number>'
-      has "7.$provider$HDIR keeps the origin lines" "$STEP" 'origin_kind: followup'
-      has "7.$provider$HDIR keeps the ticket.filed step" "$STEP" 'emit-event.sh ticket.filed'
-      has "7.$provider$HDIR ticket.filed records the issue as #<number>" "$STEP" 'ticket_id="#<number>"'
-      has "7.$provider$HDIR the body goes in a file" "$STEP" '--body-file <path>'
-      has "7.$provider$HDIR the title is single-quoted" "$STEP" "--title '<short title>'"
-      has "7.$provider$HDIR says how to write a single quote in the title" "$STEP" "as \`'\\''\`"
-      hasnt "7.$provider$HDIR no body on the command line" "$STEP" '--body "'
-      has "7.$provider$HDIR a label name with a comma needs CSV quotes" "$STEP" "--label '\"a,b\"'"
-      hasnt "7.$provider$HDIR the create command has no backtick inside its quotes" "$STEP" '--title "<short title drawn'
-      for WORD in 'mcp__linear__' 'save_issue' 'Linear' 'relatedTo' 'addLabels'; do
-        hasnt "7.$provider$HDIR the standalone step has no $WORD" "$STEP" "$WORD"
-      done
-    else
-      has "7.$provider$HDIR files with CreateIssue" "$STEP" 'mcp__linear__CreateIssue'
-      hasnt "7.$provider$HDIR no gh issue create" "$STEP" 'gh issue create'
-    fi
-  done
   has "2.$provider definition: a wrongly parked ticket is reported, not corrected" "$TDEF" 'Never remove `parked` from a filed ticket, only the owner does: report it'
   hasnt "2.$provider orchestrator: the old label wording is replaced" "$ORCH" "so the board tells"
   hasnt "2.$provider orchestrator: the old addLabels wording is replaced" "$ORCH" 'addLabels: ["Follow-up"]'
-  check "2.$provider orchestrator: the dispatch block comes before the harness override check" \
-    "$(awk '/Dispatch check \(follow-up policy\)/{d=NR} /Check for a per-ticket harness override/{h=NR} END{print (d>0 && h>d) ? "before" : "after"}' "$S/.claude/agents/concertino-orchestrator.md")" "before"
-  has "2.$provider codex role carries it too" "$(cat "$S/.codex/roles/concertino-orchestrator.md")" 'follow-up-policy.cjs dispatch "$TICKET_ID"'
-  has "2.$provider opencode agent carries it too" "$(cat "$S/.opencode/agents/concertino-orchestrator.md")" 'follow-up-policy.cjs dispatch "$TICKET_ID"'
-  hasnt "2.$provider no block token is left in any rendered file" "$(al_run cat "$S"/.claude/agents/*.md "$S"/.codex/roles/*.md "$S"/.opencode/agents/*.md)" "{{block:"
+  check "2.$provider orchestrator: the dispatch block comes before the design-ticket check" \
+    "$(awk '/Dispatch check \(follow-up policy\)/{d=NR} /Check for a design-ticket type/{h=NR} END{print (d>0 && h>d) ? "before" : "after"}' "$S/.claude/agents/concertino-orchestrator.md")" "before"
+  hasnt "2.$provider no block token is left in any rendered file" "$(al_run cat "$S"/.claude/agents/*.md)" "{{block:"
 
   SETTINGS="$(al_run cat "$S/.claude/settings.json")"
   if [ "$provider" = linear ]; then
@@ -212,11 +183,11 @@ for provider in linear github; do
   check "2.$provider a policy file without our marker is left alone" "$(cat "$P")" '{"mine":true}'
 done
 
-# --harness narrows the sync: the policy file is still written
+# --harness=claude-code is still accepted: the policy file is written
 CFG="$(mktemp -d)/cfg.json"; mkcfg "$CFG" linear 1 1
 S="$(mktemp -d)/s"; mkdir -p "$S"; cp "$CFG" "$S/concertino.config.json"
-node "$ROOT/bin/concertino" sync --out="$S" --config="$S/concertino.config.json" --harness=codex >"$S/.sync.log" 2>&1
-check "3.1 sync --harness=codex still writes the policy file" "$([ -e "$S/scripts/concertino/follow-up-policy.json" ] && echo yes || echo no)" "yes"
+node "$ROOT/bin/concertino" sync --out="$S" --config="$S/concertino.config.json" --harness=claude-code >"$S/.sync.log" 2>&1
+check "3.1 sync --harness=claude-code writes the policy file" "$([ -e "$S/scripts/concertino/follow-up-policy.json" ] && echo yes || echo no)" "yes"
 
 # a broken policy stops sync before anything is written
 CFG="$(mktemp -d)/cfg.json"; mkcfg "$CFG" linear 0 1
