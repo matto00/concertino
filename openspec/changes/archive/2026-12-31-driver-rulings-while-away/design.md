@@ -68,8 +68,8 @@ refused gate, that run's marked questions stay the owner's until the gate has a 
   show or remove it; `findRaise` adds it so `ask` finds it. It has no `run.start`, so `cleanup.sh`'s live-run check and
   the stack and gate scripts ignore it.
 
-Pending the owner's answer (escalation raised on this ticket): the form as the way in, the 12 hours, and ending on any
-other answered form. Each is one constant or one clause.
+The owner chose all three by form after the reviews, as built: the form as the way in, the 12 hours, and ending on any
+other answered form.
 
 ### 4. The list
 
