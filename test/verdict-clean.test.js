@@ -9,6 +9,7 @@ const { spawnSync, execFileSync } = require('node:child_process');
 
 const { mkTmpDir } = require('./support/tmp');
 const { judge, GATES } = require('../core/scripts/lib/gate-verdicts.cjs');
+const { ownWorktree } = require('../core/scripts/lib/own-worktree.cjs');
 
 const SCRIPTS = path.join(__dirname, '..', 'core', 'scripts');
 const T = 'CON-7';
@@ -353,6 +354,36 @@ test('a file whose stat data changed, but not its content, is not a change', () 
   fs.renameSync(file + '.new', file);
   fs.utimesSync(file, old, old);
   assert.deepStrictEqual(state(recorded(w, FINAL)), CLEAN, 'replaced');
+});
+
+// A git older than 2.36: `worktree list` knows no -z.
+function oldGit() {
+  const bin = mkTmpDir('con352-oldgit-');
+  const real = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(bin, 'git'), '#!/usr/bin/env bash\n'
+    + 'case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch \\`z\'" >&2; exit 129 ;; esac\n'
+    + `exec ${real} "$@"\n`, { mode: 0o755 });
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
+test('a git without `worktree list -z` still records a clean worktree', () => {
+  const w = world();
+  const extra = oldGit();
+  assert.deepStrictEqual(state(recorded(w, FINAL, [], { extra })), CLEAN);
+  write(w.wt, 'src/a.js', 'fixed\n');
+  assert.deepStrictEqual(state(recorded(w, FINAL, [], { extra })), [false, 'src/a.js']);
+});
+
+test('a path the plain listing cannot carry, or no listing at all, is refused', () => {
+  const dir = fs.realpathSync(mkTmpDir('con352-list-'));
+  // What the plain form prints for a worktree whose path is `<dir>\nsuffix`.
+  const listing = (text) => (cwd, args) => {
+    if (args.includes('-z') || text === null) return { status: 129, stdout: '' };
+    return { status: 0, stdout: args[0] === 'worktree' ? text : `${dir}\n` };
+  };
+  assert.strictEqual(ownWorktree(listing(`worktree ${dir}\nHEAD ${'a'.repeat(40)}\n`), dir, dir), dir, 'control');
+  assert.strictEqual(ownWorktree(listing(`worktree ${dir}\nsuffix\nHEAD ${'a'.repeat(40)}\n`), dir, dir), null);
+  assert.strictEqual(ownWorktree(listing(null), dir, dir), null);
 });
 
 test('the repository\'s fsmonitor command is not run', () => {

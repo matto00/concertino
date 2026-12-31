@@ -10,7 +10,7 @@ PHASE: Delivery
 MERGE_HOLD: driver asked to stop at DONE <pr>; do not spawn the auditor until RESUME. On RESUME: step 7 with --update-base first (main had moved at delivery), then re-review if STALE, then auditor.
 LAST_EVAL_VERDICT: PASS
 LAST_SKEPTIC_VERDICT: CONFIRM
-EXECUTOR_RUNS: 10
+EXECUTOR_RUNS: 11
 EVAL_CYCLES: 2
 PENDING_ESCALATION: null
 EXECUTOR_AGENT_ID: aedba9381c90a20a9
@@ -18,7 +18,7 @@ HEAD_AT_STOP: 850f9481
 WAITING_FOR: CON-330 to merge; then take main in, rerun design gate (no clean record), then evaluator
 DEV_PORT: 5599
 BACKEND_PORT: 8506
-SKEPTIC_CYCLE: 0
+SKEPTIC_CYCLE: 1
 AGENT_MERGE: true
 BASE_UPDATES: 0
 TICKET_TYPE: feature

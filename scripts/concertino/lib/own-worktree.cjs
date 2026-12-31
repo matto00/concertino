@@ -11,6 +11,22 @@ const path = require('path');
 
 const real = (file) => { try { return fs.realpathSync(file); } catch { return null; } };
 
+// The paths `git worktree list` names, or null when it cannot be read. A git
+// older than 2.36 knows no -z; in its plain form a path holding a newline runs
+// on into the next line, so a path not followed by its HEAD (or `bare`) line is
+// left out.
+function listedWorktrees(git, root) {
+  const nul = git(root, ['worktree', 'list', '--porcelain', '-z']);
+  if (nul.status === 0) {
+    return nul.stdout.split('\0').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+  }
+  const plain = git(root, ['worktree', 'list', '--porcelain']);
+  if (plain.status !== 0) return null;
+  const lines = plain.stdout.split('\n');
+  return lines.filter((l, i) => l.startsWith('worktree ') && /^(HEAD [0-9a-f]+|bare)$/.test(lines[i + 1] || ''))
+    .map((l) => l.slice(9));
+}
+
 // The run's worktree with links resolved, when it is a worktree of the project
 // at `root`, else null. It comes from the log, and git run inside a directory
 // obeys that repository's config, so this is settled from `root` and from the
@@ -18,10 +34,8 @@ const real = (file) => { try { return fs.realpathSync(file); } catch { return nu
 function ownWorktree(git, root, recorded) {
   const found = real(recorded);
   if (!found) return null;
-  const listed = git(root, ['worktree', 'list', '--porcelain', '-z']);
-  if (listed.status !== 0) return null;
-  const known = listed.stdout.split('\0').filter((l) => l.startsWith('worktree ')).map((l) => real(l.slice(9)));
-  if (!known.includes(found)) return null;
+  const listed = listedWorktrees(git, root);
+  if (!listed || !listed.map(real).includes(found)) return null;
   if (found === real(root)) return readsItself(git, found);
   // Still listed is not enough: the directory may since hold another repository.
   const common = git(root, ['rev-parse', '--git-common-dir']);

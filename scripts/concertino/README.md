@@ -248,7 +248,8 @@ file — so they stay generic and the config is the single source of truth.
   plain file (`core.symlinks=false`). A file ignored by any of git's ignore
   rules, `info/exclude` and `core.excludesFile` included, does not count. A
   filter attribute or other conversion decides what `git status` compares, so an
-  edit it converts away is not seen. It is the state when the
+  edit it converts away is not seen. A directory git cannot open is passed over
+  by `git status`, which only warns, so nothing under it is seen. It is the state when the
   verdict is emitted: a change read and then removed before that is not seen. A
   review that runs beside an executor which is editing records `clean: false`;
   run the gate again after the executor returns.
