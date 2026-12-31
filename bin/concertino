@@ -11,6 +11,7 @@
  *   concertino answer <ticket> <value> [--escalation-id <id>] [--sub <index> --total <n>] [--out=DIR]
  *   concertino ask <escalation-id> --question <text> --option <label>=<option> [...] [--out=DIR]
  *   concertino rule <escalation-id> <option> --reason <text> [--out=DIR]
+ *   concertino away [open|close] [--out=DIR]
  *   concertino verify <escalation-id> [--out=DIR]
  *   concertino fleet [--json] [--all] [--out=DIR]
  *   concertino queue [add|set|move|drop|next|plan] [...] [--json] [--out=DIR]
@@ -44,6 +45,7 @@ const { cmdMigrate } = require('../lib/cli/migrate');
 const { cmdAnswer } = require('../lib/cli/answer');
 const { cmdAsk } = require('../lib/cli/ask');
 const { cmdRule } = require('../lib/cli/rule');
+const { cmdAway } = require('../lib/cli/away');
 const { cmdVerify } = require('../lib/cli/verify');
 const { cmdReport } = require('../lib/cli/report');
 const { cmdFleet } = require('../lib/cli/fleet');
@@ -90,6 +92,7 @@ if (!args._[0] && hasHelpFlag(args)) { help(); process.exit(0); }
     else if (cmd === 'ask')        cmdAsk(process.argv.slice(3));
     else if (cmd === 'rule')       cmdRule(process.argv.slice(3));
     else if (cmd === 'verify')     cmdVerify(process.argv.slice(3));
+    else if (cmd === 'away')       cmdAway(process.argv.slice(3));
     else if (cmd === 'fleet')      await cmdFleet(args);
     // Raw argv, like `answer`: space-separated flag values, repeated --after.
     else if (cmd === 'queue')      await cmdQueue(process.argv.slice(3));

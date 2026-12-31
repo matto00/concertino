@@ -353,6 +353,8 @@ Options: <comma-separated, or "free-form">
 Context: <what's known, why this is genuinely ambiguous/contradictory/out-of-authority>
 ```
 
+Add `Internal: yes` and `Undo: <one line>` only for an internal choice that is easy to undo (the driver may then decide it while the owner is away), never for one that touches something the user of the product sees, security, data, cost, dependencies, permissions, merge rules or scope.
+
 It is persisted and emitted like any other verdict (`verdict=ESCALATION`), no
 step skipped. {{block:settledEscalation}}
 
