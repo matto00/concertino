@@ -6,6 +6,7 @@
 - `core/scripts/lib/verdict-findings.cjs` — measures the run's worktree (D1, D2)
 - `core/scripts/lib/gate-records.cjs` — the status check shared with run-gate (`dirtyEntry`)
 - `core/scripts/lib/verdict-repeats.cjs` — `clean`/`dirty` are not identity
+- `core/scripts/lib/own-worktree.cjs` — which worktree a run log may name, shared with `next`
 - `core/scripts/lib/gate-verdicts.cjs` — a passing verdict needs `clean: true`; `lastFinal`
 - `core/scripts/lib/stack.cjs` — "that does not count"
 - `core/scripts/check-gate-verdicts.sh` — the two messages and the override line
@@ -35,6 +36,7 @@
 - `scripts/concertino/lib/verdict-findings.cjs`
 - `scripts/concertino/lib/gate-records.cjs`
 - `scripts/concertino/lib/verdict-repeats.cjs`
+- `scripts/concertino/lib/own-worktree.cjs`
 - `scripts/concertino/lib/gate-verdicts.cjs`
 - `scripts/concertino/lib/stack.cjs`
 - `scripts/concertino/check-gate-verdicts.sh`

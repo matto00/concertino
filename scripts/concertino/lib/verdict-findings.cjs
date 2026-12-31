@@ -24,6 +24,7 @@ const { withoutRepeats } = require('./verdict-repeats.cjs');
 const { readEvents, reportProblem, recordDirs, stackMembers } = require('./gate-verdicts.cjs');
 const { dirtyEntry, defaultIgnorePaths } = require('./gate-records.cjs');
 const { defaultChangeDir } = require('./merge-settings.cjs');
+const { ownWorktree, onBranch } = require('./own-worktree.cjs');
 
 const BLOCKING = ['behaviour', 'security', 'contract', 'proof'];
 const CLASSES = BLOCKING.concat('record');
@@ -207,21 +208,27 @@ const exemptFor = (root, ticket, folders, specsToo) => (printed) => {
   return dir !== null && (specsToo || !posix(path.relative(dir, file)).split('/').includes('specs'));
 };
 
+// The runner own-worktree.cjs asks. The repository's fsmonitor command is never
+// run.
+const quietGit = (cwd, args) => {
+  try { return { status: 0, stdout: git(cwd, ['-c', 'core.fsmonitor=false', ...args]) }; } catch { return { status: 1, stdout: '' }; }
+};
+
 // '' when the run's worktree is clean, else the first path, or why it could not
-// be read. The worktree is the run's own, wherever the caller stands.
+// be read. The worktree is the run's own, wherever the caller stands: a worktree
+// of the main checkout, on the run's branch.
 function dirtyOf(main, ticket, role, gate) {
   try {
     const start = runEvents(main, ticket).filter((e) => e.kind === 'run.start').pop();
     const recorded = start && start.worktree;
     if (typeof recorded !== 'string' || !recorded) return 'the run records no worktree';
-    const root = realOrNull(recorded);
-    if (root === null) return `the worktree is missing: ${recorded}`;
-    // A folder that is no worktree would be read as the checkout around it.
-    const top = tryGit(root, ['rev-parse', '--show-toplevel']);
-    if (!top || realOrNull(top) !== root) return `not a git worktree: ${recorded}`;
+    if (realOrNull(recorded) === null) return `the worktree is missing: ${recorded}`;
+    const root = ownWorktree(quietGit, main, recorded);
+    if (root === null) return `not a worktree of this project: ${recorded}`;
+    if (!onBranch(quietGit, root, start.branch)) return `the worktree is not on the run's branch ${start.branch}`;
     const folders = changeFolders(main);
     const exempt = exemptFor(root, ticket, folders, role === 'skeptic' && gate === 'design');
-    const found = dirtyEntry(root, exempt, { absentSkipIsClean: true });
+    const found = dirtyEntry(root, exempt, { forVerdict: true });
     if (!found) return '';
     return found.file + (folders.why ? ` (no change folder is exempt: ${folders.why})` : '');
   } catch (e) {

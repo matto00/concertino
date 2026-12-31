@@ -56,7 +56,7 @@ function world({ start = true, worktree = null, scripts = SCRIPTS, config = { sp
   git(wt, 'commit', '-q', '-m', 'change');
   const w = { main, wt, scripts, run: path.join(main, '.concertino', 'runs', T), n: 0 };
   fs.mkdirSync(path.join(w.run, 'evidence'), { recursive: true });
-  if (start) emit(w, ['run.start', `ticket=${T}`, `worktree=${worktree === null ? wt : worktree}`]);
+  if (start) emit(w, ['run.start', `ticket=${T}`, `worktree=${worktree === null ? wt : worktree}`, 'branch=feature/x']);
   return w;
 }
 
@@ -224,10 +224,75 @@ test('a hidden file counts, except an absent skip-worktree one', () => {
     write(w.wt, 'src/a.js', 'hidden\n');
     assert.deepStrictEqual(state(recorded(w, FINAL)), [false, 'src/a.js'], flag);
   }
-  const sparse = world();
-  git(sparse.wt, 'update-index', '--skip-worktree', 'src/a.js');
-  fs.rmSync(path.join(sparse.wt, 'src/a.js'));
-  assert.deepStrictEqual(state(recorded(sparse, FINAL)), CLEAN);
+});
+
+// Marks src/a.js skip-worktree and deletes it, by hand.
+function markAndDelete(w) {
+  git(w.wt, 'update-index', '--skip-worktree', 'src/a.js');
+  fs.rmSync(path.join(w.wt, 'src/a.js'));
+}
+
+test('an absent skip-worktree file counts where no sparse checkout leaves it out', () => {
+  const plain = world();
+  markAndDelete(plain);
+  assert.deepStrictEqual(state(recorded(plain, FINAL)), [false, 'src/a.js']);
+  // Patterns left behind by a sparse checkout that was switched off.
+  const off = world();
+  git(off.wt, 'sparse-checkout', 'set', 'openspec');
+  git(off.wt, 'sparse-checkout', 'disable');
+  markAndDelete(off);
+  assert.deepStrictEqual(state(recorded(off, FINAL)), [false, 'src/a.js']);
+});
+
+test('a sparse checkout is clean, but not where its patterns keep the file', () => {
+  for (const [out, kept] of [[['openspec'], ['src']], [['--no-cone', '/*', '!/src/'], ['--no-cone', '/*']]]) {
+    const w = world();
+    git(w.wt, 'sparse-checkout', 'set', ...out);
+    assert.ok(!fs.existsSync(path.join(w.wt, 'src/a.js')), 'left out');
+    assert.deepStrictEqual(state(recorded(w, FINAL)), CLEAN, out.join(' '));
+    const full = world();
+    git(full.wt, 'sparse-checkout', 'set', ...kept);
+    markAndDelete(full);
+    assert.deepStrictEqual(state(recorded(full, FINAL)), [false, 'src/a.js'], kept.join(' '));
+  }
+});
+
+test('sparse patterns git cannot be asked about leave the file counting', () => {
+  const w = world();
+  git(w.wt, 'sparse-checkout', 'set', 'openspec');
+  const e = recorded(w, FINAL, [], { extra: silentGit('check-rules') });
+  assert.strictEqual(e.clean, false);
+  assert.match(e.dirty, /^src\/[ab]\.js$/);
+});
+
+test('the run\'s worktree has to be a worktree of the project, on the run\'s branch', () => {
+  // Another repository, itself clean.
+  const elsewhere = world();
+  const foreign = world({ start: false });
+  emit(foreign, ['run.start', `ticket=${T}`, `worktree=${elsewhere.wt}`, 'branch=feature/x']);
+  assert.match(recorded(foreign, FINAL).dirty, /not a worktree of this project/);
+  // Still listed, but the folder now holds a repository of its own.
+  const swapped = world();
+  fs.rmSync(path.join(swapped.wt, '.git'));
+  git(swapped.wt, 'init', '-q', '-b', 'feature/x');
+  git(swapped.wt, 'add', '-A');
+  git(swapped.wt, 'commit', '-q', '-m', 'own');
+  assert.match(recorded(swapped, FINAL, [], { cwd: swapped.main }).dirty, /not a worktree of this project/);
+  for (const move of [['checkout', '-q', '-b', 'other'], ['checkout', '-q', '--detach']]) {
+    const w = world();
+    git(w.wt, ...move);
+    assert.match(recorded(w, AUDITOR).dirty, /not on the run's branch feature\/x/, move.join(' '));
+  }
+});
+
+test('the repository\'s fsmonitor command is not run', () => {
+  const w = world();
+  const marker = path.join(w.main, '.concertino', 'ran');
+  const hook = write(w.main, '.concertino/fsmonitor.sh', `#!/bin/sh\ntouch ${marker}\n`);
+  fs.chmodSync(hook, 0o755);
+  git(w.main, 'config', 'core.fsmonitor', hook);
+  assert.deepStrictEqual(state(recorded(w, AUDITOR)), CLEAN);
+  assert.ok(!fs.existsSync(marker));
 });
 
 test('the run\'s worktree is measured, wherever the caller stands', () => {
@@ -276,7 +341,7 @@ test('a worktree or git that cannot be read is recorded as not clean', () => {
   const stale = path.join(inside.main, '.concertino', 'worktrees', 'stale');
   fs.mkdirSync(stale);
   emit(inside, ['run.start', `ticket=${T}`, `worktree=${stale}`]);
-  assert.match(recorded(inside, FINAL).dirty, /not a git worktree/);
+  assert.match(recorded(inside, FINAL).dirty, /not a worktree of this project/);
   const none = world({ start: false });
   assert.match(recorded(none, AUDITOR).dirty, /records no worktree/);
 });

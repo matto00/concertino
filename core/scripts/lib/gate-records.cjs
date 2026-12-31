@@ -73,8 +73,9 @@ function gitEnv() {
   return env;
 }
 
-function git(cwd, args) {
-  const r = spawnSync('git', args, { cwd, env: gitEnv(), maxBuffer: 512 * 1024 * 1024 });
+// `config` goes before the sub-command; `input` to stdin.
+function git(cwd, args, config = [], input = undefined) {
+  const r = spawnSync('git', config.concat(args), { cwd, input, env: gitEnv(), maxBuffer: 512 * 1024 * 1024 });
   if (r.error || r.status !== 0) throw new Error('git ' + args[0] + ' failed');
   return r.stdout;
 }
@@ -97,27 +98,43 @@ function onDisk(root, file) {
   }
 }
 
+// Those of `files` (latin1) that the worktree's sparse checkout leaves out, as
+// git itself answers. None unless core.sparseCheckout is on and git can be asked.
+function leftOutBySparse(root, files, config) {
+  if (!files.length) return new Set();
+  try {
+    if (git(root, ['config', '--bool', 'core.sparseCheckout'], config).toString().trim() !== 'true') return new Set();
+    const input = Buffer.from(files.map((f) => f + '\0').join(''), 'latin1');
+    const kept = new Set(zList(git(root, ['sparse-checkout', 'check-rules', '-z'], config, input)));
+    return new Set(files.filter((f) => !kept.has(f)));
+  } catch {
+    return new Set();
+  }
+}
+
 // The first thing that makes the working tree differ from the committed code, as
-// { what, file }, or null. `exempt` takes a path as git prints it (latin1). With
-// `absentSkipIsClean` (CON-352) a skip-worktree file that is not on disk, as in a
-// sparse checkout, does not count. Throws when git cannot be read.
-function dirtyEntry(root, exempt, { absentSkipIsClean = false } = {}) {
+// { what, file }, or null. `exempt` takes a path as git prints it (latin1).
+// `forVerdict` (CON-352) is the measurement a verdict records: the repository's
+// fsmonitor command is not run, and a skip-worktree file that is not on disk
+// does not count where the sparse checkout leaves it out. Throws when git cannot
+// be read.
+function dirtyEntry(root, exempt, { forVerdict = false } = {}) {
   const found = (what, file) => ({ what, file: Buffer.from(file, 'latin1').toString() });
-  const status = zList(git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none']));
+  const config = forVerdict ? ['-c', 'core.fsmonitor=false'] : [];
+  const read = (args) => zList(git(root, args, config));
+  const status = read(['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=none']);
   for (let i = 0; i < status.length; i++) {
     const paths = [status[i].slice(3)];
     if (/[RC]/.test(status[i].slice(0, 2))) paths.push(status[++i]);
     const changed = paths.find((p) => !exempt(p));
     if (changed !== undefined) return found('uncommitted or untracked changes', changed);
   }
-  for (const line of zList(git(root, ['ls-files', '-v', '-z']))) {
-    const tag = line[0];
-    const file = line.slice(2);
-    if ((tag !== 'S' && tag === tag.toUpperCase()) || exempt(file)) continue;
-    if (absentSkipIsClean && tag === 'S' && !onDisk(root, file)) continue;
-    return found('a file is marked skip-worktree or assume-unchanged', file);
-  }
-  return null;
+  const hidden = read(['ls-files', '-v', '-z']).map((line) => ({ tag: line[0], file: line.slice(2) }))
+    .filter(({ tag, file }) => (tag === 'S' || tag !== tag.toUpperCase()) && !exempt(file));
+  const absent = forVerdict ? hidden.filter(({ tag, file }) => tag === 'S' && !onDisk(root, file)).map((h) => h.file) : [];
+  const leftOut = leftOutBySparse(root, absent, config);
+  const first = hidden.find(({ file }) => !leftOut.has(file));
+  return first ? found('a file is marked skip-worktree or assume-unchanged', first.file) : null;
 }
 
 // The reason the working tree is not the committed code, or null.

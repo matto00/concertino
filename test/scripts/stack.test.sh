@@ -481,5 +481,15 @@ check "T5 a parked member stops setup" "$RC" "1"
 has "T5.1 it was the member that was checked" "checked CON-2" "$ERR"
 done_world
 
+# CON-352: the emitter's own measurement, in the worktrees a stack really uses.
+echo "a real verdict in a stack's and a member's worktree"
+ready_world
+for id in STACK-1 CON-1; do
+  run "$MAIN" "$S/emit-event.sh" verdict "ticket=$id" role=auditor verdict=MERGE category=mechanical
+  check "T6 [$id] the worktree is recorded clean" \
+    "$(tail -n 1 "$RUNS/$id/events.jsonl" | jq -c '[.kind, .clean, .dirty]')" '["verdict",true,null]'
+done
+done_world
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
