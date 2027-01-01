@@ -62,7 +62,7 @@ When the command's destination exists without a concertino marker, `sync` SHALL 
 - **AND** that file carries the `origin_kind` and `origin_ticket` lines and the `follow-up-policy.cjs` `labels` and `check` commands
 
 ### Requirement: Planning binds on Done when and Must not only
-The rendered orchestrator SHALL tell the planning step that only `Done when` and `Must not` bind the plan, that an open `Decide` is escalated, and how to read an older ticket: its acceptance criteria and out-of-scope or must-not statements read as those two, and with neither heading its stated outcome is `Done when`.
+The planning step's procedure (`lib/next/procedures/plan.md`) SHALL say that only `Done when` and `Must not` bind the plan, that an open `Decide` is escalated, and how to read an older ticket: its acceptance criteria and out-of-scope or must-not statements read as those two, and with neither heading its stated outcome is `Done when`.
 
 #### Scenario: Older ticket
 - **WHEN** a ticket has `Acceptance criteria` and no `Done when`

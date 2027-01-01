@@ -52,8 +52,8 @@ TICKET_TYPE: design | feature
 DESIGN_QUESTIONS: null
 # --- delivery-speed-presets (CON-22) — resolved once at Setup from
 # setup-worktree.sh's READY contract (speed=/budgets=/models=), never
-# recomputed: a speed's numbers vary per invocation. Building and review get
-# theirs from `concertino next`; only the design gate's bound is kept here.
+# recomputed: a speed's numbers vary per invocation. `concertino next` reads the
+# budgets itself; only the design gate's bound is also written here.
 SPEED: fast | default | slow
 SKEPTIC_DESIGN_ROUNDS: <n>
 # Per-role resolved model (Claude Code only — see core/roles/orchestrator.md's

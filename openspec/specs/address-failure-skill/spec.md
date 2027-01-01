@@ -45,10 +45,13 @@ detection.
 ### Requirement: Planning state is resumed from `workflow-state.md` when present, reconstructed from persisted evidence when not, and never silently invented
 The Address-Failure entry point SHALL resume from `workflow-state.md`'s
 recorded `PHASE` (exactly as an ordinary mid-session resume does) when that
-file is present in the restored worktree's change directory. When it is
+file is present in the restored worktree's change directory: a Delivery or
+Cleanup phase is taken up there, and before that the next step comes from
+`concertino next`, which has the plan and the reviews done again where the
+restored run's new `run.start` voided them. When it is
 absent, the entry point SHALL instead reconstruct `ticket.md`/`proposal.md`/
 `design.md`/`tasks.md` from `.concertino/runs/<TICKET_ID>/evidence/` (the
-durable, main-checkout output of Phase 1's `persist-evidence.sh`) and resume
+durable, main-checkout copies persisted during planning) and resume
 from Planning. When evidence is also absent, the entry point SHALL fall back
 to an ordinary fresh delivery run for the ticket and SHALL state plainly in
 its audit summary that nothing was found to remediate, rather than
@@ -58,7 +61,8 @@ proceeding as though a resume occurred.
 - **GIVEN** the restored worktree contains a `workflow-state.md` with
   `PHASE: Execution`
 - **WHEN** the Address-Failure entry point resumes
-- **THEN** it continues from the Execution phase, not from Planning
+- **THEN** it takes its next step from `concertino next`, which completes the existing plan and has it reviewed again
+  before the executor, rather than drafting a new one
 
 #### Scenario: workflow-state.md absent, evidence present — reconstruct and resume from Planning
 - **GIVEN** the restored worktree has no `workflow-state.md`

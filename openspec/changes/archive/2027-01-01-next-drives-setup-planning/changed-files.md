@@ -38,3 +38,28 @@
 - `openspec/changes/next-drives-setup-planning/skeptic-final-1.md` — final review report
 - `openspec/changes/next-drives-setup-planning/workflow-state.md` — run state, worktree path made relative
 - `openspec/changes/next-drives-setup-planning/changed-files.md` — this list
+- `lib/next/replay-explained.js` — one explanation no longer says planning is outside next
+- `lib/ui/ticket-text.js` — comment no longer names a deleted prompt section
+- `docs/config-reference.md` — where the dispatch check runs
+- `docs/dashboard.md` — what an address-failure run does first
+- `openspec/specs/next-action/spec.md` — synced spec
+- `openspec/specs/address-failure-skill/spec.md` — statements this change made false
+- `openspec/specs/blocking-rule/spec.md` — statements this change made false
+- `openspec/specs/branch-naming-rule/spec.md` — statements this change made false
+- `openspec/specs/design-ticket-type/spec.md` — statements this change made false
+- `openspec/specs/evidence-telemetry/spec.md` — statements this change made false
+- `openspec/specs/methodology-carryover/spec.md` — statements this change made false
+- `openspec/specs/orchestrator-turn-discipline/spec.md` — statements this change made false
+- `openspec/specs/premise-validation/spec.md` — statements this change made false
+- `openspec/specs/small-plan-fixes/spec.md` — statements this change made false
+- `openspec/specs/ticket-definition/spec.md` — statements this change made false
+- `openspec/changes/next-drives-setup-planning/specs/address-failure-skill/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/blocking-rule/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/branch-naming-rule/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/design-ticket-type/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/evidence-telemetry/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/methodology-carryover/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/orchestrator-turn-discipline/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/premise-validation/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/small-plan-fixes/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/ticket-definition/spec.md` — spec delta

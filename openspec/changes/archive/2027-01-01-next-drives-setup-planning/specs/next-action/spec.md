@@ -122,3 +122,79 @@ record the return itself.
 #### Scenario: A fresh orchestrator
 - **WHEN** a run is stopped at any kind of action and a new session asks `next`
 - **THEN** it gets the same action and carrying it out continues the run
+
+### Requirement: Order and budgets
+
+After any code change the evaluator SHALL come before the final review. Refusals SHALL be counted from the log, over
+the delivery, against the speed's budgets plus recorded `budget.grant` events. When a budget is used up the action SHALL
+be `raise`. A step that keeps producing nothing SHALL end in `raise`, never repeat without bound, except a `write` step
+that records nothing and a `run` that leaves no record: `next` names those again, and the orchestrator raises them as
+blockers.
+
+#### Scenario: A fix after a final refusal
+- **WHEN** the final review refused and the executor has committed a fix
+- **THEN** the action is the evaluator
+
+#### Scenario: Out of rounds
+- **WHEN** the refused rounds of a review reach its budget and no grant adds one
+- **THEN** the action is `raise` with that gate's options
+
+### Requirement: Only a verified owner answer passes a refused review
+
+A carried design refusal aside (see `small-plan-fixes`), `next` SHALL let a refused review pass only on the owner's verified form answer, the one the gate check accepts, and never on a log line or its `answer_source`. A spent evaluator budget SHALL offer `proceed-past-evaluation,extend-evaluator-gate,halt`, except that while a carried plan fix (see `small-plan-fixes`) is not recorded as checked it SHALL offer only `extend-evaluator-gate,halt`, which only the owner answers, and its reason SHALL name the fixes. An override of the evaluator or final gate SHALL count only while the gate script's comparison says it covers HEAD; one that does not SHALL send the review again. After a split between two final reviews, the confirming review SHALL stand only on a verified answer given after it, about the code at HEAD.
+
+#### Scenario: Evaluator override
+- **WHEN** the owner's verified answer passes the evaluator's refusal and covers HEAD
+- **THEN** the action is the final review, not the executor or the evaluator
+
+#### Scenario: A typed answer
+- **WHEN** the log holds only an answer given without a form that chose the passing option
+- **THEN** the run is not finished
+
+#### Scenario: A stale override
+- **WHEN** content the evaluator or final review read changed after the answer or the refusal
+- **THEN** the action is a review, not `finished`
+
+#### Scenario: Budget spent with an unchecked plan fix
+- **WHEN** the evaluator rounds are spent and a carried fix is not recorded as checked
+- **THEN** the raise offers `extend-evaluator-gate,halt` and names the fix
+
+### Requirement: Done is checked on record
+
+`concertino done <ticket> <action-id>` SHALL report done only when events written after the state the action was named
+for show it, together with the report a verdict names, the commit and, for a writing step, what that step has to leave
+behind (its record files, and for the design questions a question raised in the run). It SHALL take no caller's claim in
+their place; a writing step's own record is its caller's, and for `record-list` it is all `done` reads, `next` judging
+the edits afterwards. It SHALL write nothing and clear no gate. It judges the id it is given and does not prove that
+`next` issued it: the id names the action, the log position and, once there is a worktree, a commit, which SHALL be
+behind HEAD, and only events after that position count as the action's own.
+
+#### Scenario: A verdict without its report
+- **WHEN** a review's verdict is on record but names no existing report
+- **THEN** `done` says not done and names the report as missing
+
+### Requirement: An executor's answered question goes back to it
+
+An executor's answered question SHALL stay owed until an executor run started after the answer returns with a result,
+or a review follows the question. A run that returns nothing or an error does not take the answer. While it is owed,
+`next` SHALL resume the executor with the answer and SHALL NOT answer `finished` or "not covered" for delivery, and
+after three runs that did not take it SHALL raise. A recorded halt, an open question, an agent that has not returned
+and any setup or planning step still come first. An executor that asked in place of the list's edits SHALL be given the list again. A reviewer's step
+SHALL likewise carry an answer of its own that no review has taken.
+
+#### Scenario: A question while the list is applied
+- **WHEN** the executor resumed with the list returns a question and it is answered
+- **THEN** the action is the executor with the answer and the list, and after it returns the action is `finished`
+
+#### Scenario: The run with the answer fails
+- **WHEN** the executor resumed with the answer returns `error` or `empty`
+- **THEN** the action is the executor with the same answer, not `finished`
+
+### Requirement: No review over uncommitted changes
+
+`next` SHALL NOT start or resume an evaluator or a final reviewer while the worktree holds uncommitted changes outside
+the change folders, or an uncommitted spec delta inside one.
+
+#### Scenario: A reviewer due again over a dirty tree
+- **WHEN** an evaluator or final reviewer returned without a verdict and code is uncommitted
+- **THEN** the action is the executor
