@@ -1,0 +1,13 @@
+- `core/roles/auditor.md` — a single PR's report goes under .concertino/cache/ with a time stamp and is persisted with --no-clobber
+- `test/auditor-report-path.test.js` — new: runs the role's path and flags against an archived change, twice
+- `test/command-free-text.test.js` — `stamp` added to the fixed-shape placeholders allowed inside double quotes
+- `openspec/changes/auditor-report-leaves-no-file/.openspec.yaml` — change metadata
+- `openspec/changes/auditor-report-leaves-no-file/proposal.md` — planning
+- `openspec/changes/auditor-report-leaves-no-file/design.md` — planning
+- `openspec/changes/auditor-report-leaves-no-file/tasks.md` — planning, task state
+- `openspec/changes/auditor-report-leaves-no-file/specs/agent-merge/spec.md` — spec delta
+- `openspec/changes/auditor-report-leaves-no-file/ticket.md` — ticket text
+- `openspec/changes/auditor-report-leaves-no-file/workflow-state.md` — run state
+- `openspec/changes/auditor-report-leaves-no-file/skeptic-design-1.md` — design gate report
+- `openspec/changes/auditor-report-leaves-no-file/skeptic-design-2.md` — design gate report
+- `openspec/changes/auditor-report-leaves-no-file/changed-files.md` — this list

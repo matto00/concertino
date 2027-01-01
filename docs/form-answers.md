@@ -48,7 +48,7 @@ unchanged.
 | Exit | `status` | Meaning |
 | --- | --- | --- |
 | 0 | `owner` | Every record of the escalation verifies. `options` holds `null` where the answer was free text. |
-| 10 | `driver` | No record, and the log holds a driver ruling the policy delegates (docs/driver-rulings.md). |
+| 10 | `driver` | No record, and the log holds a driver ruling the policy delegates. For a marked question it must be timed inside an away period (docs/driver-rulings.md). |
 | 11 | `open` | No record and no claim of one. An answer given another way (`concertino answer`, the dashboard, `--await`) lands here: it is not a form answer. |
 | 12 | `mismatch` | Anything else, including anything that cannot be checked. |
 | 1 | | Usage error. |

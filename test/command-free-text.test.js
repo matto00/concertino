@@ -25,7 +25,7 @@ const FIXED = new Set([
   'path-to-gate-script', 'worktree-relative-path-to-artifact', 'the audited head', 'the audited head, full SHA',
   'the HEADS value', 'number', 'prefix', 'id', 'escalation_id', 'project', 'TICKET', 'TICKET_ID',
   'UUID of $TICKET_ID, the id the read returned', 'uuid', 'the letters of $TICKET_ID', 'ticket', 'new ticket id',
-  'current phase', 'pattern', 'captured pwd', 'M', 'GATE', 'n',
+  'current phase', 'pattern', 'captured pwd', 'M', 'GATE', 'n', 'stamp',
 ]);
 const isFixed = (name) => FIXED.has(name) || /(^|[- ])file$/.test(name);
 

@@ -1,0 +1,18 @@
+- `core/scripts/lib/answer-verify.cjs` — away rules moved here; `verify` refuses a marked driver ruling timed in no away period
+- `lib/ask/away.js` — `state` rebuilt on the shared away rules
+- `lib/ui/store.js` — takes the away log's name from `answer-verify.cjs`
+- `scripts/concertino/lib/answer-verify.cjs` — render of the core file, written by `concertino sync`
+- `test/away.test.js` — tests of what `verify` accepts
+- `docs/driver-rulings.md` — what `verify` checks and what a forged line can still do
+- `docs/form-answers.md` — exit 10 row names the away period
+- `openspec/changes/verify-driver-choice-away-period/.openspec.yaml` — change metadata
+- `openspec/changes/verify-driver-choice-away-period/changed-files.md` — this list
+- `openspec/changes/verify-driver-choice-away-period/design.md` — design
+- `openspec/changes/verify-driver-choice-away-period/evaluation-1.md` — evaluation report, round 1
+- `openspec/changes/verify-driver-choice-away-period/proposal.md` — proposal
+- `openspec/changes/verify-driver-choice-away-period/skeptic-design-1.md` — design review, round 1
+- `openspec/changes/verify-driver-choice-away-period/skeptic-design-2.md` — design review, round 2
+- `openspec/changes/verify-driver-choice-away-period/specs/driver-rulings/spec.md` — spec delta
+- `openspec/changes/verify-driver-choice-away-period/tasks.md` — tasks
+- `openspec/changes/verify-driver-choice-away-period/ticket.md` — ticket
+- `openspec/changes/verify-driver-choice-away-period/workflow-state.md` — run state
