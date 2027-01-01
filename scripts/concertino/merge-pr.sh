@@ -67,6 +67,9 @@ if [ "$#" -ne 2 ]; then
 fi
 TICKET_ID="$1"
 AUDITED_HEAD="$2"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || die "lib/ticket-id.sh is missing (run \`concertino sync\`)"
+TICKET_ID="$(ticket_id_canonical "$TICKET_ID")" || exit 1
 if ! [[ "$TICKET_ID" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; then
   die "invalid TICKET_ID: ${TICKET_ID}"
 fi

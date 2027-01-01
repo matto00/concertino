@@ -269,7 +269,7 @@ git -C "$PRIMARY" symbolic-ref HEAD refs/heads/main
 # no process; its repository is this scratch clone.
 mkdir -p "$PRIMARY/scripts/concertino/lib"
 for f in cleanup.sh emit-event.sh tui-attached.sh lib/git-child-env.sh lib/auditor-lease.sh \
-         lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh; do
+         lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh lib/ticket-id.sh lib/ticket-id.cjs; do
   cp "$SCRIPTS_DIR/$f" "$PRIMARY/scripts/concertino/$f"
 done
 chmod +x "$PRIMARY/scripts/concertino/"*.sh

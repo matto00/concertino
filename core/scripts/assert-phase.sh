@@ -89,6 +89,8 @@ resolve_url() { eval "echo \"$1\""; }
 START_TS="$(now_ms)"
 
 looks_like_ticket() { [[ "$1" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; }
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 # main_checkout <worktree-path>
 #
@@ -123,7 +125,7 @@ case "$PHASE" in
     # branch whose ticket suffix is lowercase (Linear's own `gitBranchName`
     # convention) makes the basename a different-cased, differently-addressed
     # run directory (the defect this ticket exists to close).
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     [ -d "$WORKTREE_PATH" ]                 || fail "worktree dir missing: $WORKTREE_PATH"
     [ -d "$WORKTREE_PATH/.git" ] || [ -f "$WORKTREE_PATH/.git" ] \
                                             || fail "worktree not a git work tree: $WORKTREE_PATH"
@@ -268,7 +270,7 @@ case "$PHASE" in
     DEV_PORT="${3:?servers assert needs <DEV_PORT> <BACKEND_PORT>}"
     BACKEND_PORT="${4:?servers assert needs <DEV_PORT> <BACKEND_PORT>}"
     TICKET_ID="${5:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     if [ -n "${CONCERTINO_BACKEND_HEALTH:-}" ]; then
       curl -sf "$(resolve_url "$CONCERTINO_BACKEND_HEALTH")" >/dev/null 2>&1 \
           || fail "backend not healthy on ${BACKEND_PORT}"
@@ -282,7 +284,7 @@ case "$PHASE" in
   delivery|stack-offer)
     BRANCH="${3:?${PHASE} assert needs <BRANCH>}"
     TICKET_ID="${4:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     # CON-323: an offer to a stack is the delivery assertion without "pushed"
     # (a member's branch is never pushed) and without the final gate (the stack
     # has one final gate for all members).
@@ -462,7 +464,7 @@ case "$PHASE" in
     DEV_PORT="${3:-}"
     BACKEND_PORT="${4:-}"
     TICKET_ID="${5:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     if [ -n "$DEV_PORT" ] && [ -n "${CONCERTINO_FRONTEND_HEALTH:-}" ]; then
       curl -sf "$(resolve_url "$CONCERTINO_FRONTEND_HEALTH")" >/dev/null 2>&1 \
           && fail "frontend still serving on ${DEV_PORT}" || true

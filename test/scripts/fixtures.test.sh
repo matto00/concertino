@@ -42,7 +42,7 @@ new_project() {
   mkdir -p "$MAIN/scripts/concertino/lib" "$STORE" "$BIN"
   git init -q "$MAIN"
   cp "$SRC/fixtures.sh" "$MAIN/scripts/concertino/"
-  cp "$SRC/lib/fixtures-ledger.cjs" "$SRC/lib/git-child-env.sh" "$MAIN/scripts/concertino/lib/"
+  cp "$SRC/lib/fixtures-ledger.cjs" "$SRC/lib/git-child-env.sh" "$SRC/lib/ticket-id.cjs" "$MAIN/scripts/concertino/lib/"
   chmod +x "$MAIN/scripts/concertino/fixtures.sh"
   printf '.concertino/\nscripts/concertino/.concertino.env\n' > "$MAIN/.gitignore"
   git -C "$MAIN" add -A >/dev/null

@@ -318,7 +318,11 @@ test('dispatch github: parked is refused, not parked passes, and the request is 
   setGh(f, { number: 12, labels: [{ name: 'Follow-up' }] });
   assert.equal(run(f, ['dispatch', '#12']).status, 0);
   setGh(f, { number: 12, labels: [] });
-  assert.equal(run(f, ['dispatch', 'REPO-12']).status, 0);
+  assert.equal(run(f, ['dispatch', 'GH-12']).status, 0);
+  // CON-308: another tracker's id is not read as issue 12.
+  const foreign = run(f, ['dispatch', 'REPO-12']);
+  assert.equal(foreign.status, 1, foreign.text);
+  assert.match(foreign.err, /not a GitHub issue number/);
 });
 test('dispatch github: GH_REPO and GH_HOST set by the caller are cleared, and gh runs in the checkout the script belongs to', () => {
   const f = fixture({ kind: 'github' });

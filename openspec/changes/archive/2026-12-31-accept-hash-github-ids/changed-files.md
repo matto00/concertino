@@ -1,0 +1,73 @@
+- `core/scripts/lib/ticket-id.cjs` — the one rule for GitHub ticket ids
+- `core/scripts/lib/ticket-id.sh` — the rule for shell callers
+- `core/scripts/assert-phase.sh` — maps the ticket id
+- `core/scripts/check-gate-verdicts.sh` — maps the ticket id
+- `core/scripts/check-merge-readiness.sh` — maps the ticket id
+- `core/scripts/cleanup.sh` — maps the ticket id
+- `core/scripts/emit-event.sh` — maps ticket, ticket_id and origin_ticket
+- `core/scripts/merge-pr.sh` — maps the ticket id
+- `core/scripts/persist-evidence.sh` — maps the ticket id
+- `core/scripts/run-gate.sh` — maps the ticket id
+- `core/scripts/setup-worktree.sh` — maps the id and stack members, refuses another tracker's id on GitHub
+- `core/scripts/squash-branch.sh` — maps REVIEWED_RUN
+- `core/scripts/stack.sh` — maps member ids for offer and build
+- `core/scripts/start-servers.sh` — maps the ticket id
+- `core/scripts/test-gate-in-isolation.sh` — maps the ticket id
+- `core/scripts/watchdog.sh` — maps a lane's ticket id
+- `core/scripts/follow-up-policy.cjs` — comment only
+- `core/scripts/lib/fixtures-ledger.cjs` — maps the ticket id
+- `core/scripts/lib/ticket-lookup.cjs` — dispatch takes every form and refuses another tracker's id
+- `core/scripts/lib/usage.cjs` — maps ids found in a transcript
+- `core/scripts/lib/verdict-findings.cjs` — maps the id of round and check-since
+- `core/scripts/README.md` — describes the rule
+- `core/roles/orchestrator.md` — placeholder for the GitHub spelling sentence
+- `lib/cli/filed-id.js` — maps an id given to a command
+- `lib/cli/fleet.js` — maps --tickets
+- `lib/cli/init.js` — GitHub example id is #12
+- `lib/cli/next.js` — next and done map the id
+- `lib/cli/queue.js` — maps ids on the command line
+- `lib/cli/render.js` — the kind line and role sentence, GitHub only
+- `lib/cli/ticket.js` — ticket check maps the id
+- `lib/queue/file.js` — maps stored ids when the queue is read
+- `lib/ticket/read.js` — refuses another tracker's id
+- `config/examples/generic.json` — example id is #12
+- `docs/config-reference.md` — GitHub ticket ids section
+- `scripts/concertino/README.md` — rendered copy
+- `scripts/concertino/assert-phase.sh` — rendered copy
+- `scripts/concertino/check-gate-verdicts.sh` — rendered copy
+- `scripts/concertino/check-merge-readiness.sh` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `scripts/concertino/emit-event.sh` — rendered copy
+- `scripts/concertino/follow-up-policy.cjs` — rendered copy
+- `scripts/concertino/lib/fixtures-ledger.cjs` — rendered copy
+- `scripts/concertino/lib/ticket-id.cjs` — rendered copy
+- `scripts/concertino/lib/ticket-id.sh` — rendered copy
+- `scripts/concertino/lib/ticket-lookup.cjs` — rendered copy
+- `scripts/concertino/lib/usage.cjs` — rendered copy
+- `scripts/concertino/lib/verdict-findings.cjs` — rendered copy
+- `scripts/concertino/merge-pr.sh` — rendered copy
+- `scripts/concertino/persist-evidence.sh` — rendered copy
+- `scripts/concertino/run-gate.sh` — rendered copy
+- `scripts/concertino/setup-worktree.sh` — rendered copy
+- `scripts/concertino/squash-branch.sh` — rendered copy
+- `scripts/concertino/stack.sh` — rendered copy
+- `scripts/concertino/start-servers.sh` — rendered copy
+- `scripts/concertino/test-gate-in-isolation.sh` — rendered copy
+- `scripts/concertino/watchdog.sh` — rendered copy
+- `test/ticket-id.test.js` — new tests
+- `test/follow-up-policy-script.test.js` — dispatch now refuses another tracker's id
+- `test/init-gitignore.test.js` — GitHub fixture uses an issue id
+- `test/scripts/follow-up-policy.test.sh` — GitHub fixtures use issue ids
+- `test/scripts/rendered-copy.test.sh` — GitHub fixtures use issue ids
+- `test/support/follow-up-policy.js` — copies the new library
+- `test/scripts/check-merge-readiness.test.sh` — copies the new library
+- `test/scripts/check-pr-mergeable.test.sh` — copies the new library
+- `test/scripts/cleanup-run-facts.test.sh` — copies the new library
+- `test/scripts/cleanup-worktree-removal.test.sh` — copies the new library
+- `test/scripts/cleanup.test.sh` — copies the new library
+- `test/scripts/fixtures.test.sh` — copies the new library
+- `test/scripts/instrumentation-digest.test.sh` — copies the new library
+- `test/scripts/merge-pr.test.sh` — copies the new library
+- `test/scripts/persist-evidence.test.sh` — copies the new library
+- `test/scripts/setup-worktree-args.test.sh` — copies the new library
+- `test/scripts/submodule-ignore.test.sh` — copies the new library

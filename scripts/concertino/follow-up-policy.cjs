@@ -106,8 +106,7 @@ async function cmdCheck(policy, kind, args) {
   const p = id === undefined || id.includes('=') ? { error: 'a ticket id is required' } : parseKv(args.slice(1), ['priority']);
   if (p.error) { err('FAIL ' + p.error + '. ' + USAGE); return 1; }
   // GitHub: the new issue's number, `#12` or `12`, refused before gh is called. `dispatch` above
-  // keeps the shared id shape on purpose: setup-worktree.sh accepts `GH-12`
-  // and refuses `#12`.
+  // takes a run's id, so also `GH-12` (CON-308, lib/ticket-id.cjs).
   if (kind === 'github' && !/^#?[1-9][0-9]*$/.test(id)) {
     err('FAIL "' + id.slice(0, 60) + '": on GitHub the id must be the issue\'s number, like "#12" or "12" (quote it: an unquoted # starts a shell comment).');
     return 1;

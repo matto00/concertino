@@ -55,6 +55,9 @@ NPM_SCRIPT_NAME="${3:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 looks_like_ticket() { [[ "$1" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; }
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+TICKET_ID="$(ticket_id_canonical "$TICKET_ID")" || exit 1
 if ! looks_like_ticket "$TICKET_ID"; then
   echo "FAIL invalid TICKET_ID: ${TICKET_ID}" >&2
   exit 1

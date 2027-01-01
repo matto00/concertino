@@ -14,6 +14,10 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { canonicalIn } = require('./ticket-id.cjs');
+
+// CON-308: an id read from a transcript, as this project files it.
+const filed = (ticket) => canonicalIn(path.resolve(__dirname, '..'), ticket);
 
 const ROLES = ['orchestrator', 'executor', 'evaluator', 'skeptic', 'auditor'];
 // The four kinds, in ledger column order: [event field, usage field, price].
@@ -46,7 +50,7 @@ function textOf(entry) {
 
 function ticketFromAssignment(text) {
   const m = ASSIGNMENT_RE.exec(text);
-  return m ? m[1] : null;
+  return m ? filed(m[1]) : null;
 }
 
 // The ticket a Bash call hands to setup-worktree.sh, or null.
@@ -57,7 +61,7 @@ function ticketFromSetupCall(entry) {
     if (!block || block.type !== 'tool_use' || block.name !== 'Bash') continue;
     const command = String((block.input && block.input.command) || '');
     const m = SETUP_RE.exec(command);
-    if (m) return m[1];
+    if (m) return filed(m[1]);
     if (/setup-worktree\.sh["']?[ \t]+["']?\$\{?TICKET_ID/.test(command)) return ticketFromAssignment(command);
   }
   return null;
@@ -73,7 +77,7 @@ function deliveryCommand(entry) {
   const tokens = (args ? args[1] : '').split(/[\s,]+/).filter(Boolean);
   let found = tokens.filter((t) => STRICT_TICKET_RE.test(t));
   if (!found.length) found = tokens.filter((t) => TICKET_RE.test(t));
-  const distinct = [...new Set(found)];
+  const distinct = [...new Set(found.map(filed))];
   return { ticket: distinct.length === 1 ? distinct[0] : null };
 }
 
@@ -187,7 +191,7 @@ function ticketFromOwnEvidence(entries, hasRun) {
       scan(String(block.input.file_path || ''));
     }
   }
-  const tickets = [...named].filter(hasRun);
+  const tickets = [...new Set([...named].map(filed))].filter(hasRun);
   const stack = STACK_INPUT_RE.test(prompt) && tickets.find((t) => STACK_ID_RE.test(t));
   if (stack) return stack;
   return tickets.length === 1 ? tickets[0] : null;
@@ -412,7 +416,7 @@ function run(payload, [root, emit, pricingPath, dollars]) {
   const transcript = isSubagent ? payload.agent_transcript_path : payload.transcript_path;
   if (!transcript) return;
   const raw = fs.readFileSync(transcript, 'utf8');
-  const envTicket = process.env.CONCERTINO_TICKET || null;
+  const envTicket = process.env.CONCERTINO_TICKET ? filed(process.env.CONCERTINO_TICKET) : null;
   // Stop fires on every turn of every session: leave before parsing when
   // nothing in the file could name a ticket. (A helper sub-agent's ticket may
   // be in its spawner's transcript, so sub-agents are always looked at.)

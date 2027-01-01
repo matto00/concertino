@@ -36,9 +36,10 @@ nothing_left() { # <label> <repo> <ticket>
 # The local-files project (no policy is supported there) and a github one.
 for kind in local github; do
   OFF="$(fu_consumer "$kind" "")"
-  fu_ticket "$OFF" CON-5 4 '[Follow-up, parked]'
+  id=CON-5; [ "$kind" = github ] && id=GH-5   # CON-308: a GitHub project takes issue ids alone
+  fu_ticket "$OFF" "$id" 4 '[Follow-up, parked]'
   check "policy off ($kind): no policy file is rendered" "$([ -e "$OFF/scripts/concertino/follow-up-policy.json" ] && echo yes || echo no)" "no"
-  fu_setup "$OFF" CON-5 feature/x/CON-5
+  fu_setup "$OFF" "$id" "feature/x/$id"
   check "policy off ($kind): a ticket with the parked label is accepted" "$?" "0"
   has "policy off ($kind): READY is printed" "$FU_OUT" "READY worktree="
   check "policy off ($kind): no dispatch text in the output" "$(printf '%s%s' "$FU_OUT" "$FU_ERR" | grep -c 'follow-up-policy')" "0"
@@ -90,38 +91,38 @@ GHD="$(mktemp -d)"; mkdir -p "$GHD/bin"; cp "$ROOT/test/support/stub-gh.sh" "$GH
 export CON295_GH_DIR="$GHD"
 printf '{"number":5,"labels":[{"name":"parked"}]}' > "$GHD/out"; printf '0' > "$GHD/rc"
 OLDPATH="$PATH"; export PATH="$GHD/bin:$PATH"
-GH_REPO=someone/else fu_setup "$GHP" CON-5 feature/x/CON-5
+GH_REPO=someone/else fu_setup "$GHP" GH-5 feature/x/GH-5
 RC=$?
 check "github parked: setup exits non-zero, GH_REPO set by the caller or not" "$([ "$RC" -ne 0 ] && echo nonzero || echo "$RC")" "nonzero"
 has "github parked: says parked" "$FU_ERR" 'carries the label "parked"'
-nothing_left "github parked" "$GHP" CON-5
+nothing_left "github parked" "$GHP" GH-5
 check "github parked: gh saw no GH_REPO" "$(grep -c '^GH_REPO=<unset>' "$GHD/log")" "1"
 # git exports GIT_DIR into hooks. gh finds its repository through git, so it would read
 # another repository's ticket 5. The stub answers "not parked" for that other repository.
 printf '{"number":5,"labels":[]}' > "$GHD/out-redirected"
 OTHER="$(mktemp -d)"; git init -q "$OTHER"
 : > "$GHD/log"
-GIT_DIR="$OTHER/.git" GIT_WORK_TREE="$OTHER" fu_setup "$GHP" CON-5 feature/x/CON-5
+GIT_DIR="$OTHER/.git" GIT_WORK_TREE="$OTHER" fu_setup "$GHP" GH-5 feature/x/GH-5
 RC=$?
 check "github parked with GIT_DIR set by the caller: setup exits non-zero" "$([ "$RC" -ne 0 ] && echo nonzero || echo "$RC")" "nonzero"
 has "github parked with GIT_DIR set: says parked" "$FU_ERR" 'carries the label "parked"'
-nothing_left "github parked with GIT_DIR set" "$GHP" CON-5
+nothing_left "github parked with GIT_DIR set" "$GHP" GH-5
 check "github parked with GIT_DIR set: gh saw no GIT_DIR" "$(grep -c '^GIT_DIR=<unset>' "$GHD/log")" "1"
 check "github parked with GIT_DIR set: gh saw no GIT_WORK_TREE" "$(grep -c '^GIT_WORK_TREE=<unset>' "$GHD/log")" "1"
 rm -f "$GHD/out-redirected"
 printf '{"number":5,"labels":[]}' > "$GHD/out"
-fu_setup "$GHP" CON-5 feature/x/CON-5
+fu_setup "$GHP" GH-5 feature/x/GH-5
 check "github label gone: the same ticket is accepted" "$?" "0"
 export PATH="$OLDPATH"; unset CON295_GH_DIR
 
 # A policy file the manifest lists but that is gone fails setup before anything exists.
 LOST="$(fu_consumer github)"
 rm "$LOST/scripts/concertino/follow-up-policy.json"
-fu_setup "$LOST" CON-5 feature/x/CON-5
+fu_setup "$LOST" GH-5 feature/x/GH-5
 RC=$?
 check "policy file lost: setup exits non-zero" "$([ "$RC" -ne 0 ] && echo nonzero || echo "$RC")" "nonzero"
 has "policy file lost: names the missing path" "$FU_ERR" "follow-up-policy.json"
-nothing_left "policy file lost" "$LOST" CON-5
+nothing_left "policy file lost" "$LOST" GH-5
 
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
