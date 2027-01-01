@@ -54,6 +54,25 @@ the log after the action, so a stopped step is named again.
 - **WHEN** a writing step changed files but recorded nothing and a fresh orchestrator asks `next`
 - **THEN** the same `write` action is answered
 
+### Requirement: A replanned plan is reviewed again
+A `step-replan` record newer than the latest design verdict SHALL make the next action a fresh design review, even
+when the design gate had passed and a pull request is open. Once the gate passes again, by a confirmation, a carried
+refusal or the owner's override, the next build action SHALL be the executor, ahead of any delivery or finished
+answer, until one executor has returned with a result, whether or not it changed anything. Review verdicts older than
+that design verdict SHALL NOT count as covering the code for `next`.
+
+#### Scenario: Fold-in during delivery
+- **WHEN** the plan is revised for a fold-in and `step-replan` is recorded
+- **THEN** the action is `spawn` skeptic for the design gate
+
+#### Scenario: The added scope is built
+- **WHEN** a replan's design gate has passed while a pull request is open and both reviews cover the old code
+- **THEN** the action is the executor, not delivery
+
+#### Scenario: The executor changed nothing
+- **WHEN** the owed executor returns with a result and no new commit
+- **THEN** the executor is not owed again and the action is the evaluator, not delivery
+
 ## MODIFIED Requirements
 
 ### Requirement: One action or "not covered"
@@ -96,22 +115,3 @@ record the return itself.
 #### Scenario: A fresh orchestrator
 - **WHEN** a run is stopped at any kind of action and a new session asks `next`
 - **THEN** it gets the same action and carrying it out continues the run
-
-### Requirement: A replanned plan is reviewed again
-A `step-replan` record newer than the latest design verdict SHALL make the next action a fresh design review, even
-when the design gate had passed and a pull request is open. Once the gate passes again, by a confirmation, a carried
-refusal or the owner's override, the next build action SHALL be the executor, ahead of any delivery or finished
-answer, until one executor has returned with a result, whether or not it changed anything. Review verdicts older than
-that design verdict SHALL NOT count as covering the code for `next`.
-
-#### Scenario: Fold-in during delivery
-- **WHEN** the plan is revised for a fold-in and `step-replan` is recorded
-- **THEN** the action is `spawn` skeptic for the design gate
-
-#### Scenario: The added scope is built
-- **WHEN** a replan's design gate has passed while a pull request is open and both reviews cover the old code
-- **THEN** the action is the executor, not delivery
-
-#### Scenario: The executor changed nothing
-- **WHEN** the owed executor returns with a result and no new commit
-- **THEN** the executor is not owed again and the action is the evaluator, not delivery
