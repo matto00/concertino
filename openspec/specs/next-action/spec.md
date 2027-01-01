@@ -17,7 +17,7 @@ covered. It SHALL write nothing and fetch nothing. The same record and worktree 
 - **THEN** both outputs are identical
 
 #### Scenario: A part after the last review
-- **WHEN** a pull request is open and both reviews cover the code
+- **WHEN** a pull request is open, both reviews cover the code and no planning step is due
 - **THEN** the answer names `delivery` as not covered and holds no action
 
 #### Scenario: A state it cannot read
@@ -267,7 +267,7 @@ read into a command.
 - **THEN** the action is `write` with the premise procedure
 
 #### Scenario: Material drift
-- **WHEN** the premise record says `material-drift` and no answer to the drift question is recorded
+- **WHEN** the premise record says `material-drift` and no drift question is open or answered
 - **THEN** the action is `raise`, and no worktree command is given
 
 #### Scenario: A halted or delivered ticket is delivered again
@@ -275,13 +275,14 @@ read into a command.
 - **THEN** the action is a setup action, read from the events after that record, and no gate passes by it
 
 #### Scenario: A plain restart after a halt
-- **WHEN** a halt was answered and no `new-delivery` record follows it
+- **WHEN** before delivery an orchestrator's question asked since the run's latest step was answered `halt`, and
+  nothing was recorded after the answer
 - **THEN** the action is `finished` with status `halted`
 
 ### Requirement: Planning is a set of next actions
-While the design gate is not passed, `next` SHALL name the planning step: write the plan, spawn a fresh design
-reviewer, revise after a refusal, or ask the owner when the rounds are used up. It SHALL never name an executor
-while the gate is not passed, and SHALL never pass the gate itself.
+While a run under way has not passed the design gate, `next` SHALL answer with what setup or planning needs next,
+such as writing the plan, a fresh design review, a revision after a refusal, or a question to the owner when the rounds
+are used up. It SHALL never name an executor while the gate is not passed, and SHALL never pass the gate itself.
 
 #### Scenario: Refused with rounds left
 - **WHEN** the design review refused, the refusal is not carried and rounds remain
@@ -292,8 +293,14 @@ while the gate is not passed, and SHALL never pass the gate itself.
 - **THEN** the action is `write` fix-tasks before the first executor, with no other review and no question
 
 #### Scenario: A Fix before merge list that changed more
-- **WHEN** applying a design confirmation's list changed a file a record finding may not name
+- **WHEN** the list step is recorded, applying a design confirmation's list changed a planning file a record finding may
+  not name, and nothing outside the planning folder, and fewer than three earlier lists led to another review
 - **THEN** the action is a new design review
+
+#### Scenario: Something outside the planning folder changed
+- **WHEN** the list step is recorded, no executor has run, and something outside the planning folder changed since a
+  design confirmation with a list, committed or not
+- **THEN** the action is `raise` with `retry-step, halt`
 
 ### Requirement: Design tickets run through next
 For a design ticket `next` SHALL have the open questions raised, then their answers triaged, and then either plan
@@ -315,8 +322,8 @@ the log after the action, so a stopped step is named again.
 A `step-replan` record newer than the latest design verdict SHALL make the next action a fresh design review, even
 when the design gate had passed and a pull request is open. Once the gate passes again, by a confirmation, a carried
 refusal or the owner's override, the next build action SHALL be the executor, ahead of any delivery or finished
-answer, until one executor has returned with a result, whether or not it changed anything. Review verdicts older than
-that design verdict SHALL NOT count as covering the code for `next`.
+answer, until one executor has returned with a result, whether or not it changed anything (three runs without one SHALL
+end in `raise`). Review verdicts older than that design verdict SHALL NOT count as covering the code for `next`.
 
 #### Scenario: Fold-in during delivery
 - **WHEN** the plan is revised for a fold-in and `step-replan` is recorded
@@ -324,8 +331,8 @@ that design verdict SHALL NOT count as covering the code for `next`.
 
 #### Scenario: The added scope is built
 - **WHEN** a replan's design gate has passed while a pull request is open and both reviews cover the old code
-- **THEN** the action is the executor, not delivery
+- **THEN** the next build action is the executor, not delivery
 
 #### Scenario: The executor changed nothing
-- **WHEN** the owed executor returns with a result and no new commit
+- **WHEN** the owed executor returns with a result and no new commit, leaving a clean tree and code on the branch
 - **THEN** the executor is not owed again and the action is the evaluator, not delivery
