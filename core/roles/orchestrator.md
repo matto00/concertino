@@ -37,7 +37,7 @@ into a command line:
 
 ## Input
 
-- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
+- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).{{block:githubTicketId}}
 - `AGENT_MERGE_OVERRIDE` (optional): `true`, `false`, or unset — a per-run
   override for whether agent-merge runs this delivery, forwarded from
   `--agent-merge`/`--no-agent-merge` (the slash command, the `n` prompt, or

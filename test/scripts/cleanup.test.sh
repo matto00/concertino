@@ -98,6 +98,7 @@ new_pair() {
   cp "$ROOT/core/scripts/lib/run-end-status.sh" "$primary/scripts/concertino/lib/run-end-status.sh"
   cp "$ROOT/core/scripts/lib/now-ms.sh" "$primary/scripts/concertino/lib/now-ms.sh"
   cp "$ROOT/core/scripts/lib/ticket-state.sh" "$primary/scripts/concertino/lib/ticket-state.sh"
+  cp "$ROOT"/core/scripts/lib/ticket-id.{sh,cjs} "$primary/scripts/concertino/lib/"
   chmod +x "$primary/scripts/concertino/"*.sh
   # .concertino/ (the run log emit-event.sh --await writes to) must be
   # gitignored here exactly as it is in the real project — otherwise the

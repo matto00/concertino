@@ -83,24 +83,39 @@ if [ "$STACK_MEMBERS" = "claude-code" ] && ! [[ "$TICKET_ID" =~ ^[Ss][Tt][Aa][Cc
   STACK_MEMBERS=""
 fi
 STACK_MEMBER_LIST=()
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# CON-308: on a GitHub project an issue is `GH-<n>` from here on, and nothing
+# else is a ticket: `HEL-12` must not be set up as issue 12.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+TICKET_ID="$(ticket_id_canonical "$TICKET_ID")" || exit 1
+TICKET_KIND="$(node "$TICKET_ID_CJS" --kind)" || exit 1
+if [ "$TICKET_KIND" = github ] && ! [[ "$TICKET_ID" =~ ^(GH-[1-9][0-9]*|[Ss][Tt][Aa][Cc][Kk]-[0-9]+)$ ]]; then
+  echo "FAIL '${TICKET_ID}' is not a ticket id on a GitHub project: give the issue's number, like '#12' (quote it: an unquoted # starts a shell comment)" >&2
+  exit 1
+fi
+
 if [[ "$TICKET_ID" =~ ^[Ss][Tt][Aa][Cc][Kk]-[0-9]+$ ]]; then
   if [ -z "$STACK_MEMBERS" ]; then
     echo "FAIL ${TICKET_ID} is a stack id: it needs its members, and is set up by stack.sh build" >&2
     exit 1
   fi
   IFS=',' read -ra STACK_MEMBER_LIST <<< "$STACK_MEMBERS"
-  for _m in "${STACK_MEMBER_LIST[@]}"; do
+  for _i in "${!STACK_MEMBER_LIST[@]}"; do
+    _m="$(ticket_id_canonical "${STACK_MEMBER_LIST[$_i]}")" || exit 1
     if ! [[ "$_m" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] || [[ "$_m" =~ ^[Ss][Tt][Aa][Cc][Kk]-[0-9]+$ ]]; then
       echo "FAIL invalid stack member '${_m}' in '${STACK_MEMBERS}'" >&2
       exit 1
     fi
+    STACK_MEMBER_LIST[_i]="$_m"
   done
+  STACK_MEMBERS="$(IFS=,; printf '%s' "${STACK_MEMBER_LIST[*]}")"
 elif [ -n "$STACK_MEMBERS" ]; then
   echo "FAIL only a STACK-<n> id takes members, not ${TICKET_ID}" >&2
   exit 1
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/git-child-env.sh"
 # shellcheck disable=SC1091

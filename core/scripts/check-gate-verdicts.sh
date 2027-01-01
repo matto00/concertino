@@ -85,6 +85,9 @@ esac
 OFFER=no
 case "$MODE" in offer|offer-in-stack) OFFER=yes ;; esac
 
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+TICKET_ID="$(ticket_id_canonical "$TICKET_ID")" || exit 1
 if ! [[ "$TICKET_ID" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; then
   echo "FAIL invalid TICKET_ID: ${TICKET_ID}" >&2
   exit 1

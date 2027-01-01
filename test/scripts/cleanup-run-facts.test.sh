@@ -32,7 +32,7 @@ new_run() {
   for f in cleanup.sh emit-event.sh tui-attached.sh stop-servers.sh; do
     cp "$ROOT/core/scripts/$f" "$primary/scripts/concertino/$f"
   done
-  for f in git-child-env.sh auditor-lease.sh run-end-status.sh now-ms.sh ticket-state.sh run-facts.cjs; do
+  for f in git-child-env.sh auditor-lease.sh run-end-status.sh now-ms.sh ticket-state.sh run-facts.cjs ticket-id.sh ticket-id.cjs; do
     cp "$ROOT/core/scripts/lib/$f" "$primary/scripts/concertino/lib/$f"
   done
   chmod +x "$primary/scripts/concertino/"*.sh

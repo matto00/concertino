@@ -109,9 +109,23 @@ concertino (`stack/STACK-<n>/a<k>/<ticket>`), not by your rule.
 | Field | Type | Purpose |
 | ----- | ---- | ------- |
 | `kind` | `"linear"` \| `"github"` \| `"local"` | Selects how the orchestrator fetches the ticket and sets status, and which tools the agents are granted. `linear` → Linear MCP tools; `github` → `gh` CLI; `local` → tracked markdown files under `tickets/`, status set via `scripts/concertino/set-ticket-state.sh`. The former `"manual"` is deprecated and reads as `"local"`; a project with no `tickets/` directory behaves exactly as `manual` did. |
-| `idExample` | string | Sample id shown in rendered examples (e.g. `HEL-26`, `#123`). |
+| `idExample` | string | Sample id shown in rendered examples (e.g. `HEL-26`, `#12`). On GitHub name an issue as `#12`, see below. |
 | `followUpLabel` | string | Label the orchestrator applies to a ticket it files as a standalone follow-up. The label must already exist in the tracker. Unset: no label instruction is rendered. |
 | `followUpPolicy` | object | Optional. Holds the follow-up rules in code. For `linear` and `github` only: with `local` (tickets in local files, also its old name `manual`) it is not supported yet and `validate` and `sync` fail. See [Follow-up policy](#follow-up-policy) below. Unset: nothing changes. |
+
+### GitHub ticket ids
+
+On a `github` project issue 12 is `#12` (quote it in a shell: an unquoted `#`
+starts a comment). Every script and command that takes a ticket id also reads
+`12`, `GH-12` and `gh-12` as the same ticket, and files its run as `GH-12`:
+the branch folder, `.concertino/runs/GH-12`, the queue entry and the ports.
+`concertino ask`, `verify`, `rule` and `report` take no ticket id to map,
+`concertino answer` and the dashboard read an id as written, and
+`follow-up-policy.cjs check` takes `#12` or `12` only. An id of another tracker,
+such as `HEL-12`, is refused by setup, `dispatch`, `check` and
+`concertino ticket check`; it is never read as issue 12. Linear and local
+projects read every id as written. The rule is `lib/ticket-id.cjs`, and a
+project has it after `concertino sync`.
 
 ### Local tickets
 
@@ -294,7 +308,7 @@ With the policy set, `followUpLabel` is required. `concertino validate`, and so 
 | Where | What |
 | ----- | ---- |
 | `node scripts/concertino/follow-up-policy.cjs labels priority=<word> [labels=<JSON array or one name>]` | Prints the labels for a follow-up as one JSON line, `{"labels":[...],"parked":true,"parent":null}`. A comma in a bare `labels=` value is refused (use a JSON array, which may hold a name with a comma). A missing or unknown priority is a refusal, never `none`. A label that equals a policy label or a never-park label except for case or surrounding white space is refused, with the right spelling. |
-| `follow-up-policy.cjs dispatch <ID>` | Asks the tracker for the ticket's labels itself and exits 0 only when the answer is for that ticket, the label list is complete, and the parked label is not in it. Exit 3: the ticket is parked. Exit 1: the labels could not be read. A failed read is never "not parked". There is no argument, flag or setting that supplies labels or skips the lookup. It ignores every `GIT_*` variable, `GH_REPO` and `GH_HOST` in the caller's environment (`gh` finds its repository through `git`, and git exports `GIT_DIR` into hooks). A label that differs from the parked label only in case or in white space around it is exit 1: it cannot be told whether the ticket is parked, and the message quotes the name so a space shows. On GitHub it takes the shared id shape, `GH-12` or `#12`, because `setup-worktree.sh` accepts `GH-12` and refuses `#12`. |
+| `follow-up-policy.cjs dispatch <ID>` | Asks the tracker for the ticket's labels itself and exits 0 only when the answer is for that ticket, the label list is complete, and the parked label is not in it. Exit 3: the ticket is parked. Exit 1: the labels could not be read. A failed read is never "not parked". There is no argument, flag or setting that supplies labels or skips the lookup. It ignores every `GIT_*` variable, `GH_REPO` and `GH_HOST` in the caller's environment (`gh` finds its repository through `git`, and git exports `GIT_DIR` into hooks). A label that differs from the parked label only in case or in white space around it is exit 1: it cannot be told whether the ticket is parked, and the message quotes the name so a space shows. On GitHub it takes an issue's number in any form of [GitHub ticket ids](#github-ticket-ids), and refuses another tracker's id. |
 | `setup-worktree.sh` | Runs `dispatch` after the render manifest check and before it writes anything: a refused ticket gets no branch, worktree, port or event. |
 | `follow-up-policy.cjs check <NEW_ID> [priority=<word>]` | Reads a filed ticket back and compares its labels and parent with the rules. `FAIL` means correct the ticket. GitHub has no priority field, so there `check` needs `priority=` and says it used the stated one, and it does not read a parent. On GitHub the id must be the issue's number, `#12` or `12` (quote it: an unquoted `#` starts a shell comment); `HEL-12`, `GH-12`, `#0`, `12abc` and a URL are refused before `gh` is called. It runs once, right after filing. It is not part of the delivery gate, because the owner may re-label or re-prioritise a follow-up minutes after it is filed. |
 | Agent guard (Claude Code, Linear) | Two rules for the Linear filing tools (`CreateIssue`, `UpdateIssue`, `BulkUpdateIssue`, and the older `save_issue`): `follow-up-filing` refuses a create of a follow-up with the wrong policy labels, a policy label or never-park label in another case or with white space around it, or a parent, and any `CreateIssue` with a label given by id; `parked-label-removal` refuses an update that removes the parked label or a near miss of it, or removes labels by id. See [agent-guard.md](agent-guard.md). |

@@ -437,6 +437,7 @@ rm -rf "$REPO"
 REPO="$(new_repo)"
 ISO="$(mktemp -d)"
 cp "$SCRIPT" "$ISO/persist-evidence.sh"   # no redact-secrets.cjs beside it
+mkdir -p "$ISO/lib" && cp "$(dirname "$SCRIPT")"/lib/ticket-id.{sh,cjs} "$ISO/lib/"
 printf 'plain text\n' > "$REPO/x.md"
 OUT="$(cd "$REPO" && "$ISO/persist-evidence.sh" TICKET-39 "$REPO/x.md" 2>"$REPO/err.txt")"; RC=$?
 check "redactor missing: exit non-zero" "$([ "$RC" -ne 0 ] && echo yes || echo no)" "yes"

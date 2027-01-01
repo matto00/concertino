@@ -96,6 +96,12 @@ file — so they stay generic and the config is the single source of truth.
   main checkout's installed versions against the lock file before a copy
   (CON-351). A pending install is marked in the worktree's git directory, and
   `assert-phase.sh setup` fails on one.
+- `lib/ticket-id.cjs` (and `lib/ticket-id.sh` for the shell scripts) holds the
+  GitHub id rule (CON-308): on a GitHub project `#12`, `12`, `GH-12` and
+  `gh-12` are the ticket `GH-12`, mapped where an id enters a script; Linear and
+  local ids pass unchanged. It knows the kind from the one line
+  `CONCERTINO_TICKET_KIND='github'` of `.concertino.env` (the main checkout's
+  when the script's own folder has none), which it matches and never sources.
 - `lib/ticket-state.sh` is shared by `set-ticket-state.sh` and `cleanup.sh`
   (CON-232): the per-repository lock
   (`<git common dir>/concertino-ticket-state.lock`, a file made with bash `noclobber`, waited on for
