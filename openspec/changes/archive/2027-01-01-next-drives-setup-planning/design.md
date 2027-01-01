@@ -32,6 +32,12 @@ it asks again. `halt` ends the run. A `step-<name>` record does not hide a `halt
 `proceed-to-execution` answered during that step (a procedure may ask, then record): those count since the latest
 design verdict, check or run.
 
+An owner's answer reaches the step that applies it by id, never by value. Every `write` action carries `questions`:
+the ids of the orchestrator questions answered since the last `run.end` or `new-delivery` record, whether raised
+before `run.start` or before a step record; the prompt runs `concertino verify` for each. A sub-agent's answer goes
+back to that sub-agent: a design reviewer's is handed on until a design verdict follows the question, and in a replan
+an owed executor's until it returns with a result.
+
 ### 2. Rules live in `lib/next/plan.js`
 
 `decide` calls it first. It returns null when building rules apply. Every answer it gives carries `part`
@@ -200,6 +206,9 @@ records nothing, so a halt holds.
   run), so it can ask for an extension at once.
 - A new delivery keeps an earlier delivery's worktree files where they still exist: `workflow-state.md` and the
   planning files are checked and completed, not rewritten.
+- A follow-up answered `fold-in`, until `step-replan` is recorded: that revision is Delivery's and cleanup's, and a
+  restart there is not `next`'s to resume. An answer given before the run ended `delivered` is not in a later run's
+  `questions`.
 - Runs under way at sync: one past its first executor is unaffected; one in planning with no design verdict is
   told to `write plan`, whose procedure says to check an existing plan and record it.
 

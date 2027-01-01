@@ -309,6 +309,168 @@ test('a config that cannot be read, or names no plain planning folder, is a prob
   }
 });
 
+// ---------- the owner's answers reach the step that applies them --------------
+// Every `next` here is a new process, so each is also the fresh orchestrator of
+// a run stopped after the action before.
+
+// A question answered by the form, as the scripts leave it: raised stamped, the
+// transcript and records `verify` reads, and the log's answer line.
+function ruled(w, options, choose, role) {
+  // `assert-phase.sh setup` looks for the marker on a drift question.
+  const context = options === DRIFT ? ['context=TICKET-DRIFT-ESCALATION x'] : [];
+  emit(w, ['escalation', '--raise-only', 'answer_via=form', `ticket=${T}`, 'role=' + (role || 'orchestrator'),
+    'question=which', 'options=' + options, ...context]);
+  const id = log(w).filter((e) => e.kind === 'escalation.raised').pop().escalation_id;
+  answerForm(w.main, T, { id, options: options.split(','), choose });
+  fs.appendFileSync(logFile(w), JSON.stringify({
+    t: Date.now(), kind: 'escalation.answered', ticket: T, escalation_id: id, answer: choose, answer_source: 'owner',
+  }) + '\n');
+  return id;
+}
+
+// The ids a writing step is given, each of which `verify` answers for, and
+// neither a value nor an id it was not given.
+function given(w, expected, ids) {
+  const action = next(w);
+  assert.strictEqual(what(action), expected, action.why);
+  assert.deepStrictEqual(action.inputs.questions, ids, expected);
+  assert.strictEqual(action.inputs.answers, undefined, 'no answer value');
+  for (const id of ids || []) {
+    const r = spawnSync(process.execPath, [CLI, 'verify', id, '--out', w.main], { env: env(), encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.strictEqual(JSON.parse(r.stdout).answers.length, 1);
+  }
+  return action;
+}
+
+const DRIFT = 'proceed-as-written,proceed-with-restated-scope,halt';
+
+test('a drift ruling given before run.start reaches every writing step after it', () => {
+  const w = project();
+  persistPremise(w, { verdict: 'material-drift' });
+  record(w, 'premise');
+  const id = ruled(w, DRIFT, 'proceed-with-restated-scope');
+  assert.strictEqual(what(next(w)), 'run worktree');
+  setUp(w);
+  assert.strictEqual(what(next(w)), 'run setup-check');
+  setupCheck(w);
+  given(w, 'write plan', [id]);
+  writePlan(w);
+  given(w, 'write plan', [id]);
+  record(w, 'plan');
+  reviewed(w, 'REFUTE', REFUTE);
+  given(w, 'write revise', [id]);
+  write(w.wt, `${CHANGE}/design.md`, 'two\n');
+  record(w, 'revise');
+  reviewed(w, 'CONFIRM', [`finding=record:${CHANGE}/design.md`]);
+  given(w, 'write record-list', [id]);
+});
+
+test('a planning escalation reaches the step after a restart, and the ones after its record', () => {
+  const w = project();
+  checked(w);
+  given(w, 'write plan', undefined);
+  writePlan(w);
+  const id = ruled(w, 'add-it,do-without', 'do-without');
+  given(w, 'write plan', [id]);
+  record(w, 'plan');
+  reviewed(w, 'REFUTE', REFUTE);
+  given(w, 'write revise', [id]);
+});
+
+test('a design ticket restarted before triage has every batch\'s answers, and a follow-up\'s', () => {
+  const w = project();
+  checked(w, { type: 'design' });
+  QUESTIONS(w);
+  const first = ruled(w, 'a,b', 'a');
+  given(w, 'write design-questions', [first]);
+  const second = ruled(w, 'c,d', 'c');
+  record(w, 'design-questions');
+  given(w, 'write design-triage', [first, second]);
+  const followUp = ruled(w, 'fold-in,standalone,discard', 'fold-in');
+  given(w, 'write design-triage', [first, second, followUp]);
+  write(w.wt, `${CHANGE}/design-triage.md`, triage(['fold-in'], 'build'));
+  record(w, 'design-triage');
+  given(w, 'write plan', [first, second, followUp]);
+});
+
+test('an added scope\'s follow-up answer reaches the revision of the replan', () => {
+  const w = project();
+  checked(w);
+  writePlan(w);
+  record(w, 'plan');
+  reviewed(w, 'CONFIRM');
+  emit(w, ['pr', `ticket=${T}`, 'role=orchestrator', 'url=https://example.invalid/1', 'label=x']);
+  const id = ruled(w, 'fold-in,standalone,discard', 'fold-in');
+  write(w.wt, `${CHANGE}/tasks.md`, '- [ ] one\n- [ ] two\n');
+  record(w, 'replan');
+  reviewed(w, 'REFUTE', REFUTE);
+  given(w, 'write revise', [id]);
+});
+
+test('an answer of an abandoned delivery is not handed to the new one', () => {
+  const w = project();
+  persistPremise(w, { verdict: 'material-drift' });
+  record(w, 'premise');
+  ruled(w, DRIFT, 'halt');
+  newDelivery(w);
+  given(w, 'write premise', undefined);
+});
+
+test('the prompt has every writing step read the ids it is given', () => {
+  const flat = fs.readFileSync(path.join(ROOT, 'core', 'roles', 'orchestrator.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(flat, /\| `write` \| First run `concertino verify <id>` for each of `inputs\.questions`/);
+  assert.match(flat, /use the id `next` names: `inputs\.escalation_id` of a `wait`, or `inputs\.questions` of a `write`/);
+  for (const name of ['plan', 'design-questions', 'design-triage']) {
+    const text = fs.readFileSync(path.join(ROOT, 'lib', 'next', 'procedures', name + '.md'), 'utf8');
+    assert.ok(text.includes('`inputs.questions`'), name);
+  }
+});
+
+// A sub-agent's own answer goes back to that sub-agent, until it has taken it.
+const has = (action, id) => (action.inputs.answers || []).some((a) => a.escalation_id === id)
+  || action.inputs.escalation_id === id;
+
+test('a design reviewer\'s answered question is handed on until a verdict follows', () => {
+  for (const returnsEscalation of [false, true]) {
+    const w = project();
+    checked(w);
+    writePlan(w);
+    record(w, 'plan');
+    spawned(w, 'skeptic', 'design');
+    if (returnsEscalation) verdict(w, 'ESCALATION');
+    returned(w, 'skeptic');
+    const id = ruled(w, 'a,b', 'a', 'skeptic');
+    for (let i = 0; i < 2; i++) {
+      const action = next(w);
+      assert.strictEqual(what(action), 'spawn skeptic design', action.why);
+      assert.ok(has(action, id), 'spawn ' + i);
+      spawned(w, 'skeptic', 'design');
+      returned(w, 'skeptic');
+    }
+  }
+});
+
+test('in a replan an executor\'s answered question is handed on through its failed runs', () => {
+  const w = project();
+  checked(w);
+  writePlan(w);
+  record(w, 'plan');
+  reviewed(w, 'CONFIRM');
+  record(w, 'replan');
+  reviewed(w, 'CONFIRM');
+  spawned(w, 'executor', 'evaluator');
+  returned(w, 'executor', 'error');
+  const id = ruled(w, 'a,b', 'a', 'executor');
+  for (let i = 0; i < 2; i++) {
+    const action = next(w);
+    assert.strictEqual(what(action).split(' ')[1], 'executor', action.why);
+    assert.ok(has(action, id), 'run ' + i);
+    spawned(w, 'executor', 'evaluator');
+    returned(w, 'executor', 'error');
+  }
+});
+
 // A writing step may ask and then record: the answer still counts.
 function ended(w) {
   const action = next(w);

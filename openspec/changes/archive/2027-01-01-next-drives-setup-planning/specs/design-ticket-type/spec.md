@@ -103,7 +103,7 @@ identifier in `design-triage.md`.
   `fold-in`
 - **WHEN** the orchestrator proceeds
 - **THEN** it extends the change's plan artifacts to cover that scope,
-  re-validates, re-runs the design gate to `CONFIRM`, and then runs
+  re-validates, has the design gate pass, and then runs
   Execution/Evaluation/the final gate/Delivery for that scope exactly as it
   would for an ordinary ticket
 

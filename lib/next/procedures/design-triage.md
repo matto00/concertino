@@ -1,6 +1,6 @@
 # Triage a design ticket's answers
 
-1. For each answered question that implies work, run "Triaging a suggested follow-up": description is the question and answer, `files=unknown`, your own `ac_relevant` and `effort`. An answer plainly implying no work is `discard`: say why.
+1. The answers are what `concertino verify <id>` prints for each of `inputs.questions`. For each answered design question that implies work, run "Triaging a suggested follow-up": description is the question and answer, `files=unknown`, your own `ac_relevant` and `effort`. An answer plainly implying no work is `discard`: say why.
 2. `standalone`: file the ticket and keep its id.
 3. In the change folder write `design-triage.md`, one line per question and one outcome line:
 

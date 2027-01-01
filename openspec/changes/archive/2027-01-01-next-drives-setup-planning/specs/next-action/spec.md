@@ -55,11 +55,17 @@ the fold-in scope or answer `finished` naming cleanup as the next part.
 
 ### Requirement: Writing steps have short procedures and a record
 Each `write` action SHALL name a procedure of at most 200 words and SHALL be done only once its record event is in
-the log after the action, so a stopped step is named again.
+the log after the action, so a stopped step is named again. It SHALL carry the ids, and no answer, of the orchestrator
+questions answered since the last `run.end` or `new-delivery` record, those raised before `run.start` or before a step
+record included.
 
 #### Scenario: Stopped mid-step
 - **WHEN** a writing step changed files but recorded nothing and a fresh orchestrator asks `next`
 - **THEN** the same `write` action is answered
+
+#### Scenario: A restart after an answer
+- **WHEN** the drift question or a design question was answered and a fresh orchestrator reaches a writing step
+- **THEN** the action carries that question's id
 
 ### Requirement: A replanned plan is reviewed again
 A `step-replan` record newer than the latest design verdict SHALL make the next action a fresh design review, even

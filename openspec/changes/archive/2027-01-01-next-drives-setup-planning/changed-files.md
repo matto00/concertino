@@ -63,3 +63,7 @@
 - `openspec/changes/next-drives-setup-planning/specs/premise-validation/spec.md` — spec delta
 - `openspec/changes/next-drives-setup-planning/specs/small-plan-fixes/spec.md` — spec delta
 - `openspec/changes/next-drives-setup-planning/specs/ticket-definition/spec.md` — spec delta
+- `openspec/specs/verified-answer-flow/spec.md` — what the role and next read of an answer
+- `openspec/specs/followup-triage/spec.md` — how a revised plan passes the design gate
+- `openspec/changes/next-drives-setup-planning/specs/verified-answer-flow/spec.md` — spec delta
+- `openspec/changes/next-drives-setup-planning/specs/followup-triage/spec.md` — spec delta

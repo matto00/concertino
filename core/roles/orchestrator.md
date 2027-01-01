@@ -503,7 +503,7 @@ Do that one thing, then `concertino done "$TICKET_ID" <id>` with the answer's
 
 | `action` | What you do |
 | --- | --- |
-| `write` | Read the file `inputs.read` and follow it, filling `<TICKET>` with `$TICKET_ID`. A step you cannot complete is a blocker. |
+| `write` | First run `concertino verify <id>` for each of `inputs.questions`: the answers this delivery already has (exit 0, or 10 for a driver ruling), which the step applies. On another exit, where the step needs that answer, raise its question again with `replaces=<id>`. Then read the file `inputs.read` and follow it, filling `<TICKET>` with `$TICKET_ID`. A step you cannot complete is a blocker. |
 | `spawn`, `resume` | Record the event, then start `role`, passing `inputs` as below. Wait for its return inside this turn. |
 | `run` | Run `inputs.command` as given (timeout `inputs.timeout_ms`). A script that prints `FAIL` is a blocker. Once `setup-worktree.sh` is done, record the run's topology. |
 | `raise` | Raise it ("How to raise one") with `inputs.question` (add your recommendation), exactly `inputs.options` and `answer_via=form`. With `inputs.context_kind`, gather that kind's context. |
@@ -1603,10 +1603,12 @@ Once an answer is acted on, write `PENDING_ESCALATION: null` before returning
 anything: keep the record only while its question is still open (a counted
 return).
 
-**Without a state file** (the premise check, before any worktree; a stack
-before `stack.sh build`), use only the id you raised yourself; an agent that
-did not raise it asks again. Never take an answer from the log. Nothing is
-counted. For `ticket-drift`: `proceed-as-written` continues setup (ask `next`);
+**Without a state file** (before a writing step has made one; a stack before
+`stack.sh build`), use the id `next` names: `inputs.escalation_id` of a `wait`,
+or `inputs.questions` of a `write`. A stack has no `next`: use only the id you
+raised yourself, and an agent that did not raise it asks again. Read an answer
+only with `concertino verify <id>`, never from the log. Nothing is counted. For
+`ticket-drift`: `proceed-as-written` continues setup (ask `next`);
 `proceed-with-restated-scope` continues with what the question stated as
 actual, free text with the typed scope, either written into `ticket.md`; `halt`
 ends with `BLOCKED halted: <id>` and no worktree.
