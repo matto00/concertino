@@ -39,8 +39,16 @@ human decision. Raise a `ticket-ambiguity` escalation (per
 
 ## What to do when a check trips
 
-Stop before finalizing the text. Raise a `ticket-ambiguity` escalation via
-`core/scripts/gather-escalation-context.sh ticket-ambiguity` with:
+Stop before finalizing the text. Raise a `ticket-ambiguity` escalation with the
+context from this call. Write `detail` and the excerpt to new files in a
+`mktemp -d` folder with the Write tool first, never into the command:
+
+```bash
+CONTEXT="$(scripts/concertino/gather-escalation-context.sh ticket-ambiguity \
+  signal=<design-fork|scope-boundary|hedge-phrase> \
+  detail="$(cat "<detail-file>")" \
+  draft_excerpt="$(cat "<excerpt-file>")")" || CONTEXT=""
+```
 
 - `signal` — which check tripped: `design-fork`, `scope-boundary`, or
   `hedge-phrase`
