@@ -33,7 +33,8 @@ SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 CONSTRAINTS: []
 CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"design","round":4,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"design","round":4,"verdict":"REFUTE","promoted":[]},{"verdict_seq":6,"gate":"design","round":5,"verdict":"REFUTE","promoted":[]},{"verdict_seq":7,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 11
+SKEPTIC_VERDICTS_TOTAL: 12
+MERGE_HOLD_ENDED: final review skeptic-final-6 CONFIRM (3b8af1c3); auditor next
 FINAL_REVIEW_AFTER_HOLD: skeptic-final-5 REFUTE (58ad0b46); merge hold ended, auditor not yet spawned
 PENDING_ESCALATION: null
 FINAL_ROUND_GRANTED: 1 (driver ruling, CON-352-1798778034564-81be02)
