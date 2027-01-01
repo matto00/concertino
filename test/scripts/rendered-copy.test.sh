@@ -137,7 +137,7 @@ N_CREATED="$(printf '%s\n' "$CREATED" | grep -c .)"
 if [ "$N_CREATED" -ge 40 ]; then ok "1.2 sync created $N_CREATED files (sanity: a real render)"; else bad "1.2 sync created a real render" "only $N_CREATED files"; fi
 check "1.3 the manifest declares exactly the files sync created" "$(manifest_list "$REPO")" "$CREATED"
 
-run_setup "$REPO" TEST-1 feat/test-1
+run_setup "$REPO" GH-1 feat/test-1
 RC=$?
 check "1.4 setup-worktree.sh exits 0" "$RC" "0"
 WT="$REPO/.concertino/worktrees/feat/test-1"
@@ -158,11 +158,11 @@ check "1.8 the copies are invisible to git in the worktree (nothing for git add 
   "$(git -C "$WT" status --porcelain)" ""
 
 # assert-phase.sh setup: the rendered-path postcondition.
-write_pv_evidence "$REPO" TEST-1
-OUT="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" TEST-1 2>&1)"
+write_pv_evidence "$REPO" GH-1
+OUT="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" GH-1 2>&1)"
 check "1.9 assert-phase.sh setup passes with every rendered path present" "$OUT" "PASS setup"
 rm -f "$WT/scripts/concertino/tui-attached.sh" "$WT/.claude/agents/concertino-skeptic.md"
-ERR="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" TEST-1 2>&1 >/dev/null)"
+ERR="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" GH-1 2>&1 >/dev/null)"
 RC=$?
 check "1.10 assert-phase.sh setup fails once a rendered path is gone from the worktree" "$RC" "1"
 case "$ERR" in
@@ -172,7 +172,7 @@ case "$ERR" in
 esac
 
 # Re-running setup for the reused worktree restores what was removed.
-run_setup "$REPO" TEST-1 feat/test-1
+run_setup "$REPO" GH-1 feat/test-1
 check "1.12 re-running setup on a reused worktree exits 0" "$?" "0"
 if cmp -s "$REPO/scripts/concertino/tui-attached.sh" "$WT/scripts/concertino/tui-attached.sh"; then
   ok "1.13 re-running setup restores a removed rendered path"
@@ -199,7 +199,7 @@ check "2.1 main checkout is clean after committing the render" "$(git -C "$REPO"
 # has, exactly as before CON-253.
 printf '\nLOCAL-UNCOMMITTED-EDIT\n' >> "$REPO/.claude/agents/concertino-executor.md"
 printf '\nLOCAL-UNCOMMITTED-EDIT\n' >> "$REPO/.concertino/laws/README.md"
-run_setup "$REPO" TEST-2 feat/test-2
+run_setup "$REPO" GH-2 feat/test-2
 check "2.2 setup-worktree.sh exits 0" "$?" "0"
 WT="$REPO/.concertino/worktrees/feat/test-2"
 check "2.3 a tracked rendered file is never overwritten (agent: committed bytes, not the main checkout's)" \
@@ -209,8 +209,8 @@ check "2.4 a force-tracked file under an ignored dir is never overwritten either
 check "2.5 the worktree has no modified or untracked files" "$(git -C "$WT" status --porcelain)" ""
 check "2.6 the ignored manifest is still copied in" \
   "$(cmp -s "$REPO/scripts/concertino/.instrumentation-manifest.json" "$WT/scripts/concertino/.instrumentation-manifest.json" && echo same || echo missing)" "same"
-write_pv_evidence "$REPO" TEST-2
-OUT="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" TEST-2 2>&1)"
+write_pv_evidence "$REPO" GH-2
+OUT="$(cd "$REPO" && "$REPO/scripts/concertino/assert-phase.sh" setup "$WT" GH-2 2>&1)"
 check "2.7 assert-phase.sh setup passes for a tracked render" "$OUT" "PASS setup"
 
 # =============================================================================
@@ -237,7 +237,7 @@ expect_loud_fail() {
 # 3.1 manifest missing
 REPO="$(fresh_b)"
 rm -f "$REPO/scripts/concertino/.instrumentation-manifest.json"
-expect_loud_fail "3.1 missing manifest" "$REPO" TEST-31 feat/test-31 "render manifest missing"
+expect_loud_fail "3.1 missing manifest" "$REPO" GH-31 feat/test-31 "render manifest missing"
 case "$SETUP_ERR" in
   *'run `concertino sync` in the main checkout'*) ok "3.1 missing manifest: error says to run concertino sync in the main checkout" ;;
   *) bad "3.1 missing manifest: error says to run concertino sync in the main checkout" "$SETUP_ERR" ;;
@@ -247,7 +247,7 @@ check "3.1 missing manifest: no worktree is created" "$([ -e "$REPO/.concertino/
 # 3.2 manifest names a path absent from the main checkout
 REPO="$(fresh_b)"
 rm -f "$REPO/scripts/concertino/squash-branch.sh"
-expect_loud_fail "3.2 missing source path" "$REPO" TEST-32 feat/test-32 "scripts/concertino/squash-branch.sh"
+expect_loud_fail "3.2 missing source path" "$REPO" GH-32 feat/test-32 "scripts/concertino/squash-branch.sh"
 case "$SETUP_ERR" in
   *'run `concertino sync` in the main checkout'*) ok "3.2 missing source path: error says to run concertino sync in the main checkout" ;;
   *) bad "3.2 missing source path: error says to run concertino sync in the main checkout" "$SETUP_ERR" ;;
@@ -261,7 +261,7 @@ node -e '
   const m = JSON.parse(fs.readFileSync(p, "utf8")); delete m.rendered;
   fs.writeFileSync(p, JSON.stringify(m));
 ' "$REPO/scripts/concertino/.instrumentation-manifest.json"
-expect_loud_fail "3.3 manifest without a rendered list" "$REPO" TEST-33 feat/test-33 "has no \`rendered\` path list"
+expect_loud_fail "3.3 manifest without a rendered list" "$REPO" GH-33 feat/test-33 "has no \`rendered\` path list"
 
 # 3.4 an untracked rendered path that is NOT gitignored: copying it would put
 #     rendered output in the next `git add -A`, so setup refuses and names it.
@@ -269,7 +269,7 @@ REPO="$(new_consumer "$(printf '%s\n' "$IGNORE_BLOCK" | grep -v '^/.claude/comma
 run_sync "$REPO"
 g "$REPO" add .claude/settings.json
 g "$REPO" commit -q -m "shared harness files"
-expect_loud_fail "3.4 untracked and unignored rendered path" "$REPO" TEST-34 feat/test-34 ".claude/commands/concertino-deliver.md"
+expect_loud_fail "3.4 untracked and unignored rendered path" "$REPO" GH-34 feat/test-34 ".claude/commands/concertino-deliver.md"
 case "$SETUP_ERR" in
   *"neither tracked nor gitignored"*) ok "3.4 untracked and unignored: error says why" ;;
   *) bad "3.4 untracked and unignored: error says why" "$SETUP_ERR" ;;

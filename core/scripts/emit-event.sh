@@ -102,6 +102,13 @@ MAX_LINE=4000
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
+# With the helper missing, an id that could name a GitHub issue (CON-308) is
+# refused and every other one is used as given.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" 2>/dev/null || true
+if ! declare -F ticket_id_canonical >/dev/null 2>&1; then
+  ticket_id_canonical() { case "$1" in '#'* | [0-9]* | [Gg][Hh]-*) return 1 ;; *) printf '%s' "$1" ;; esac; }
+fi
 
 # Millisecond epoch: now_ms from the shared helper (CON-283). This script must
 # exit 0 and never write a corrupt line, so with the helper missing it falls
@@ -347,6 +354,11 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   [ "$key" = "$kv" ] && continue          # no '=' — ignore
   # CON-328: on a verdict these come only from lib/verdict-findings.cjs below.
   [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree) continue ;; esac
+  # CON-308: before any check, path or line is built from a ticket id.
+  case "$key" in
+    ticket|ticket_id|origin_ticket)
+      val="$(ticket_id_canonical "$val")" || not_written "could not read the ticket id in '${kv}'" ;;
+  esac
   case "$key" in
     ticket)       TICKET="$val" ;;
     role)         ROLE="$val" ;;

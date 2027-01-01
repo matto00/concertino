@@ -1,7 +1,7 @@
 {
   "$schema": "../concertino.schema.json",
   "project": { "name": "my-project", "baseBranch": "main" },
-  "ticketProvider": { "kind": "github", "idExample": "#123" },
+  "ticketProvider": { "kind": "github", "idExample": "#12" },
   "specProvider": { "kind": "none", "changeDir": "spec/changes/<CHANGE_NAME>" },
   "worktree": {
     "base": ".concertino/worktrees",

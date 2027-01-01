@@ -17,6 +17,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { withoutRepeats } = require('./verdict-repeats.cjs');
+const { canonicalIn } = require('./ticket-id.cjs');
 const { readEvents, reportProblem, recordDirs, stackMembers } = require('./gate-verdicts.cjs');
 
 const BLOCKING = ['behaviour', 'security', 'contract', 'proof'];
@@ -238,7 +239,8 @@ function main(argv) {
     return 0;
   }
   if (mode === 'round' && rest.length >= 2) {
-    const [ticket, role, gate = ''] = rest;
+    const [given, role, gate = ''] = rest;
+    const ticket = canonicalIn(path.resolve(__dirname, '..'), given);
     if (!['skeptic', 'evaluator'].includes(role) || (role === 'skeptic' && !['design', 'final'].includes(gate))) {
       throw new Refused(USAGE);
     }
@@ -252,7 +254,8 @@ function main(argv) {
   }
   if (mode === 'check-since' && rest.length === 2) {
     const root = worktreeRoot();
-    const bad = checkSince(root, mainCheckout(root), rest[0].toUpperCase(), rest[1]);
+    const ticket = canonicalIn(path.resolve(__dirname, '..'), rest[0]);
+    const bad = checkSince(root, mainCheckout(root), ticket.toUpperCase(), rest[1]);
     process.stdout.write(bad.length ? bad.map((l) => `FAIL ${l}\n`).join('') : 'OK\n');
     return bad.length ? 1 : 0;
   }

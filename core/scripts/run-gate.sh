@@ -62,6 +62,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/now-ms.sh" || refuse "cannot source lib/now-ms.sh"
 # shellcheck source=lib/git-child-env.sh
 source "${SCRIPT_DIR}/lib/git-child-env.sh" || refuse "cannot source lib/git-child-env.sh"
+# shellcheck source=lib/ticket-id.sh
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || refuse "cannot source lib/ticket-id.sh"
+TICKET="$(ticket_id_canonical "$TICKET")" || refuse "could not read the ticket id"
 
 # --- the gate list ----------------------------------------------------------
 LIST="${SCRIPT_DIR}/gates.json"
