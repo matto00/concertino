@@ -7,6 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const F = require('./support/form-answers');
 const { answerForm } = require('./support/verified-answer');
 const store = require('../lib/ui/store');
@@ -323,3 +324,155 @@ test('the roles that raise and the driver skill name every subject that is never
       + 'dependencies, permissions, merge rules or scope'), file);
   }
 });
+
+// CON-372: `verify` takes a marked choice only from inside an away period. The
+// driver lines here are written by hand, each at its own time.
+
+const AT = () => Date.now() - 3 * HOUR;
+const byHand = (root, id, t) => answerLine(root, T, id, 'rename', { answer_source: 'driver', t });
+
+// The exit status of `verify` of a new marked question ruled at `t`.
+function ruledAt(root, t) {
+  const id = raise(root);
+  byHand(root, id, t);
+  return F.cli(root, ['verify', id]).status;
+}
+
+function notAway(root, id) {
+  const r = F.cli(root, ['verify', id]);
+  assert.strictEqual(r.status, 12, r.stdout + r.stderr);
+  assert.match(r.stdout, /while no away period was open/);
+}
+
+test('verify refuses a marked choice when the owner was never away', () => {
+  const root = project();
+  const id = raise(root);
+  byHand(root, id, Date.now());
+  notAway(root, id);
+});
+
+test('verify counts a choice at the start of a period, and not before it', () => {
+  const root = project();
+  const { at } = goAway(root, { at: AT() });
+  assert.strictEqual(ruledAt(root, at - 1), 12);
+  assert.strictEqual(ruledAt(root, at), 10);
+});
+
+// Each writes the line that ends the period of `at`, at `end`.
+for (const [name, write] of [
+  ['its close', (root, end) => append(root, AWAY, { kind: 'away.closed', t: end })],
+  ['an owner answer in a run', (root, end) => answerLine(root, 'CON-2', F.escalate(root, 'CON-2', { options: 'x,y' }),
+    'x', { t: end })],
+  ['a form-hook answer in a run', (root, end) => answerLine(root, 'CON-2', F.escalate(root, 'CON-2', { options: 'x,y' }),
+    'x', { answer_source: 'form-hook', t: end })],
+  // Not an owner answer line, which would end the period by itself.
+  ['a later opening that does not verify', (root, end) => answerLine(root, AWAY, openAway(root), 'start-away',
+    { t: end, answer_source: 'dashboard' })],
+]) {
+  test('verify ends a period at ' + name + ', and still counts a choice made before it', () => {
+    const root = project();
+    const { at } = goAway(root, { at: AT() });
+    const end = at + HOUR;
+    write(root, end);
+    assert.match(F.cli(root, ['away']).stdout, /^not away: /);
+    assert.strictEqual(ruledAt(root, end - 1), 10);
+    assert.strictEqual(ruledAt(root, end), 12);
+    assert.strictEqual(ruledAt(root, end + 1), 12);
+  });
+}
+
+test('verify ends a period after 12 hours, and still counts a choice made before then', () => {
+  const root = project();
+  const { at } = goAway(root, { at: Date.now() - LIMIT_MS - HOUR });
+  assert.strictEqual(ruledAt(root, at + LIMIT_MS - 1), 10);
+  assert.strictEqual(ruledAt(root, at + LIMIT_MS), 12);
+});
+
+test('verify finds an earlier one of several periods, and nothing between them', () => {
+  const root = project();
+  const first = goAway(root, { at: AT() });
+  append(root, AWAY, { kind: 'away.closed', t: first.at + HOUR });
+  const second = goAway(root, { at: first.at + 2 * HOUR });
+  assert.strictEqual(ruledAt(root, first.at + 1), 10);
+  assert.strictEqual(ruledAt(root, first.at + HOUR + 1), 12);
+  assert.strictEqual(ruledAt(root, second.at + 1), 10);
+});
+
+test('verify needs every driver line of a marked question inside a period', () => {
+  const root = project();
+  const { at } = goAway(root, { at: AT() });
+  const id = raise(root);
+  byHand(root, id, at - 1);
+  byHand(root, id, at + 1);
+  notAway(root, id);
+});
+
+for (const [name, open] of [
+  ['with no verifiable record', (root) => answerLine(root, AWAY, openAway(root), 'start-away', { t: AT() })],
+  ['answered with a note', (root) => goAway(root, { at: AT(), note: 'ask me first' })],
+]) {
+  test('verify takes no period from an opening ' + name, () => {
+    const root = project();
+    open(root);
+    const id = raise(root);
+    byHand(root, id, Date.now());
+    notAway(root, id);
+  });
+}
+
+test('verify refuses a marked choice when the away log is gone or a log cannot be read', () => {
+  const root = project();
+  const { at } = goAway(root, { at: AT() });
+  const id = raise(root);
+  byHand(root, id, at + 1);
+  const status = () => F.cli(root, ['verify', id]);
+  assert.strictEqual(status().status, 10);
+
+  const other = log(root, 'CON-9');
+  fs.mkdirSync(other, { recursive: true }); // a directory where the log belongs
+  assert.strictEqual(status().status, 12);
+  assert.match(status().stdout, /could not be checked \(EISDIR\)/);
+  fs.rmdirSync(other);
+  assert.strictEqual(status().status, 10);
+
+  fs.renameSync(log(root, AWAY), log(root, AWAY) + '.kept');
+  notAway(root, id);
+  fs.mkdirSync(log(root, AWAY));
+  assert.match(status().stdout, /could not be checked \(EISDIR\)/);
+});
+
+test('verify refuses a marked choice whose time is not a number', () => {
+  const root = project();
+  const { at } = goAway(root, { at: AT() });
+  assert.strictEqual(ruledAt(root, String(at + 1)), 12);
+  assert.strictEqual(ruledAt(root, null), 12);
+});
+
+// Two of them: without the guard each level checks both again and never ends.
+test('verify of marked lines in the away log does not check itself for ever', () => {
+  const root = project();
+  const ids = [openAway(root), openAway(root)];
+  const file = log(root, AWAY);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8')
+    .replaceAll('"options":"start-away,stay"', '"options":"keep-name,rename","internal":"true","undo":"u"')
+    .replaceAll('"role":"script"', '"role":"orchestrator"'));
+  for (const id of ids) {
+    answerLine(root, AWAY, id, 'rename', { answer_source: 'driver' });
+    answerLine(root, AWAY, id, 'start-away', { answer_source: 'dashboard' });
+  }
+  const r = spawnSync(process.execPath, [F.BIN, 'verify', ids[0], '--out=' + root],
+    { env: F.ENV, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
+  assert.strictEqual(r.status, 12, r.signal || r.stdout + r.stderr);
+  assert.match(r.stdout, /while no away period was open/);
+});
+
+for (const [options, choice] of [['proceed-to-execution,extend-design-gate,halt', 'extend-design-gate'],
+  ['fold-in,standalone,discard', 'discard']]) {
+  test('verify judges the policy ruling ' + choice + ' without any away period', () => {
+    const root = project();
+    const id = raise(root, { options, internal: undefined, undo: undefined });
+    answerLine(root, T, id, choice, { answer_source: 'driver' });
+    const r = F.cli(root, ['verify', id]);
+    assert.strictEqual(r.status, 10, r.stdout + r.stderr);
+  });
+}
