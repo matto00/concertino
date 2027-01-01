@@ -1611,5 +1611,99 @@ has "lock held: names the lock" "concertino-ticket-state.lock" "$ERR"
 [ -e "$P/.git/concertino-ticket-state.lock" ] && ok "lock held: not stolen" || bad "lock held: not stolen" "removed"
 rm -rf "$BASE"
 
+# ===========================================================================
+# CON-273 — a lease whose auditor the run log records as returned is set aside.
+# ===========================================================================
+
+echo "cleanup.sh (CON-273: returned auditor)"
+
+T0=1767225600000 # hold_lease's ts (2026-01-01T00:00:00Z) in ms
+
+start_ev()  { printf '{"t":%s,"kind":"%s","agent":"auditor"}' "$((T0 + $1))" "${2:-agent.spawn}"; }
+return_ev() { # $1=ms after the lease $2=agent_id ("" omits it) $3=outcome
+  printf '{"t":%s,"kind":"agent.return","agent":"auditor",%s"outcome":"%s"}' \
+    "$((T0 + $1))" "${2:+\"agent_id\":\"$2\",}" "${3:-finished}"
+}
+
+BASE="$(mktemp -d)"; new_pair "$BASE"; P="$(cd "$BASE/primary" && pwd -P)"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+WT="$P/.concertino/wt-returned"
+new_worktree "$P" "bug/x/TICK-2730" "$WT"
+squash_merge_into_main "$P" "bug/x/TICK-2730"
+hold_lease "$P" TICK-2730 "$WT"
+LOG="$P/.concertino/runs/TICK-2730/events.jsonl"
+LEASE="$P/.concertino/runs/TICK-2730/locks/auditor.lease"
+
+still_blocks() { # $1=label, then the log's lines (none: no log)
+  local label="$1"; shift
+  rm -f "$LOG"
+  [ "$#" -eq 0 ] || printf '%s\n' "$@" > "$LOG"
+  run_cleanup "$P" "$WT" "$OUT" "$ERR" TICK-2730
+  [ "$?" -ne 0 ] && ok "$label: refuses" || bad "$label: refuses" "got exit 0"
+  has "$label: names the held lease" "auditor lease held" "$ERR"
+  check "$label: worktree and lease kept" "$([ -d "$WT" ] && [ -f "$LEASE" ] && echo kept || echo gone)" "kept"
+}
+
+still_blocks "no log"
+still_blocks "unparseable line" "$(start_ev -100)" "$(return_ev 5000 a1)" '{"t":'
+still_blocks "line that is not an object" "$(start_ev -100)" "$(return_ev 5000 a1)" '[]'
+still_blocks "no start" "$(return_ev 5000 a1)"
+still_blocks "no return" "$(start_ev -100)"
+still_blocks "return before the lease" "$(start_ev -9000)" "$(return_ev -5000 a1)"
+still_blocks "return in the lease's second" "$(start_ev -100)" "$(return_ev 999 a1)"
+still_blocks "outcome=empty" "$(start_ev -100)" "$(return_ev 5000 a1 empty)"
+still_blocks "outcome=error" "$(start_ev -100)" "$(return_ev 5000 a1 error)"
+still_blocks "started again, no new return" \
+  "$(start_ev -100)" "$(return_ev 5000 a1)" "$(start_ev 6000)"
+still_blocks "resumed, no new return" \
+  "$(start_ev -100)" "$(return_ev 5000 a1)" "$(start_ev 6000 agent.resume)"
+still_blocks "started again, late duplicate of the earlier return" \
+  "$(start_ev -100)" "$(return_ev 5000 a1)" "$(start_ev 6000)" "$(return_ev 7000 a1)"
+still_blocks "earlier auditor ends after the second start" \
+  "$(start_ev -100)" "$(start_ev 6000)" "$(return_ev 7000 a1)"
+still_blocks "earlier auditor empty, ends after the second start" \
+  "$(start_ev -100)" "$(return_ev 5000 "" empty)" "$(start_ev 6000)" "$(return_ev 7000 a1)"
+still_blocks "two starts, one return without an id" \
+  "$(start_ev -100)" "$(return_ev 5000 a1)" "$(start_ev 6000)" "$(return_ev 7000 "")"
+still_blocks "start marker with no agent field" \
+  "$(start_ev -100)" "$(return_ev 5000 a1)" '{"t":1767225606000,"kind":"agent.spawn"}'
+
+# Two leases on one worktree: the returned one goes, the other still blocks.
+hold_lease "$P" TICK-2731 "$WT"
+printf '%s\n' "$(start_ev -100)" "$(return_ev 5000 a1)" > "$LOG"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" TICK-2730
+[ "$?" -ne 0 ] && ok "two leases: refuses" || bad "two leases: refuses" "got exit 0"
+has "two leases: names the one still held" "auditor lease held: $P/.concertino/runs/TICK-2731/" "$ERR"
+check "two leases: worktree kept" "$([ -d "$WT" ] && echo kept || echo gone)" "kept"
+check "two leases: returned lease removed" "$([ -e "$LEASE" ] && echo present || echo absent)" "absent"
+rm -f "$P/.concertino/runs/TICK-2731/locks/auditor.lease"
+
+# Started again and returned under a new agent id.
+hold_lease "$P" TICK-2730 "$WT"
+printf '%s\n' "$(start_ev -9000)" "$(return_ev -5000 a1)" "$(start_ev -100)" "$(return_ev 5000 a2)" > "$LOG"
+run_cleanup "$P" "$WT" "$OUT" "$ERR" TICK-2730
+check "second auditor returned: exits 0" "$?" "0"
+check "second auditor returned: worktree is gone" "$([ -e "$WT" ] && echo present || echo absent)" "absent"
+rm -rf "$BASE"
+
+# The log as emit-event.sh writes it, with the return recorded twice.
+BASE="$(mktemp -d)"; new_pair "$BASE"; P="$(cd "$BASE/primary" && pwd -P)"
+OUT="$BASE/out.txt"; ERR="$BASE/err.txt"
+WT="$P/.concertino/wt-returned"
+new_worktree "$P" "bug/x/TICK-2732" "$WT"
+squash_merge_into_main "$P" "bug/x/TICK-2732"
+hold_lease "$P" TICK-2732 "$WT"
+LEASE="$P/.concertino/runs/TICK-2732/locks/auditor.lease"
+( cd "$P" && bash "$EMIT" agent.spawn ticket=TICK-2732 role=orchestrator agent=auditor \
+  && bash "$EMIT" agent.return ticket=TICK-2732 role=script agent=auditor agent_id=a1 outcome=finished \
+  && bash "$EMIT" agent.return ticket=TICK-2732 role=orchestrator agent=auditor agent_id=a1 outcome=finished )
+run_cleanup "$P" "$WT" "$OUT" "$ERR" TICK-2732
+check "returned auditor: exits 0" "$?" "0"
+has "returned auditor: says it set the lease aside" "set aside auditor lease $LEASE" "$ERR"
+has "returned auditor: says why" "records the auditor as returned after the lease was taken" "$ERR"
+check "returned auditor: worktree is gone" "$([ -e "$WT" ] && echo present || echo absent)" "absent"
+check "returned auditor: lease is gone" "$([ -e "$LEASE" ] && echo present || echo absent)" "absent"
+rm -rf "$BASE"
+
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -1,0 +1,16 @@
+- `core/scripts/lib/auditor-lease.sh` — add `lease_auditor_returned`, which reads the run log beside a lock
+- `core/scripts/cleanup.sh` — set aside and report each lock the helper accepts, refuse on the first it does not
+- `core/roles/orchestrator.md` — one clause in the CON-171 paragraph
+- `scripts/concertino/lib/auditor-lease.sh` — rendered copy
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `test/scripts/cleanup.test.sh` — cases for a returned auditor and for every case that still refuses
+- `openspec/changes/cleanup-past-returned-auditor-lock/changed-files.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/design.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/.openspec.yaml` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/proposal.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/skeptic-design-1.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/skeptic-design-2.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/specs/phase4-teardown-safety/spec.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/tasks.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/ticket.md` — planning record for this change
+- `openspec/changes/cleanup-past-returned-auditor-lock/workflow-state.md` — planning record for this change

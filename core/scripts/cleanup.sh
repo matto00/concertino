@@ -459,13 +459,18 @@ if [ "$FORCE_TEARDOWN" -ne 1 ]; then
     # question, and this is an irreversible operation (design.md Decision 2).
     fail "could not resolve run root — cannot check for a held auditor lease (use --force-teardown to override)"
   fi
-  if LEASE_FILE="$(lease_find_by_worktree "$LEASE_ROOT" "$WORKTREE_PATH")"; then
+  # CON-273: a lease whose auditor the run log records as returned is removed.
+  while LEASE_FILE="$(lease_find_by_worktree "$LEASE_ROOT" "$WORKTREE_PATH")"; do
+    if LEASE_WHY="$(lease_auditor_returned "$LEASE_FILE")" && rm -f "$LEASE_FILE" 2>/dev/null; then
+      echo "cleanup.sh: set aside auditor lease ${LEASE_FILE}: ${LEASE_WHY}" >&2
+      continue
+    fi
     LEASE_SCRIPT="$(lease_field "$LEASE_FILE" script 2>/dev/null || true)"
     LEASE_TICKET="$(lease_field "$LEASE_FILE" ticket 2>/dev/null || true)"
     LEASE_PID="$(lease_field "$LEASE_FILE" pid 2>/dev/null || true)"
     LEASE_TS="$(lease_field "$LEASE_FILE" ts 2>/dev/null || true)"
     fail "refusing to remove worktree — auditor lease held: ${LEASE_FILE} (script=${LEASE_SCRIPT} ticket=${LEASE_TICKET} pid=${LEASE_PID} acquired=${LEASE_TS}). The auditor may still be writing into this worktree. A plain re-run of 'cleanup.sh --phase4' often succeeds once it finishes; use --force-teardown only if the holder is confirmed stuck."
-  fi
+  done
 
   # --- CON-323: only `close` ends a stack. The run.end written below would let
   # an open one be pruned later, with every hold on its pull requests.

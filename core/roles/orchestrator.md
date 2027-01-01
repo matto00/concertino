@@ -1623,7 +1623,8 @@ exists for that scope. **This substitutes only the entry condition above —
 Phase 4's own internal step order below is unchanged either way:**
 
 **CON-171: `cleanup.sh --phase4` now refuses to remove the worktree while the
-auditor's script-owned lease is held, or while a live process holds the
+auditor's script-owned lease is held (a lock whose auditor the run log records
+as returned is set aside), or while a live process holds the
 worktree as its working directory** — see step 1's exit-code handling below.
 That refusal is a `BLOCKER` under the existing non-zero-exit handling, exactly
 like any other Phase-4 failure — it is **not** a condition to clear
