@@ -23,7 +23,7 @@
 - `lib/next/decide.js` — an unclean pass is reviewed again
 - `lib/next/done.js` — an unclean pass does not complete a review
 - `lib/next/facts.js` — the shared worktree check; submodule moves are uncommitted work
-- `lib/next/planning.js` — a planning document that cannot be read is not called unchanged
+- `lib/next/planning.js` — a planning document that cannot be read answers false, which `next` takes as changed or untold
 - `lib/next/replay.js` — the clean-worktree inference
 - `lib/next/verdicts.js` — `unclean`
 - `openspec/specs/delivery-squash-guard/spec.md` — the staged listing shows every path that moved

@@ -378,7 +378,44 @@ test('a submodule moved under ignore = all is uncommitted work', () => {
   assert.strictEqual(gather(p.root, 'CON-1').tree.dirty, true);
 });
 
-// A failed read of a planning document is "cannot tell", never "unchanged".
+// Removes the loose object of the planning file `name` as the verdict's tree holds it.
+function loseBlob(p, name, tree) {
+  const oid = git(p.worktree, 'ls-tree', '-r', tree, '--', name).split(/\s+/)[2];
+  fs.rmSync(path.join(p.root, '.git', 'objects', oid.slice(0, 2), oid.slice(2)));
+}
+const treeOf = (p) => p.events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final')[0].tree;
+const TASKS = CHANGE + '/tasks.md';
+
+test('at slow, a confirmation of documents rewritten since is not kept when git cannot read the old one', () => {
+  const p = project(true);
+  confirmed(p);
+  write(p, CHANGE + '/design.md', 'rewritten\n');
+  write(p, TASKS, '## Tasks\n\n- [ ] another\n');
+  ran(p, 'executor');
+  ran(p, 'skeptic');
+  const second = path.join(p.runs, 'second.md');
+  fs.writeFileSync(second, 'another review\n');
+  judged(p, 'skeptic', 'CONFIRM', { ref: second });
+  assert.strictEqual(what(next(p)), 'spawn skeptic final', 'control: ' + next(p).why);
+  loseBlob(p, TASKS, treeOf(p));
+  const action = next(p);
+  assert.strictEqual(what(action), 'spawn skeptic final', action.why);
+});
+
+// `tasks.md` is a file a record finding may name, so listing it as changed
+// would not be enough here.
+test('after a list, a task list git cannot read is a review, not a finished run', () => {
+  const p = project();
+  confirmed(p, LIST);
+  write(p, TASKS, '## Tasks\n\n- [ ] another\n');
+  ran(p, 'executor');
+  loseBlob(p, TASKS, treeOf(p));
+  const action = next(p);
+  assert.strictEqual(what(action), 'resume evaluator evaluator', action.why);
+});
+
+// A document that cannot be read answers false, which every caller reads as
+// changed or untold; trees that cannot be listed answer null.
 test('planning documents git cannot read are not called unchanged', () => {
   const dir = fs.realpathSync(mkTmpDir('next-planning-'));
   const name = 'openspec/changes/x/tasks.md';
@@ -388,7 +425,9 @@ test('planning documents git cannot read are not called unchanged', () => {
   };
   const [one, two] = ['a'.repeat(40), 'b'.repeat(40)];
   assert.deepStrictEqual(planningReader(dir, git(false)).planningChanges(one, two), [name], 'control');
-  assert.strictEqual(planningReader(dir, git(true)).planningChanges(one, two), null);
+  assert.strictEqual(planningReader(dir, git(true)).planningChanges(one, two), false);
+  const unlisted = () => ({ status: 128, stdout: '' });
+  assert.strictEqual(planningReader(dir, unlisted).planningChanges(one, two), null);
 });
 
 test('stopped at every kind of action, a fresh session gets the same one and continues the run', () => {

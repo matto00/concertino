@@ -738,6 +738,38 @@ test('list: what cannot be told is reviewed once, then raised', () => {
     'spawn skeptic final');
 });
 
+// CON-352: a planning document git cannot read answers false. Each reader of
+// `planningChanges` takes the side that accepts nothing.
+const UNREAD = { planningChanges: () => false };
+
+test('unread: a verdict before an executor run counts as changed', () => {
+  // The paired confirmations (the other one of a list too).
+  const two = [PASSED, ran('skeptic'), confirm('t1'), ran('executor'), ran('skeptic'), confirm('t1', { ref: OTHER })];
+  is(next(two, Object.assign({}, UNREAD, SLOW)), 'spawn skeptic final', /second/);
+  // A refusal the executor answered is reviewed again, not sent back.
+  is(next([PASSED, ran('skeptic'), refute('t1'), ran('executor')], UNREAD), 'spawn skeptic final');
+  // A refusal that used up the rounds no longer stands over documents that may
+  // have changed.
+  const spent = [PASSED, ran('skeptic'), refute('t1'), ran('executor'), ran('skeptic'), refute('t1', { ref: OTHER }),
+    ran('executor')];
+  is(next(spent, planning('t1')), 'raise final', /refused 2 of 2/);
+  is(next(spent, UNREAD), 'spawn skeptic final');
+});
+
+test('unread: after a list it is a hit, reviewed once and then raised', () => {
+  const lost = Object.assign(paths(null), UNREAD);
+  is(next([LIST, ran('executor')], lost), 'resume evaluator evaluator');
+  const again = [LIST, ran('executor'), ran('evaluator'), evaluator('PASS'), ran('skeptic'),
+    confirm('r2', { findings: RECORD, ref: OTHER }), ran('executor')];
+  is(next(again, lost), 'raise', /cannot be told/);
+});
+
+test('unread: done takes no document fix it cannot see', () => {
+  const before = [PASSED, ran('skeptic'), refute('t1')];
+  const action = next(before, planning('t1'));
+  assert.deepStrictEqual(check(state([before, ran('executor')], UNREAD), action.id).missing, ['a new commit']);
+});
+
 test('planning: a refusal fixed only in the documents is reviewed again, by the gate it is due at', () => {
   const fixed = [PASSED, ran('skeptic'), refute('t1'), ran('executor')];
   is(next(fixed, planning('t2')), 'spawn skeptic final');
