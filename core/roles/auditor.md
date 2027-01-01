@@ -437,7 +437,11 @@ What the exit code means:
 
 ### Step 1: Write report
 
-Write to `WORKTREE_PATH/<change-dir>/auditor-report.md`:
+For a single PR, write to
+`WORKTREE_PATH/.concertino/cache/audit-reports/auditor-report-<stamp>.md`, where
+`<stamp>` is what `date -u +%Y%m%dT%H%M%SZ` prints. Never write it in the change
+folder: that folder is archived by now, and the file would leave the worktree
+unclean. A stack's report stays `CHANGE_DIR/auditor-report.md`.
 
 ```
 ## Auditor Report
@@ -482,10 +486,11 @@ with a missing or unrecognized `category`.
 Immediately after writing your report, persist it so `ref` survives
 `cleanup.sh --phase4` removing this worktree, then emit the verdict for the
 dashboard using that durable path — never the raw `WORKTREE_PATH`-relative
-report path:
+report path. For a stack, persist `CHANGE_DIR/auditor-report.md` instead,
+without `--no-clobber`:
 
 ```bash
-cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/auditor-report.md"
+cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/.concertino/cache/audit-reports/auditor-report-<stamp>.md" --no-clobber
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=auditor verdict=<MERGE|ESCALATE|BLOCKER|STALE|BASE-MOVED|ESCALATION-RAISE> ref=<durable path from READY ref=> \
