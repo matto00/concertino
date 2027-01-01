@@ -308,6 +308,7 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # final ports stay non-privileged and well under 65535. Pure arithmetic on
 # the ticket id, so reruns of a ticket always reuse its ports.
 # e.g. CON-55 with default bases -> dev 5302, backend 8209; HEL-55 -> 5487, 8394.
+# BEGIN port derivation (test/port-block.js runs the lines up to END on their own)
 TICKET_NUM="${TICKET_ID##*-}"
 if ! [[ "$TICKET_NUM" =~ ^[0-9]+$ ]]; then
   echo "FAIL could not derive numeric ticket id from '$TICKET_ID'" >&2
@@ -322,6 +323,28 @@ done
 TEAM_OFFSET=$(( (TEAM_HASH % 8) * 37 ))
 DEV_PORT=$((FRONTEND_PORT_BASE + TEAM_OFFSET + TICKET_NUM))
 BACKEND_PORT=$((BACKEND_PORT_BASE + TEAM_OFFSET + TICKET_NUM))
+
+# CON-230: browsers refuse to open some ports (ERR_UNSAFE_PORT). The list is the
+# union of Chromium's kRestrictedPorts (net/base/port_util.cc, commit 9fee7940,
+# 2026-11-18) and Firefox's gBadPortList (netwerk/base/nsIOService.cpp, commit
+# 6b5ba8cc, 2026-12-07; its closing 0 is a sentinel). A listed port moves up by
+# a step larger than any listed port, so it cannot land on the list again, and
+# far from the ports of nearby ticket numbers. Bases about 20000 apart would put
+# the other kind of port there, so the step is then 40000.
+BLOCKED_PORTS=(
+  0 1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102
+  103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465
+  512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 989 990 993
+  995 1719 1720 1723 2049 3659 4045 4190 5060 5061 6000 6566 6665 6666 6667
+  6668 6669 6679 6697 10080
+)
+PORT_STEP=20000
+_gap=$((BACKEND_PORT_BASE - FRONTEND_PORT_BASE))
+_gap=${_gap#-}
+if (( _gap >= 19000 && _gap <= 21000 )); then PORT_STEP=40000; fi
+case " ${BLOCKED_PORTS[*]} " in *" ${DEV_PORT} "*) DEV_PORT=$((DEV_PORT + PORT_STEP)) ;; esac
+case " ${BLOCKED_PORTS[*]} " in *" ${BACKEND_PORT} "*) BACKEND_PORT=$((BACKEND_PORT + PORT_STEP)) ;; esac
+# END port derivation
 
 WORKTREE_PATH="${REPO_ROOT}/${WORKTREE_BASE}/${BRANCH}"
 

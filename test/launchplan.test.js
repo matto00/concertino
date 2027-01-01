@@ -5,6 +5,7 @@ const {
   renderLaunchPlan, handleKey, render, derivePorts, deriveTicketNum, cycleConcurrency,
   withAgentMergeFlag, withSpeedFlag, parseLaunchCommand,
 } = require('../lib/ui/screens/launchplan');
+const { BLOCKED, BASES, scriptPorts, ticketIds } = require('./port-block');
 
 // eslint-disable-next-line no-control-regex
 const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -52,6 +53,16 @@ test('derivePorts is stable across calls for the same ticket id — reruns reuse
   assert.deepEqual(derivePorts('CON-55', null), derivePorts('CON-55', null));
   assert.deepEqual(derivePorts('CON-55', null), { devPort: 5302, backendPort: 8209 });
   assert.deepEqual(derivePorts('HEL-55', null), { devPort: 5487, backendPort: 8394 });
+});
+
+// CON-230: the preview moves the same ports as setup does.
+test('derivePorts never gives a blocked port and agrees with setup-worktree.sh', () => {
+  for (const [frontendBase, backendBase] of BASES) {
+    const ids = ticketIds(frontendBase, backendBase);
+    const previewed = ids.map((id) => derivePorts(id, { frontendBase, backendBase }));
+    for (const p of previewed) assert.ok(!BLOCKED.has(p.devPort) && !BLOCKED.has(p.backendPort), JSON.stringify(p));
+    assert.deepEqual(previewed, scriptPorts(ids, frontendBase, backendBase));
+  }
 });
 
 test('derivePorts returns null for a ticket with no trailing number, same as setup-worktree.sh would FAIL', () => {
