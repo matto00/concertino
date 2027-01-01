@@ -87,7 +87,7 @@ The search was redone for process substitutions, `$(git ...)` inside `[ ]`, `for
 
 Read and left as they are, because a failure already refuses or only changes a message: `assert-cwd.sh`; `assert-phase.sh` head read and stale-base warning; `check-gate-chain-change.sh`; `check-gate-verdicts.sh` (all diff and rev-list loops check the exit); `check-merge-readiness.sh` `BASE0_HEAD`, `LOCAL_HEAD`, `C3_HEAD`, `PP_MB`; `lib/protected-paths.sh`; `lib/pr-reconcile.sh`; `merge-pr.sh` race report; `lib/ci-gate.sh`; `lib/ticket-state.sh`; `resolve-review-base.sh`; `gate-records.cjs`, `spec-review.cjs`, `verdict-findings.cjs`, `lib/next/facts.js` (throw or check status). `triage-followup.sh`, `setup-worktree.sh` and `stack.sh`'s `stack.md` folder list are not checks. The implementer re-verifies each row of both lists and reports any that reads differently.
 
-`lib/next/facts.js` also gets `--ignore-submodules=none` on its `status`, so its "dirty" agrees with the gates.
+`lib/next/facts.js` also gets `--ignore-submodules=none` on its `status`, so a submodule that `.gitmodules` says to ignore counts there too. That status only decides what `next` runs: what a verdict records and what the gates count is D1's measurement.
 
 ## D6. squash-branch.sh
 

@@ -33,7 +33,8 @@ SECOND_FINAL_GATE_SKEPTIC: false
 EVALUATOR_CLEAN_WORKTREE: false
 CONSTRAINTS: []
 CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"design","round":4,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":5,"gate":"design","round":4,"verdict":"REFUTE","promoted":[]},{"verdict_seq":6,"gate":"design","round":5,"verdict":"REFUTE","promoted":[]},{"verdict_seq":7,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 7
+SKEPTIC_VERDICTS_TOTAL: 10
+FINAL_REVIEWS_AFTER_DELIVERY: skeptic-final-2 REFUTE (head e7ee36c9), skeptic-final-3 CONFIRM (ac168292), skeptic-final-4 CONFIRM (fb327720)
 DESIGN_GATE_PASSED_BY: owner proceed-to-execution (verified, CON-352-1798741592686-0751b3)
 SKEPTIC_DESIGN_ROUNDS_GRANTED: 1 (driver ruling, CON-352-1798713494958-730f8f)
 SKEPTIC_DESIGN_ROUNDS_GRANTED_OWNER: 1 (verified, CON-352-1798721919493-8d298c)
