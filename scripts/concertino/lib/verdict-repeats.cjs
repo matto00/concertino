@@ -10,7 +10,8 @@
 // A `verdict` event is a repeat when an EARLIER `verdict` event in the same
 // list meets all of these:
 //   - every field other than `t`, `session` and the ones the emitter computes,
-//     `round`, `tree` (CON-328), `clean` and `dirty` (CON-352), is identical,
+//     `round`, `tree` (CON-328), `clean`, `dirty` (CON-352) and `carried`
+//     (CON-370), is identical,
 //   - it has a non-empty `ref` (a verdict with no report is never provably the
 //     same review),
 //   - no `run.start` lies between the two,
@@ -22,7 +23,7 @@
 
 const WINDOW_MS = 60000;
 
-const NOT_IDENTITY = ['t', 'session', 'round', 'tree', 'clean', 'dirty'];
+const NOT_IDENTITY = ['t', 'session', 'round', 'tree', 'clean', 'dirty', 'carried'];
 
 // Key-order independent identity of everything the caller said.
 function identity(e) {

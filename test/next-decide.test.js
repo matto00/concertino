@@ -153,7 +153,7 @@ test('worktree: a pass that reuses the report of an unclean one is run again', (
   is(next([BUILT, unclean, ran('evaluator'), evaluator('PASS', { ref: OTHER })]), 'spawn skeptic final');
   const action = next([BUILT, unclean]);
   assert.deepStrictEqual(check(state([BUILT, unclean, ran('evaluator'), evaluator('PASS')]), action.id).missing,
-    ['a new report: that one was used by a review of an unclean worktree']);
+    ['a new report: an earlier review already used that one']);
 });
 
 // An emit again within the repeat window is left out of the steps, but what it

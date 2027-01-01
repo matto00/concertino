@@ -215,7 +215,13 @@ file — so they stay generic and the config is the single source of truth.
   <role>`). A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new
   `run.start`, after which the three gates run again. There is no setting that
-  turns a gate off. Limits, stated plainly: the design verdict is not compared
+  turns a gate off. Small plan fixes (CON-370, `lib/plan-fixes.cjs`): from the
+  second refusal of a plan, a design `REFUTE` whose blocking findings all name a
+  fix is recorded as `carried` and passes the design gate; the evaluator gate
+  then passes only when every carried fix is recorded as checked, also after an
+  owner's answer. `plan-fixes.cjs carried|list|pr <TICKET>` answers whether the
+  run goes on, lists the fixes and prints the pull request section.
+  Limits, stated plainly: the design verdict is not compared
   with the code (it is given before the code exists), so a change to `design.md`
   after the design `CONFIRM` is not detected; a `ref` may name any file in the
   run's record, so the script checks that a report exists, not what it says; and

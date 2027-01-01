@@ -54,6 +54,10 @@ set -uo pipefail
 #
 # There is no setting that turns a gate off. A later one is reported here.
 #
+# CON-370: a design REFUTE recorded as carried passes the design gate (a NOTE
+# names the plan fixes), and the evaluator gate then passes only when every
+# carried fix is recorded as checked, also after an owner's answer.
+#
 # Stack runs (CON-323): a run STACK-<n> whose last run.start names members
 # needs, from each member's own log, a design CONFIRM (or its override) and an
 # evaluator PASS (checked for existence only: the stack's evaluator has
@@ -153,6 +157,8 @@ while IFS='|' read -r tag rest; do
       case "${gate}:${status}" in
         design:fail)
           fail "member ${member}: skeptic gate not confirmed (latest role=skeptic gate=design verdict: ${verdict}): ${text}" ;;
+        design:ok)
+          [ "$verdict" != REFUTE ] || echo "NOTE member ${member}: skeptic design gate passed on a carried refusal, plan fixes ${text} — not a skeptic CONFIRM" >&2 ;;
         design:override)
           echo "NOTE member ${member}: skeptic design gate cleared by owner override (${text} answered after the latest role=skeptic gate=design verdict: ${verdict}) — not a skeptic CONFIRM" >&2 ;;
         evaluator:fail)
@@ -191,6 +197,8 @@ while IFS='|' read -r tag rest; do
   case "${gate}:${status}" in
     design:fail)
       fail "skeptic gate not confirmed (latest role=skeptic gate=design verdict: ${verdict}): ${text}" ;;
+    design:ok)
+      [ "$verdict" != REFUTE ] || echo "NOTE skeptic design gate passed on a carried refusal, plan fixes ${text} — not a skeptic CONFIRM" >&2 ;;
     design:override)
       echo "NOTE skeptic design gate cleared by owner override (${text} answered after the latest role=skeptic gate=design verdict: ${verdict}) — not a skeptic CONFIRM" >&2 ;;
     evaluator:fail)

@@ -74,6 +74,12 @@ for (const [options, option] of [[TRIAGE, 'fold-in'], [TRIAGE, 'standalone'], [T
   });
 }
 
+// CON-370: with a plan fix unchecked `next` offers no pass, and the two options
+// left match no rule: the extra round is the owner's.
+test('refuses the evaluator budget question asked with a plan fix unchecked', () => {
+  for (const option of ['extend-evaluator-gate', 'halt']) ownersToDecide('extend-evaluator-gate,halt', option);
+});
+
 for (const [name, options, option] of [
   ['passing the design gate', DESIGN, 'proceed-to-execution'],
   ['passing the final gate', FINAL, 'proceed-to-delivery'],

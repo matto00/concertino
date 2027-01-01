@@ -113,7 +113,10 @@ below), **this run's own gates passed** (CON-185: judged by
 check share: from the run's last `run.start` on, the latest verdict of each
 gate is a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate
 skeptic `CONFIRM`, each with a report that exists, and the last two cover the
-code being merged; only the owner's verified form answer
+code being merged. A design-gate `REFUTE` recorded as carried (CON-370: small
+plan fixes, from the second refusal) passes the design gate too, and the
+evaluator gate then passes only when every carried fix is recorded as checked,
+which no owner answer stands in for. Only the owner's verified form answer
 (`proceed-to-execution`, `proceed-past-evaluation` or `proceed-to-delivery`,
 checked against Claude Code's transcript by the script) clears a refused gate,
 never a gate that did not run, and no `escalation.answered` line does (one with

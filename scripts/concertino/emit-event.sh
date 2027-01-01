@@ -353,8 +353,8 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   key="${kv%%=*}"
   val="${kv#*=}"
   [ "$key" = "$kv" ] && continue          # no '=' — ignore
-  # CON-328/CON-352: on a verdict these come only from lib/verdict-findings.cjs below.
-  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree|clean|dirty) continue ;; esac
+  # CON-328/CON-352/CON-370: on a verdict these come only from lib/verdict-findings.cjs below.
+  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree|clean|dirty|fix|fixcheck|carried|checked) continue ;; esac
   # CON-308: before any check, path or line is built from a ticket id.
   case "$key" in
     ticket|ticket_id|origin_ticket)
@@ -743,9 +743,29 @@ build_line() {
 if [ "$KIND" = "verdict" ] && { [ "$ROLE" = "skeptic" ] || [ "$ROLE" = "evaluator" ]; }; then
   REVIEW_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" emit "$ROOT" "$TICKET" "$ROLE" \
     "${HEAD_SHA:-${INFERRED_SHA:-}}" ${ARGS+"${ARGS[@]}"})" || not_written "the verdict was refused (reason above)"
+  PLAIN_FIELDS="$FIELDS"
   FIELDS="${FIELDS}${REVIEW_FIELDS}"
+  # CON-370: how the code review can refuse does not change, so a FAIL whose
+  # fixcheck answers do not fit is recorded without them: nothing checked.
+  VERDICT_FIELD=""
+  ANSWERS=0
+  UNANSWERED=()
+  for kv in ${ARGS+"${ARGS[@]}"}; do
+    case "$kv" in
+      fixcheck=*) ANSWERS=1; continue ;;
+      verdict=*) VERDICT_FIELD="${kv#verdict=}" ;;
+    esac
+    UNANSWERED+=("$kv")
+  done
+  if [ "$ROLE" = "evaluator" ] && [ "$VERDICT_FIELD" = "FAIL" ] && [ "$ANSWERS" = 1 ] \
+    && [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -gt "$MAX_LINE" ]; then
+    echo "emit-event.sh: the line is over ${MAX_LINE} bytes with the fixcheck answers: recorded without them, no plan fix as checked" >&2
+    REVIEW_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" emit "$ROOT" "$TICKET" "$ROLE" \
+      "${HEAD_SHA:-${INFERRED_SHA:-}}" ${UNANSWERED+"${UNANSWERED[@]}"})" || not_written "the verdict was refused (reason above)"
+    FIELDS="${PLAIN_FIELDS}${REVIEW_FIELDS}"
+  fi
   [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -le "$MAX_LINE" ] \
-    || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths"
+    || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths or fix texts"
 elif [ "$KIND" = "verdict" ]; then
   # CON-352: every other verdict records the worktree's state too. A measurement
   # that cannot be made is "not clean", never a refused event: the auditor's

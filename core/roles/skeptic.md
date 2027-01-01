@@ -98,7 +98,8 @@ is far cheaper than discovering it in an execution cycle.
    - `### Prior change requests`: one entry for every change request in every
      prior report, quoted verbatim and marked `RESOLVED` (with the artifact line
      or other evidence) or `UNRESOLVED`. A request that holds several distinct
-     arguments gets one disposition per argument.
+     arguments gets one disposition per argument, on indented lines; its entry
+     is `UNRESOLVED` when any of them is.
      - A request that no longer applies is `RESOLVED` with the reason stated.
      - A rebuttal in the artifacts is a claim to check, not a resolution.
      - A request the owner settled between rounds is `RESOLVED` only when you
@@ -119,6 +120,32 @@ is far cheaper than discovering it in an execution cycle.
      under it. When a prior report has no `### Stated selection criterion`
      section, say the earlier criterion was not recorded; do not rule that there
      was no drift.
+   - **Write the headings exactly**: `### Prior change requests`,
+     `### Criterion drift` and `### Change Requests`, each on its own line with
+     nothing after it and once in the report. In the first, every line starts an
+     entry at column 0 or is indented under one, with no other bullet, number,
+     quote or heading. An entry starts exactly `- <report file> #<n>: RESOLVED`
+     or `- <report file> #<n>: UNRESOLVED`, then either ends the line or goes on
+     with ` — ` and the quote and evidence. An entry with any open part is
+     `UNRESOLVED`; never write "not resolved" or "partially resolved". Any other
+     `#<n>` an entry mentions needs an entry of its own. In `### Change
+     Requests`, every line is a numbered item at column 0 (`1. `, `2. `, ...) or
+     indented under one by at least 3 spaces (a list marker indented 1-2 spaces
+     reads as another request), one request per item. End a restated unresolved
+     request with `(prior: <report file> #<n>)`, and restate every `UNRESOLVED`
+     one.
+
+**Naming a small fix (CON-370).** On a design-gate `REFUTE`, add `fix=` right
+after a `finding=` only when that finding is small: you can name the whole fix,
+it needs no choice, changes no scope, touches neither security nor data, and a
+test can check it. Give no `fix=` otherwise, and never on a `security` or
+`record` finding. From the second refusal, a plan whose blocking findings all
+carry a fix goes on to building with no further plan review, so nobody reads
+your objection again: when in doubt, give none. Emit one blocking finding per
+change request, in the same order. Write each fix (one line, at most 500
+characters) to a new file in a `mktemp -d` folder with the Write tool, and pass
+it as `fix="$(cat "<fix-file>")"`, never typed into the command. A forgotten
+`fix=` is never added by a second emit: a recorded verdict stands.
 6. Verdict: **CONFIRM** (sound enough) or **REFUTE** (numbered, specific
    required revisions to the artifacts).
 
@@ -292,7 +319,7 @@ fallback filename. Otherwise, write your report to the `path=` it returned:
 "<quoted from the artifacts>" | none stated
 
 ### Prior change requests   (design gate, only when prior-reports.sh listed a report)
-- <report file> #<n>: "<quoted verbatim>" — RESOLVED (<evidence or reason>) | UNRESOLVED
+- <report file> #<n>: RESOLVED | UNRESOLVED — "<quoted verbatim>" (<evidence or reason>)
 
 (Built from the script's output; an orchestrator summary never replaces it.)
 
@@ -331,7 +358,7 @@ cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORK
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=skeptic verdict=<CONFIRM|REFUTE|BLOCKER|ESCALATION> ref=<durable path from READY ref=> \
-  gate=<GATE> finding=<class>:<path> \
+  gate=<GATE> finding=<class>:<path> [fix="$(cat "<fix-file>")"] \
   head_sha=<the full 40-character SHA you reviewed>
 ```
 

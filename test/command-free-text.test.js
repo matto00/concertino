@@ -43,7 +43,7 @@ const EXEMPT = [
   { name: 'scope', line: 'sbt "show <scope>/envVars"' },
   // the skeptic's report template
   { name: 'quoted from the artifacts', line: '"<quoted from the artifacts>" | none stated' },
-  { name: 'quoted verbatim', line: '"<quoted verbatim>" — RESOLVED' },
+  { name: 'quoted verbatim', line: '- <report file> #<n>: RESOLVED | UNRESOLVED — "<quoted verbatim>" (<evidence or reason>)' },
   // the driver's Agent(…) call
   { name: 'the constraints this lane needs from you, per §12', line: '<the constraints this lane needs from you, per §12>"' },
   // the format of a list file the driver writes
