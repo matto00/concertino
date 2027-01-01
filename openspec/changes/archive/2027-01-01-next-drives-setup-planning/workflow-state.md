@@ -18,5 +18,5 @@ SKEPTIC_DESIGN_ROUNDS: 2
 MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
 PENDING_ESCALATION: null
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":6,"gate":"final","round":3,"verdict":"REFUTE","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 6
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":6,"gate":"final","round":3,"verdict":"REFUTE","promoted":[]},{"verdict_seq":7,"gate":"final","round":4,"verdict":"REFUTE","promoted":[]},{"verdict_seq":8,"gate":"final","round":5,"verdict":"REFUTE","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 8
