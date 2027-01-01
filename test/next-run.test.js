@@ -57,9 +57,9 @@ function commit(p, name) {
   git(p.worktree, 'commit', '-q', '-m', name);
 }
 
-const ran = (p, agent) => record(p,
+const ran = (p, agent, outcome) => record(p,
   Object.assign({ kind: 'agent.spawn', agent, agent_id: agent + '-1' }, agent === 'skeptic' ? { gate: 'final' } : {}),
-  { kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: 'finished' });
+  { kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: outcome || 'finished' });
 const review = (p, role, verdict, over) => record(p, Object.assign(
   { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report }, role === 'skeptic' ? { gate: 'final' } : {}, over));
 
@@ -243,7 +243,7 @@ test('at slow speed a list on the first confirmation only is still checked', () 
   assert.strictEqual(what(next(p)), 'resume evaluator evaluator');
 });
 
-test('a change folder archived since the confirmation gets no list step and no check', () => {
+test('a change folder archived since the confirmation gets no list step and no check while no executor has returned', () => {
   const p = project();
   confirmed(p, LIST);
   const to = 'openspec/changes/archive/2026-01-01-x';
@@ -251,6 +251,88 @@ test('a change folder archived since the confirmation gets no list step and no c
   fs.renameSync(path.join(p.worktree, CHANGE), path.join(p.worktree, to));
   const action = next(p);
   assert.strictEqual(action.action, 'finished', action.why);
+});
+
+const ARCHIVED = 'openspec/changes/archive/2026-01-01-x';
+
+const DELTA = CHANGE + '/specs/cap/spec.md';
+const REQUIREMENT = '### Requirement: A\nIt SHALL.\n\n#### Scenario: B\n- **WHEN** c\n- **THEN** d\n';
+
+// As `openspec archive` leaves it for a new capability, committed.
+function archive(p) {
+  fs.mkdirSync(path.join(p.worktree, 'openspec/changes/archive'), { recursive: true });
+  fs.renameSync(path.join(p.worktree, CHANGE), path.join(p.worktree, ARCHIVED));
+  write(p, 'openspec/specs/cap/spec.md', '# cap Specification\n\n## Purpose\n'
+    + 'TBD - created by archiving change x. Update Purpose after archive.\n\n## Requirements\n' + REQUIREMENT);
+  git(p.worktree, 'add', '-A', 'openspec');
+  git(p.worktree, 'commit', '-q', '-m', 'archive');
+}
+
+// Confirmed with a list over a committed config and spec delta, then one
+// executor run.
+function applied(edit, outcome) {
+  const p = project();
+  write(p, 'openspec/config.yaml');
+  write(p, DELTA, '## ADDED Requirements\n\n' + REQUIREMENT);
+  git(p.worktree, 'add', 'openspec');
+  git(p.worktree, 'commit', '-q', '-m', 'config and delta');
+  confirmed(p, LIST);
+  edit(p);
+  ran(p, 'executor', outcome);
+  return p;
+}
+
+test('after the list, a link to an allowed file in place of a planning file is a review', () => {
+  const p = applied((q) => {
+    fs.rmSync(path.join(q.worktree, 'openspec/config.yaml'));
+    fs.symlinkSync('changes/x/design.md', path.join(q.worktree, 'openspec/config.yaml'));
+    git(q.worktree, 'commit', '-q', '-m', 'link', 'openspec/config.yaml');
+  });
+  assert.strictEqual(what(next(p)), 'resume evaluator evaluator', next(p).why);
+});
+
+test('after the list, a ticket edited in the run that archives the change is a review', () => {
+  const p = applied((q) => {
+    write(q, CHANGE + '/ticket.md', '# CON-1: another goal\n');
+    archive(q);
+  });
+  assert.strictEqual(what(next(p)), 'resume evaluator evaluator', next(p).why);
+});
+
+for (const outcome of ['error', 'empty']) {
+  test('after the list, an edit and archive by a run that returned ' + outcome + ' is still checked', () => {
+    const p = applied((q) => {
+      write(q, CHANGE + '/ticket.md', '# CON-1: another goal\n');
+      archive(q);
+    }, outcome);
+    assert.strictEqual(what(next(p)), 'resume executor final', next(p).why);
+    ran(p, 'executor');
+    assert.strictEqual(what(next(p)), 'resume evaluator evaluator', next(p).why);
+  });
+}
+
+test('after the list, a move to the archive is finished, with an allowed edit too', () => {
+  for (const edit of [() => {}, (q) => write(q, CHANGE + '/design.md', 'corrected\n')]) {
+    const p = applied((q) => { edit(q); archive(q); });
+    assert.strictEqual(next(p).action, 'finished', next(p).why);
+  }
+});
+
+test('the orchestrator archiving and merging the specs after finished stays finished', () => {
+  const p = applied((q) => write(q, CHANGE + '/design.md', 'corrected\n'));
+  assert.strictEqual(next(p).action, 'finished', next(p).why);
+  archive(p);
+  assert.strictEqual(next(p).action, 'finished', next(p).why);
+});
+
+test('the auditor\'s report in the archived folder does not send the change back', () => {
+  const p = applied((q) => write(q, CHANGE + '/design.md', 'corrected\n'));
+  archive(p);
+  record(p, { kind: 'pr' });
+  ran(p, 'auditor');
+  write(p, ARCHIVED + '/auditor-report.md');
+  review(p, 'auditor', 'PASS');
+  assert.strictEqual(next(p).part, 'delivery', next(p).why);
 });
 
 test('refusals fixed only in uncommitted documents are each a round, until the budget is asked about', () => {
