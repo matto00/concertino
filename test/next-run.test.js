@@ -7,6 +7,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const { gather } = require('../lib/next/facts');
 const { decide } = require('../lib/next/decide');
 const { check } = require('../lib/next/done');
+const { reader: planningReader } = require('../lib/next/planning');
 const { worktreeTree } = require('../core/scripts/lib/verdict-findings.cjs');
 const { mkTmpDir } = require('./support/tmp');
 
@@ -38,9 +39,11 @@ function project(second) {
   fs.mkdirSync(scripts, { recursive: true });
   const speed = { budgets: { executionCycles: 3, skepticFinalRounds: 2, debugAttempts: 2 }, secondFinalGateSkeptic: !!second, models: {} };
   fs.writeFileSync(path.join(scripts, 'resolve-speed.sh'), '#!/bin/sh\necho \'' + JSON.stringify(speed) + '\'\n', { mode: 0o755 });
+  // Where change folders are (CON-352): without it no record edit is recognised.
+  fs.writeFileSync(path.join(root, 'concertino.config.json'), '{"specProvider":{"kind":"openspec"}}\n');
   const p = { base, root, worktree, runs, report: path.join(runs, 'report.md'), events: [] };
   record(p, { kind: 'run.start', worktree, branch: 'work', speed: 'default', harness: 'claude-code', dev_port: 5001, backend_port: 8001 });
-  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report });
+  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report, clean: true });
   return p;
 }
 
@@ -61,7 +64,7 @@ const ran = (p, agent, outcome) => record(p,
   Object.assign({ kind: 'agent.spawn', agent, agent_id: agent + '-1' }, agent === 'skeptic' ? { gate: 'final' } : {}),
   { kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: outcome || 'finished' });
 const review = (p, role, verdict, over) => record(p, Object.assign(
-  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report }, role === 'skeptic' ? { gate: 'final' } : {}, over));
+  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report, clean: true }, role === 'skeptic' ? { gate: 'final' } : {}, over));
 
 const next = (p) => decide(gather(p.root, 'CON-1'));
 const done = (p, id) => check(gather(p.root, 'CON-1'), id);
@@ -360,6 +363,73 @@ test('refusals fixed only in uncommitted documents are each a round, until the b
 
 // A fresh session builds its state from disk: at each step ask twice, carry the
 // action out, and check it.
+// CON-352: what .gitmodules says to ignore is still uncommitted work.
+test('a submodule moved under ignore = all is uncommitted work', () => {
+  const p = project();
+  git(p.worktree, 'config', 'protocol.file.allow', 'always');
+  write(p, '.gitmodules', '[submodule "zub"]\n\tpath = zub\n\turl = ./zub\n\tignore = all\n');
+  git(p.worktree, 'add', '.gitmodules');
+  git(p.worktree, 'update-index', '--add', '--cacheinfo', '160000,' + head(p) + ',zub');
+  git(p.worktree, 'commit', '-q', '-m', 'submodule');
+  const zub = path.join(p.worktree, 'zub');
+  fs.mkdirSync(zub);
+  git(zub, 'init', '-q');
+  git(zub, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'moved');
+  assert.strictEqual(gather(p.root, 'CON-1').tree.dirty, true);
+});
+
+// Removes the loose object of the planning file `name` as the verdict's tree holds it.
+function loseBlob(p, name, tree) {
+  const oid = git(p.worktree, 'ls-tree', '-r', tree, '--', name).split(/\s+/)[2];
+  fs.rmSync(path.join(p.root, '.git', 'objects', oid.slice(0, 2), oid.slice(2)));
+}
+const treeOf = (p) => p.events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final')[0].tree;
+const TASKS = CHANGE + '/tasks.md';
+
+test('at slow, a confirmation of documents rewritten since is not kept when git cannot read the old one', () => {
+  const p = project(true);
+  confirmed(p);
+  write(p, CHANGE + '/design.md', 'rewritten\n');
+  write(p, TASKS, '## Tasks\n\n- [ ] another\n');
+  ran(p, 'executor');
+  ran(p, 'skeptic');
+  const second = path.join(p.runs, 'second.md');
+  fs.writeFileSync(second, 'another review\n');
+  judged(p, 'skeptic', 'CONFIRM', { ref: second });
+  assert.strictEqual(what(next(p)), 'spawn skeptic final', 'control: ' + next(p).why);
+  loseBlob(p, TASKS, treeOf(p));
+  const action = next(p);
+  assert.strictEqual(what(action), 'spawn skeptic final', action.why);
+});
+
+// `tasks.md` is a file a record finding may name, so listing it as changed
+// would not be enough here.
+test('after a list, a task list git cannot read is a review, not a finished run', () => {
+  const p = project();
+  confirmed(p, LIST);
+  write(p, TASKS, '## Tasks\n\n- [ ] another\n');
+  ran(p, 'executor');
+  loseBlob(p, TASKS, treeOf(p));
+  const action = next(p);
+  assert.strictEqual(what(action), 'resume evaluator evaluator', action.why);
+});
+
+// A document that cannot be read answers false, which every caller reads as
+// changed or untold; trees that cannot be listed answer null.
+test('planning documents git cannot read are not called unchanged', () => {
+  const dir = fs.realpathSync(mkTmpDir('next-planning-'));
+  const name = 'openspec/changes/x/tasks.md';
+  const git = (failing) => (args) => {
+    if (args[0] === 'ls-tree') return { status: 0, stdout: '100644 blob ' + args[4].slice(0, 40) + '\t' + name + '\0' };
+    return failing ? { status: 128, stdout: '' } : { status: 0, stdout: args[2] + '\n' };
+  };
+  const [one, two] = ['a'.repeat(40), 'b'.repeat(40)];
+  assert.deepStrictEqual(planningReader(dir, git(false)).planningChanges(one, two), [name], 'control');
+  assert.strictEqual(planningReader(dir, git(true)).planningChanges(one, two), false);
+  const unlisted = () => ({ status: 128, stdout: '' });
+  assert.strictEqual(planningReader(dir, unlisted).planningChanges(one, two), null);
+});
+
 test('stopped at every kind of action, a fresh session gets the same one and continues the run', () => {
   const p = project();
   planned(p);
@@ -428,7 +498,7 @@ test('no answer names a worktree that was not proven to be the run\'s', () => {
   const other = path.join(p.base, 'elsewhere');
   fs.mkdirSync(other);
   record(p, { kind: 'run.start', worktree: other, branch: 'work', speed: 'default' },
-    { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: p.report });
+    { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: p.report, clean: true });
   const action = next(p);
   assert.strictEqual(action.action, 'raise', action.why);
   assert.ok(!JSON.stringify(action).includes('elsewhere'), JSON.stringify(action));

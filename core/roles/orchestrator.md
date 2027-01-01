@@ -998,7 +998,8 @@ Delivery. After **every** return of the evaluator or of a skeptic, check
 the run's `events.jsonl` (main checkout, `.concertino/runs/<TICKET_ID>/`) before
 you act on it: after the last `run.start` there must be a `verdict` event of that
 role (and `gate=` for a skeptic) with the verdict you were given and a `ref`
-that names a file that exists and is not empty. The scripts that open and merge
+that names a file that exists and is not empty; a `PASS` or `CONFIRM` also has `clean: true`
+(CON-352: the worktree was clean). The scripts that open and merge
 the PR (`check-gate-verdicts.sh`, run by `assert-phase.sh delivery`,
 `check-pr-mergeable.sh` and `check-merge-readiness.sh`) read exactly that, and
 nothing else.
@@ -1151,7 +1152,10 @@ not this run's work.
         the same `SKEPTIC_DESIGN_ROUNDS` already resolved for this run.
         `REFUTE` is handled exactly as in Phase 1 (revise → re-run fresh,
         escalate immediately if the same change request survives a round, or
-        on budget exhaustion); only a `CONFIRM` satisfies this step.
+        on budget exhaustion); only a `CONFIRM` satisfies this step. Where
+        step 1 moved the folder back, commit the restored and revised plan
+        before this spawn: the move leaves uncommitted deletions, and a
+        `CONFIRM` over them does not count (CON-352).
      5. **Execute the added scope.** At the **Phase 3 call site**, the
         worktree is still live (Delivery hasn't merged or cleaned up yet) —
         proceed into (or back through) Execution for the added scope,
@@ -1305,6 +1309,8 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
      "recorded before this run started" means a second `setup-worktree.sh`
      (an address-failure run, a restored worktree) wrote a new `run.start`:
      run the three gates again, design first, then evaluator, then final.
+     A reason "the review's worktree was not clean" or "records no worktree
+     state" (CON-352) → run that gate again in the same way.
      A reason "the latest verdict is REFUTE" (or `FAIL` for the evaluator) is
      cleared by a new verdict, or by the owner only (`proceed-to-execution`,
      `proceed-past-evaluation` or `proceed-to-delivery`; see "A question that
@@ -1353,7 +1359,7 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    never an improvised `git reset --soft <base-ref>`, which stages a revert
    of any sibling run that merged to the base ref mid-run). First run the list check
    of "Building and review", each time with `REVIEWED_RUN=$TICKET_ID`. On exit 3, resume the executor once, `LIST_REFUSAL` list only;
-   then `git diff --name-only <old HEAD> HEAD` must show only the list, and check
+   then `git diff --no-renames --name-only --ignore-submodules=none <old HEAD> HEAD` must show only the list, and check
    again. A second refusal, another non-zero exit or another changed file is a
    `BLOCKER`. On 0, squash; the script commits, so it is the `<commit command>`
    of "The commit wait" above:

@@ -5,13 +5,16 @@
 // and what may change after it.
 //
 //   emit <main> <TICKET> <role> <head_sha> [k=v ...]   for emit-event.sh: checks
-//        the finding= arguments, prints the event's round, findings and tree
+//        the finding= arguments, prints the event's round, findings, tree and
+//        worktree state
+//   clean <main> <TICKET> <role> <verdict> [gate]      for emit-event.sh: the
+//        worktree state alone, for the verdicts of other roles
 //   round <TICKET> <role> [gate]    for a reviewer: ROUND, REPORT, SINCE, NOW
 //   snapshot                        an id of the whole worktree as it is now
 //   check-since <TICKET> <id>       exit 0 only when every path that changed
 //                                   since <id> is one a record finding may name
 //
-// All but `emit` are run from inside the worktree.
+// All but `emit` and `clean` are run from inside the worktree.
 
 const fs = require('fs');
 const os = require('os');
@@ -20,6 +23,9 @@ const { execFileSync } = require('child_process');
 const { withoutRepeats } = require('./verdict-repeats.cjs');
 const { canonicalIn } = require('./ticket-id.cjs');
 const { readEvents, reportProblem, recordDirs, stackMembers } = require('./gate-verdicts.cjs');
+const { dirtyEntry, defaultIgnorePaths } = require('./gate-records.cjs');
+const { defaultChangeDir } = require('./merge-settings.cjs');
+const { ownWorktree, onBranch } = require('./own-worktree.cjs');
 
 const BLOCKING = ['behaviour', 'security', 'contract', 'proof'];
 const CLASSES = BLOCKING.concat('record');
@@ -76,16 +82,59 @@ function namesTicket(ticketFile, ticket) {
   return new RegExp('^# ' + id + '(?=[: \\r]|$)', 'i').test(first);
 }
 
-// Is `file` (a real path below `top`) on the list, seen from its change's own
-// directory: the nearest ancestor below `top` whose ticket.md is the ticket's?
-function onChangeList(file, top, ticket) {
-  for (let dir = path.dirname(file); under(dir, top); dir = path.dirname(dir)) {
-    if (!namesTicket(path.join(dir, 'ticket.md'), ticket)) continue;
-    const rel = posix(path.relative(dir, file));
-    if (rel.split('/').includes('specs')) return false;
-    return RECORD_FILES.test(rel) || EVIDENCE_FILES.test(rel);
+// --- where a change folder is (CON-352) --------------------------------------
+
+// Where the main checkout's config puts change folders: { has(rel) }, `rel`
+// being a folder below the worktree (or its evidence copy), or { why } when that
+// cannot be told. A change folder matches `specProvider.changeDir` segment by
+// segment, or is a folder directly in its `archive`.
+function changeFolders(main) {
+  let spec;
+  try {
+    spec = JSON.parse(fs.readFileSync(path.join(main, 'concertino.config.json'), 'utf8')).specProvider || {};
+  } catch {
+    return { why: 'the main checkout\'s concertino.config.json cannot be read' };
   }
-  return false;
+  const template = String(spec.changeDir || defaultChangeDir(spec.kind)).replace(/^\.\//, '').replace(/\/+$/, '');
+  const [fixed] = defaultIgnorePaths(template);
+  if (!fixed) return { why: 'specProvider.changeDir gives no fixed folder' };
+  const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const shape = template.split('/').map((s) => new RegExp('^' + s.split(/<[^>]*>/).map(literal).join('.+') + '$'));
+  const archive = fixed.replace(/\/+$/, '') + '/archive';
+  return {
+    has(rel) {
+      if (rel === archive) return false;
+      const parts = rel.split('/');
+      if (rel.startsWith(archive + '/') && parts.length === archive.split('/').length + 1) return true;
+      return parts.length === shape.length && parts.every((p, i) => shape[i].test(p));
+    },
+  };
+}
+
+// The ticket's own ticket.md: directly in the folder, a regular file, no link.
+function ownFolder(dir, ticket) {
+  const file = path.join(dir, 'ticket.md');
+  try { if (!fs.lstatSync(file).isFile()) return false; } catch { return false; }
+  return namesTicket(file, ticket);
+}
+
+// The ticket's change folder that holds `file`, below `top`, or null.
+function changeFolderOf(file, top, ticket, folders) {
+  if (folders.why) return null;
+  for (let dir = path.dirname(file); under(dir, top); dir = path.dirname(dir)) {
+    if (folders.has(posix(path.relative(top, dir))) && ownFolder(dir, ticket)) return dir;
+  }
+  return null;
+}
+
+// Is `file` (a real path below `top`) on the list, seen from its change's own
+// folder?
+function onChangeList(file, top, ticket, folders) {
+  const dir = changeFolderOf(file, top, ticket, folders);
+  if (dir === null) return false;
+  const rel = posix(path.relative(dir, file));
+  if (rel.split('/').includes('specs')) return false;
+  return RECORD_FILES.test(rel) || EVIDENCE_FILES.test(rel);
 }
 
 // '' when a record finding may name `name`, else why not.
@@ -93,17 +142,19 @@ function recordProblem(name, { root, main, ticket }) {
   const real = realOrNull(path.resolve(root, name));
   if (real === null) return 'no such file';
   if (!fs.statSync(real).isFile()) return 'not a regular file';
-  const why = 'not the change\'s own proposal, design, tasks, report or evidence';
+  const folders = changeFolders(main);
+  const why = 'not the change\'s own proposal, design, tasks, report or evidence'
+    + (folders.why ? ` (no change folder is known: ${folders.why})` : '');
   for (const run of recordDirs(path.join(main, '.concertino', 'runs'), ticket)) {
     const evidence = path.join(run, 'evidence');
     if (!under(real, evidence)) continue;
     const rel = posix(path.relative(evidence, real));
     if (rel.split('/').includes('specs')) return why;
-    if (rel === 'premise-validation.md' || /\.(log|png)$/.test(rel) || onChangeList(real, evidence, ticket)) return '';
+    if (rel === 'premise-validation.md' || /\.(log|png)$/.test(rel) || onChangeList(real, evidence, ticket, folders)) return '';
     return why;
   }
   const top = realOrNull(root);
-  return top !== null && under(real, top) && onChangeList(real, top, ticket) ? '' : why;
+  return top !== null && under(real, top) && onChangeList(real, top, ticket, folders) ? '' : why;
 }
 
 // --- round and "unchanged since" --------------------------------------------
@@ -156,6 +207,56 @@ function roundOf(main, ticket, role, gate, head) {
   };
 }
 
+// --- whether the worktree was clean (CON-352) --------------------------------
+
+// The ticket's own change folder, found as a record finding finds it, holds the
+// planning files and reports, which are not committed yet. After the design gate
+// its spec deltas are reviewed source. Judged on the path as written, because a
+// deleted file has no real path.
+const exemptFor = (root, ticket, folders, specsToo) => (printed) => {
+  const file = path.join(root, Buffer.from(printed, 'latin1').toString());
+  const dir = changeFolderOf(file, root, ticket, folders);
+  return dir !== null && (specsToo || !posix(path.relative(dir, file)).split('/').includes('specs'));
+};
+
+// The runner own-worktree.cjs asks. The repository's fsmonitor command is never
+// run.
+const quietGit = (cwd, args) => {
+  try { return { status: 0, stdout: git(cwd, ['-c', 'core.fsmonitor=false', ...args]) }; } catch { return { status: 1, stdout: '' }; }
+};
+
+// '' when the run's worktree is clean, else the first path, or why it could not
+// be read. The worktree is the run's own, wherever the caller stands: a worktree
+// of the main checkout, on the run's branch.
+function dirtyOf(main, ticket, role, gate) {
+  try {
+    const start = runEvents(main, ticket).filter((e) => e.kind === 'run.start').pop();
+    const recorded = start && start.worktree;
+    if (typeof recorded !== 'string' || !recorded) return 'the run records no worktree';
+    if (realOrNull(recorded) === null) return `the worktree is missing: ${recorded}`;
+    const root = ownWorktree(quietGit, main, recorded);
+    if (root === null) return `not a worktree of this project: ${recorded}`;
+    if (!onBranch(quietGit, root, start.branch)) return `the worktree is not on the run's branch ${start.branch}`;
+    const folders = changeFolders(main);
+    const exempt = exemptFor(root, ticket, folders, role === 'skeptic' && gate === 'design');
+    const found = dirtyEntry(root, exempt, { forVerdict: true });
+    if (!found) return '';
+    return found.file + (folders.why ? ` (no change folder is exempt: ${folders.why})` : '');
+  } catch (e) {
+    return e.message || 'not measured';
+  }
+}
+
+// The fields, each with its leading comma. A passing verdict that will not count
+// is said so at once.
+function cleanFields(main, ticket, role, gate, verdict) {
+  const dirty = Array.from(dirtyOf(main, ticket, role, gate)).slice(0, 200).join('');
+  if (!dirty) return ',"clean":true';
+  const then = CONFIRMS.includes(verdict) ? ': it will not count, so run that gate again with a new report' : '';
+  console.error(`emit-event.sh: this verdict is recorded as not clean (${dirty})${then}`);
+  return `,"clean":false,"dirty":${JSON.stringify(dirty)}`;
+}
+
 // --- what the emitter adds to a verdict --------------------------------------
 
 function parseFinding(value) {
@@ -195,7 +296,7 @@ function reviewFields(main, ticket, role, head, args) {
   checkFindings(last('verdict'), findings, { root, main, ticket }, stack);
   let out = `,"round":${roundOf(main, ticket, role, gate, head).round},"findings":${JSON.stringify(findings)}`;
   try { out += `,"tree":${JSON.stringify(worktreeTree(root))}`; } catch { /* no tree: the next round counts all as changed */ }
-  return out;
+  return out + cleanFields(main, ticket, role, gate, last('verdict'));
 }
 
 // --- snapshot and check-since ------------------------------------------------
@@ -243,6 +344,11 @@ function main(argv) {
   if (mode === 'emit') {
     const [mainRoot, ticket, role, head, ...args] = rest;
     process.stdout.write(reviewFields(mainRoot, ticket, role, head, args));
+    return 0;
+  }
+  if (mode === 'clean') {
+    const [mainRoot, ticket, role, verdict = '', gate = ''] = rest;
+    process.stdout.write(cleanFields(mainRoot, ticket, role, gate, verdict));
     return 0;
   }
   if (mode === 'snapshot' && !rest.length) {

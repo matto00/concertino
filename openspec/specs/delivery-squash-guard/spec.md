@@ -327,6 +327,17 @@ in the declaration as unsupported. It SHALL NOT expand a brace form or a glob.
 - **WHEN** the guard refuses because the declaration yields no path
 - **THEN** it gives the same per-file reasons and brace or glob notice
 
+### Requirement: The staged listing shows every path that moved
+`squash-branch.sh` SHALL list both the old and the new name of a renamed file, SHALL list a staged submodule move whatever `.gitmodules` says about ignoring it, and SHALL refuse to commit when the listing fails.
+
+#### Scenario: A file moved into the change folder
+- **WHEN** a tracked file is moved into the change folder and only the new name is under the allowlist
+- **THEN** the old name must be declared, or the squash is refused
+
+#### Scenario: A submodule with ignore = all
+- **WHEN** a submodule move is staged and `.gitmodules` sets `ignore = all` for it
+- **THEN** the submodule path is listed and must be declared
+
 ### Requirement: A list refusal says whether the list is to be rewritten
 When the guard refuses a list for a file outside the declared set, it SHALL exit `3` with a line beginning `FAIL LIST-FORMAT` if any non-blank line of the list is not in the documented form, and `4` with a line beginning `FAIL LIST-UNDECLARED` otherwise, a missing list included. A line is in the documented form when it is `- ` and one backtick span holding exactly the path of a staged file, followed by nothing or by ` — ` and a rationale. A list that is only badly handed over to the index SHALL give `3`. What the guard accepts SHALL NOT change.
 

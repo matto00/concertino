@@ -241,9 +241,24 @@ test('worktree: one on another branch than run.start names is a problem', () => 
   assert.match(gather(p.root, 'CON-1').problem, /not on the run's branch/);
 });
 
+// CON-352: every link to the project can hold while git reads another folder.
+test('worktree: one whose git config reads another folder is not the project\'s', () => {
+  for (const where of ['linked', 'main']) {
+    const p = project();
+    const other = repository(path.join(p.base, 'other'));
+    const worktree = where === 'main' ? p.root : p.worktree;
+    const branch = git(worktree, 'symbolic-ref', '--short', 'HEAD');
+    log(p.root, [Object.assign(start(worktree), { branch })]);
+    assert.ok(!/not a worktree of this project/.test(String(gather(p.root, 'CON-1').problem)), where);
+    git(worktree, 'config', 'extensions.worktreeConfig', 'true');
+    git(worktree, 'config', '--worktree', 'core.worktree', other);
+    assert.match(String(gather(p.root, 'CON-1').problem), /not a worktree of this project/, where);
+  }
+});
+
 // ---------- design round 3 ---------------------------------------------------
 
-const confirm = { kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM', head_sha: SHA, ref: '/r/f.md' };
+const confirm = { kind: 'verdict', role: 'skeptic', gate: 'final', verdict: 'CONFIRM', head_sha: SHA, ref: '/r/f.md', clean: true };
 
 test('order: a confirmation with no passed evaluator gate goes to the evaluator', () => {
   for (const before of [[], [{ kind: 'verdict', role: 'evaluator', verdict: 'FAIL', head_sha: SHA, ref: '/r/e.md' }]]) {

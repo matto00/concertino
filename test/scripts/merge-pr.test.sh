@@ -186,9 +186,9 @@ write_events() {
   echo design > "$rep/skeptic-design-1.md"; echo evaluation > "$rep/evaluation-1.md"; echo final > "$rep/skeptic-final-1.md"
   {
     printf '{"t":1,"kind":"run.start","ticket":"%s","branch":"%s","worktree":"%s"%s}\n' "$T" "$BRANCH" "$WT" "$hfield"
-    printf '{"t":2,"kind":"verdict","role":"skeptic","gate":"design","verdict":"CONFIRM","head_sha":"%s","ref":"%s"}\n' "$head" "$rep/skeptic-design-1.md"
-    printf '{"t":3,"kind":"verdict","role":"evaluator","verdict":"PASS","head_sha":"%s","ref":"%s"}\n' "$head" "$rep/evaluation-1.md"
-    printf '{"t":4,"kind":"verdict","role":"skeptic","gate":"final","verdict":"CONFIRM","head_sha":"%s","ref":"%s"}\n' "$head" "$rep/skeptic-final-1.md"
+    printf '{"t":2,"kind":"verdict","role":"skeptic","gate":"design","verdict":"CONFIRM","head_sha":"%s","ref":"%s","clean":true}\n' "$head" "$rep/skeptic-design-1.md"
+    printf '{"t":3,"kind":"verdict","role":"evaluator","verdict":"PASS","head_sha":"%s","ref":"%s","clean":true}\n' "$head" "$rep/evaluation-1.md"
+    printf '{"t":4,"kind":"verdict","role":"skeptic","gate":"final","verdict":"CONFIRM","head_sha":"%s","ref":"%s","clean":true}\n' "$head" "$rep/skeptic-final-1.md"
   } > "$MAIN/.concertino/runs/$T/events.jsonl"
 }
 

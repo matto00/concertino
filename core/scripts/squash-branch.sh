@@ -66,8 +66,8 @@ set -uo pipefail
 #      but never blocks or forces a rebase (D3) — D1 already makes the reset
 #      safe regardless of how far the base advanced.
 #   3. Before HEAD ever moves, the prospective staged file set
-#      (`git diff --cached --name-only <merge-base>`) is compared against the
-#      union of:
+#      (`git diff --cached --no-renames --ignore-submodules=none --name-only
+#      <merge-base>`, both names of a rename) is compared against the union of:
 #        (a) the fixed allowlist glob `<CHANGE_DIR>/**`
 #        (b) paths parsed from the declaration, `<CHANGE_DIR>/changed-files.md`
 #            (CON-226: the legacy `<CHANGE_DIR>/files-modified.md` is read only
@@ -161,7 +161,13 @@ fi
 
 # --- Staged file set (prospective: computed against the merge-base without
 # moving HEAD, so a refusal never leaves the branch reset) ---
-STAGED_FILES="$(git_wt diff --cached --name-only "$MERGE_BASE")"
+# CON-352: --no-renames lists the old name of a renamed file too,
+# --ignore-submodules=none a submodule move whatever .gitmodules says, and a
+# listing that fails is not an empty one.
+if ! STAGED_FILES="$(git_wt diff --cached --no-renames --ignore-submodules=none --name-only "$MERGE_BASE")"; then
+  echo "FAIL could not list the staged files against ${MERGE_BASE} (git error)" >&2
+  exit 1
+fi
 STAGED_COUNT=0
 if [ -n "$STAGED_FILES" ]; then
   STAGED_COUNT="$(printf '%s\n' "$STAGED_FILES" | grep -c .)"

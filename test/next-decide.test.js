@@ -18,20 +18,20 @@ const dir = fs.realpathSync(mkTmpDir('next-decide-'));
 const REPORT = path.join(dir, 'report.md');
 const OTHER = path.join(dir, 'other.md');
 fs.writeFileSync(REPORT, 'stand-in\n');
-fs.writeFileSync(OTHER, 'stand-in\n');
+fs.writeFileSync(OTHER, 'another stand-in\n');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const HEAD = 'b'.repeat(40);
 const OLD = 'a'.repeat(40);
 
 const start = { kind: 'run.start' };
-const design = { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT };
+const design = { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT, clean: true };
 const spawn = (agent, extra) => Object.assign({ kind: 'agent.spawn', agent, agent_id: agent + '-1' },
   agent === 'skeptic' ? { gate: 'final' } : {}, extra);
 const back = (agent, outcome) => ({ kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: outcome || 'finished' });
 const ran = (agent, outcome) => [spawn(agent), back(agent, outcome)];
-const evaluator = (verdict, over) => Object.assign({ kind: 'verdict', role: 'evaluator', verdict, head_sha: HEAD, ref: REPORT }, over);
-const final = (verdict, over) => Object.assign({ kind: 'verdict', role: 'skeptic', gate: 'final', verdict, head_sha: HEAD, ref: REPORT }, over);
+const evaluator = (verdict, over) => Object.assign({ kind: 'verdict', role: 'evaluator', verdict, head_sha: HEAD, ref: REPORT, clean: true }, over);
+const final = (verdict, over) => Object.assign({ kind: 'verdict', role: 'skeptic', gate: 'final', verdict, head_sha: HEAD, ref: REPORT, clean: true }, over);
 const raised = (id, options, role) => ({ kind: 'escalation.raised', role: role || 'orchestrator', escalation_id: id, options });
 const answered = (id, answer, over) => Object.assign({ kind: 'escalation.answered', escalation_id: id, answer, answer_source: 'human' }, over);
 const asked = (id, options, answer) => [raised(id, options), answered(id, answer)];
@@ -116,6 +116,60 @@ test('actions: a reviewer that returns nothing, or no report, is asked about aft
   const silent = [ran('evaluator'), evaluator('PASS', { ref: '' })];
   is(next([BUILT, silent]), 'resume evaluator evaluator', /no report/);
   is(next([BUILT, silent, silent, silent]), 'raise', /no report 3 times/);
+});
+
+// ---------- CON-352: a passing verdict from an unclean worktree ---------------
+
+// Not clean, and no record at all.
+const UNCLEAN = [{ clean: false, dirty: 'src/a.js' }, { clean: undefined }];
+
+test('worktree: an unclean or unrecorded pass is run again, and is asked about after three tries', () => {
+  for (const over of UNCLEAN) {
+    const passed = [ran('evaluator'), evaluator('PASS', over)];
+    is(next([BUILT, passed]), 'resume evaluator evaluator', /clean worktree/);
+    is(next([BUILT, passed, passed, passed]), 'raise', /3 times/);
+    is(next([PASSED, ran('skeptic'), final('CONFIRM', over)]), 'spawn skeptic final', /clean worktree/);
+  }
+});
+
+test('worktree: an unclean refusal stands as it is', () => {
+  is(next([BUILT, ran('evaluator'), evaluator('FAIL', UNCLEAN[0])]), 'resume executor evaluator', /refused/);
+});
+
+test('worktree: an unclean confirmation is not the second final review', () => {
+  const events = [PASSED, ran('skeptic'), final('CONFIRM', UNCLEAN[0]), ran('skeptic'), final('CONFIRM', { ref: OTHER })];
+  is(next(events, { secondReview: true }), 'spawn skeptic final', /second/);
+});
+
+test('worktree: an unclean pass the owner cleared goes on', () => {
+  const events = [BUILT, ran('evaluator'), evaluator('PASS', UNCLEAN[0]),
+    asked('q', 'proceed-past-evaluation,halt', 'proceed-past-evaluation')];
+  is(next(events), 'spawn skeptic final');
+});
+
+test('worktree: a pass that reuses the report of an unclean one is run again', () => {
+  const unclean = [ran('evaluator'), evaluator('PASS', UNCLEAN[0])];
+  is(next([BUILT, unclean, ran('evaluator'), evaluator('PASS')]), 'resume evaluator evaluator', /report already used/);
+  is(next([BUILT, unclean, ran('evaluator'), evaluator('PASS', { ref: OTHER })]), 'spawn skeptic final');
+  const action = next([BUILT, unclean]);
+  assert.deepStrictEqual(check(state([BUILT, unclean, ran('evaluator'), evaluator('PASS')]), action.id).missing,
+    ['a new report: that one was used by a review of an unclean worktree']);
+});
+
+// An emit again within the repeat window is left out of the steps, but what it
+// says about its report still stands.
+test('worktree: a report used by an unclean repeat stays used', () => {
+  const at = (t, over) => evaluator('PASS', Object.assign({ t }, over));
+  const events = [BUILT, ran('evaluator'), at(10000000), at(10001000, UNCLEAN[0]), at(20000000)];
+  is(next(events), 'resume evaluator evaluator', /report already used/);
+});
+
+test('worktree: done does not accept a pass that will not count', () => {
+  const action = next(BUILT);
+  for (const over of UNCLEAN) {
+    assert.deepStrictEqual(check(state([BUILT, ran('evaluator'), evaluator('PASS', over)]), action.id).missing,
+      ['a verdict from a clean worktree']);
+  }
 });
 
 // ---------- order, budgets, grants -------------------------------------------
@@ -252,7 +306,7 @@ test('finding 6: a skeptic spawn with no gate takes it from its verdict, or from
   const bare = { kind: 'agent.spawn', agent: 'skeptic', agent_id: 'skeptic-1' };
   is(next([PASSED, bare]), 'wait skeptic final');
   is(next([PASSED, bare, back('skeptic')]), 'spawn skeptic final', /without a verdict/);
-  is(next([BUILT, bare, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT }]), 'resume executor evaluator');
+  is(next([BUILT, bare, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', ref: REPORT, clean: true }]), 'resume executor evaluator');
 });
 
 // The mergeable check is delivery, which `next` does not cover: it says so
@@ -644,6 +698,20 @@ test('list: lists that keep leading to another review go to the owner', () => {
   is(next([fourth, asked('q', 'retry-executor,halt', 'retry-executor')], paths(null)), 'resume executor final');
 });
 
+// CON-352: a confirmation that does not count is no confirmation here either.
+test('list: at slow, an unclean confirmation is not the other one that makes it due', () => {
+  const events = [PASSED, ran('skeptic'), confirm('r', { clean: false, dirty: 'src/a.js' }), ran('skeptic'),
+    confirm('r', { findings: RECORD, ref: OTHER })];
+  is(next(events, Object.assign(paths(null), SLOW)), 'spawn skeptic final', /second/);
+});
+
+test('list: an unclean confirmation\'s list does not count towards the lists that led to another review', () => {
+  const round = [ran('skeptic'), confirm('r', { findings: RECORD, clean: false, dirty: 'src/a.js' }), ran('executor'),
+    ran('evaluator'), evaluator('PASS')];
+  const fourth = [PASSED, round, round, round, ran('skeptic'), confirm('r', { findings: RECORD, ref: OTHER })];
+  is(next(fourth, paths(null)), 'resume executor final', /Fix before merge list/);
+});
+
 test('list: at slow, on the first confirmation only, a stray edit is a review', () => {
   const two = [PASSED, ran('skeptic'), confirm('r', { findings: RECORD }), ran('skeptic'), confirm('r', { ref: OTHER })];
   const action = next(two, Object.assign(paths(null), SLOW));
@@ -668,6 +736,38 @@ test('list: what cannot be told is reviewed once, then raised', () => {
   is(next([again, asked('q', 'retry-problem,halt', 'retry-problem')], lost), 'resume evaluator evaluator');
   is(next([again, asked('q', 'retry-problem,halt', 'retry-problem'), ran('evaluator'), evaluator('PASS')], lost),
     'spawn skeptic final');
+});
+
+// CON-352: a planning document git cannot read answers false. Each reader of
+// `planningChanges` takes the side that accepts nothing.
+const UNREAD = { planningChanges: () => false };
+
+test('unread: a verdict before an executor run counts as changed', () => {
+  // The paired confirmations (the other one of a list too).
+  const two = [PASSED, ran('skeptic'), confirm('t1'), ran('executor'), ran('skeptic'), confirm('t1', { ref: OTHER })];
+  is(next(two, Object.assign({}, UNREAD, SLOW)), 'spawn skeptic final', /second/);
+  // A refusal the executor answered is reviewed again, not sent back.
+  is(next([PASSED, ran('skeptic'), refute('t1'), ran('executor')], UNREAD), 'spawn skeptic final');
+  // A refusal that used up the rounds no longer stands over documents that may
+  // have changed.
+  const spent = [PASSED, ran('skeptic'), refute('t1'), ran('executor'), ran('skeptic'), refute('t1', { ref: OTHER }),
+    ran('executor')];
+  is(next(spent, planning('t1')), 'raise final', /refused 2 of 2/);
+  is(next(spent, UNREAD), 'spawn skeptic final');
+});
+
+test('unread: after a list it is a hit, reviewed once and then raised', () => {
+  const lost = Object.assign(paths(null), UNREAD);
+  is(next([LIST, ran('executor')], lost), 'resume evaluator evaluator');
+  const again = [LIST, ran('executor'), ran('evaluator'), evaluator('PASS'), ran('skeptic'),
+    confirm('r2', { findings: RECORD, ref: OTHER }), ran('executor')];
+  is(next(again, lost), 'raise', /cannot be told/);
+});
+
+test('unread: done takes no document fix it cannot see', () => {
+  const before = [PASSED, ran('skeptic'), refute('t1')];
+  const action = next(before, planning('t1'));
+  assert.deepStrictEqual(check(state([before, ran('executor')], UNREAD), action.id).missing, ['a new commit']);
 });
 
 test('planning: a refusal fixed only in the documents is reviewed again, by the gate it is due at', () => {

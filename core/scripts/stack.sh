@@ -54,7 +54,7 @@ is_ticket() { [[ "$1" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; }
 # --- offer ---------------------------------------------------------------------
 cmd_offer() {
   [ "$#" -eq 4 ] || stack_die "usage: stack.sh offer <TICKET> <true|false> <title> <body-file>"
-  local t="$1" agent="$2" title="$3" body="$4" run wt branch head copy stack prev
+  local t="$1" agent="$2" title="$3" body="$4" run wt branch head copy stack prev changes
   t="$(ticket_id_canonical "$t")" || exit 1
   is_ticket "$t" || stack_die "invalid TICKET: ${t}"
   t="$(upper "$t")"
@@ -76,7 +76,8 @@ cmd_offer() {
   [ "$agent" != released ] || agent=true
   [ -d "$wt" ] || stack_die "the run's worktree is missing: ${wt}"
   [ "$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null)" = "$branch" ] || stack_die "${wt} is not on the run's branch ${branch}"
-  [ -z "$(git -C "$wt" status --porcelain --ignore-submodules=none 2>&1)" ] || stack_die "the worktree has uncommitted changes: ${wt}"
+  changes="$(git -C "$wt" status --porcelain --ignore-submodules=none 2>&1)" || stack_die "git status failed in the worktree: ${wt}"
+  [ -z "$changes" ] || stack_die "the worktree has uncommitted changes: ${wt}"
   "${SCRIPT_DIR}/assert-phase.sh" stack-offer "$wt" "$branch" "$t" >&2 || stack_die "${t} is not offered: its gates do not hold (see above)"
   head="$(git -C "$wt" rev-parse HEAD 2>/dev/null)" || stack_die "could not read HEAD of ${wt}"
   copy="${RUNS}/${t}/offer-body-${head:0:12}-$$.md"
@@ -164,7 +165,7 @@ check_shared() {
 
 # One commit per member on the one below, from a three-way merge of trees.
 build_commits() {
-  local i t below="$B_BASE" head out rc tree files author name email date trailers msg
+  local i t below="$B_BASE" head out rc tree files author name email date trailers msg below_tree
   git -C "$ROOT" merge-tree --write-tree "$B_BASE" "$B_BASE" >/dev/null 2>&1 \
     || stack_die "stacks need git 2.38 or later (git merge-tree --write-tree); this is $(git --version)"
   B_COMMIT=(); B_TREE=()
@@ -178,7 +179,8 @@ build_commits() {
       stack_die "${t} conflicts with what is below it in: ${files}. Leave it for the next round; do not merge one member into another"
     fi
     [ $rc -eq 0 ] && [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || stack_die "could not merge ${t}: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-200)"
-    [ "$tree" != "$(git -C "$ROOT" rev-parse "${below}^{tree}")" ] || stack_die "${t} changes nothing on top of what is below it"
+    below_tree="$(git -C "$ROOT" rev-parse "${below}^{tree}")" || stack_die "could not read the tree below ${t}"
+    [ "$tree" != "$below_tree" ] || stack_die "${t} changes nothing on top of what is below it"
     author="$(git -C "$ROOT" rev-list --no-merges -n 1 "${B_BASE}..${head}" 2>/dev/null)"
     [ -n "$author" ] || author="$head"
     name="$(git -C "$ROOT" log -n 1 --format=%an "$author")"
@@ -278,8 +280,9 @@ write_attempt() {
 # record; the main checkout's modules are never removed or written through.
 
 lock_of() { # <worktree> <module dir>: the hash of its npm lockfile, or `none`
+  # Fails when the lockfile cannot be hashed: two `none`s would compare equal.
   if pkg_is_npm "$1" "$2"; then
-    git hash-object "$(pkg_lock "$1/$(dirname "$2")")" 2>/dev/null || echo none
+    git hash-object "$(pkg_lock "$1/$(dirname "$2")")" 2>/dev/null
   else
     echo none
   fi
@@ -305,7 +308,7 @@ refresh_modules() {
   while IFS= read -r m; do
     [ -n "$m" ] || continue
     note="$(module_note "$id" "$m")"
-    now="$(lock_of "$wt" "$m")"
+    now="$(lock_of "$wt" "$m")" || { echo "FAIL could not hash the lockfile of ${m}" >&2; return 1; }
     { if [ "$now" = none ]; then [ -e "${wt}/${m}" ]; else pkg_present "$wt" "$m" "$(pkg_lock "${wt}/$(dirname "$m")")"; fi; } \
       && [ "$(cat "$note" 2>/dev/null)" = "$now" ] \
       && [ "$(pkg_marker_kind "$wt" "$m")" != install ] && continue
@@ -604,7 +607,9 @@ cmd_rebuild() {
   require_not_merged
   WT="$RUN_WORKTREE"
   stack_require_worktree "$WT"
-  [ -z "$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none 2>&1)" ] || stack_die "the stack's worktree has local changes: ${WT}"
+  local changes
+  changes="$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none 2>&1)" || stack_die "git status failed in the stack's worktree: ${WT}"
+  [ -z "$changes" ] || stack_die "the stack's worktree has local changes: ${WT}"
   human="$REC_HUMAN"; k=$((REC_ATTEMPT + 1))
   B_TICKET=("${M_TICKET[@]}")
   fetch_base
@@ -728,7 +733,10 @@ cmd_open() {
   stack_require_worktree "$RUN_WORKTREE"
   # As assert-phase.sh delivery asks of a single ticket: the reviews and the one
   # full test run read these files, and only what is committed is merged.
-  [ -z "$(git -C "$RUN_WORKTREE" status --porcelain --ignore-submodules=none 2>&1)" ] \
+  local changes
+  changes="$(git -C "$RUN_WORKTREE" status --porcelain --ignore-submodules=none 2>&1)" \
+    || stack_die "git status failed in the stack's worktree: ${RUN_WORKTREE}"
+  [ -z "$changes" ] \
     || stack_die "the stack's worktree has uncommitted changes: ${RUN_WORKTREE}. A fix belongs in the ticket's own worktree (offer it again, then stack.sh rebuild ${STACK_ID}); remove the changes here, and review again if a review or test run saw them"
   # The reviews come first: no PR and no CI is spent on a stack that they stop.
   stack_fetch_base || stack_die "could not fetch origin/${REC_BASE_BRANCH}"

@@ -185,7 +185,10 @@ file — so they stay generic and the config is the single source of truth.
   (`gate=design`), an evaluator `PASS` and a final-gate skeptic `CONFIRM`
   (`gate=final`), each with a `ref` that is a non-empty file inside the run's
   own record (resolved path, so a symlink or `..` out of it does not count; a
-  verdict emitted as `orchestrator` counts for nothing). It prints `PASS`
+  verdict emitted as `orchestrator` counts for nothing). A `PASS` or
+  `CONFIRM` also needs `clean: true` (CON-352, see "Every verdict records the
+  worktree" below); one recorded as not clean, or with no record, is a refused
+  gate. It prints `PASS`
   (exit 0), or one `FAIL ...` line per missing or refused gate (exit 1, every
   gate named in one run), or `STALE <role> ...` (exit 4, the reviewed code moved
   since; the evaluator and final verdicts must cover the code being shipped, the
@@ -219,6 +222,55 @@ file — so they stay generic and the config is the single source of truth.
   `gh pr create` is a plain command, so an orchestrator that ignores its role
   text can still open a PR, which `check-pr-mergeable.sh` and the merge then
   refuse.
+- **Every verdict records the worktree** (CON-352). `emit-event.sh` measures the
+  worktree of the run's last `run.start`, wherever the caller stands, and writes
+  `clean: true`, or `clean: false` with `dirty` (the first path, or why it could
+  not be read). A caller's `clean=` or `dirty=` is dropped. Not clean: any
+  uncommitted or untracked file outside the ticket's own change folder, an
+  uncommitted spec delta at a gate after design (a change folder is only one
+  where `specProvider.changeDir` of the main checkout's
+  `concertino.config.json` puts them, or a folder directly in its `archive`;
+  it is the ticket's own when its own `ticket.md`, a regular file, starts with
+  `# <TICKET>`; files of any kind in it are exempt; without a readable config,
+  or a `changeDir` with no fixed folder, nothing is exempt, and `dirty` says
+  so; a `record` finding finds the folder the same way), a file marked
+  assume-unchanged or skip-worktree, or a `git` or worktree that cannot be read.
+  A new file that differs only in case from a tracked one counts, whatever
+  `core.ignoreCase` says, and an edit is looked for with all of a file's stat
+  data, whatever `core.checkStat` and `core.trustctime` say (git compares whole
+  seconds: an edit of the same size under the old mtime, in the second the index
+  recorded the file, is not seen).
+  A skip-worktree file is left out of that only when it is not on disk,
+  `core.sparseCheckout` is on for the worktree and `git sparse-checkout
+  check-rules` (git 2.41 or later) says its path is outside the patterns, so
+  with an older git a sparse checkout is recorded as not clean. The
+  worktree also has to be listed by the main checkout's `git worktree list`,
+  with its `.git` file pointing into that checkout, git run there reading that
+  same folder (`core.worktree` can name another) and its HEAD on the branch
+  `run.start` names (`lib/own-worktree.cjs`, shared with `concertino next`).
+  The measurement does not run the repository's fsmonitor command.
+  **Limits:** an executable-bit change is not seen where the repository's config
+  says to ignore it (`core.fileMode=false`), and neither is a link replaced by a
+  plain file (`core.symlinks=false`). A file ignored by any of git's ignore
+  rules, `info/exclude` and `core.excludesFile` included, does not count. A
+  filter attribute or other conversion decides what `git status` compares, so an
+  edit it converts away is not seen. A directory git cannot open is passed over
+  by `git status`, which only warns, so nothing under it is seen. It is the state when the
+  verdict is emitted: a change read and then removed before that is not seen. A
+  review that runs beside an executor which is editing records `clean: false`;
+  run the gate again after the executor returns.
+  **A new review means a new report:** a passing verdict also does not count
+  when an earlier verdict of the same gate anywhere in the ticket's log, one not
+  recorded `clean: true`, used the same report (the same resolved path, or
+  identical content). A restart does not revive a report. A copy that was edited under a new name cannot be told
+  from a new review.
+  **Runs already under way:** a verdict recorded before this has no record, so
+  the next delivery, offer, PR or merge check refuses it. Run that gate again (a
+  passing review costs no round), or have the owner answer with that gate's
+  option through `concertino ask`; never write the record by hand. A branch that
+  still tracks an older `emit-event.sh` records nothing: bring the current
+  scripts onto it first. Syncing to this version makes every open run repeat its
+  passed reviews, so sync a project when its open runs have landed.
 - **Commits made with `-n` (`--no-verify`) cannot be detected.** Git stores
   nothing about skipped hooks: no object, ref or reflog entry differs, so no
   script reads one off a branch and none pretends to. What covers the gap: the

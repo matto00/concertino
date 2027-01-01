@@ -381,7 +381,7 @@ stack_record_stack_landing() {
 #   RACED ... / RACE-CHECK unknown   if the base moved under the merge
 #   LANDED ticket= pr= commit= head=  per ticket
 stack_report_landed() {
-  local i prev="$REC_BASE" raced=0 unknown="" c ours="" others
+  local i prev="$REC_BASE" raced=0 unknown="" c ours="" others landed_tree audited_tree
   stack_fetch_base || stack_fetch_base
   echo "MERGED stack=${STACK_ID} commit=${L_COMMIT[$((M_N - 1))]:-unknown} base=${REC_BASE} method=squash"
   for ((i = 0; i < M_N; i++)); do
@@ -392,7 +392,10 @@ stack_report_landed() {
     fi
     [ "$(git -C "$ROOT" rev-list --parents -n 1 "$c" 2>/dev/null)" = "${c} ${prev}" ] || raced=1
     # the audited head's own tree, not the record's note of it
-    [ "$(git -C "$ROOT" rev-parse "${c}^{tree}" 2>/dev/null)" = "$(git -C "$ROOT" rev-parse "${M_COMMIT[$i]}^{tree}" 2>/dev/null)" ] || raced=1
+    # Two trees that cannot be read are not equal trees (CON-352).
+    landed_tree="$(git -C "$ROOT" rev-parse "${c}^{tree}" 2>/dev/null)" || landed_tree=""
+    audited_tree="$(git -C "$ROOT" rev-parse "${M_COMMIT[$i]}^{tree}" 2>/dev/null)" || audited_tree=""
+    { [ -n "$landed_tree" ] && [ "$landed_tree" = "$audited_tree" ]; } || raced=1
     ours="${ours} ${c}"
     prev="$c"
   done

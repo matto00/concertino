@@ -10,7 +10,10 @@
 // The latest verdict of a gate counts, and only an event after the last
 // run.start. An immediate identical repeat of a verdict is ignored
 // (verdict-repeats.cjs). A verdict counts only with a report: a non-empty regular file,
-// by its resolved path inside the run's folder under <runs-dir>.
+// by its resolved path inside the run's folder under <runs-dir>. A passing one
+// also needs `clean: true`, the emitter's record that the worktree was clean,
+// and a report that no verdict of that gate without that record used before it
+// anywhere in the log, also before a restart (CON-352).
 //
 // A refused gate is cleared by one thing only (CON-339): the owner's form answer
 // choosing that gate's option, verified now against Claude Code's transcript
@@ -18,7 +21,8 @@
 // raised after the verdict, and given after it. No answer line in the log is
 // read, whatever its answer_source says, so neither a driver ruling
 // (driver-ruling-aware) nor the hook's own form-hook event clears anything.
-// An override line ends in one more field, the commit the answer was about.
+// An override line ends in two more fields: the commit the answer was about, and
+// why the gate was refused.
 
 const fs = require('fs');
 const path = require('path');
@@ -62,6 +66,41 @@ function reportProblem(ref, dirs) {
   return '';
 }
 
+const realOr = (ref) => { try { return fs.realpathSync(ref); } catch { return ref; } };
+const bytesOf = (ref) => { try { return fs.readFileSync(ref); } catch { return null; } };
+
+// The same report: one path once resolved, or files with identical content.
+function sameReport(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;
+  if (realOr(a) === realOr(b)) return true;
+  const [x, y] = [bytesOf(a), bytesOf(b)];
+  return x !== null && y !== null && x.equals(y);
+}
+
+// CON-352: whether an earlier verdict of the same gate anywhere in the log, one
+// not recorded clean, used the report of `ev`. A new review means a new report,
+// and a restart does not revive one. `log` is the whole log and holds `ev`
+// itself, not a copy of it.
+function reusesReport(log, ev) {
+  return log.slice(0, Math.max(log.indexOf(ev), 0)).some((e) => e.kind === 'verdict' && e.role === ev.role &&
+    (ev.role !== 'skeptic' || e.gate === ev.gate) && e.clean !== true && sameReport(e.ref, ev.ref));
+}
+
+// CON-352: why a passing verdict with a good report does not count, or ''.
+// `log` is the whole log. The worktree record is what emit-event.sh measured;
+// anything but `true` is refused.
+function cleanProblem(log, ev) {
+  if (ev.clean === false) return `the review's worktree was not clean (${oneLine(ev.dirty)})`;
+  if (ev.clean !== true) return 'the verdict records no worktree state (an old emit-event.sh does not record it)';
+  if (reusesReport(log, ev)) {
+    return 'its report was already used by a verdict not recorded as clean: a new review needs a new report';
+  }
+  return '';
+}
+
+// Why a passing verdict does not count, or ''.
+const passProblem = (log, ev, dirs) => reportProblem(ev.ref, dirs) || cleanProblem(log, ev);
+
 // Whether the owner cleared the refusal at events[at]. `run` is { root, ticket };
 // without it nothing is cleared. Returns { sha, raise } (the commit the answered
 // question was about, and the question) or { why }. The one rule for that:
@@ -89,7 +128,9 @@ function ownerAnswer(events, at, g, run) {
   return { sha: parts[0].headSha, raise };
 }
 
-function judge(allEvents, dirs, g, run) {
+// `log` is the whole log, where `allEvents` is a slice of it (CON-352: an
+// earlier use of a report is looked for in all of it).
+function judge(allEvents, dirs, g, run, log = allEvents) {
   // CON-215: an immediate identical repeat of a verdict (a retried emit) is not a review.
   const events = withoutRepeats(allEvents);
   const out = (status, verdict, sha, text) => `GATE|${g.id}|${status}|${oneLine(verdict, 40)}|${oneLine(sha, 64)}|${text}`;
@@ -108,10 +149,11 @@ function judge(allEvents, dirs, g, run) {
   }
   const at = now[now.length - 1];
   const ev = events[at];
-  const problem = ev.verdict === g.ok ? reportProblem(ev.ref, dirs) : `the latest verdict is ${oneLine(ev.verdict, 40)}, not ${g.ok}`;
+  const problem = ev.verdict === g.ok ? passProblem(log, ev, dirs)
+    : `the latest verdict is ${oneLine(ev.verdict, 40)}, not ${g.ok}`;
   if (!problem) return out('ok', ev.verdict, ev.head_sha, '');
   const cleared = ownerAnswer(events, at, g, run);
-  if (cleared.sha) return out('override', ev.verdict, ev.head_sha, g.answer + '|' + oneLine(cleared.sha, 64));
+  if (cleared.sha) return out('override', ev.verdict, ev.head_sha, g.answer + '|' + oneLine(cleared.sha, 64) + '|' + problem);
   // the reviewed commit of a refusal is what an offer compares with (CON-323)
   // An answer never covers code changed since the refusal, except at the design gate, which is not compared.
   const only = g.id === 'design' ? '' : ' (only while the code is what that review read)';
@@ -128,19 +170,21 @@ function lastReport(events, role) {
 }
 
 // "<verdict> <report>" of the last final-gate verdict, or ''. For lib/stack.cjs.
-// A CONFIRM without a valid report is named as that, never as a CONFIRM.
-function lastFinal(events, dirs) {
-  const found = events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final').pop();
+// A CONFIRM that does not count is named as that, never as a CONFIRM. Repeats are
+// left out as `judge` leaves them out, so the two answer alike.
+function lastFinal(events, dirs, log = events) {
+  const found = withoutRepeats(events).filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final').pop();
   if (!found) return '';
   let verdict = oneLine(found.verdict, 40).replace(/ /g, '_');
   if (verdict === 'CONFIRM' && reportProblem(found.ref, dirs)) verdict = 'CONFIRM_without_a_valid_report';
+  else if (verdict === 'CONFIRM' && cleanProblem(log, found)) verdict = 'CONFIRM_that_does_not_count';
   return verdict + ' ' + (oneLine(found.ref, 400) || 'none');
 }
 
 // The final gate of a member of a stack built at `head`: an owner's answer
 // counts only when it was about exactly that commit (CON-339).
-function memberFinal(events, dirs, run, head) {
-  const [, , status, verdict, , text, answered] = judge(events, dirs, GATES.find((g) => g.id === 'final'), run).split('|');
+function memberFinal(events, dirs, run, head, log) {
+  const [, , status, verdict, , text, answered] = judge(events, dirs, GATES.find((g) => g.id === 'final'), run, log).split('|');
   if (status !== 'override') return { status, verdict, text };
   if (answered === head) return { status: 'ok', verdict, text };
   return { status: 'fail', verdict, text: 'the owner\'s answer was about another commit than the one built' };
@@ -152,10 +196,10 @@ function memberFinal(events, dirs, run, head) {
 // is about the very commit that was built in. An older refusal of older code
 // does not: `build` let it through and stack.md shows it to the stack's skeptic.
 // A verdict or build without a time counts as late. For lib/stack.cjs.
-function lateRefusal(events, dirs, builtAt, head, run) {
+function lateRefusal(events, dirs, builtAt, head, run, log = events) {
   const found = events.filter((e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final').pop();
   if (!found) return '';
-  const { status, verdict, text } = memberFinal(events, dirs, run, head);
+  const { status, verdict, text } = memberFinal(events, dirs, run, head, log);
   if (status !== 'fail') return '';
   if (Number.isFinite(found.t) && Number.isFinite(builtAt) && found.t < builtAt && found.head_sha !== head) return '';
   return verdict + ': ' + text;
@@ -165,12 +209,12 @@ function lateRefusal(events, dirs, builtAt, head, run) {
 // with `events` its whole delivery. The new run does not count it, so the stack's
 // skeptic must answer it: the stack was built after it (stack.md names it), and
 // its final gate spoke after that build. Else the reason, or ''.
-function untoldRefusal(events, dirs, stackEvents, head, run) {
+function untoldRefusal(events, dirs, stackEvents, head, run, log = events) {
   const isFinal = (e) => e.kind === 'verdict' && e.role === 'skeptic' && e.gate === 'final';
   const at = events.map(isFinal).lastIndexOf(true);
   if (at === -1 || at > events.map((e) => e.kind).lastIndexOf('run.start')) return '';
   const then = events.filter((e, i) => i < at || e.kind !== 'run.start');
-  const { status, verdict } = memberFinal(then, dirs, run, head);
+  const { status, verdict } = memberFinal(then, dirs, run, head, log);
   if (status !== 'fail' || verdict === 'MISSING') return '';
   const told = stackEvents.find((e) => e.kind === 'stack.built' && e.t >= events[at].t);
   if (told && stackEvents.some((e) => isFinal(e) && e.t >= told.t)) return '';
@@ -240,5 +284,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  judge, ownerAnswer, readEvents, reportProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal, untoldRefusal, GATES,
+  judge, ownerAnswer, readEvents, reportProblem, cleanProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal,
+  untoldRefusal, GATES,
 };

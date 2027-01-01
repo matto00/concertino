@@ -42,7 +42,7 @@ function project(secondReview) {
   fs.writeFileSync(path.join(scripts, 'resolve-speed.sh'), '#!/bin/sh\necho \'' + JSON.stringify(speed) + '\'\n', { mode: 0o755 });
   const p = { root, worktree, log: path.join(runs, 'events.jsonl'), report: path.join(runs, 'report.md') };
   record(p, { kind: 'run.start', worktree, branch: 'work', speed: 'default', harness: 'claude-code' });
-  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report });
+  record(p, { kind: 'verdict', role: 'skeptic', gate: 'design', verdict: 'CONFIRM', head_sha: head(p), ref: p.report, clean: true });
   commit(p, 'b.txt');
   return p;
 }
@@ -66,7 +66,7 @@ const ran = (p, agent) => record(p,
   Object.assign({ kind: 'agent.spawn', agent, agent_id: agent + '-1' }, agent === 'skeptic' ? { gate: 'final' } : {}),
   { kind: 'agent.return', role: 'orchestrator', agent, agent_id: agent + '-1', outcome: 'finished' });
 const review = (p, role, verdict) => record(p, Object.assign(
-  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report }, role === 'skeptic' ? { gate: 'final' } : {}));
+  { kind: 'verdict', role, verdict, head_sha: head(p), ref: p.report, clean: true }, role === 'skeptic' ? { gate: 'final' } : {}));
 // The executor ran, then the evaluator said `verdict`.
 function evaluated(p, verdict) {
   ran(p, 'executor');

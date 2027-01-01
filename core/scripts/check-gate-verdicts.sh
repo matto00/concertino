@@ -24,7 +24,9 @@ set -uo pipefail
 #   evaluator      role=evaluator             PASS
 #   final gate     role=skeptic gate=final    CONFIRM
 # each with a `ref` naming a non-empty file inside the run's own record
-# (lib/gate-verdicts.cjs). A verdict without one counts as none.
+# (lib/gate-verdicts.cjs). A verdict without one counts as none. So does one
+# without `clean: true`, emit-event.sh's record that the run's worktree was
+# clean when the verdict was given (CON-352).
 #
 # A refused gate is cleared only by the owner's form answer (CON-339), verified
 # against Claude Code's transcript on every run of this script: the design gate
@@ -132,7 +134,7 @@ EXPECTED=3
 IS_STACK=no
 MEMBERS_SEEN=0
 EVAL_SHA=""; EVAL_OK=no; EVAL_ANSWERED=""
-FINAL_SHA=""; FINAL_OK=no; FINAL_ANSWERED=""; FINAL_OVERRIDE=no
+FINAL_SHA=""; FINAL_OK=no; FINAL_ANSWERED=""; FINAL_OVERRIDE=no; FINAL_WHY=""
 OWN_VERDICT=""; OWN_SHA=""
 NOT_IN_STACK="the owner's answer cannot be carried into a stack: deliver it as a single ticket"
 while IFS='|' read -r tag rest; do
@@ -162,10 +164,10 @@ while IFS='|' read -r tag rest; do
     GATE) IFS='|' read -r gate status verdict sha text <<< "$rest" ;;
     *) continue ;;
   esac
-  # An override line ends `<option>|<commit the answer was about>`.
-  answered=""
+  # An override line ends `<option>|<commit the answer was about>|<why refused>`.
+  answered=""; why=""
   if [ "$status" = override ]; then
-    answered="${text##*|}"; text="${text%|*}"
+    IFS='|' read -r text answered why <<< "$text"
   fi
   SEEN=$((SEEN + 1))
   [ "$MODE" = covers ] && [ "$status" = fail ] && continue
@@ -173,14 +175,15 @@ while IFS='|' read -r tag rest; do
     # An offer needs no final gate, but a ticket's own refusal is not dropped:
     # see after the stale checks.
     if [ "$status" = fail ] && [ "$verdict" = CONFIRM ]; then
-      # A CONFIRM that fails has no valid report. It answers nothing, so it must
-      # not hide a refusal before it.
-      fail "the ticket's latest final-gate verdict is a CONFIRM without a valid report: ${text}"
+      # A CONFIRM that fails has no valid report, or (CON-352) was not given
+      # from a clean worktree. It answers nothing, so it must not hide a
+      # refusal before it.
+      fail "the ticket's latest final-gate verdict is a CONFIRM that does not count: ${text}"
     elif [ "$status" = fail ] && [ "$verdict" != MISSING ]; then
       OWN_VERDICT="$verdict"; OWN_SHA="$sha"
     elif [ "$status" = override ]; then
       # Compared after the loop: stale, it clears nothing.
-      FINAL_OVERRIDE=yes; FINAL_SHA="$sha"; FINAL_ANSWERED="$answered"; OWN_VERDICT="$verdict"
+      FINAL_OVERRIDE=yes; FINAL_SHA="$sha"; FINAL_ANSWERED="$answered"; OWN_VERDICT="$verdict"; FINAL_WHY="$why"
     fi
     continue
   fi
@@ -384,9 +387,9 @@ if [ "$FINAL_OVERRIDE" = yes ]; then
   if [ -z "$(STALE=0; covered skeptic "$FINAL_SHA" "$FINAL_ANSWERED" 2>&1)" ]; then
     OWN_VERDICT=""
   elif [ "$OWN_VERDICT" = CONFIRM ]; then
-    # A CONFIRM the owner had to clear has no valid report, so there is no
-    # refusal for the stack's skeptic to answer: it refuses here, as uncleared.
-    fail "the ticket's latest final-gate verdict is a CONFIRM without a valid report, and the owner's answer does not cover this code"
+    # A CONFIRM the owner had to clear does not count, so there is no refusal
+    # for the stack's skeptic to answer: it refuses here, as uncleared.
+    fail "the ticket's latest final-gate verdict is a CONFIRM that does not count, and the owner's answer does not cover this code: ${FINAL_WHY}"
     OWN_VERDICT=""
   else
     OWN_SHA="$FINAL_SHA"

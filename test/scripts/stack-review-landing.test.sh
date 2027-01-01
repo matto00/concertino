@@ -174,7 +174,7 @@ late_refute() { # <ticket> <role> <gate or ""> <verdict>: written between readin
   fresh
   echo v > "$RUNS/$1/late.md"
   local gate=""; [ -z "$3" ] || gate=",\"gate\":\"$3\""
-  hook_script "$W/late.sh" "$(printf 'printf "%%s\\n" %q >> %q' "{\"t\":9999999999999,\"kind\":\"verdict\",\"role\":\"$2\"$gate,\"verdict\":\"$4\",\"head_sha\":\"0000000000000000000000000000000000000000\",\"ref\":\"$RUNS/$1/late.md\"}" "$RUNS/$1/events.jsonl")"
+  hook_script "$W/late.sh" "$(printf 'printf "%%s\\n" %q >> %q' "{\"t\":9999999999999,\"kind\":\"verdict\",\"role\":\"$2\"$gate,\"verdict\":\"$4\",\"head_sha\":\"0000000000000000000000000000000000000000\",\"ref\":\"$RUNS/$1/late.md\",\"clean\":true}" "$RUNS/$1/events.jsonl")"
   hook_next "$STACK_GET" 2 "$W/late.sh"
   merge STACK-1
 }

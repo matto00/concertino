@@ -95,7 +95,7 @@ owner() { node "$OWNER_ANSWER" "$MAIN" "$1" "$2" "$2,halt" "${3:-}"; }
 verdict() {
   local gate=""
   [ -n "$3" ] && gate=",\"gate\":\"$3\""
-  emit "$1" "\"kind\":\"verdict\",\"role\":\"$2\"$gate,\"verdict\":\"$4\",\"head_sha\":\"$5\",\"ref\":\"$6\""
+  emit "$1" "\"kind\":\"verdict\",\"role\":\"$2\"$gate,\"verdict\":\"$4\",\"head_sha\":\"$5\",\"ref\":\"$6\",\"clean\":true"
 }
 
 # mk_member <T> <file> <content> [no-eval|no-design]: a ticket's run, with its

@@ -353,8 +353,8 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   key="${kv%%=*}"
   val="${kv#*=}"
   [ "$key" = "$kv" ] && continue          # no '=' — ignore
-  # CON-328: on a verdict these come only from lib/verdict-findings.cjs below.
-  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree) continue ;; esac
+  # CON-328/CON-352: on a verdict these come only from lib/verdict-findings.cjs below.
+  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree|clean|dirty) continue ;; esac
   # CON-308: before any check, path or line is built from a ticket id.
   case "$key" in
     ticket|ticket_id|origin_ticket)
@@ -746,6 +746,18 @@ if [ "$KIND" = "verdict" ] && { [ "$ROLE" = "skeptic" ] || [ "$ROLE" = "evaluato
   FIELDS="${FIELDS}${REVIEW_FIELDS}"
   [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -le "$MAX_LINE" ] \
     || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths"
+elif [ "$KIND" = "verdict" ]; then
+  # CON-352: every other verdict records the worktree's state too. A measurement
+  # that cannot be made is "not clean", never a refused event: the auditor's
+  # terminal verdict must always be written.
+  VERDICT_FIELD=""
+  for kv in ${ARGS+"${ARGS[@]}"}; do
+    case "$kv" in verdict=*) VERDICT_FIELD="${kv#verdict=}" ;; esac
+  done
+  CLEAN_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" clean "$ROOT" "$TICKET" "$ROLE" "$VERDICT_FIELD" "$GATE_FIELD")" \
+    || CLEAN_FIELDS=""
+  [ -n "$CLEAN_FIELDS" ] || CLEAN_FIELDS=',"clean":false,"dirty":"not measured"'
+  FIELDS="${FIELDS}${CLEAN_FIELDS}"
 fi
 
 # CON-309: every append of an escalation.raised line goes through here. For

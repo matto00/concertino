@@ -2701,9 +2701,9 @@ expect_pass21 "21.1d a declared deletion of a root Makefile commits"
 new_branch21 rename
 git -C "$B21" mv notes.txt NOTICE
 run21 <<'EOF'
-- `NOTICE` — renamed from notes.txt
+- `NOTICE`, `notes.txt` — renamed
 EOF
-expect_pass21 "21.1e a declared rename to an extensionless root name commits"
+expect_pass21 "21.1e a rename to an extensionless root name, both names declared, commits"
 
 new_branch21 rename-undeclared
 git -C "$B21" mv notes.txt NOTICE
@@ -3053,6 +3053,155 @@ new23 SQ-11; reviewed23; change23 openspec/notes/stray.md commit; dirty23
 check23 "a differing list and a stray under openspec/" 4 SQ-11 "  openspec/notes/stray.md"
 new23 SQ-12; dirty23
 check23 "a differing list and no verdicts" 4 SQ-12 "no readable reviewed commit"
+
+# ---------------------------------------------------------------------
+# Scenario 24: CON-352 -- every path that moved is listed: both names of a
+# renamed file, a submodule move whatever .gitmodules says, and a listing that
+# fails commits nothing. The same holds for the list's classification and for
+# the comparison with the reviewed commit (CON-238).
+# ---------------------------------------------------------------------
+echo "Scenario 24: CON-352 -- renames, ignored submodules and a failed listing"
+
+# fixture24: a branch on a base that holds lib.txt and a submodule `sub` with
+# ignore = all. Sets B24 (the checkout) and CD24 (its change directory).
+fixture24() {
+  local base
+  base="$(mktemp -d)"
+  git init -q "$base/subrepo"
+  git -C "$base/subrepo" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m one
+  git init -q --bare "$base/remote.git"
+  git clone -q "$base/remote.git" "$base/primary" 2>/dev/null
+  seq 1 20 > "$base/primary/lib.txt"
+  git -C "$base/primary" -c protocol.file.allow=always submodule --quiet add "$base/subrepo" sub 2>/dev/null
+  git -C "$base/primary" config -f .gitmodules submodule.sub.ignore all
+  commit_all "$base/primary" init
+  git -C "$base/primary" branch -M main
+  git -C "$base/primary" push -q origin main
+  git clone -q "$base/remote.git" "$base/branch" 2>/dev/null
+  B24="$base/branch"
+  git -C "$B24" checkout -q -b feature origin/main
+  git -C "$B24" config user.email t@t.com
+  git -C "$B24" config user.name t
+  CD24="openspec/changes/con-352-demo"
+  mkdir -p "$B24/$CD24"
+}
+# declare24 <line...>: writes and commits the declaration.
+declare24() {
+  printf '%s\n' "$@" > "$B24/$CD24/changed-files.md"
+  git -C "$B24" add -- "$CD24/changed-files.md"
+  git -C "$B24" commit -q -m declare
+}
+run24() {
+  BEFORE24="$(git -C "$B24" rev-parse HEAD)"
+  OUT24="$("$@" "$SCRIPT" "$B24" origin main "CON-352 squash" "$CD24" 2>&1)"
+  RC24=$?
+}
+refused24() { # <name> <needle>
+  if [ "$RC24" -ne 0 ] && [ "$(git -C "$B24" rev-parse HEAD)" = "$BEFORE24" ] && grep -qF -- "$2" <<<"$OUT24"; then
+    ok "$1"
+  else
+    bad "$1" "exit=$RC24 output=$OUT24"
+  fi
+}
+
+fixture24
+git -C "$B24" mv lib.txt "$CD24/lib.txt"
+git -C "$B24" commit -q -m "move into the change folder"
+declare24 "nothing else changed: \`$CD24/lib.txt\`"
+run24 env
+refused24 "24.1 a file moved into the change folder: the old name must be declared" "  lib.txt"
+
+fixture24
+git -C "$B24" mv lib.txt "$CD24/lib.txt"
+git -C "$B24" commit -q -m "move into the change folder"
+declare24 '- `lib.txt` — moved into the change folder'
+run24 env
+if [ "$RC24" -eq 0 ]; then ok "24.2 control: with the old name declared it squashes"; else bad "24.2 control: with the old name declared it squashes" "exit=$RC24 output=$OUT24"; fi
+
+# The submodule moves to a new commit, staged and committed.
+move_sub24() {
+  git -C "$B24/sub" fetch -q 2>/dev/null || true
+  git -C "$B24" update-index --cacheinfo "160000,$(git -C "$B24" rev-parse HEAD),sub"
+  git -C "$B24" commit -q -m "move the submodule"
+}
+fixture24
+move_sub24
+echo "own work" > "$B24/own-file.txt"
+git -C "$B24" add own-file.txt
+git -C "$B24" commit -q -m work
+declare24 '- `own-file.txt` — work'
+run24 env
+refused24 "24.3 a submodule move with ignore = all must be declared" "  sub"
+
+fixture24
+move_sub24
+declare24 '- `sub` — the submodule'
+run24 env
+if [ "$RC24" -eq 0 ]; then ok "24.4 control: with the submodule declared it squashes"; else bad "24.4 control: with the submodule declared it squashes" "exit=$RC24 output=$OUT24"; fi
+
+# A git whose staged listing fails without a word.
+BIN24="$(mktemp -d)"
+cat > "$BIN24/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" diff --cached "*"--name-only "*) exit 1 ;; esac
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$BIN24/git"
+fixture24
+echo "stray" > "$B24/stray.txt"
+git -C "$B24" add stray.txt
+git -C "$B24" commit -q -m stray
+declare24 '- `other.txt` — work'
+run24 env "PATH=$BIN24:$PATH"
+refused24 "24.5 a staged listing that fails commits nothing" "could not list the staged files"
+
+# The reviewed commit (REVIEWED_RUN): a rename or a submodule move after the
+# reviews is no writing fault, and a comparison that fails counts as a change.
+new23 SQ-13
+echo lib > "$REPO23/lib.txt"
+commit_all "$REPO23" "lib"
+git -C "$REPO23" push -q origin main
+git -C "$WT23" -c user.email=t@t.com -c user.name=t merge -q --no-edit main
+reviewed23
+check23 "control: nothing moved yet" 3 SQ-13
+git -C "$WT23" mv lib.txt "$CD23/lib.txt"
+commit_all "$WT23" "moved after review"
+check23 "moved into the change folder after review: the old name is named as changed" 4 SQ-13 "  lib.txt"
+
+# sub23 <ticket>: a reviewed submodule `zub` with ignore = all, then moved.
+sub23() {
+  local first
+  new23 "$1"
+  first="$(git -C "$WT23" rev-parse HEAD)"
+  printf '[submodule "zub"]\n\tpath = zub\n\turl = ./zub\n\tignore = all\n' > "$WT23/.gitmodules"
+  git -C "$WT23" add .gitmodules
+  git -C "$WT23" update-index --add --cacheinfo "160000,$first,zub"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "add the submodule"
+  printf -- '- `.gitmodules` — config\n- `src/*` — code\n- `zub` — submodule\n' > "$WT23/$CD23/changed-files.md"
+  git -C "$WT23" add "$CD23/changed-files.md"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "list"
+  reviewed23
+  git -C "$WT23" update-index --cacheinfo "160000,$(git -C "$WT23" rev-parse HEAD),zub"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "move the submodule after review"
+}
+sub23 SQ-14
+printf -- '- `.gitmodules` — config\n- `src/*` — code\n' > "$WT23/$CD23/changed-files.md"
+git -C "$WT23" add "$CD23/changed-files.md"
+git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "list without the submodule"
+check23 "a submodule moved after review, not listed" 4 SQ-14 "  zub"
+sub23 SQ-15; dirty23
+check23 "a differing list and a submodule moved after review" 4 SQ-15 "  zub"
+
+# A comparison with the reviewed commit that fails.
+cat > "$BIN24/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" diff-index "*) exit 128 ;; esac
+exec $(command -v git) "\$@"
+EOF
+new23 SQ-16 src/stray.txt; reviewed23
+OLDPATH24="$PATH"; PATH="$BIN24:$PATH"
+check23 "a comparison that fails counts as changed" 4 SQ-16 "  src/stray.txt"
+PATH="$OLDPATH24"
 
 # ---------------------------------------------------------------------
 echo ""

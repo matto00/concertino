@@ -179,7 +179,12 @@ A ticket that had its own final gate, and was refused there, is not offered
 until its code has changed or the owner cleared the refusal. When the code has
 changed, `stack.md` shows the verdict and the stack's skeptic answers it. A
 ticket that landed needs a new offer before it can be built again. A final
-CONFIRM without a valid report also refuses the offer.
+CONFIRM that does not count (no valid report, or not given from a clean
+worktree) also refuses the offer.
+
+A member's verdicts count under the same rule as any other: each records that
+its worktree was clean. A member offered before that record existed has none:
+run its gates again in its own worktree and offer it again.
 
 The same is asked after the build. `open`, the readiness check and the merge
 refuse when a ticket's own final gate refused it since, until a later CONFIRM or

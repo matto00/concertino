@@ -94,13 +94,13 @@ echo "  re-initialised, or otherwise mutated by this run."
 
 # --- Step 6a: snapshot the REAL repo's invariants BEFORE the run -----------
 real_snapshot() {
-  {
-    git -C "$WORKTREE_PATH" rev-parse --is-bare-repository 2>&1
-    git -C "$WORKTREE_PATH" rev-parse HEAD 2>&1
-    git -C "$WORKTREE_PATH" worktree list 2>&1
-  }
+  # CON-352: each read must succeed. Failing without output twice would give the
+  # same text before and after, and the tripwire would pass.
+  git -C "$WORKTREE_PATH" rev-parse --is-bare-repository 2>&1 || return 1
+  git -C "$WORKTREE_PATH" rev-parse HEAD 2>&1 || return 1
+  git -C "$WORKTREE_PATH" worktree list 2>&1 || return 1
 }
-REAL_BEFORE="$(real_snapshot)"
+REAL_BEFORE="$(real_snapshot)" || { echo "FAIL could not read the real repository's state (git failed): ${REAL_BEFORE}" >&2; exit 1; }
 
 # --- Step 2: fabricate a linked-worktree-shaped fixture ---------------------
 FIXTURE_ROOT="$(mktemp -d)"
@@ -131,7 +131,13 @@ fixture_bare()   { git -C "$MAIN_REPO" rev-parse --is-bare-repository 2>&1; }
 fixture_status() { git -C "$MAIN_REPO" status --porcelain 2>&1; }
 fixture_manifest() { ls -la "${MAIN_REPO}/.git" 2>&1; }
 
-FIX_BEFORE_BARE="$(fixture_bare)"
+# CON-352: the verdict compares this with the read after the run, so it must have
+# been read; an after-read that fails then differs from it.
+FIX_BEFORE_BARE="$(fixture_bare)" || {
+  echo "FAIL could not read the fixture's bareness (git failed)" >&2
+  rm -rf "$FIXTURE_ROOT"
+  exit 1
+}
 FIX_BEFORE_STATUS="$(fixture_status)"
 FIX_BEFORE_MANIFEST="$(fixture_manifest)"
 
@@ -187,7 +193,11 @@ if [ ! -d "${MAIN_REPO}/.git" ] && [ ! -f "${MAIN_REPO}/.git" ]; then
 fi
 
 # --- Step 6b: snapshot the REAL repo's invariants AFTER the run ------------
-REAL_AFTER="$(real_snapshot)"
+REAL_AFTER="$(real_snapshot)" || {
+  echo "FAIL could not read the real repository's state (git failed): ${REAL_AFTER}" >&2
+  rm -rf "$FIXTURE_ROOT"
+  exit 1
+}
 REAL_TRIPWIRE="PASS"
 if [ "$REAL_BEFORE" != "$REAL_AFTER" ]; then
   REAL_TRIPWIRE="FAIL"

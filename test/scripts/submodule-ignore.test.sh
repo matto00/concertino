@@ -332,10 +332,14 @@ carries core/roles/skeptic.md 1 "git diff $OPT \"\$BASE_SHA\"...HEAD"
 carries core/roles/evaluator.md 1 "git diff $OPT \"\$BASE_SHA\"...HEAD"
 carries core/roles/evaluator.md 1 "git diff $OPT <below> <commit>"
 carries core/roles/evaluator.md 1 "git diff --name-only $OPT \"\$BASE_SHA\"...HEAD"
-carries core/roles/executor.md 2 "git diff --name-only $OPT \"\$BASE_SHA\"...HEAD"
+carries core/roles/executor.md 1 "git diff --name-only $OPT \"\$BASE_SHA\"...HEAD"
+# CON-352: the handoff listing also names both sides of a rename.
+carries core/roles/executor.md 1 "git diff --no-renames --name-only $OPT \"\$BASE_SHA\"...HEAD"
 carries core/laws/verification-before-completion.md 1 "git diff --name-only $OPT \"\$BASE_SHA\"...HEAD"
+# CON-352: the check that a list rewrite committed only the list (CON-238).
+carries core/roles/orchestrator.md 1 "git diff --no-renames --name-only $OPT <old HEAD> HEAD"
 echo "  examined $EXAMINED commands with the option: $SCRIPT_COMMANDS in scripts, $((EXAMINED - SCRIPT_COMMANDS)) in roles and laws"
-check "the number of commands examined" "$EXAMINED" "26"
+check "the number of commands examined" "$EXAMINED" "27"
 
 # ---------------------------------------------------------------------------
 # The command the stack's review notes print is run, not only read: a text check

@@ -280,7 +280,8 @@ test('GitHub: every script reads and writes runs/GH-12, whatever the form', () =
 for (const [kind, ticket, forms] of [['github', 'GH-12', ['#12', '12', 'gh-12', 'GH-12']], ['linear', 'CON-1', ['CON-1', 'con-1']]]) {
   test(kind + ': round and check-since read the run ' + ticket, () => {
     const p = project(kind);
-    const change = path.join(p, 'openspec', 'changes', 'x');
+    // Where this project's config puts change folders (CON-352).
+    const change = path.join(p, 'spec', 'changes', 'x');
     fs.mkdirSync(change, { recursive: true });
     fs.mkdirSync(path.join(p, 'src'));
     fs.writeFileSync(path.join(change, 'ticket.md'), '# ' + ticket + ': a ticket\n');

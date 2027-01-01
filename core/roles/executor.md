@@ -127,7 +127,7 @@ Resolve the base LIVE and enumerate against it — never a hand-typed
 ```bash
 BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
   || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
+git diff --no-renames --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
 ```
 
 **Check the exit status, always**: never pipe it or ignore a failure, which
