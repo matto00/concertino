@@ -22,7 +22,7 @@ set -euo pipefail
 # basename as a documented fallback — see GATE_TICKET below.
 #
 # `delivery` (CON-185) also asserts the run's gate verdicts, by calling
-# check-gate-verdicts.sh (a design-gate CONFIRM, an evaluator PASS and a
+# check-gate-verdicts.sh (a design-gate CONFIRM or carried REFUTE, an evaluator PASS and a
 # final-gate CONFIRM, each with a report, the last two for this HEAD). Each FAIL
 # or STALE line it prints becomes a reason here: act on it (run the named gate
 # again), then repeat the call.
@@ -375,9 +375,9 @@ case "$PHASE" in
     fi
 
     # -----------------------------------------------------------------------
-    # CON-185: the run's three gate verdicts (design CONFIRM, evaluator PASS,
-    # final CONFIRM) must be recorded, with reports, for the code being
-    # shipped. check-gate-verdicts.sh holds every rule; this only calls it,
+    # CON-185: the run's three gate verdicts (design CONFIRM or carried REFUTE,
+    # evaluator PASS, final CONFIRM) must be recorded, with reports, for the
+    # code being shipped. check-gate-verdicts.sh holds every rule; this only calls it,
     # with the base fetched here, and turns each FAIL/STALE line into a reason.
     # -----------------------------------------------------------------------
     GV_ROOT="$(main_checkout "$WORKTREE_PATH")" || GV_ROOT=""

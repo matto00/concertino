@@ -23,11 +23,19 @@
 // (driver-ruling-aware) nor the hook's own form-hook event clears anything.
 // An override line ends in two more fields: the commit the answer was about, and
 // why the gate was refused.
+//
+// CON-370 (plan-fixes.cjs): a design REFUTE recorded as `carried` passes the
+// design gate when it meets what a passing verdict meets, with a report no
+// earlier verdict used. The evaluator gate then needs every carried fix recorded
+// as checked by a clean review with its own report, whether a PASS or the
+// owner's answer would have cleared it. A carried refusal's report is never used
+// again, and in a delivery with plan fixes no report serves two verdicts.
 
 const fs = require('fs');
 const path = require('path');
 const { withoutRepeats } = require('./verdict-repeats.cjs');
 const { verify, raiseOptions, isEscalationId } = require('./answer-verify.cjs');
+const { fixList, unchecked } = require('./plan-fixes.cjs');
 
 const GATES = [
   { id: 'design', role: 'skeptic', gate: 'design', ok: 'CONFIRM', answer: 'proceed-to-execution' },
@@ -77,13 +85,28 @@ function sameReport(a, b) {
   return x !== null && y !== null && x.equals(y);
 }
 
+const sameGate = (e, ev) => e.kind === 'verdict' && e.role === ev.role && (ev.role !== 'skeptic' || e.gate === ev.gate);
+
+// CON-370: whether any verdict in `events`, whatever its role and gate, used the
+// report `ref`.
+const reportUsed = (events, ref) => events.some((e) => e.kind === 'verdict' && sameReport(e.ref, ref));
+
+// The same for the verdicts before `ev`; one that is not in `log` counts as used.
+function reportUsedBefore(log, ev) {
+  const at = log.indexOf(ev);
+  return at === -1 || reportUsed(log.slice(0, at), ev.ref);
+}
+
 // CON-352: whether an earlier verdict of the same gate anywhere in the log, one
 // not recorded clean, used the report of `ev`. A new review means a new report,
 // and a restart does not revive one. `log` is the whole log and holds `ev`
-// itself, not a copy of it.
+// itself, not a copy of it. CON-370: a carried refusal's report never serves
+// again, and in a delivery with plan fixes no report serves two verdicts.
 function reusesReport(log, ev) {
-  return log.slice(0, Math.max(log.indexOf(ev), 0)).some((e) => e.kind === 'verdict' && e.role === ev.role &&
-    (ev.role !== 'skeptic' || e.gate === ev.gate) && e.clean !== true && sameReport(e.ref, ev.ref));
+  const before = log.slice(0, Math.max(log.indexOf(ev), 0));
+  if (fixList(before).length && reportUsed(before, ev.ref)) return true;
+  return before.some((e) => e.kind === 'verdict' && (e.carried === true || (sameGate(e, ev) && e.clean !== true))
+    && sameReport(e.ref, ev.ref));
 }
 
 // CON-352: why a passing verdict with a good report does not count, or ''.
@@ -93,13 +116,22 @@ function cleanProblem(log, ev) {
   if (ev.clean === false) return `the review's worktree was not clean (${oneLine(ev.dirty)})`;
   if (ev.clean !== true) return 'the verdict records no worktree state (an old emit-event.sh does not record it)';
   if (reusesReport(log, ev)) {
-    return 'its report was already used by a verdict not recorded as clean: a new review needs a new report';
+    return 'its report was already used by a verdict not recorded as clean, by a carried refusal, or, with plan fixes, '
+      + 'by any earlier verdict: a new review needs a new report';
   }
   return '';
 }
 
 // Why a passing verdict does not count, or ''.
 const passProblem = (log, ev, dirs) => reportProblem(ev.ref, dirs) || cleanProblem(log, ev);
+
+// CON-370: why a carried refusal does not count, or ''. As a passing verdict,
+// and its report may be one no earlier verdict used at all.
+function carriedProblem(log, ev, dirs) {
+  const problem = passProblem(log, ev, dirs);
+  if (problem) return problem;
+  return reportUsedBefore(log, ev) ? 'its report was already used by an earlier verdict: a new review needs a new report' : '';
+}
 
 // Whether the owner cleared the refusal at events[at]. `run` is { root, ticket };
 // without it nothing is cleared. Returns { sha, raise } (the commit the answered
@@ -108,6 +140,8 @@ const passProblem = (log, ev, dirs) => reportProblem(ev.ref, dirs) || cleanProbl
 function ownerAnswer(events, at, g, run) {
   const none = 'no question offering ' + g.answer + ' is open after this verdict';
   if (!run || !run.root || !run.ticket) return { why: none };
+  const dirs = recordDirs(path.join(run.root, '.concertino', 'runs'), run.ticket);
+  if (g.id === 'evaluator' && unchecked(events, events[at], dirs).length) return { why: 'a plan fix is not recorded as checked' };
   const offers = (e) => (raiseOptions(e) || []).some((list) => list.includes(g.answer));
   // The latest question counts, so an older answer never outlives a newer one.
   const raise = events.slice(at + 1).filter((e) => e.kind === 'escalation.raised' && offers(e)).pop();
@@ -149,9 +183,16 @@ function judge(allEvents, dirs, g, run, log = allEvents) {
   }
   const at = now[now.length - 1];
   const ev = events[at];
-  const problem = ev.verdict === g.ok ? passProblem(log, ev, dirs)
-    : `the latest verdict is ${oneLine(ev.verdict, 40)}, not ${g.ok}`;
-  if (!problem) return out('ok', ev.verdict, ev.head_sha, '');
+  const carried = g.id === 'design' && ev.verdict === 'REFUTE' && ev.carried === true;
+  let problem = `the latest verdict is ${oneLine(ev.verdict, 40)}, not ${g.ok}`;
+  if (ev.verdict === g.ok) problem = passProblem(log, ev, dirs);
+  else if (carried) problem = carriedProblem(log, ev, dirs);
+  const owed = g.id === 'evaluator' ? unchecked(log, ev, dirs) : [];
+  if (owed.length) {
+    return out('fail', ev.verdict, ev.head_sha, (problem ? problem + '; ' : '') + 'plan fixes not recorded as checked: '
+      + owed.join(', ') + '. No owner answer clears this: run the evaluator again');
+  }
+  if (!problem) return out('ok', ev.verdict, ev.head_sha, carried ? fixList(log).map((f) => f.id).join(', ') : '');
   const cleared = ownerAnswer(events, at, g, run);
   if (cleared.sha) return out('override', ev.verdict, ev.head_sha, g.answer + '|' + oneLine(cleared.sha, 64) + '|' + problem);
   // the reviewed commit of a refusal is what an offer compares with (CON-323)
@@ -160,6 +201,12 @@ function judge(allEvents, dirs, g, run, log = allEvents) {
   return out('fail', ev.verdict, ev.head_sha, problem + '; no owner answer clears it: ' + oneLine(cleared.why, 300)
     + '. To clear it: run the gate again, or raise the question with the option ' + g.answer
     + ' and have the owner answer it with `concertino ask`' + only);
+}
+
+// One reviewer's verdicts, repeats left out (`gate` null: any). For
+// lib/plan-fixes.cjs, so that verdict events are read in this file only.
+function verdictsOf(events, role, gate) {
+  return withoutRepeats(events).filter((e) => e.kind === 'verdict' && e.role === role && (!gate || e.gate === gate));
 }
 
 // The report path of the role's last verdict, or ''. For lib/stack.cjs, so that
@@ -271,6 +318,12 @@ function judgeStack(events, dirs, runsDir, members, root, ticket) {
   return lines;
 }
 
+// Before the command line runs: plan-fixes.cjs requires this file back.
+module.exports = {
+  judge, ownerAnswer, readEvents, reportProblem, cleanProblem, reportUsed, reportUsedBefore, recordDirs, stackMembers,
+  lastReport, lastFinal, lateRefusal, untoldRefusal, GATES, verdictsOf,
+};
+
 if (require.main === module) {
   const [log, runsDir, ticket] = process.argv.slice(2);
   const events = readEvents(log);
@@ -282,8 +335,3 @@ if (require.main === module) {
     : GATES.map((g) => judge(events, dirs, g, { root, ticket }));
   lines.forEach((line) => process.stdout.write(line + '\n'));
 }
-
-module.exports = {
-  judge, ownerAnswer, readEvents, reportProblem, cleanProblem, recordDirs, stackMembers, lastReport, lastFinal, lateRefusal,
-  untoldRefusal, GATES,
-};

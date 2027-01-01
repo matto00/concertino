@@ -72,7 +72,7 @@ A driver ruling SHALL NOT clear any gate, SHALL NOT be recorded or reported as a
 
 ### Requirement: The evaluator budget question carries a gate option
 
-The evaluator budget escalation SHALL offer `proceed-past-evaluation,extend-evaluator-gate,halt`. The driver SHALL be able to choose only `extend-evaluator-gate` of these.
+The evaluator budget escalation SHALL offer `proceed-past-evaluation,extend-evaluator-gate,halt`. The driver SHALL be able to choose only `extend-evaluator-gate` of these. While a carried plan fix (see `small-plan-fixes`) is not recorded as checked, the escalation SHALL offer only `extend-evaluator-gate,halt`, and the driver SHALL NOT choose either: only the owner answers it.
 
 #### Scenario: Driver tries to pass the evaluator
 - **WHEN** the driver rules `proceed-past-evaluation`
@@ -81,6 +81,10 @@ The evaluator budget escalation SHALL offer `proceed-past-evaluation,extend-eval
 #### Scenario: Extra evaluator round
 - **WHEN** the driver rules `extend-evaluator-gate` on the run's first such escalation
 - **THEN** the ruling is recorded
+
+#### Scenario: Extra round while a plan fix is unchecked
+- **WHEN** the driver rules `extend-evaluator-gate` on a question offering only `extend-evaluator-gate,halt`
+- **THEN** the command refuses and says the owner must decide
 
 ### Requirement: A marked internal choice
 For a question no option-set rule matches, `rule` SHALL accept an offered option only when all hold: the raise is marked `internal=true` with a non-empty `undo`; it has one part and at least two options; its raiser is the orchestrator, executor, evaluator or skeptic; no option is a policy token or a reserved token and none contains a reserved word (`halt`, `stop`, `cancel`, `abort`, `proceed`, `extend`, `merge`, `ship`, `deliver`); the chosen option contains neither `park` nor `wait` (in all three, an option is read as its words, lower-cased and split on everything but letters and digits, and a token of several words also counts inside them); every reviewer's latest verdict at every gate since the last delivery, not counting `ESCALATION` and `ESCALATION-RAISE` verdicts, is `PASS`, `CONFIRM` or `MERGE`; and the owner is away. Matching on option text SHALL only refuse, never accept: a question not marked is never opened by its wording. `concertino verify` SHALL report such a ruling as the driver's (exit 10).

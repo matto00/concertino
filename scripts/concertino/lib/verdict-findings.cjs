@@ -22,6 +22,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { withoutRepeats } = require('./verdict-repeats.cjs');
 const { canonicalIn } = require('./ticket-id.cjs');
+const planFixes = require('./plan-fixes.cjs');
 const { readEvents, reportProblem, recordDirs, stackMembers } = require('./gate-verdicts.cjs');
 const { dirtyEntry, defaultIgnorePaths } = require('./gate-records.cjs');
 const { defaultChangeDir } = require('./merge-settings.cjs');
@@ -247,11 +248,13 @@ function dirtyOf(main, ticket, role, gate) {
   }
 }
 
+const CLEAN = ',"clean":true';
+
 // The fields, each with its leading comma. A passing verdict that will not count
 // is said so at once.
 function cleanFields(main, ticket, role, gate, verdict) {
   const dirty = Array.from(dirtyOf(main, ticket, role, gate)).slice(0, 200).join('');
-  if (!dirty) return ',"clean":true';
+  if (!dirty) return CLEAN;
   const then = CONFIRMS.includes(verdict) ? ': it will not count, so run that gate again with a new report' : '';
   console.error(`emit-event.sh: this verdict is recorded as not clean (${dirty})${then}`);
   return `,"clean":false,"dirty":${JSON.stringify(dirty)}`;
@@ -289,14 +292,28 @@ function checkFindings(verdict, findings, where, stack) {
 function reviewFields(main, ticket, role, head, args) {
   const last = (key) => args.filter((a) => a.startsWith(key + '=')).map((a) => a.slice(key.length + 1)).pop() || '';
   const gate = role === 'skeptic' ? last('gate') : '';
-  const findings = args.filter((a) => a.startsWith('finding=')).map((a) => parseFinding(a.slice('finding='.length)));
+  const verdict = last('verdict');
+  const findings = planFixes.withFixes(args, parseFinding, { role, gate, verdict });
   let root = '';
   try { root = worktreeRoot(); } catch { root = process.cwd(); }
-  const stack = stackMembers(runEvents(main, ticket), ticket) !== null;
-  checkFindings(last('verdict'), findings, { root, main, ticket }, stack);
+  const events = runEvents(main, ticket);
+  const stack = stackMembers(events, ticket) !== null;
+  checkFindings(verdict, findings, { root, main, ticket }, stack);
   let out = `,"round":${roundOf(main, ticket, role, gate, head).round},"findings":${JSON.stringify(findings)}`;
+  const clean = cleanFields(main, ticket, role, gate, verdict);
+  // CON-370: only the emitter says a refusal is carried, or a fix checked. A
+  // review of a worktree that is not clean carries nothing.
+  if (role === 'skeptic' && gate === 'design') {
+    const dirs = recordDirs(path.join(main, '.concertino', 'runs'), ticket);
+    out += `,"carried":${verdict === 'REFUTE' && clean === CLEAN
+      && planFixes.carries(events, findings, last('ref'), (ref) => reportProblem(ref, dirs))}`;
+  }
+  if (role === 'evaluator' && ['PASS', 'FAIL'].includes(verdict)) {
+    const isTest = (file) => planFixes.trackedTest((a) => git(root, a), head, file);
+    out += `,"checked":${JSON.stringify(planFixes.checkedBy(args, planFixes.fixList(events), verdict, isTest))}`;
+  }
   try { out += `,"tree":${JSON.stringify(worktreeTree(root))}`; } catch { /* no tree: the next round counts all as changed */ }
-  return out + cleanFields(main, ticket, role, gate, last('verdict'));
+  return out + clean;
 }
 
 // --- snapshot and check-since ------------------------------------------------
@@ -388,4 +405,7 @@ if (require.main === module) {
   }
 }
 
-module.exports = { BLOCKING, CLASSES, executorReturned, namesTicket, recordProblem, earlierRounds, snapshot, checkSince, worktreeTree };
+module.exports = {
+  BLOCKING, CLASSES, executorReturned, namesTicket, recordProblem, earlierRounds, snapshot, checkSince, worktreeTree,
+  worktreeRoot, mainCheckout,
+};

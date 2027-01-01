@@ -735,7 +735,16 @@ from memory:
      else), then run
      `node scripts/concertino/lib/verdict-findings.cjs check-since "$TICKET_ID" <id>`.
      On a non-zero exit the list was not record work: run the design gate again.
-   - **REFUTE** → read the report and treat each numbered required revision as a
+   - **REFUTE** → **first (CON-370), before any other handling** (budget,
+     same-item escalation), run
+     `node scripts/concertino/lib/plan-fixes.cjs carried "$TICKET_ID"` in
+     `WORKTREE_PATH`. Exit 0: the refusal is carried and passes this gate. Add
+     one task per printed fix, each with its own test, to `tasks.md`, record the
+     verdict as below, and go on as after a `CONFIRM` (persist evidence, then
+     building), with no other review and no question to the owner. Only the
+     design reviewer says a finding is small; never decide that yourself, add a
+     `fix=`, or ask a reviewer to. Any other exit: as follows.
+     Read the report and treat each numbered required revision as a
      **checklist**: revise the artifacts so every item is addressed, then re-run the
      design gate (fresh spawn). Budget: read `SKEPTIC_DESIGN_ROUNDS` from
      `workflow-state.md` (resolved once at Setup from the run's speed — the
@@ -1388,7 +1397,9 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    create the PR until this passes. (CON-185: it also fails when the run lacks a
    design-gate `CONFIRM`, an evaluator `PASS` or a final-gate `CONFIRM`, each with
    a report, or when code changed after the evaluator's or final skeptic's
-   review. Each reason names the gate; act on it as in step 0a, then repeat
+   review. A carried design `REFUTE` counts for the design gate, and the
+   evaluator gate then needs every plan fix recorded as checked, CON-370.
+   Each reason names the gate; act on it as in step 0a, then repeat
    this call.) (CON-132: this call now also fails
    closed if the branch's diff touches the commit-gate chain and either the
    `design.md` checklist or a per-script isolation-test transcript is
@@ -1397,8 +1408,10 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 5. **Create the PR** (`gh pr create` targeting the base branch, with
    `--title "$(cat "<title-file>")" --body-file <body-file>`): title
    `{{var:_ticketPrefixExample}} <brief description>`; body links the ticket and
-   summarizes behavioral changes, test plan, risks/follow-ups. Before creating
-   it, run
+   summarizes behavioral changes, test plan, risks/follow-ups. Put what
+   `node scripts/concertino/lib/plan-fixes.cjs pr "$TICKET_ID"` prints (CON-370;
+   nothing when there is no plan fix) into the body file unchanged. Before
+   creating it, run
    `cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --status "$TICKET_ID"`
    and put its table and totals in the PR body and in your final summary (add
    the auditor's spot-check result to the summary when it runs).
@@ -2010,6 +2023,8 @@ Building and review resolve as `concertino next` says.
 - Self-approvable planning decisions (anything not escalated in Phase 1).
 - Skeptic design-gate `REFUTE` while round `< SKEPTIC_DESIGN_ROUNDS`
   (`workflow-state.md`) → revise + re-run fresh.
+- A carried design `REFUTE` (`plan-fixes.cjs carried` exits 0, CON-370) → add
+  the fix tasks and build.
 - A bug whose root cause the executor confirms within its debug budget.
 
 ### Always reaches the human
@@ -2064,7 +2079,8 @@ The two review budgets of building and review are `concertino next`'s: it counts
 the refusals in the run's log against the speed's limit plus recorded grants,
 and offers `options=proceed-past-evaluation,extend-evaluator-gate,halt` or
 `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness
-check reads these exact tokens). The design gate's budget is in
+check reads these exact tokens). While a plan fix is not recorded as checked it
+offers no `proceed-past-evaluation` (CON-370). The design gate's budget is in
 `workflow-state.md`, with the `default` speed's number shown as an example.
 Escalation shape is the same at every speed.
 

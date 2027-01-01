@@ -85,6 +85,17 @@ Every run (including resume):
    `workflow-state.md` has none.) This is your primary review surface — read
    full source files only where the diff lacks context.
 
+6. **Plan fixes (CON-370).** Run
+   `node scripts/concertino/lib/plan-fixes.cjs list "$TICKET_ID"`. Each line
+   `F<n> <class> <files>: <fix>` is a design reviewer's finding that no plan
+   review saw again; nothing printed means there is none, and a non-zero exit is
+   a `BLOCKER`. Check each one: `yes` means its task is in `tasks.md` and done,
+   and a test file holds its own test, which passed. Say yes or no for each in
+   your report; a `no` is a change request. Answer each on your `PASS` or `FAIL`
+   emit as `fixcheck=F<n>:yes:<test file>` (a file tracked at `head_sha`,
+   outside `openspec/`) or `fixcheck=F<n>:no`. A `PASS` that does not answer
+   every one with `yes` is refused.
+
 ---
 
 ## Reviewing a stack (`STACK` input, CON-323)
@@ -390,7 +401,7 @@ cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORK
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=evaluator verdict=<PASS|FAIL|BLOCKER|ESCALATION> ref=<durable path from READY ref=> \
-  finding=<class>:<path> \
+  finding=<class>:<path> [fixcheck=F<n>:yes:<test file>] \
   head_sha=<the full 40-character SHA you reviewed>
 ```
 
