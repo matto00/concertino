@@ -6,33 +6,15 @@ Keeps executor invocations and evaluation cycles as separate counters, so the ex
 ## Requirements
 
 ### Requirement: Executor runs and evaluation cycles are separate counters
-The run state SHALL record executor invocations as `EXECUTOR_RUNS` and evaluator FAIL verdicts as `EVAL_CYCLES`, and events that carry them SHALL use the separate fields `executor_runs` and `eval_cycles`.
+Executor invocations and evaluator FAIL verdicts SHALL each be counted from the run's log, and events that carry the
+counts SHALL use the separate fields `executor_runs` and `eval_cycles`.
 
 #### Scenario: Executor resumed without an evaluator FAIL
 - **WHEN** the executor is resumed because the final gate refuted the work
-- **THEN** `EXECUTOR_RUNS` increases by one and `EVAL_CYCLES` is unchanged
-
-### Requirement: The execution budget is compared only with evaluation cycles
-The execution budget SHALL be reported as exhausted only when `EVAL_CYCLES` reaches `EXECUTION_CYCLES`.
-
-#### Scenario: Many executor runs, no evaluation cycles
-- **WHEN** a run has `EXECUTOR_RUNS: 5`, `EVAL_CYCLES: 0` and `EXECUTION_CYCLES: 3`
-- **THEN** the budget check reports it as not exhausted
-
-#### Scenario: Budget reached
-- **WHEN** `EVAL_CYCLES` equals `EXECUTION_CYCLES`
-- **THEN** the budget check reports it as exhausted
-
-#### Scenario: Old state file
-- **WHEN** a state file has `CYCLE` and no `EVAL_CYCLES`
-- **THEN** the budget check reports the usage as unknown, not exhausted
-
-#### Scenario: Usage unknown
-- **WHEN** the budget check cannot establish the usage
-- **THEN** the executor is not resumed on the strength of that result
+- **THEN** the executor count increases by one and the evaluator count is unchanged
 
 ### Requirement: A resumed old run does not regain budget
-A state file without `EVAL_CYCLES` SHALL be converted from the evaluator FAIL verdicts recorded since the ticket's last delivered run, not from `CYCLE` and not from the last run start.
+Refusals SHALL be counted since the ticket's last delivered run, not since the last run start.
 
 #### Scenario: Failed run re-entered
 - **WHEN** a failed run with recorded evaluator FAIL verdicts is re-entered and writes a new run start
@@ -44,3 +26,15 @@ Consumers SHALL keep reading events that carry the old `cycle` field, SHALL NOT 
 #### Scenario: Old event log on the dashboard
 - **WHEN** a run's events carry only `cycle`
 - **THEN** the dashboard shows that value as before
+
+### Requirement: The log's refusals are the budget's measure
+The execution budget SHALL be reported as used up only when the evaluator's refusals in the log reach the speed's budget
+plus recorded grants.
+
+#### Scenario: Many executor runs, no evaluation cycles
+- **WHEN** a run has five executor runs, no evaluator refusal and a budget of three
+- **THEN** the budget is not used up
+
+#### Scenario: Budget reached
+- **WHEN** the refusals equal the budget plus grants
+- **THEN** the next action is `raise`

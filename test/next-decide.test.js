@@ -466,3 +466,303 @@ test('done: an id that is no id, from another run, or naming a commit not behind
   assert.match(check(state(BUILT), 'spawn.evaluator.evaluator.0.bbbbbbbbbbbb').missing[0], /not from this run/);
   assert.match(check(state(BUILT), 'spawn.evaluator.evaluator.4.cccccccccccc').missing[0], /not behind HEAD/);
 });
+
+// ---------- CON-341, design round 4 (R4.1 to R4.3) ----------------------------
+
+// The planning documents as `facts` compares them: a tree is one state of them,
+// and `now` is the state of the worktree.
+const planning = (now) => ({ planningChanges: (tree, to) => (tree === (to || now) ? [] : ['design.md']) });
+const refute = (tree, over) => final('REFUTE', Object.assign({ tree }, over));
+const confirm = (tree, over) => final('CONFIRM', Object.assign({ tree }, over));
+
+test('R4.1: a review after an executor run is a new round, also on one commit', () => {
+  const events = [PASSED, ran('skeptic'), refute('t1'), ran('executor'), ran('skeptic'), refute('t2', { ref: OTHER })];
+  is(next(events, planning('t2')), 'raise final', /refused 2 of 2/);
+  // Two reviewers with no executor between them are still one round.
+  is(next([PASSED, ran('skeptic'), refute('t1'), ran('skeptic'), refute('t1', { ref: OTHER })], planning('t1')),
+    'resume executor final', /1 of 2/);
+  const count = (...events) => refusedRounds(events.flat(), 'final', () => true);
+  assert.strictEqual(count(final('REFUTE'), back('executor'), final('REFUTE')), 2);
+  assert.strictEqual(count(final('REFUTE'), back('executor', 'error'), final('REFUTE')), 1);
+});
+
+test('R4.2: at slow, a refusal given before the fix does not split with the confirmation after it', () => {
+  const events = [PASSED, ran('skeptic'), refute('t1'), ran('executor'), ran('skeptic'), confirm('t2', { ref: OTHER })];
+  const action = next(events, Object.assign(planning('t2'), SLOW));
+  is(action, 'spawn skeptic final', /second/);
+});
+
+test('R4.2: at slow, a confirmation given before rework is not the second one', () => {
+  const events = [PASSED, ran('skeptic'), confirm('t1'), ran('skeptic'), refute('t1', { ref: OTHER }),
+    asked('q', SPLIT_ASKED, 'rework-after-split'), ran('executor'), ran('skeptic'), confirm('t2')];
+  is(next(events, Object.assign(planning('t2'), SLOW)), 'spawn skeptic final', /second/);
+});
+
+test('R4.2: an executor run that changed nothing voids no verdict', () => {
+  const events = [PASSED, ran('skeptic'), confirm('t1'), ran('executor'), ran('skeptic'), confirm('t1', { ref: OTHER })];
+  is(next(events, Object.assign(planning('t1'), SLOW)), 'finished');
+});
+
+test('R4.3: a question replaces an earlier one only when it says so', () => {
+  const again = Object.assign(raised('q2', 'a,b'), { replaces: 'q1' });
+  is(next([BUILT, raised('q1', 'a,b'), again, answered('q2', 'a')]), 'resume executor evaluator', /question/);
+  // The replaced question's answer chooses nothing, even a halt.
+  is(next([BUILT, asked('q1', 'halt,b', 'halt'), Object.assign(raised('q2', 'halt,b'), { replaces: 'q1' }),
+    answered('q2', 'b')]), 'resume executor evaluator');
+  // Two different questions with the same options both keep their answers.
+  const same = 'as-recommended,leave-open';
+  const action = next([BUILT, raised('q1', same, 'executor'), answered('q1', 'as-recommended'),
+    raised('q2', same), answered('q2', 'leave-open')]);
+  assert.deepStrictEqual(action.inputs.answers.map((a) => a.escalation_id), ['q1', 'q2']);
+});
+
+// ---------- CON-341: the four gaps and the step's values -----------------------
+
+test('dirty: a reviewer due over uncommitted changes is the executor instead', () => {
+  const dirty = { tree: { dirty: true, hasCode: true } };
+  for (const [gate, events] of [
+    ['evaluator', [BUILT, ran('evaluator')]],
+    ['final', [PASSED, ran('skeptic')]],
+    ['evaluator', [BUILT, ran('evaluator'), evaluator('BLOCKER'), asked('q', 'retry-review,halt', 'retry-review')]],
+    ['evaluator', [BUILT, raised('q', 'a', 'evaluator'), ran('evaluator'), answered('q', 'a')]],
+  ]) {
+    is(next(events, dirty), 'resume executor ' + gate, /uncommitted/);
+  }
+});
+
+const RECORD = [{ class: 'record', files: ['openspec/changes/x/design.md'] }];
+// R's tree is `r`; `changed` is what the worktree holds differently (null: the
+// same). Paths under `code/` may not be named by a record finding.
+const paths = (changed) => ({
+  planningChanges: (tree, to) => (to || !changed ? [] : changed),
+  recordProblem: (file) => (file.startsWith('code/') ? 'no' : ''),
+  archivedSince: () => false,
+});
+const LIST = [PASSED, ran('skeptic'), confirm('r', { findings: RECORD })];
+
+test('list: a confirmation with a record finding resumes the executor once, then it is finished', () => {
+  const action = next(LIST, paths(null));
+  is(action, 'resume executor final', /Fix before merge/);
+  assert.deepStrictEqual(action.inputs.fix_before_merge, [REPORT]);
+  is(next([LIST, ran('executor')], paths(['design.md'])), 'finished');
+  // A pull request: delivery, but not before the list is applied.
+  is(next([LIST, { kind: 'pr' }], paths(null)), 'resume executor final', /Fix before merge/);
+  assert.strictEqual(next([LIST, ran('executor'), { kind: 'pr' }], paths(['design.md'])).part, 'delivery');
+  // The evaluator's list is one of the sources.
+  const both = next([BUILT, ran('evaluator'), evaluator('PASS', { findings: RECORD, ref: OTHER }), ran('skeptic'),
+    confirm('r')], paths(null));
+  assert.deepStrictEqual(both.inputs.fix_before_merge, [OTHER]);
+});
+
+test('list: without one, under an auditor, or after an archive, there is no step and no check', () => {
+  is(next([PASSED, ran('skeptic'), confirm('r')], paths(null)), 'finished');
+  is(next([PASSED, ran('skeptic'), confirm(undefined)], paths(null)), 'finished');
+  is(next([LIST, ran('executor')], Object.assign(paths(['code/a']), { archivedSince: () => true })), 'finished');
+  is(next(LIST, Object.assign(paths(null), { archivedSince: () => true })), 'finished');
+  assert.strictEqual(next([LIST, spawn('auditor')], paths(null)).part, 'delivery');
+});
+
+test('list: an open question, a halt and an agent that has not returned come first', () => {
+  is(next([LIST, raised('q', 'a,b')], paths(null)), 'wait');
+  is(next([LIST, asked('q', 'halt,b', 'halt')], paths(null)), 'finished');
+  is(next([LIST, spawn('executor')], paths(null)), 'wait executor');
+});
+
+test('list: an executor\'s answered question goes back to it before the run is finished', () => {
+  const asks = (id) => [ran('executor'), raised(id, 'a,b', 'executor'), answered(id, 'a')];
+  const events = [LIST, asks('q1')];
+  const action = next(events, paths(null));
+  is(action, 'resume executor final', /question/);
+  assert.deepStrictEqual([action.inputs.answer, action.inputs.escalation_id], [['a'], 'q1']);
+  // It asked instead of making the edits, so it is given the list again.
+  assert.deepStrictEqual(action.inputs.fix_before_merge, [REPORT]);
+  assert.deepStrictEqual(next([events, asks('q2')], paths(null)).inputs.fix_before_merge, [REPORT]);
+  is(next([events, ran('executor')], paths(['design.md'])), 'finished');
+  assert.strictEqual(check(state([events, ran('executor')], paths(['design.md'])), action.id).done, true);
+  // With a pull request open, and with no list at all, the answer still arrives.
+  is(next([LIST, { kind: 'pr' }, asks('q1')], paths(null)), 'resume executor final', /question/);
+  const bare = [PASSED, ran('skeptic'), confirm('r'), asks('q1')];
+  const after = next(bare, paths(null));
+  is(after, 'resume executor final', /question/);
+  assert.ok(!after.inputs.fix_before_merge);
+  // A run that asked nothing after the list is not given it again.
+  const later = next([LIST, ran('executor'), asks('q1')], paths(null));
+  is(later, 'resume executor final', /question/);
+  assert.ok(!later.inputs.fix_before_merge);
+  // Halt and the open question stay first.
+  is(next([LIST, ran('executor'), raised('q1', 'a,b', 'executor')], paths(null)), 'wait');
+  is(next([events, asked('h', 'halt,b', 'halt')], paths(null)), 'finished');
+});
+
+test('list: a run that returns nothing or an error does not take the answer', () => {
+  const asks = (id) => [ran('executor'), raised(id, 'a,b', 'executor'), answered(id, 'a')];
+  const lost = (outcome) => ran('executor', outcome);
+  const bare = [PASSED, ran('skeptic'), confirm('r')];
+  for (const [events, list, over] of [
+    [[LIST, asks('q1'), lost('error')], true, paths(null)],
+    [[LIST, asks('q1'), lost('empty')], true, paths(null)],
+    [[bare, asks('q1'), lost('error')], false, paths(null)],
+    [[LIST, { kind: 'pr' }, asks('q1'), lost('error')], true, paths(null)],
+    [[LIST, asks('q1'), lost('empty'), lost('error')], true, paths(null)],
+    // Asked twice in a row, and at slow speed with the other confirmation's list.
+    [[LIST, asks('q0'), asks('q1'), lost('error')], true, paths(null)],
+    [[LIST, ran('skeptic'), confirm('r', { ref: OTHER }), asks('q1'), lost('error')], true,
+      Object.assign(paths(null), SLOW)],
+  ]) {
+    const action = next(events, over);
+    is(action, 'resume executor final', /question/);
+    assert.deepStrictEqual([action.inputs.answer, action.inputs.escalation_id], [['a'], 'q1']);
+    assert.ok(action.inputs.answers.some((a) => a.escalation_id === 'q1'));
+    assert.strictEqual(!!action.inputs.fix_before_merge, list);
+    // A run with a result then takes it; an answer alone owes no commit.
+    const after = [events, ran('executor')];
+    // (A part that is not covered has no inputs.)
+    assert.strictEqual((next(after, over).inputs || {}).escalation_id, undefined);
+    assert.strictEqual(check(state(after, over), action.id).done, true, check(state(after, over), action.id).missing.join(', '));
+  }
+  is(next([LIST, asks('q1'), lost('error'), ran('executor')], paths(['design.md'])), 'finished');
+  // Two questions answered before the run that failed are both handed on again.
+  const two = next([LIST, ran('executor'), raised('q1', 'a,b', 'executor'), raised('q2', 'c,d', 'executor'),
+    answered('q1', 'a'), answered('q2', 'c'), lost('error')], paths(null));
+  assert.deepStrictEqual(two.inputs.answers.map((a) => a.escalation_id), ['q1', 'q2']);
+});
+
+test('list: three runs that do not take the answer raise', () => {
+  const asks = [ran('executor'), raised('q1', 'a,b', 'executor'), answered('q1', 'a')];
+  const failed = [LIST, asks, ran('executor', 'error'), ran('executor', 'empty'), ran('executor', 'error')];
+  const action = next(failed, paths(null));
+  is(action, 'raise', /3 times after its question/);
+  assert.deepStrictEqual(action.inputs.options, ['retry-executor', 'halt']);
+  const retried = [failed, asked('t', 'retry-executor,halt', 'retry-executor')];
+  const again = next(retried, paths(null));
+  is(again, 'resume executor final', /question/);
+  assert.strictEqual(again.inputs.escalation_id, 'q1');
+  assert.strictEqual(check(state([retried, ran('executor')], paths(['design.md'])), again.id).done, true);
+  is(next([failed, asked('t', 'retry-executor,halt', 'halt')], paths(null)), 'finished');
+});
+
+test('list: a failed run that edited more than the list still gets the answer, then the reviews', () => {
+  const events = [LIST, ran('executor'), raised('q1', 'a,b', 'executor'), answered('q1', 'a'), ran('executor', 'error')];
+  const first = next(events, paths(['code/a']));
+  is(first, 'resume executor final', /question/);
+  assert.ok(!first.inputs.fix_before_merge);
+  is(next([events, ran('executor')], paths(['code/a'])), 'resume evaluator evaluator');
+  // Before any code: a question asked by the first executor, then a failed run.
+  const early = next([ran('executor'), raised('q2', 'a,b', 'executor'), answered('q2', 'a'), ran('executor', 'empty')],
+    { tree: { dirty: false, hasCode: false } });
+  is(early, 'resume executor evaluator', /question/);
+});
+
+test('list: a review that follows the question leaves it behind, and a reviewer keeps its answer', () => {
+  const asks = [ran('executor'), raised('q1', 'a,b', 'executor'), answered('q1', 'a')];
+  const reviewed = next([BUILT, asks, ran('evaluator'), evaluator('PASS'), ran('executor', 'error')]);
+  assert.strictEqual(reviewed.inputs.answer, undefined);
+  // An evaluator that asked, was answered and then failed is told again.
+  const events = [BUILT, ran('evaluator'), raised('q2', 'a,b', 'evaluator'), answered('q2', 'a'), ran('evaluator', 'error')];
+  const action = next(events);
+  is(action, 'resume evaluator evaluator');
+  assert.deepStrictEqual(action.inputs.answers.map((a) => a.escalation_id), ['q2']);
+});
+
+test('done: a list run that failed does not make the next one owe a commit', () => {
+  const events = [LIST, ran('executor', 'error')];
+  const action = next(events, paths(null));
+  assert.strictEqual(check(state([events, ran('executor')], paths(['design.md'])), action.id).done, true);
+});
+
+test('list: an executor that returns nothing leaves it due, bounded by three tries', () => {
+  is(next([LIST, ran('executor', 'error')], paths(null)), 'resume executor final', /Fix before merge/);
+  is(next([LIST, ran('executor', 'empty'), ran('executor', 'error'), ran('executor', 'empty')], paths(null)),
+    'raise', /after 3 runs/);
+});
+
+test('list: a changed path a record finding may not name sends it back through both reviews', () => {
+  const hit = paths(['code/a', 'design.md']);
+  is(next([LIST, ran('executor')], hit), 'resume evaluator evaluator');
+  // Once the evaluator has passed after that executor, the final review.
+  const passed = [LIST, ran('executor'), ran('evaluator'), evaluator('PASS', { tree: 'now' })];
+  is(next(passed, hit), 'spawn skeptic final');
+  is(next([LIST, ran('executor'), ran('evaluator')], hit), 'resume evaluator evaluator', /without a verdict/);
+  is(next([LIST, ran('executor'), ran('evaluator'), ran('evaluator'), ran('evaluator')], hit), 'raise', /3 times/);
+});
+
+test('list: lists that keep leading to another review go to the owner', () => {
+  const round = [ran('skeptic'), confirm('r', { findings: RECORD }), ran('executor'), ran('evaluator'), evaluator('PASS')];
+  const fourth = [PASSED, round, round, round, ran('skeptic'), confirm('r', { findings: RECORD })];
+  const action = next(fourth, paths(null));
+  is(action, 'raise', /3 confirmations each led to another review/);
+  is(next([fourth, asked('q', 'retry-executor,halt', 'retry-executor')], paths(null)), 'resume executor final');
+});
+
+// CON-352: a confirmation that does not count is no confirmation here either.
+test('list: at slow, an unclean confirmation is not the other one that makes it due', () => {
+  const events = [PASSED, ran('skeptic'), confirm('r', { clean: false, dirty: 'src/a.js' }), ran('skeptic'),
+    confirm('r', { findings: RECORD, ref: OTHER })];
+  is(next(events, Object.assign(paths(null), SLOW)), 'spawn skeptic final', /second/);
+});
+
+test('list: an unclean confirmation\'s list does not count towards the lists that led to another review', () => {
+  const round = [ran('skeptic'), confirm('r', { findings: RECORD, clean: false, dirty: 'src/a.js' }), ran('executor'),
+    ran('evaluator'), evaluator('PASS')];
+  const fourth = [PASSED, round, round, round, ran('skeptic'), confirm('r', { findings: RECORD, ref: OTHER })];
+  is(next(fourth, paths(null)), 'resume executor final', /Fix before merge list/);
+});
+
+test('list: at slow, on the first confirmation only, a stray edit is a review', () => {
+  const two = [PASSED, ran('skeptic'), confirm('r', { findings: RECORD }), ran('skeptic'), confirm('r', { ref: OTHER })];
+  const action = next(two, Object.assign(paths(null), SLOW));
+  is(action, 'resume executor final', /Fix before merge/);
+  assert.deepStrictEqual(action.inputs.fix_before_merge, [REPORT]);
+  is(next([two, ran('executor')], Object.assign(paths(['code/a']), SLOW)), 'resume evaluator evaluator');
+  is(next([two, ran('executor')], Object.assign(paths(['design.md']), SLOW)), 'finished');
+  // A split the owner let pass applies no list.
+  const split = [PASSED, ran('skeptic'), confirm('r', { findings: RECORD }), ran('skeptic'), refute('r', { ref: OTHER }),
+    asked('q', SPLIT_ASKED, 'proceed-to-delivery')];
+  is(next(split, Object.assign(paths(null), SLOW)), 'finished');
+});
+
+test('list: what cannot be told is reviewed once, then raised', () => {
+  const lost = Object.assign(paths(null), { planningChanges: () => null });
+  is(next([LIST, ran('executor')], lost), 'resume evaluator evaluator');
+  const again = [LIST, ran('executor'), ran('evaluator'), evaluator('PASS'), ran('skeptic'),
+    confirm('r2', { findings: RECORD, ref: OTHER }), ran('executor')];
+  const action = next(again, lost);
+  is(action, 'raise', /cannot be told/);
+  assert.deepStrictEqual(action.inputs.options, ['retry-problem', 'halt']);
+  is(next([again, asked('q', 'retry-problem,halt', 'retry-problem')], lost), 'resume evaluator evaluator');
+  is(next([again, asked('q', 'retry-problem,halt', 'retry-problem'), ran('evaluator'), evaluator('PASS')], lost),
+    'spawn skeptic final');
+});
+
+test('planning: a refusal fixed only in the documents is reviewed again, by the gate it is due at', () => {
+  const fixed = [PASSED, ran('skeptic'), refute('t1'), ran('executor')];
+  is(next(fixed, planning('t2')), 'spawn skeptic final');
+  is(next(fixed, planning('t1')), 'resume executor final', /no code changed/);
+  is(next([BUILT, ran('evaluator'), evaluator('FAIL', { tree: 't1' }), ran('executor')], planning('t2')),
+    'resume evaluator evaluator');
+  // With no executor back since, the refusal goes to the executor.
+  is(next([PASSED, ran('skeptic'), refute('t1')], planning('t2')), 'resume executor final', /refused/);
+  // `done` takes what `next` accepts.
+  const before = [PASSED, ran('skeptic'), refute('t1')];
+  const action = next(before, planning('t1'));
+  assert.strictEqual(check(state([before, ran('executor')], planning('t2')), action.id).done, true);
+  assert.deepStrictEqual(check(state([before, ran('executor')], planning('t1')), action.id).missing, ['a new commit']);
+});
+
+test('values: every covered answer carries the counts, a spawn what its role needs', () => {
+  const given = { ports: { dev_port: '5001', backend_port: '8001' }, debugAttempts: 2, cleanWorktree: true };
+  const counts = (a) => [a.inputs.eval_cycles, a.inputs.executor_runs];
+  const nothing = { tree: { dirty: false, hasCode: false } };
+  assert.deepStrictEqual(counts(next([], nothing)), [0, 1]);
+  assert.deepStrictEqual(counts(next([spawn('executor')])), [0, 1]);
+  assert.deepStrictEqual(counts(next(FAILED)), [1, 2]);
+  assert.strictEqual(next([], Object.assign({}, nothing, given)).inputs.debug_attempts, 2);
+  const first = next(BUILT, given).inputs;
+  assert.deepStrictEqual([first.last_round, first.clean_worktree, first.dev_port, first.backend_port],
+    [false, true, '5001', '8001']);
+  const fixed = [BUILT, ran('evaluator'), evaluator('FAIL', { head_sha: OLD }), ran('executor')];
+  assert.strictEqual(next(fixed, given).inputs.last_round, true);
+  const skeptic = next(PASSED, given).inputs;
+  assert.deepStrictEqual([skeptic.round, skeptic.dev_port], [1, '5001']);
+  is(next(BUILT, { ports: { dev_port: '1;x', backend_port: '2' } }), 'raise', /unsafe value in dev_port/);
+});

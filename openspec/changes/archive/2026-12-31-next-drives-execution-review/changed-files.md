@@ -1,0 +1,28 @@
+- `core/roles/evaluator.md` — takes `LAST_ROUND`
+- `core/roles/executor.md` — takes `debug_attempts`
+- `core/roles/orchestrator.md` — "Building and review" replaces the execution loop, final gate and counters
+- `core/scripts/README.md` — row removed
+- `core/scripts/check-cycle-budget.sh` — deleted
+- `core/scripts/lib/verdict-findings.cjs` — a review after an executor run is a new round
+- `core/workflow-state.template.md` — budget fields and counters removed
+- `docs/dashboard.md` — wording
+- `docs/next-replay.md` — regenerated
+- `lib/next/answers.js` — a raise with `replaces=` takes the earlier question out
+- `lib/next/decide.js` — the list step, no reviewer over a dirty tree, planning-only fixes, step values, owed answers
+- `lib/next/done.js` — the same predicates as `decide`
+- `lib/next/facts.js` — worktree only after its proofs, wider "dirty", the new facts
+- `lib/next/planning.js` — new: compares a verdict's tree with the worktree
+- `lib/next/replay-explained.js` — notes text corrected
+- `lib/next/replay.js` — the new state fields and one inference
+- `lib/next/safe.js` — shapes for ports and list paths
+- `lib/next/verdicts.js` — findings and tree; refusals split by executor runs
+- `scripts/concertino/README.md` — rendered copy
+- `scripts/concertino/check-cycle-budget.sh` — deleted rendered copy
+- `scripts/concertino/lib/verdict-findings.cjs` — rendered copy
+- `test/next-decide.test.js` — the new rules on made-up logs
+- `test/next-run.test.js` — the same in a real repository
+- `test/next-sweep.test.js` — findings, document and stray changes, dirty-tree invariant
+- `test/scripts/check-cycle-budget.test.sh` — deleted
+- `test/scripts/check-gate-verdicts.test.sh` — role-text asserts
+- `test/verdict-findings.test.js` — the round on one commit
+- `types/index.d.ts` — wording

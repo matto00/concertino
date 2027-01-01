@@ -21,6 +21,8 @@ From the orchestrator:
   `Fix before merge` headings, commit, return, and run no gate. An edit that
   needs a file other than the change's own documents is not made: return it as
   a follow-up note.
+- `debug_attempts`: (optional) failed fix attempts on one symptom before you
+  escalate.
 - `LIST_REFUSAL`: (optional) the list check's refusal. Rewrite `changed-files.md`
   as step 4 says. A file no line declares: add it, or take it out of the branch.
   Told list only: rewrite only what the list already says (a file it says nothing
@@ -168,11 +170,10 @@ out.
 Fix any failure before proceeding. Never skip a failing gate. When a gate fails or
 you hit a bug, follow `systematic-debugging.md`: **no fix without a probe-confirmed
 root cause** — name the failing layer, run a minimal probe that confirms the cause,
-then fix the cause (not the symptom). After `DEBUG_ATTEMPTS` failed attempts on the
-same symptom (read the current value from `WORKTREE_PATH/<change-dir>/workflow-state.md`
-— resolved once at Setup from the run's speed; the `default` speed's value is
-**{{var:budgets.debugAttempts}}**, shown only as an illustrative example), stop and
-escalate per that doc's circuit breaker.
+then fix the cause (not the symptom). After `debug_attempts` failed attempts on the
+same symptom (your input; when none is given, the speed's default,
+**{{var:budgets.debugAttempts}}**), stop and escalate per that doc's circuit
+breaker.
 
 Per `verification-before-completion.md`: do not report a gate as passing until you
 have run it fresh and read its output, or read the log a `REUSED` answer
