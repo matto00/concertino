@@ -27,33 +27,13 @@ REVIEW_BASE_BRANCH: <branch>
 REVIEW_BASE_REMOTE: <remote>
 PHASE: Setup | Planning | Execution | Evaluation | Delivery | Cleanup
 # Enforced by PHASE_ORDER in lib/ui/reducer.js — keep both lists in sync.
-# CON-221. Two counters that must never be read as each other.
-# EXECUTOR_RUNS: every executor spawn or resume, for any reason. It records the
-# shape of the run; no budget bounds it and nothing compares it with one.
-# EVAL_CYCLES: evaluator FAIL verdicts. The only quantity EXECUTION_CYCLES
-# bounds (check-cycle-budget.sh reads these two lines and nothing else). Never
-# lowered; an owner grant raises EXECUTION_CYCLES instead. A file without
-# EVAL_CYCLES is from before CON-221 and is converted, never read as 0 (see
-# "Legacy state file" in the orchestrator role).
-EXECUTOR_RUNS: <n>
-EVAL_CYCLES: <n>
+# The counters and budgets of building and review are not kept here:
+# `concertino next` counts them from the run's log, which is also the only
+# record the gate scripts judge. A second `setup-worktree.sh` writes a new
+# `run.start`, after which all three gates must run again; read lost ports from
+# the last `run.start` instead.
 DEV_PORT: <port>
 BACKEND_PORT: <port>
-EXECUTOR_AGENT_ID: <id-or-name>
-EVALUATOR_AGENT_ID: <id-or-name>
-LAST_EVAL_VERDICT: PASS | FAIL | BLOCKER | —
-LAST_EVAL_REPORT: <path or —>
-# SKEPTIC_CYCLE: final-gate REFUTE rounds, the quantity SKEPTIC_FINAL_ROUNDS
-# bounds. (Design-gate rounds are the `round` of the design CONSTRAINT_REVIEWS
-# entries.)
-SKEPTIC_CYCLE: <n>
-LAST_SKEPTIC_VERDICT: CONFIRM | REFUTE | BLOCKER | —
-# CON-185: LAST_EVAL_VERDICT and LAST_SKEPTIC_VERDICT are this file's own
-# accounting, never the record the scripts judge. A gate counts only through
-# the run's events.jsonl: the reviewer's own `verdict` event after the last
-# `run.start`, with a `ref` that names a report that exists. A second
-# `setup-worktree.sh` writes a new `run.start`, after which all three gates
-# must run again; read lost ports from the last `run.start` instead.
 # Resolved once at Setup (per-run override wins over agentMerge.enabled config
 # default) and never recomputed — survives compaction/resume like every other
 # run-level decision here.
@@ -75,22 +55,14 @@ TICKET_TYPE: design | feature
 # questions were raised, answered, and triaged. null for TICKET_TYPE: feature.
 DESIGN_QUESTIONS: [{"question":"...","answer":"...","verdict":"fold-in|standalone|discard","action_ref":"..."}] | null
 # --- delivery-speed-presets (CON-22) — resolved once at Setup from
-# setup-worktree.sh's extended READY contract (speed=/budgets=/models=/
-# second_final_gate_skeptic=/evaluator_clean_worktree=), never recomputed —
-# every role reads the bound it needs from here instead of a sync-time-baked
-# {{var:budgets.X}} constant, since a speed's numbers vary per invocation.
+# setup-worktree.sh's READY contract (speed=/budgets=/models=), never
+# recomputed: a speed's numbers vary per invocation. Building and review get
+# theirs from `concertino next`; only the design gate's bound is kept here.
 SPEED: fast | default | slow
-EXECUTION_CYCLES: <n>
 SKEPTIC_DESIGN_ROUNDS: <n>
-SKEPTIC_FINAL_ROUNDS: <n>
-DEBUG_ATTEMPTS: <n>
 # Per-role resolved model (Claude Code only — see core/roles/orchestrator.md's
 # per-spawn model override instruction).
 MODELS: {"orchestrator":"<model>","executor":"<model>","evaluator":"<model>","skeptic":"<model>","auditor":"<model>"}
-# slow-only flags — false at every other speed; see core/roles/evaluator.md /
-# core/roles/orchestrator.md for how each is used.
-SECOND_FINAL_GATE_SKEPTIC: true | false
-EVALUATOR_CLEAN_WORKTREE: true | false
 # verified-answer-flow (CON-342). Set from a raise until its answer is acted
 # on. `returns` counts the ESCALATION <id> returns made with no form answer.
 PENDING_ESCALATION: {"id":"<escalation id>","kind":"planning|blocker|budget|followup|final-gate","returns":0} | null

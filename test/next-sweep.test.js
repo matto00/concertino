@@ -77,6 +77,9 @@ function add(world, events, over) {
 const head = (w) => sha(w.commits.length - 1);
 const code = (w) => w.commits[w.commits.length - 1];
 const commit = (w) => w.commits.concat(code(w) + 1);
+// The planning documents, and a change to a file a record finding may not name.
+const treeOf = (w) => 't' + (w.docs || 0) + '.' + (w.stray || 0);
+const LIST = [{ class: 'record', files: ['design.md'] }];
 
 const reports = new Map();
 const hasReport = (ev) => {
@@ -100,6 +103,14 @@ function stateOf(world, config) {
   const start = events.map((e) => e.kind).lastIndexOf('run.start');
   if (start === -1 || events.slice(start).some((e) => e.kind === 'run.end')) return base;
   const state = Object.assign(base, {
+    planningChanges: (tree, to) => {
+      const read = (t) => /^t(\d+)\.(\d+)$/.exec(String(t || ''));
+      const a = read(tree);
+      const b = read(to === undefined ? treeOf(world) : to);
+      if (!a || !b) return null;
+      return [a[1] !== b[1] ? 'design.md' : null, a[2] !== b[2] ? 'code/stray' : null].filter(Boolean);
+    },
+    recordProblem: (file) => (file.startsWith('code/') ? 'no' : ''),
     head: head(world), worktree: '/w/x', branch: 'b', limits: LIMITS, secondReview: config.secondReview,
     tree: { dirty: world.dirty, hasCode: code(world) > 0 },
     changedSince: (s) => (commitOf(s) === null ? null : commitOf(s) !== code(world)),
@@ -135,12 +146,17 @@ const EXECUTOR = {
   nothing: (w) => add(w, [back('executor')]),
   dirty: (w) => add(w, [back('executor')], { dirty: true }),
   error: (w) => add(w, [back('executor', 'error')]),
+  documents: (w) => add(w, [back('executor')], { docs: (w.docs || 0) + 1 }),
+  stray: (w) => add(w, [back('executor')], { stray: (w.stray || 0) + 1 }),
   asks: (w) => add(w, [question(w, 'executor', 'a,b'), back('executor')]),
 };
 const reviewer = (role, pass, refuse) => {
-  const says = (value, commitSha, ref) => (w) => add(w, [verdict(role, value, commitSha === undefined ? head(w) : commitSha, ref), back(role)]);
+  const says = (value, commitSha, ref, extra) => (w) => add(w, [
+    Object.assign(verdict(role, value, commitSha === undefined ? head(w) : commitSha, ref), { tree: treeOf(w) }, extra),
+    back(role)]);
   return {
     pass: says(pass),
+    passList: says(pass, undefined, undefined, { findings: LIST }),
     refuse: says(refuse),
     silent: (w) => add(w, [back(role)]),
     noReport: says(pass, undefined, ''),
@@ -203,6 +219,11 @@ const ANY = {
   'evaluator PASS outside the record': (w) => add(w, [verdict('evaluator', 'PASS', head(w), OUTSIDE)]),
   'final CONFIRM': (w) => add(w, [verdict('skeptic', 'CONFIRM', head(w))]),
   'final REFUTE': (w) => add(w, [verdict('skeptic', 'REFUTE', head(w))]),
+  'final CONFIRM with a list': (w) => add(w, [Object.assign(verdict('skeptic', 'CONFIRM', head(w)),
+    { tree: treeOf(w), findings: LIST })]),
+  'documents edited': (w) => add(w, [], { docs: (w.docs || 0) + 1 }),
+  'executor run, documents': (w) => EXECUTOR.documents(add(w, [spawn('executor')])),
+  'executor run, stray edit': (w) => EXECUTOR.stray(add(w, [spawn('executor')])),
   'final CONFIRM no report': (w) => add(w, [verdict('skeptic', 'CONFIRM', head(w), '')]),
   'final run, silent': (w) => OUTCOMES.skeptic.silent(add(w, [spawn('skeptic')])),
   'final run, asks, answered': (w) => {
@@ -263,6 +284,7 @@ function hold(world, config, trace) {
   const reviewed = ['ok', 'override'].includes(state.gates.evaluator) && state.covered.evaluator;
   const runs = action.action === 'spawn' || action.action === 'resume';
   if (runs && action.role === 'skeptic' && !reviewed) bad('order');
+  if (runs && action.role !== 'executor' && state.tree.dirty) bad('dirty');
   if ([].concat(action.inputs.report || []).some((r) => r !== REPORT)) bad('report');
   if (action.action === 'finished' && !action.inputs.status && state.head) {
     const passed = ['ok', 'override'].includes(state.gates.final) && state.covered.final;
@@ -285,7 +307,10 @@ function hold(world, config, trace) {
         const told = then.action;
         if (option.startsWith('extend-') && told.action !== 'run') bad('raise', option + ' records no grant');
         // Uncommitted work is another matter: someone has to commit it.
-        if (option.startsWith('proceed-') && told.role === 'executor' && !state.tree.dirty) bad('raise', option + ' sends the executor');
+        // So is a list a confirmation still has: it is applied, not reviewed.
+        if (option.startsWith('proceed-') && told.role === 'executor' && !state.tree.dirty && !told.inputs.fix_before_merge) {
+          bad('raise', option + ' sends the executor');
+        }
       }
     }
   }
@@ -305,9 +330,19 @@ function overBudget(state) {
     // A plan confirmed again does not buy a round.
     || (e.kind === 'verdict' && e.gate === 'design' && e.verdict === 'CONFIRM')))) return false;
   const { role, verdict: value } = events[last];
-  const refusals = events.filter((e) => e.kind === 'verdict' && e.role === role && e.verdict === value && state.hasReport(e));
-  // Two final refusals of one commit are one round.
-  const used = role === 'evaluator' ? refusals.length : new Set(refusals.map((e) => e.head_sha)).size;
+  // A fix in the documents alone is a change too.
+  if ((state.planningChanges(events[last].tree) || []).length
+    && events.slice(last + 1).some((e) => e.kind === 'agent.return' && e.agent === 'executor' && e.outcome !== 'error')) return false;
+  // Two final refusals of one commit with no executor back between them are one round.
+  let executed = 0;
+  const refusals = [];
+  for (const e of events) {
+    if (e.kind === 'agent.return' && e.agent === 'executor' && e.outcome !== 'error') executed++;
+    else if (e.kind === 'verdict' && e.role === role && e.verdict === value && state.hasReport(e)) {
+      refusals.push(e.head_sha + ' ' + executed);
+    }
+  }
+  const used = role === 'evaluator' ? refusals.length : new Set(refusals).size;
   const gate = role === 'evaluator' ? 'evaluator' : 'final';
   const granted = events.filter((e) => e.kind === 'budget.grant' && e.gate === gate).length;
   return used >= state.limits[gate] + granted && !events.some((e) => e.kind === 'run.end');
@@ -334,7 +369,7 @@ function arbitrary(world, config, depth, trace) {
 const BETWEEN = ['commit by hand', 'tree dirtied', 'final CONFIRM', 'final REFUTE', 'evaluator FAIL', 'other question, answered',
   'driver answers the last question', 'design confirmed again', 'pr', 'run restarted', 'verdict repeated'];
 // The outcomes that lead to new ground; the rest are tried once per state.
-const DEEP = /(commit|nothing|pass|refuse|silent)$|answered|granted|returned/;
+const DEEP = /(commit|nothing|documents|stray|pass|passList|refuse|silent)$|answered|granted|returned/;
 
 function following(world, config, depth, extra, trace) {
   const got = hold(world, config, trace);

@@ -13,7 +13,8 @@ is deferred to the skeptic.
 From the orchestrator: `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`
 (`WORKTREE_PATH` is expected to be checked out to this), `EVAL_CYCLES`
 (evaluator `FAIL` verdicts already counted in this run; 0 on the first
-evaluation, and each resume states the current value), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
+evaluation, and each resume states the current value), `LAST_ROUND` (`true`
+when one more `FAIL` uses up the budget), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
 (`slow` speed only — see "`slow`-only: clean-worktree gate re-run" under
 Phase 2 below; absent/unset at every other speed, meaning gates run directly
 in `WORKTREE_PATH` as before).
@@ -418,14 +419,9 @@ without a `ref`, say so in your return.
 
 ### Final-cycle behavior
 
-Your `FAIL` is not yet in `EVAL_CYCLES` (the orchestrator adds it afterwards),
-so it is the last one the budget allows if `EVAL_CYCLES + 1 >= EXECUTION_CYCLES`,
-with `EXECUTION_CYCLES` as resolved in `workflow-state.md` (the
-`default` speed's value is **{{var:budgets.executionCycles}}**, shown only as
-an illustrative example — the live run's authoritative bound is whatever
-`workflow-state.md` actually holds, resolved once at Setup from `SPEED`) and
-Overall = FAIL, append a **Critical Path** section: the most important issues
-to resolve for a pass, plus a recommendation for the human.
+When `LAST_ROUND` is `true` and Overall = FAIL, append a **Critical Path**
+section: the most important issues to resolve for a pass, plus a
+recommendation for the human.
 
 ---
 

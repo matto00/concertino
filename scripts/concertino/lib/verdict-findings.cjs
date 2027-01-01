@@ -107,9 +107,15 @@ function recordProblem(name, { root, main, ticket }) {
 
 // --- round and "unchanged since" --------------------------------------------
 
+// An executor that came back with a result: what a review before it read may
+// have changed since, committed or not.
+const executorReturned = (e) => e.kind === 'agent.return' && e.agent === 'executor'
+  && e.outcome !== 'error' && e.outcome !== 'empty';
+
 // The earlier rounds of one gate: the refusals since the last run.start that
 // count as a verdict, grouped. At the final gate the refusals of one reviewed
-// commit are one round, and those of `head` are the current one.
+// commit with no executor run between them are one round, and those of `head`
+// since the last executor run are the current one.
 function earlierRounds(events, dirs, { role, gate, head }) {
   const counted = withoutRepeats(events);
   const start = counted.map((e) => e.kind).lastIndexOf('run.start');
@@ -117,13 +123,17 @@ function earlierRounds(events, dirs, { role, gate, head }) {
   const final = role === 'skeptic' && gate === 'final';
   const sha = (v) => (typeof v === 'string' ? v.toLowerCase() : '');
   const rounds = new Map();
-  counted.slice(start + 1).forEach((e, i) => {
+  const since = counted.slice(start + 1);
+  const all = since.filter(executorReturned).length;
+  let runs = 0;
+  since.forEach((e, i) => {
+    if (executorReturned(e)) runs += 1;
     if (e.kind !== 'verdict' || e.role !== role || !REFUSALS.includes(e.verdict)) return;
     if (role === 'skeptic' && e.gate !== gate) return;
     if (reportProblem(e.ref, dirs)) return;
     const commit = final ? sha(e.head_sha) : '';
-    if (commit && commit === sha(head)) return;
-    const key = commit || i;
+    if (commit && commit === sha(head) && runs === all) return;
+    const key = commit ? commit + ' ' + runs : i;
     if (!rounds.has(key)) rounds.set(key, []);
     rounds.get(key).push(e);
   });
@@ -269,4 +279,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { BLOCKING, CLASSES, recordProblem, earlierRounds, snapshot, checkSince, worktreeTree };
+module.exports = { BLOCKING, CLASSES, executorReturned, namesTicket, recordProblem, earlierRounds, snapshot, checkSince, worktreeTree };
