@@ -503,7 +503,11 @@ test('list: a confirmation with a record finding resumes the executor once, then
 test('list: without one, under an auditor, or after an archive, there is no step and no check', () => {
   is(next([PASSED, ran('skeptic'), confirm('r')], paths(null)), 'finished');
   is(next([PASSED, ran('skeptic'), confirm(undefined)], paths(null)), 'finished');
-  is(next([LIST, ran('executor')], Object.assign(paths(['code/a']), { archivedSince: () => true })), 'finished');
+  // Once an executor has returned, an archive does not drop the check.
+  is(next([LIST, ran('executor')], Object.assign(paths(['code/a']), { archivedSince: () => true })), 'resume evaluator evaluator');
+  is(next([LIST, ran('executor')], Object.assign(paths(['openspec/specs/c/spec.md']), {
+    archivedSince: () => true, recordProblem: () => 'no',
+  })), 'finished');
   is(next(LIST, Object.assign(paths(null), { archivedSince: () => true })), 'finished');
   assert.strictEqual(next([LIST, spawn('auditor')], paths(null)).part, 'delivery');
 });
