@@ -10,8 +10,15 @@ read into a command.
 - **THEN** the action is `write` with the premise procedure
 
 #### Scenario: Material drift
-- **WHEN** the premise record says `material-drift` and no drift question is open or answered
+- **WHEN** the premise record says `material-drift` and no drift question is open or settled
 - **THEN** the action is `raise`, and no worktree command is given
+
+#### Scenario: Which answers settle the drift question
+- **WHEN** an orchestrator's drift question has an accepted answer that picks one of its options other than `halt`, or
+  it was asked on its own and answered in the owner's own words: free text, from the owner and not a driver, not empty
+  and not beginning with the word `halt`
+- **THEN** it is not raised again and setup goes on; an answer `halt` ends the run, and any other answer leaves the
+  question to be raised again
 
 #### Scenario: A halted or delivered ticket is delivered again
 - **WHEN** a `new-delivery` record is newer than the last run's start and end

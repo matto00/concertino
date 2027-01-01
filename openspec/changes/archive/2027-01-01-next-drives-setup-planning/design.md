@@ -32,6 +32,10 @@ it asks again. `halt` ends the run. A `step-<name>` record does not hide a `halt
 `proceed-to-execution` answered during that step (a procedure may ask, then record): those count since the latest
 design verdict, check or run.
 
+At these, and when the design rounds or executor runs are used up, free text chooses nothing, as in building: the
+question is asked again, and picking an option ends it. The drift question alone also takes the owner's own words
+(decision 3), since they are the restated scope.
+
 An owner's answer reaches the step that applies it by id, never by value. Every `write` action carries `questions`:
 the ids of the orchestrator questions answered since the last `run.end` or `new-delivery` record, whether raised
 before `run.start` or before a step record; the prompt runs `concertino verify` for each. A sub-agent's answer goes
@@ -54,8 +58,10 @@ Applies when the log holds no `run.start`, or the last `run.end` is after it wit
    `assert-phase.sh setup` reads), with a `step-premise` event in this window: the `## Premise Validation` block `assert-phase.sh setup` already checks, plus lines
    `**Type:** feature|design`, `**Branch:** <name>`, `**Speed:** fast|default|slow`, `**Agent merge:** true|false`.
    Branch and speed must match their strict shapes and the branch must end in `/<TICKET>`; else it is unusable.
-2. Verdict `material-drift` and no accepted answer to a question offering `proceed-as-written`: `raise` with
-   `proceed-as-written, proceed-with-restated-scope, halt` and `inputs.context_kind: ticket-drift`. The prompt's
+2. Verdict `material-drift` and no settled drift question (an orchestrator's question offering `proceed-as-written`):
+   `raise` with `proceed-as-written, proceed-with-restated-scope, halt` and `inputs.context_kind: ticket-drift`. It is
+   settled by an accepted answer picking an option other than `halt`, or, asked on its own, by free text from the owner
+   (not a driver) that is not empty and does not begin with the word `halt`. The prompt's
    `raise` row says to gather that kind's context; `done` also requires the raise's context to start with
    `TICKET-DRIFT-ESCALATION`, which `assert-phase.sh setup` looks for.
 3. `run` `scripts/concertino/setup-worktree.sh <TICKET> <branch> <speed>`. Done: a new `run.start`.
@@ -199,6 +205,8 @@ records nothing, so a halt holds.
 - Code edited before a design verdict is not looked for (a verdict over a dirty worktree does not count anyway).
 - A plan changed after a design `CONFIRM` with no list and no `step-replan` record is not re-reviewed.
 - Files marked assume-unchanged are not seen by the record-list check (the gate emitter sees them).
+- A typed drift answer is not read for what it means: one that asks to stop without beginning `halt` goes on to the
+  worktree, and the writing step that reads it has to act on it.
 - A failing `run` command leaves no record; the prompt treats it as a blocker.
 - No code checks who records `new-delivery` (decision 9): "a request to deliver" against a restart is the
   orchestrator's reading of how it was started. A deliver request meant only to continue a halted run starts it over.

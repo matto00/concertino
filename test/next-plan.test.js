@@ -323,7 +323,9 @@ function ruled(w, options, choose, role) {
   const id = log(w).filter((e) => e.kind === 'escalation.raised').pop().escalation_id;
   answerForm(w.main, T, { id, options: options.split(','), choose });
   fs.appendFileSync(logFile(w), JSON.stringify({
-    t: Date.now(), kind: 'escalation.answered', ticket: T, escalation_id: id, answer: choose, answer_source: 'owner',
+    t: Date.now(), kind: 'escalation.answered', ticket: T, escalation_id: id,
+    // `{ text }` is what the owner typed instead of choosing.
+    answer: typeof choose === 'string' ? choose : choose.text, answer_source: 'owner',
   }) + '\n');
   return id;
 }
@@ -344,6 +346,40 @@ function given(w, expected, ids) {
 }
 
 const DRIFT = 'proceed-as-written,proceed-with-restated-scope,halt';
+
+test('a drift question the owner answers in their own words goes on, and the writing steps get its id', () => {
+  const w = project();
+  persistPremise(w, { verdict: 'material-drift' });
+  record(w, 'premise');
+  const id = ruled(w, DRIFT, { text: 'only do the CLI half, skip the docs' });
+  held(w, 'run worktree');
+  setUp(w);
+  setupCheck(w);
+  given(w, 'write plan', [id]);
+});
+
+test('no other typed drift answer goes on: a driver\'s, an empty one, one that says halt, or a batch', () => {
+  const said = (answerSource, answer, extra) => {
+    const w = project();
+    persistPremise(w, { verdict: 'material-drift' });
+    record(w, 'premise');
+    const q = extra ? ['sub_questions=' + JSON.stringify([{ question: 'q', options: DRIFT.split(',') }])]
+      : ['options=' + DRIFT];
+    emit(w, ['escalation', '--raise-only', `ticket=${T}`, 'role=orchestrator', 'question=which', ...q]);
+    const id = log(w).filter((e) => e.kind === 'escalation.raised').pop().escalation_id;
+    fs.appendFileSync(logFile(w), JSON.stringify({
+      t: Date.now(), kind: 'escalation.answered', ticket: T, escalation_id: id, answer_source: answerSource,
+      ...(extra ? { sub_answers: JSON.stringify([answer]) } : { answer }),
+    }) + '\n');
+    return what(next(w));
+  };
+  assert.strictEqual(said('owner', 'only the CLI half'), 'run worktree');
+  assert.strictEqual(said('driver', 'only the CLI half'), 'raise');
+  assert.strictEqual(said('owner', '   '), 'raise');
+  assert.strictEqual(said('owner', 'Halt, wrong ticket'), 'raise');
+  assert.strictEqual(said('owner', 'halt'), 'finished');
+  assert.strictEqual(said('owner', 'only the CLI half', true), 'raise');
+});
 
 test('a drift ruling given before run.start reaches every writing step after it', () => {
   const w = project();

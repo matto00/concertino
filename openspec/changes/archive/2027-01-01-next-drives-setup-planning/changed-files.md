@@ -12,8 +12,6 @@
 - `lib/next/replay.js` — labels by part and infers records old logs lack
 - `lib/next/safe.js` — write ids and new path shapes
 - `lib/next/planning.js` — the configured planning folder instead of a fixed openspec
-- `openspec/changes/next-drives-setup-planning/evaluation-1.md` — code review report
-- `openspec/changes/next-drives-setup-planning/evaluation-2.md` — code review report
 - `core/roles/orchestrator.md` — setup and planning sections replaced by This project and The loop
 - `core/workflow-state.template.md` — DESIGN_QUESTIONS is now always null
 - `lib/cli/render.js` — branch rule is no longer a numbered step
@@ -25,19 +23,6 @@
 - `test/plan-fixes.test.js` — planning answers and the fix-tasks step
 - `test/branch-naming.test.js` — unnumbered branch step
 - `test/ticket-command.test.js` — the binding-sections rule is read from the plan procedure
-- `openspec/changes/next-drives-setup-planning/.openspec.yaml` — change metadata
-- `openspec/changes/next-drives-setup-planning/ticket.md` — ticket text
-- `openspec/changes/next-drives-setup-planning/proposal.md` — plan
-- `openspec/changes/next-drives-setup-planning/design.md` — plan
-- `openspec/changes/next-drives-setup-planning/tasks.md` — tasks
-- `openspec/changes/next-drives-setup-planning/specs/next-action/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/skeptic-design-1.md` — design review report
-- `openspec/changes/next-drives-setup-planning/skeptic-design-2.md` — design review report
-- `openspec/changes/next-drives-setup-planning/skeptic-design-3.md` — design review report
-- `openspec/changes/next-drives-setup-planning/evaluation-3.md` — code review report
-- `openspec/changes/next-drives-setup-planning/skeptic-final-1.md` — final review report
-- `openspec/changes/next-drives-setup-planning/workflow-state.md` — run state, worktree path made relative
-- `openspec/changes/next-drives-setup-planning/changed-files.md` — this list
 - `lib/next/replay-explained.js` — one explanation no longer says planning is outside next
 - `lib/ui/ticket-text.js` — comment no longer names a deleted prompt section
 - `docs/config-reference.md` — where the dispatch check runs
@@ -53,17 +38,41 @@
 - `openspec/specs/premise-validation/spec.md` — statements this change made false
 - `openspec/specs/small-plan-fixes/spec.md` — statements this change made false
 - `openspec/specs/ticket-definition/spec.md` — statements this change made false
-- `openspec/changes/next-drives-setup-planning/specs/address-failure-skill/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/blocking-rule/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/branch-naming-rule/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/design-ticket-type/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/evidence-telemetry/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/methodology-carryover/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/orchestrator-turn-discipline/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/premise-validation/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/small-plan-fixes/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/ticket-definition/spec.md` — spec delta
 - `openspec/specs/verified-answer-flow/spec.md` — what the role and next read of an answer
 - `openspec/specs/followup-triage/spec.md` — how a revised plan passes the design gate
-- `openspec/changes/next-drives-setup-planning/specs/verified-answer-flow/spec.md` — spec delta
-- `openspec/changes/next-drives-setup-planning/specs/followup-triage/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/.openspec.yaml` — change metadata
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/ticket.md` — ticket text
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/proposal.md` — plan
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/design.md` — plan
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/tasks.md` — tasks
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/workflow-state.md` — run state, worktree path made relative
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/changed-files.md` — this list
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/next-action/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/address-failure-skill/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/blocking-rule/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/branch-naming-rule/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/design-ticket-type/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/evidence-telemetry/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/methodology-carryover/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/orchestrator-turn-discipline/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/premise-validation/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/small-plan-fixes/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/ticket-definition/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/verified-answer-flow/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/specs/followup-triage/spec.md` — spec delta
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-1.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-2.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-3.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-4.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-5.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-6.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-7.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-8.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/evaluation-9.md` — code review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-design-1.md` — design review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-design-2.md` — design review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-design-3.md` — design review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-final-1.md` — final review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-final-2.md` — final review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-final-3.md` — final review report
+- `openspec/changes/archive/2027-01-01-next-drives-setup-planning/skeptic-final-4.md` — final review report

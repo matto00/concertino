@@ -1611,7 +1611,8 @@ answer from the log: read it only with `concertino verify <id>`. Nothing is
 counted. For `ticket-drift`: `proceed-as-written` continues setup (ask `next`);
 `proceed-with-restated-scope` continues with what the question stated as
 actual, free text with the typed scope, either written into `ticket.md`; `halt`
-ends with `BLOCKED halted: <id>` and no worktree.
+ends with `BLOCKED halted: <id>` and no worktree. Free text is the owner's own,
+not a driver's; one that begins with the word `halt` is asked again.
 
 **Where no form can be used** (hook missing or disabled, no `AskUserQuestion`,
 a changed transcript format), nothing typed is accepted: say so. The ways out:
