@@ -92,10 +92,11 @@ test('actions: a run goes from the first executor to finished', () => {
   is(next([PASSED, ran('skeptic'), final('CONFIRM')]), 'finished');
 });
 
-test('actions: no run.start is not covered, and an ended run is finished', () => {
+test('actions: no run.start is setup, a delivered run is finished, any other end is set up again', () => {
   const bare = Object.assign(state([]), { events: [] });
-  assert.strictEqual(decide(bare).covered, false);
-  is(next([PASSED, { kind: 'run.end', status: 'failed' }]), 'finished', /status failed/);
+  assert.deepStrictEqual([decide(bare).action, decide(bare).role, decide(bare).part], ['write', 'premise', 'setup']);
+  is(next([PASSED, { kind: 'run.end', status: 'delivered' }]), 'finished', /status delivered/);
+  is(next([PASSED, { kind: 'run.end', status: 'failed' }]), 'write premise');
 });
 
 test('actions: the same record gives the same answer', () => {

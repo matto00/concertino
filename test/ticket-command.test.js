@@ -246,7 +246,8 @@ test('the orchestrator points to the definition', () => {
 });
 
 test('planning binds on Done when and Must not, and older tickets have a reading', () => {
-  const t = rd(RENDERS.linear, '.claude/agents/concertino-orchestrator.md').replace(/\s+/g, ' ');
+  // CON-343: the rule is the plan step's, not the orchestrator prompt's.
+  const t = rd(ROOT, 'lib/next/procedures/plan.md').replace(/\s+/g, ' ');
   assert.match(t, /Only `Done when` \(the acceptance criteria\) and `Must not` bind the plan\./);
   assert.match(t, /acceptance criteria read as `Done when` \(none: the stated outcome\), out-of-scope and must-not lines as `Must not`/);
   assert.match(t, /An open `Decide` is an `ESCALATION`/);

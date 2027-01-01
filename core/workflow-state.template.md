@@ -47,13 +47,9 @@ BASE_UPDATES: <n> | 0
 # label `type:design` (exact match) wins; else title prefix `[DESIGN] `; else
 # `feature`. Never recomputed later in the run.
 TICKET_TYPE: design | feature
-# design-ticket-type (CON-100). One entry per open question a design ticket's
-# Planning raised: its answer, the "Triaging a suggested follow-up" verdict
-# (fold-in|standalone|discard), and, once actioned, a reference to the result
-# (a merged PR link for fold-in, a new ticket id for standalone, or null for
-# discard/unactioned) — so a resumed/compacted session recovers exactly which
-# questions were raised, answered, and triaged. null for TICKET_TYPE: feature.
-DESIGN_QUESTIONS: [{"question":"...","answer":"...","verdict":"fold-in|standalone|discard","action_ref":"..."}] | null
+# design-ticket-type (CON-100). Always null (CON-343): a design ticket's answers
+# and their verdicts are in `design-triage.md` in the change folder.
+DESIGN_QUESTIONS: null
 # --- delivery-speed-presets (CON-22) — resolved once at Setup from
 # setup-worktree.sh's READY contract (speed=/budgets=/models=), never
 # recomputed: a speed's numbers vary per invocation. Building and review get

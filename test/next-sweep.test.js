@@ -278,7 +278,7 @@ function hold(world, config, trace) {
   states++;
   if (!action.covered) return got;
   const bad = (invariant, detail) => report(invariant, action, trace, detail);
-  if (!['spawn', 'resume', 'run', 'raise', 'wait', 'finished'].includes(action.action) || !SHAPES.action_id.test(action.id)) bad('answer', 'malformed');
+  if (!['spawn', 'resume', 'run', 'raise', 'wait', 'write', 'finished'].includes(action.action) || !SHAPES.action_id.test(action.id)) bad('answer', 'malformed');
   if (states % 7 === 0 && JSON.stringify(decide(state)) !== JSON.stringify(action)) bad('answer', 'differs when asked again');
 
   const reviewed = ['ok', 'override'].includes(state.gates.evaluator) && state.covered.evaluator;
