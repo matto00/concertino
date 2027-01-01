@@ -1606,9 +1606,9 @@ return).
 **Without a state file** (before a writing step has made one; a stack before
 `stack.sh build`), use the id `next` names: `inputs.escalation_id` of a `wait`,
 or `inputs.questions` of a `write`. A stack has no `next`: use only the id you
-raised yourself, and an agent that did not raise it asks again. Read an answer
-only with `concertino verify <id>`, never from the log. Nothing is counted. For
-`ticket-drift`: `proceed-as-written` continues setup (ask `next`);
+raised yourself, and an agent that did not raise it asks again. Never take an
+answer from the log: read it only with `concertino verify <id>`. Nothing is
+counted. For `ticket-drift`: `proceed-as-written` continues setup (ask `next`);
 `proceed-with-restated-scope` continues with what the question stated as
 actual, free text with the typed scope, either written into `ticket.md`; `halt`
 ends with `BLOCKED halted: <id>` and no worktree.
