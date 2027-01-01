@@ -1,0 +1,7 @@
+- `core/roles/orchestrator.md` — "Free text in a command" section, file form at each place, triage extraction reads the last line, block line reworded
+- `core/roles/executor.md` — commit message from a file
+- `core/laws/ticket-drafting-escalation.md` — escalation fields as a command block reading files
+- `lib/cli/render.js` — fixture note and change description from files
+- `adapters/claude-code/command.md` — `concertino ask` and `rule` text from files
+- `skills/concertino-fleet-driver/SKILL.md` — `queue set --hold`, `ask` and `rule` text from files
+- `test/command-free-text.test.js` — new lint and behaviour test
