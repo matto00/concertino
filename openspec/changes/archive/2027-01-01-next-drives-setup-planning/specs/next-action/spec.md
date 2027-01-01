@@ -85,7 +85,7 @@ covered. It SHALL write nothing and fetch nothing. The same record and worktree 
 - **WHEN** `next --json` runs twice with no new event and no change in the worktree
 - **THEN** both outputs are identical
 
-#### Scenario: A part outside building and review
+#### Scenario: A part after the last review
 - **WHEN** a pull request is open and both reviews cover the code
 - **THEN** the answer names `delivery` as not covered and holds no action
 
