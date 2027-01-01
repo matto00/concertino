@@ -351,7 +351,9 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # the run permanently non-terminal on the dashboard. Resolved up front (moved
 # ahead of the worktree-removal step) because branch resolution on the
 # worktree-absent path reads this ticket's run log (CON-205).
-T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "cleanup.sh: FAILED: lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+T="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
 
 # Stop dev servers on this ticket's ports (no-op if already down).
 # stop-servers.sh takes recorded server process groups down first; fuser

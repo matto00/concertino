@@ -18,9 +18,26 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 
 ---
 
+## Free text in a command
+
+The shell runs a backtick or `$(...)` inside double quotes. So text from a
+reviewer, a ticket, a page or a person, and your own wording, is never typed
+into a command line:
+
+- Write each text to its own new file with the Write tool, in a folder made with
+  `mktemp -d` (outside the repository). The write must have succeeded before the
+  command runs.
+- Pass it as `key="$(cat "<text-file>")"` (`git commit -F <text-file>`,
+  `gh --body-file <text-file>`). Only newlines at the very end are dropped.
+- These may be typed: ids, SHAs, paths, numbers, an option list these
+  instructions name, and branch and change names, which hold only letters,
+  digits, `-`, `_`, `/` and `.`. A variable such as `"$CONTEXT"` is safe.
+
+---
+
 ## Input
 
-- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
+- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).{{block:githubTicketId}}
 - `AGENT_MERGE_OVERRIDE` (optional): `true`, `false`, or unset — a per-run
   override for whether agent-merge runs this delivery, forwarded from
   `--agent-merge`/`--no-agent-merge` (the slash command, the `n` prompt, or
@@ -269,7 +286,8 @@ answer it carries out ("Building and review").
 Each spawn and resume also states `gate=`, where the work goes: skeptic
 `design|final`, evaluator `evaluator`, auditor `merge`, executor `evaluator` (or
 `final` when fixing a final-gate `REFUTE`). A resume states `agent_id=`. After
-`pr`, an executor, evaluator or skeptic spawn or resume states `reason=`. If the call
+`pr`, an executor, evaluator or skeptic spawn or resume states
+`reason="$(cat "<reason-file>")"`. If the call
 errors or returns nothing, emit
 `agent.return role=orchestrator agent=<role> outcome=<error|empty>` (`agent_id=` if known).
 
@@ -368,7 +386,9 @@ Never let telemetry block delivery: if a call fails, continue.
    **Verdict:** no-drift | minor-staleness | material-drift
    ```
 
-   Then issue the write, the persist call, and the cleanup as **one shell
+   Write its content to a new file with the Write tool ("Free text in a
+   command"; never a heredoc, which a line of the text can close). Then issue
+   the copy to its name, the persist call, and the cleanup as **one shell
    invocation** against the main checkout's absolute repo-root path (a bare
    filename at that root — required for `persist-evidence.sh` to resolve the
    correct destination; concertino runs multiple orchestrators unattended
@@ -379,9 +399,7 @@ Never let telemetry block delivery: if a call fails, continue.
    ```bash
    # $MAIN_CHECKOUT_ROOT is this session's own absolute working directory —
    # no worktree exists yet, so this IS the main checkout.
-   cat > "$MAIN_CHECKOUT_ROOT/premise-validation.md" <<'EOF'
-   ...
-   EOF
+   cp "<premise-file>" "$MAIN_CHECKOUT_ROOT/premise-validation.md"
    ( cd "$MAIN_CHECKOUT_ROOT" && scripts/concertino/persist-evidence.sh "$TICKET_ID" premise-validation.md; rm -f premise-validation.md )
    ```
 
@@ -820,8 +838,10 @@ guessed answers the way step 3 would.
    the union of every `fold-in` question's combined scope (not once per
    question): extend `ticket.md`'s acceptance criteria to state that combined
    scope explicitly, then write `proposal.md`/`design.md`/`tasks.md` (and any
-   spec deltas) for it via {{block:specArtifacts}} — this design ticket never
-   ran step 3 above — re-run `openspec validate <CHANGE_NAME> --type change`
+   spec deltas) for it. This design ticket never ran step 3 above, so do it now:
+{{block:specArtifacts}}
+
+   Then re-run `openspec validate <CHANGE_NAME> --type change`
    until it exits zero, then a fresh design-gate skeptic spawn to `CONFIRM` (same procedure
    and `SKEPTIC_DESIGN_ROUNDS` budget as step 5 above; `REFUTE` handled
    identically). The sub-procedure's own step 1 ("make the change directory
@@ -873,7 +893,7 @@ Do that one thing, then `concertino done "$TICKET_ID" <id>` with the answer's
 `emit-event.sh agent.spawn` (or `agent.resume`) `ticket=$TICKET_ID
 role=orchestrator agent=<role> gate=<gate> eval_cycles=<inputs.eval_cycles>
 executor_runs=<inputs.executor_runs>`, with `agent_id=<inputs.agent_id>` on a
-resume and `reason=<why>` when `inputs.reason_required` is true.
+resume and `reason="$(cat "<reason-file>")"` when `inputs.reason_required` is true.
 
 **What a role gets.** `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`,
 `inputs.model` as the `Agent` call's `model` on a spawn, and:
@@ -1067,18 +1087,20 @@ not this run's work.
 
    ```bash
    TRIAGE_OUTPUT="$(scripts/concertino/triage-followup.sh \
-     description="<one-line description>" \
-     files="<comma-separated files, or unknown>" \
+     description="$(cat "<description-file>")" \
+     files="$(cat "<files-file>")" \
      ac_relevant=<yes|no> \
      effort=<small|large> \
      worktree="$WORKTREE_PATH")" || TRIAGE_OUTPUT=""
-   TRIAGE_CONTEXT="$(printf '%s\n' "$TRIAGE_OUTPUT" | grep -v '^TRIAGE_JSON:')"
+   # The script prints its `TRIAGE_JSON:` line last; a description line may start
+   # the same way, so only the last line is read as the machine line.
+   TRIAGE_CONTEXT="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed '$d')"
    # CON-190: the one machine-readable `TRIAGE_JSON:`-prefixed line — this is
    # what a `standalone` verdict's `ticket.filed` emission below records as
    # `triage=`, capturing the same ac_relevant/effort/overlap/recommendation
    # signal `TRIAGE_CONTEXT` already presents to the human, rather than
    # letting it be thrown away once the escalation resolves.
-   TRIAGE_JSON="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed -n 's/^TRIAGE_JSON://p')"
+   TRIAGE_JSON="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed -n '$s/^TRIAGE_JSON://p')"
    ```
 
    On `FAIL` (or any script failure), `TRIAGE_OUTPUT`/`TRIAGE_CONTEXT`/
@@ -1092,8 +1114,8 @@ not this run's work.
    `overlap: unknown`/`recommendation: unknown` in that case, rather than
    skipping the emission.{{block:followUpMerged}}
 4. **Raise the question** as "How to raise one" says, never with a bespoke
-   call: `question="How should this suggested follow-up be handled:
-   '<description>'?"`, `options=fold-in,standalone,discard`, and
+   call. The question file holds `How should this suggested follow-up be
+   handled: '<description>'?`; pass `options=fold-in,standalone,discard`, and
    `context=$TRIAGE_CONTEXT` when non-empty.
 5. **Branch on the answer:**
    - **`discard`** — no further action beyond noting it in the run's
@@ -1344,10 +1366,11 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
    ```bash
    scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> \
-     "{{var:_ticketPrefixExample}} <description>
-
-   {{var:commitTrailer}}" "<change-dir>"
+     "$(cat "<message-file>")" "<change-dir>"
    ```
+
+   The message file holds `{{var:_ticketPrefixExample}} <description>`, a blank
+   line, then `{{var:commitTrailer}}`.
 
    A non-zero exit (the wait reports `FAIL`) is a `BLOCKER`: treat it per the
    existing escalation table, surfacing the script's printed unexpected-file
@@ -1358,7 +1381,8 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    executor's handoff included:
    {{block:specArchive}}
 
-   Make that commit through "The commit wait" above.
+   Make that commit through "The commit wait" above, its message in a file
+   (`git commit -F <message-file>`).
 4. **Push the branch:** `git push -u origin <branch>`, then gate:
    `scripts/concertino/assert-phase.sh delivery "$WORKTREE_PATH" "<branch>" "$TICKET_ID"`. Do not
    create the PR until this passes. (CON-185: it also fails when the run lacks a
@@ -1370,7 +1394,8 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    `design.md` checklist or a per-script isolation-test transcript is
    missing — see step 1 above and `core/roles/executor.md` for where that
    evidence comes from.)
-5. **Create the PR** (`gh pr create` targeting the base branch): title
+5. **Create the PR** (`gh pr create` targeting the base branch, with
+   `--title "$(cat "<title-file>")" --body-file <body-file>`): title
    `{{var:_ticketPrefixExample}} <brief description>`; body links the ticket and
    summarizes behavioral changes, test plan, risks/follow-ups. Before creating
    it, run
@@ -1383,7 +1408,7 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
    ```bash
    scripts/concertino/emit-event.sh pr \
-     ticket=$TICKET_ID role=orchestrator url="$PR_URL" label="<short label>"
+     ticket=$TICKET_ID role=orchestrator url="$PR_URL" label="$(cat "<label-file>")"
    ```
 
    This is a distinct event kind from `evidence` — it carries a `url`, not a
@@ -1715,7 +1740,7 @@ PR**. Of Phase 3 do steps 0, 0b, 1, 2 and 3 (with the commit wait). Skip 0a and
 (`assert-phase.sh stack-offer`):
 
 ```bash
-scripts/concertino/stack.sh offer "$TICKET_ID" "$AGENT_MERGE" "<PR title>" "<PR body file>"
+scripts/concertino/stack.sh offer "$TICKET_ID" "$AGENT_MERGE" "$(cat "<title-file>")" "<body-file>"
 ```
 
 The body file holds what step 5 puts in a PR body, the `run-gate.sh --status`
@@ -1843,7 +1868,8 @@ itself (`--inline`).
    external dependency, breaking API change, budget exhausted, environmental
    BLOCKER, contradiction between requirements, ticket-drafting ambiguity,
    ticket-drift), gather its context. If none fits or the script fails, raise
-   without `context=`.
+   without `context=`. Each value that is wording goes in a file:
+   `k="$(cat "<k-file>")"`.
 
    ```bash
    CONTEXT="$(scripts/concertino/gather-escalation-context.sh <kind> k=v ...)" || CONTEXT=""
@@ -1853,15 +1879,21 @@ itself (`--inline`).
 
    ```bash
    ARGS=(ticket=$TICKET_ID role=orchestrator \
-     question="<one sentence: the decision, with your recommendation>" options=approve,deny)
+     question="$(cat "<question-file>")" options="$(cat "<options-file>")")
    [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
    scripts/concertino/emit-event.sh escalation --raise-only answer_via=form "${ARGS[@]}"
    ```
 
+   The question file holds one sentence: the decision, with your
+   recommendation. An option list these instructions name (`approve,deny`, a
+   gate list) may be typed instead (`options=approve,deny`); any other option
+   text goes in the file.
+
    It prints `ESCALATION <id>`. If it prints nothing (an older script in the
    worktree), take `escalation_id` from the log's last `escalation.raised`
    line. For several independent questions, replace `question=`/`options=` with
-   `sub_questions='[{"question":"...","options":["a","b"]}, ...]'`.
+   `sub_questions="$(cat "<sub-questions-file>")"`, the file holding
+   `[{"question":"...","options":["a","b"]}, ...]`.
 
    The form takes 2 to 4 options, at most 4 sub-questions, and a gate option
    only in a question of its own. Fit a question to that without deciding it:
@@ -1873,8 +1905,9 @@ itself (`--inline`).
      another.
 3. **Spawned:** persist `PENDING_ESCALATION: {"id":"<id>","kind":"...","returns":0}`
    in `workflow-state.md` and end your turn with `ESCALATION <id>`. **Root:**
-   run `concertino ask <id> --question "<wording>" --option "<label>=<option>"
-   ...` (one `--option` each, one `--question` group for each sub-question),
+   run `concertino ask <id> --question "$(cat "<question-file>")" --option
+   "$(cat "<option-file>")" ...`, the option file holding `label=option` (one
+   `--option` each, one `--question` group for each sub-question),
    pass the printed JSON to `AskUserQuestion` unchanged, then read the answer
    as below.
 
@@ -1932,14 +1965,14 @@ Code's transcript on every run. Raise it alone, never in `sub_questions`.
 `answer_source=driver` is the driver session's ruling, not the owner's. Name it
 "driver ruling" wherever you report it. An `extend-*` answer grants exactly
 **one** round of that gate, whoever gave it. Record every grant: `budget.grant
-role=orchestrator gate=<design|evaluator|final> rounds=<n> reason=<why>
+role=orchestrator gate=<design|evaluator|final> rounds=<n> reason="$(cat "<reason-file>")"
 escalation_id=<id>` (for the evaluator and final gates `next` answers an
 extension with the `run` that records it). A
 driver ruling never passes a gate and never grants a second round: the next
 such question is the owner's.
 
 **Marked choices (CON-365).** While the owner is away the driver may decide a
-question raised with `internal=true undo="<one line>"`. Mark your own only for
+question raised with `internal=true undo="$(cat "<undo-file>")"`. Mark your own only for
 an internal choice that is easy to undo, never one that touches something the
 user of the product sees, security, data, cost, dependencies, permissions, merge
 rules or scope. For a sub-agent, copy its `Internal: yes` and `Undo:` lines into
@@ -1947,8 +1980,8 @@ those fields; never add them to its question.
 
 **A sub-agent's question (CON-127).** When executor, evaluator or skeptic
 returns `ESCALATION`, or auditor `ESCALATION-RAISE`, raise it as above with its
-question, options and context and `role=<raiser>`, besides its own `verdict`
-event. You never decide it. Once it is settled, resume the executor or
+question, options and context (each from a file, its options too) and
+`role=<raiser>`, besides its own `verdict` event. You never decide it. Once it is settled, resume the executor or
 evaluator warm, or spawn the skeptic or auditor fresh (this does not use the
 auditor's one attempt), with the input `ESCALATION <id> is settled`. The raiser
 runs `verify` itself: do not pass it the answer.
@@ -1956,7 +1989,8 @@ runs `verify` itself: do not pass it the answer.
 **Messages.** A spawned orchestrator's final text is exactly one of
 `ESCALATION <id>`, `DONE <pr>` (a PR is up or the run finished; `DONE offered`
 for a held stack member) or `BLOCKED <reason>`. Anything more goes into the log
-first (`emit-event.sh note ticket=$TICKET_ID role=orchestrator msg="..."`), the
+first (`emit-event.sh note ticket=$TICKET_ID role=orchestrator
+msg="$(cat "<msg-file>")"`), the
 PR body or a ticket comment. So wherever this document says to tell, present to,
 ask or wait for the human, a spawned orchestrator does that: a decision is a
 question, a report is written there, a wait is a return. The driver resumes you

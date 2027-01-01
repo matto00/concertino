@@ -131,6 +131,8 @@ BASE_REF="${BASE_REMOTE}/${BASE_BRANCH}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib/git-child-env.sh
 source "${SCRIPT_DIR}/lib/git-child-env.sh"
+# shellcheck source=./lib/ticket-id.sh
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 git_wt() { git_child -C "$WORKTREE_PATH" "$@"; }
 
@@ -196,13 +198,15 @@ DECLARATION_INDEX_PATH="${CHANGE_DIR_NORM}/${DECLARATION_NAME}"
 # gate's when it passed or was cleared, else the evaluator's (a stack member has
 # no final gate). Fails when none can be read.
 reviewed_commit() {
-  local common root ticket judged line status sha gate
-  [[ "$REVIEWED_RUN" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] || return 1
+  local common root ticket judged line status sha gate run
+  # CON-308: `#12` is the run GH-12 on a GitHub project.
+  run="$(ticket_id_canonical "$REVIEWED_RUN")" || return 1
+  [[ "$run" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] || return 1
   common="$(git_wt rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   root="$(dirname "$common")"
-  ticket="$(printf '%s' "$REVIEWED_RUN" | tr '[:lower:]' '[:upper:]')"
+  ticket="$(printf '%s' "$run" | tr '[:lower:]' '[:upper:]')"
   judged="$(node "${SCRIPT_DIR}/lib/gate-verdicts.cjs" "${root}/.concertino/runs/${ticket}/events.jsonl" \
-    "${root}/.concertino/runs" "$REVIEWED_RUN" 2>/dev/null)" || return 1
+    "${root}/.concertino/runs" "$run" 2>/dev/null)" || return 1
   for gate in final evaluator; do
     line="$(grep "^GATE|${gate}|" <<< "$judged")" || continue
     IFS='|' read -r _ _ status _ sha _ <<< "$line"

@@ -290,7 +290,7 @@ deployed_script_dir() {
   cp "$SCRIPTS_DIR/lib/protected-paths.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$dir/scripts/concertino/lib/"
   # CON-185: the gate verdict check and what it runs (the full list).
   cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
-  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR"/lib/ticket-id.{sh,cjs} "$dir/scripts/concertino/lib/"
   cp "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh" "$dir/scripts/concertino/check-gate-verdicts.sh"
   printf '%s' "$dir"

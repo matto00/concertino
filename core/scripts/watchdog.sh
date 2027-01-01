@@ -91,6 +91,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/run-end-status.sh
 source "${SCRIPT_DIR}/lib/run-end-status.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 if [ "$#" -lt 2 ]; then
   echo "usage: watchdog.sh <tasks-dir> <lanes-file>" >&2
@@ -243,6 +245,7 @@ lane_is_complete() {
   # RUN_DIR path component — match that normalisation here too, or a
   # lowercase lane line (e.g. "con-9") would never find the run dir
   # emit-event.sh actually wrote ("CON-9").
+  ticket="$(ticket_id_canonical "$ticket")" || return 1
   ticket="$(printf '%s' "$ticket" | tr '[:lower:]' '[:upper:]')"
   if [ -z "$root" ]; then
     root="${CONCERTINO_REPO_ROOT:-}"

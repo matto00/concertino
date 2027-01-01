@@ -879,7 +879,7 @@ done_world
 mk_world squash; snap
 DEPLOY="$W/deploy/scripts/concertino"; mkdir -p "$DEPLOY/lib"
 for f in merge-pr.sh check-merge-readiness.sh check-agent-merge-permission.sh check-gate-verdicts.sh; do cp "$SCRIPTS/$f" "$DEPLOY/$f"; done
-for f in auditor-lease.sh pr-reconcile.sh ci-gate.sh ci-rollup.cjs merge-settings.cjs gate-verdicts.cjs verdict-repeats.cjs answer-verify.cjs answer-policy.json spec-review.cjs git-child-env.sh protected-paths.sh stack-run.sh; do cp "$SCRIPTS/lib/$f" "$DEPLOY/lib/$f"; done
+for f in auditor-lease.sh pr-reconcile.sh ci-gate.sh ci-rollup.cjs merge-settings.cjs gate-verdicts.cjs verdict-repeats.cjs answer-verify.cjs answer-policy.json spec-review.cjs git-child-env.sh protected-paths.sh stack-run.sh ticket-id.sh ticket-id.cjs; do cp "$SCRIPTS/lib/$f" "$DEPLOY/lib/$f"; done
 chmod +x "$DEPLOY"/*.sh
 check "L.0 no lib/config.js above the copied scripts" "$([ -e "$W/deploy/lib/config.js" ] && echo present || echo absent)" "absent"
 ERR="$(mktemp)"; OUT="$(cd "$WT" && PATH="$MOCKBIN:$PATH" "$DEPLOY/merge-pr.sh" "$T" "$HS" 2>"$ERR")"; RC=$?

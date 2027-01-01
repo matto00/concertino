@@ -63,6 +63,7 @@
 - `test/scripts/submodule-ignore.test.sh` — the commands that carry the submodule option
 - `test/spec-review.test.js` — the clean record in fixtures
 - `test/stack-verdict-clean.test.js` — what stack readers say
+- `test/ticket-id.test.js` — the change folder is where the project's config puts it
 - `test/verdict-clean.test.js` — the worktree record
 - `test/verdict-findings.test.js` — record findings and change folders
 - `test/verdict-repeats.test.js` — repeats and the clean record

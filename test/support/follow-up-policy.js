@@ -40,7 +40,7 @@ function installScripts(dir) {
   const src = path.resolve(__dirname, '..', '..', 'core', 'scripts');
   fs.copyFileSync(path.join(src, 'follow-up-policy.cjs'), path.join(dir, 'follow-up-policy.cjs'));
   fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
-  for (const f of ['follow-up-rules.cjs', 'ticket-lookup.cjs', 'repo-selectors.cjs']) fs.copyFileSync(path.join(src, 'lib', f), path.join(dir, 'lib', f));
+  for (const f of ['follow-up-rules.cjs', 'ticket-lookup.cjs', 'repo-selectors.cjs', 'ticket-id.cjs']) fs.copyFileSync(path.join(src, 'lib', f), path.join(dir, 'lib', f));
 }
 
 module.exports = { makeScriptsDir, installScripts, DEFAULT_POLICY, POLICY_REL };

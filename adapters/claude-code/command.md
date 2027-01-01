@@ -62,14 +62,17 @@ else is in your toolbox for this session.
 from the run log, the PR or the ticket, never from the message.
 
 - **`ESCALATION <id>`** — read the question with `concertino ask <id> --show`.
-  Record with `concertino rule <id> <option> --reason "<why>"` only what the
-  policy delegates to you. Otherwise ask the owner: run `concertino ask <id>
-  --question "<wording>" --option "<label>=<option>" ...` and pass the printed
+  Record with `concertino rule <id> <option> --reason "$(cat "<why-file>")"` only
+  what the policy delegates to you. Otherwise ask the owner: run `concertino ask
+  <id> --question "$(cat "<question-file>")" --option "$(cat "<option-file>")"
+  ...` (the option file holds `label=option`) and pass the printed
   JSON to `AskUserQuestion` unchanged. Then run `concertino verify <id>`. Resume
   the run only on exit 0 (with an option, for a gate question), 10 or 12. On 12,
   tell the owner the printed reason first: the run raises a new question. On a
-  second 12 for the same gate, also run `concertino doctor`. On 11 after the
-  owner did answer, do not ask again yet: run `concertino doctor`, tell the
+  second 12 for the same gate, also run `concertino doctor`. Write each text for
+  a `$(cat ...)` above to its own new file in a `mktemp -d` folder with the Write
+  tool first: typed into the command, a backtick or `$(...)` in it would run. On
+  11 after the owner did answer, do not ask again yet: run `concertino doctor`, tell the
   owner, and ask the same id once it is fixed. A dismissed or timed-out form
   also exits 11, and free text on a gate question exits 0 with no option: ask
   the same id again when the owner is there.

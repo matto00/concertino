@@ -84,6 +84,8 @@ done
 # Millisecond epoch: now_ms from the shared helper (CON-283).
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/now-ms.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 # CON-165: parse the local host:port (if any) out of an already-resolved
 # health URL. Prints the port on stdout when the host is a local address;
@@ -373,7 +375,8 @@ start_one() {
   # inference stays only as a fallback for call sites rendered before the
   # argument existed — see assert-phase.sh's GATE_TICKET for the identical
   # pattern and rationale.
-  local T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+  local T
+  T="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
   local url; url="$(eval "echo \"$health\"")"
   local config; config="$(config_hash "$cmd" "$cwd" "$url")"
   local reuse=0

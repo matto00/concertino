@@ -231,7 +231,9 @@ contains — this is enforced by the workflow, not by remembering to do it.
 
 ### 7. Commit
 
-Commit all changes from `WORKTREE_PATH`:
+Commit all changes from `WORKTREE_PATH`. Write the message to a new file in a
+`mktemp -d` folder with the Write tool and pass `git commit -F <message-file>`:
+a ticket's or a reviewer's text typed into the command can run.
 
 - Subject: `{{var:_ticketPrefixExample}} Description of what was done`
 - Trailer: `{{var:commitTrailer}}`

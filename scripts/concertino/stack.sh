@@ -39,6 +39,8 @@ source "${SCRIPT_DIR}/lib/stack-common.sh" || { echo "FAIL lib/stack-common.sh i
 source "${SCRIPT_DIR}/lib/protected-paths.sh" || { echo "FAIL lib/protected-paths.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/worktree-packages.sh" || { echo "FAIL lib/worktree-packages.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 # This script's own repo root, for protected_paths_load (see that file).
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 USAGE="usage: stack.sh offer|build|rebuild|open|landed|close (see the header of this script)"
@@ -54,6 +56,7 @@ is_ticket() { [[ "$1" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; }
 cmd_offer() {
   [ "$#" -eq 4 ] || stack_die "usage: stack.sh offer <TICKET> <true|false> <title> <body-file>"
   local t="$1" agent="$2" title="$3" body="$4" run wt branch head copy stack prev changes
+  t="$(ticket_id_canonical "$t")" || exit 1
   is_ticket "$t" || stack_die "invalid TICKET: ${t}"
   t="$(upper "$t")"
   stack_id "$t" && stack_die "${t} is a stack, not a ticket"
@@ -332,8 +335,9 @@ cmd_build() {
       --speed) shift; speed="${1:?--speed needs a value}" ;;
       -*) stack_die "unknown argument: $1" ;;
       *)
-        is_ticket "$1" || stack_die "invalid TICKET: $1"
-        t="$(upper "$1")"
+        t="$(ticket_id_canonical "$1")" || exit 1
+        is_ticket "$t" || stack_die "invalid TICKET: $1"
+        t="$(upper "$t")"
         stack_id "$t" && stack_die "${t} is a stack, not a ticket"
         case "$seen" in *" $t "*) stack_die "${t} is named twice" ;; esac
         seen="${seen}${t} "
