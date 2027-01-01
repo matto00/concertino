@@ -1,0 +1,12 @@
+- `core/scripts/cleanup.sh` — remove the empty folder that held the worktree, only inside the worktree folder
+- `scripts/concertino/cleanup.sh` — rendered copy
+- `test/scripts/cleanup-branch-folder.test.sh` — the removed folder and the folders that stay
+- `openspec/changes/cleanup-removes-branch-folder/.openspec.yaml` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/changed-files.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/design.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/proposal.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/skeptic-design-1.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/specs/cleanup-branch-folder/spec.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/tasks.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/ticket.md` — planning record for this change
+- `openspec/changes/cleanup-removes-branch-folder/workflow-state.md` — planning record for this change

@@ -917,6 +917,16 @@ else
 fi
 git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged from today
 
+# CON-119: remove the one folder that held the worktree, if it is empty and
+# lies inside the worktree folder. A plain rmdir: a folder with anything in it
+# stays, and one that stays is not a failure.
+if [ "$WT_OK" = ok ] \
+  && _trees="$(_canon_dir "${REPO_ROOT}/${CONCERTINO_WORKTREE_BASE:-.concertino/worktrees}")"; then
+  case "${WORKTREE_PATH%/*}" in
+    "${_trees%/}"/?*) rmdir -- "${WORKTREE_PATH%/*}" 2>/dev/null || true ;;
+  esac
+fi
+
 # ---------------------------------------------------------------------------
 # Branch deletion — content-equality against the fetched base, not
 # ancestry, so a squash-merged branch (commits not ancestors of <base>)
