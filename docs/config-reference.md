@@ -394,6 +394,10 @@ The guard is also active in the owner's own Claude Code sessions in the reposito
 | `hooks` | string[] | `[]` | Commands run inside a fresh worktree (e.g. `npm ci`, `npx husky install`). |
 | `linkModules` | string[] | `[]` | Package folders each worktree needs of its own (e.g. `node_modules`, `frontend/node_modules`). See below. |
 
+A dev or backend port that browsers refuse to open (it is on Chromium's or
+Firefox's blocked list, such as 6667) is moved up by 20000, or by 40000 when the
+two bases are 19000–21000 apart. Every other port follows the formulas above.
+
 ### `linkModules`: a worktree's own packages
 
 A worktree lives inside the main checkout, so a package folder it lacks is
