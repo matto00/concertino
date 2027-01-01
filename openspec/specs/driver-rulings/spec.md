@@ -87,7 +87,7 @@ The evaluator budget escalation SHALL offer `proceed-past-evaluation,extend-eval
 - **THEN** the command refuses and says the owner must decide
 
 ### Requirement: A marked internal choice
-For a question no option-set rule matches, `rule` SHALL accept an offered option only when all hold: the raise is marked `internal=true` with a non-empty `undo`; it has one part and at least two options; its raiser is the orchestrator, executor, evaluator or skeptic; no option is a policy token or a reserved token and none contains a reserved word (`halt`, `stop`, `cancel`, `abort`, `proceed`, `extend`, `merge`, `ship`, `deliver`); the chosen option contains neither `park` nor `wait` (in all three, an option is read as its words, lower-cased and split on everything but letters and digits, and a token of several words also counts inside them); every reviewer's latest verdict at every gate since the last delivery, not counting `ESCALATION` and `ESCALATION-RAISE` verdicts, is `PASS`, `CONFIRM` or `MERGE`; and the owner is away. Matching on option text SHALL only refuse, never accept: a question not marked is never opened by its wording. `concertino verify` SHALL report such a ruling as the driver's (exit 10).
+For a question no option-set rule matches, `rule` SHALL accept an offered option only when all hold: the raise is marked `internal=true` with a non-empty `undo`; it has one part and at least two options; its raiser is the orchestrator, executor, evaluator or skeptic; no option is a policy token or a reserved token and none contains a reserved word (`halt`, `stop`, `cancel`, `abort`, `proceed`, `extend`, `merge`, `ship`, `deliver`); the chosen option contains neither `park` nor `wait` (in all three, an option is read as its words, lower-cased and split on everything but letters and digits, and a token of several words also counts inside them); every reviewer's latest verdict at every gate since the last delivery, not counting `ESCALATION` and `ESCALATION-RAISE` verdicts, is `PASS`, `CONFIRM` or `MERGE`; and the owner is away. Matching on option text SHALL only refuse, never accept: a question not marked is never opened by its wording. `concertino verify` SHALL report such a ruling as the driver's (exit 10) only as "Verify accepts a marked choice only from an away period" allows, and otherwise as a mismatch.
 
 A sub-agent SHALL state the mark in its escalation block, and the orchestrator SHALL copy it and never add it to a sub-agent's question.
 
@@ -146,3 +146,22 @@ The owner SHALL be away only while the newest `start-away` answer to the questio
 #### Scenario: Morning
 - **WHEN** the driver ruled a marked choice and an extra round while away
 - **THEN** both are listed with their reasons and undo texts
+
+### Requirement: Verify accepts a marked choice only from an away period
+`concertino verify` SHALL report a driver ruling on a marked internal choice as the driver's only when the time of every such line is at or after the start, and before the end, of an away period opened by an answer that verifies as the owner's and carries no note. The start and the ends SHALL be those of "Away is opened on the owner's word and ends by itself", under one implementation. When the logs needed cannot be read, it SHALL report a mismatch. Rulings the policy file delegates by option set SHALL be judged without regard to away periods.
+
+#### Scenario: Line written while the owner was there
+- **WHEN** a marked question has a driver line timed in no away period
+- **THEN** `verify` exits 12
+
+#### Scenario: Read after the period ended
+- **WHEN** a ruling was made inside a period that has since ended, including an earlier one of several
+- **THEN** `verify` exits 10
+
+#### Scenario: Logs unreadable
+- **WHEN** the away log is missing or a run log cannot be read
+- **THEN** `verify` of a marked ruling exits 12
+
+#### Scenario: Policy ruling
+- **WHEN** the driver ruled an extra round or a follow-up triage and no away period exists
+- **THEN** `verify` exits 10
