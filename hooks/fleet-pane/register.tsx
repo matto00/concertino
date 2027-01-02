@@ -1,13 +1,13 @@
 // hooks/fleet-pane/register.tsx
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register, SessionMessage, UiOpenResult } from 'claude-code'
-import type { AccountUsage, AnswerDraft, DetailTab, FleetState, Lane, LaneUsage, UsageMeter } from '../../types'
+import type { AccountUsage, DetailTab,FleetState, Lane, LaneUsage, UsageMeter } from '../../types'
 import { recordTurn, ticketForAgent, tokensOf, weightOf } from './usage'
 import { renderPane } from './render'
 import { queueView } from './queue'
 import { runFleetSnapshot, POLL_MS, IDLE_POLL_MS } from './snapshot'
 import {
-  agentIdsByTicket, correlate, detailTicket, draftFor, draftMessage, escalationKey, fingerprint, headline,
+  agentIdsByTicket, correlate, detailTicket, escalationKey, fingerprint, headline,
   laneState, partition, rememberAgents, summarize, type GroupKey,
 } from './lanes'
 
@@ -20,7 +20,6 @@ export const paneOffered = atom({ plugin: 'concertino', key: 'paneOffered' } as 
 export const showAll = atom({ plugin: 'concertino', key: 'showAll' } as const, false)
 export const seenEscalations = atom({ plugin: 'concertino', key: 'seenEscalations' } as const, [] as string[])
 export const knownAgents = atom({ plugin: 'concertino', key: 'knownAgents' } as const, {} as Record<string, string>)
-export const drafts = atom({ plugin: 'concertino', key: 'drafts' } as const, {} as Record<string, AnswerDraft>)
 export const openGroups = atom({ plugin: 'concertino', key: 'openGroups' } as const, [] as string[])
 export const detailTab = atom({ plugin: 'concertino', key: 'detailTab' } as const, 'overview' as DetailTab)
 export const laneUsage = atom({ plugin: 'concertino', key: 'laneUsage' } as const, {} as Record<string, LaneUsage>)
@@ -163,15 +162,6 @@ async function openPane($: EngineInterface, focus?: true): Promise<UiOpenResult>
   return $.ui.open(focus ? { id: PANE, title: 'Fleet', focus } : { id: PANE, title: 'Fleet' })
 }
 
-/** Writes one draft, sized to its questions; drafts for escalations no lane carries any more are dropped. */
-async function writeDraft($: EngineInterface, key: string, size: number, change: (d: AnswerDraft) => AnswerDraft): Promise<void> {
-  const live = new Set((await read($, fleet)).lanes.flatMap(l => (l.run.escalation ? [escalationKey(l.run.ticket, l.run.escalation)] : [])))
-  await update($, drafts, all => {
-    const kept = Object.fromEntries(Object.entries(all).filter(([k]) => live.has(k) || k === key))
-    return { ...kept, [key]: change(draftFor(all, key, size)) }
-  })
-}
-
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'fleet', description: 'Show concertino lanes in a pane (`/fleet off` closes it, `/fleet all` shows every lane)', argumentHint: '[off|all]', immediate: true })
@@ -248,7 +238,6 @@ export const register: Register = on => {
       selected: await read($, selected),
       showAll: await read($, showAll),
       openGroups: await read($, openGroups),
-      drafts: await read($, drafts),
       detailTab: await read($, detailTab),
       seenComments: await read($, seenComments),
       laneUsage: await read($, laneUsage),
@@ -265,29 +254,6 @@ export const register: Register = on => {
       },
       onToggleGroup: (key: GroupKey | 'queue') => {
         void update($, openGroups, open => (open.includes(key) ? open.filter(k => k !== key) : [...open, key]))
-      },
-      onPick: (escKey: string, question: number, value: string | null, size: number) => {
-        void writeDraft($, escKey, size, d => ({ ...d, picks: d.picks.map((p, i) => (i === question ? value : p)) }))
-      },
-      onNote: (escKey: string, note: string, size: number) => {
-        void writeDraft($, escKey, size, d => ({ ...d, note }))
-      },
-      // The pane writes nothing: the answer goes into the person's prompt box as a draft for the
-      // driver, who asks it by form and resumes the orchestrator.
-      onDraft: (lane: Lane) => {
-        const esc = lane.run.escalation
-        if (!esc) return
-        void (async () => {
-          const key = escalationKey(lane.run.ticket, esc)
-          const draft = draftFor(await read($, drafts), key, (esc.subQuestions?.length || 1))
-          const filled = await $.prompt.fill({ text: draftMessage(lane.run.ticket, esc, draft), mode: 'replace' })
-          // The picks stay in the draft until the escalation is answered, so a cleared prompt box can be refilled.
-          if (filled.isFilled) {
-            await $.ui.toast(`Answer for ${lane.run.ticket} is in the prompt box. Review it and press Enter.`)
-          } else {
-            await $.ui.toast(`Couldn't fill the prompt box${filled.refusal ? ` (${filled.refusal})` : ''}. Close any open dialog and try again.`)
-          }
-        })()
       },
     }
     return renderPane(els, model)

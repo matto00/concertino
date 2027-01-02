@@ -4,9 +4,7 @@ const assert = require('node:assert');
 const { execSync } = require('node:child_process');
 const { shQuote } = require('../lib/ui/shquote');
 
-// CON-79: the one implementation of POSIX single-quote escaping, shared by
-// lib/ui/session.js's env-injection and lib/ui/prompt.js's codex/opencode
-// prompt inlining. Single quotes suppress every form of shell interpretation
+// CON-79: the one implementation of POSIX single-quote escaping. Single quotes suppress every form of shell interpretation
 // (unlike double quotes, which still let `sh` run command substitution on
 // backticks/`$(...)`) — these tests prove that holds for exactly the
 // characters this codebase's own use cases embed: apostrophes (Markdown),

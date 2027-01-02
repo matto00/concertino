@@ -487,7 +487,7 @@ with a missing or unrecognized `category`.
 
 Immediately after writing your report, persist it so `ref` survives
 `cleanup.sh --phase4` removing this worktree, then emit the verdict for the
-dashboard using that durable path — never the raw `WORKTREE_PATH`-relative
+run log using that durable path — never the raw `WORKTREE_PATH`-relative
 report path. For a stack, persist `CHANGE_DIR/auditor-report.md` instead,
 without `--no-clobber`:
 
@@ -523,7 +523,7 @@ field at all — never fall back to the raw `WORKTREE_PATH`-relative report
 path, which is exactly the dangling reference this durable-copy step exists
 to prevent. A verdict must always be emitted; it just carries no `ref` in
 this case. Do not also emit a separate `evidence` event for this report:
-`verdict.ref` already carries the reference the drill-down needs, and a
+`verdict.ref` already carries the reference a reader needs, and a
 second event pointing at the identical file would duplicate it for no reader
 benefit — the skeptic follows this same rule; don't "fix" this into
 duplication.

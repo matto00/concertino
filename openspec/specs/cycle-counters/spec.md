@@ -23,9 +23,9 @@ Refusals SHALL be counted since the ticket's last delivered run, not since the l
 ### Requirement: Old records stay readable
 Consumers SHALL keep reading events that carry the old `cycle` field, SHALL NOT present that value as budget usage, and no historical record SHALL be rewritten.
 
-#### Scenario: Old event log on the dashboard
+#### Scenario: Old event log
 - **WHEN** a run's events carry only `cycle`
-- **THEN** the dashboard shows that value as before
+- **THEN** the fleet snapshot shows that value as before
 
 ### Requirement: The log's refusals are the budget's measure
 The execution budget SHALL be reported as used up only when the evaluator's refusals in the log reach the speed's budget

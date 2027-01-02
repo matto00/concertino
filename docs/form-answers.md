@@ -49,7 +49,7 @@ unchanged.
 | --- | --- | --- |
 | 0 | `owner` | Every record of the escalation verifies. `options` holds `null` where the answer was free text. |
 | 10 | `driver` | No record, and the log holds a driver ruling the policy delegates. For a marked question it must be timed inside an away period (docs/driver-rulings.md). |
-| 11 | `open` | No record and no claim of one. An answer given another way (`concertino answer`, the dashboard, `--await`) lands here: it is not a form answer. |
+| 11 | `open` | No record and no claim of one. An answer event written another way lands here: it is not a form answer. |
 | 12 | `mismatch` | Anything else, including anything that cannot be checked. |
 | 1 | | Usage error. |
 
@@ -122,12 +122,11 @@ nothing. A long answer is left out of the event; `record` names the file.
 
 **A form question (`answer_via=form`):** that event is the answer. It carries `answer_source=owner` and closes the
 question, unless the question offers a gate option and a part was typed as free text: then it stays open and the same id
-is asked again. `concertino answer` refuses a form question, a dashboard answer to one is not read, and only an `owner`
-answer or a `driver` ruling closes it.
+is asked again. Only an `owner` answer or a `driver` ruling closes it.
 
-**A question without the stamp:** the event carries `answer_source=form-hook` and closes nothing. The question stays open
-and no waiter wakes. Close it through the current answer path as well (`concertino answer`, the dashboard, or `--await`),
-after `verify`. A form record also stops the driver ruling on that escalation (`concertino rule`).
+**A question without the stamp** (raised by scripts from before the form): the event carries `answer_source=form-hook`
+and closes nothing, so the question stays open. Raise it again with `answer_via=form`. A form record also stops the
+driver ruling on that escalation (`concertino rule`).
 
 `emit-event.sh` refuses a caller that supplies `answer_source=owner` or `human`. That is no security boundary: an agent
 can still append to the log by hand, and `verify` calls an `owner` line without a record a mismatch.
@@ -153,8 +152,8 @@ logs:
 
 1. Take `escalation.raised` events with `answer_via=form`, and the first ten whose `escalation.answered` has
    `answer_source=owner`.
-2. `concertino verify <escalation-id>` must exit 0 for each. None of these can have been retyped: `concertino answer`
-   refuses a form question.
+2. `concertino verify <escalation-id>` must exit 0 for each. None of these can have been retyped: only the form hook
+   writes an owner answer.
 3. Also count the form questions that ended with no `owner` or `driver` answer, and report that number beside the ten.
 
 ## When no answer can clear a gate, and the way out
@@ -177,8 +176,8 @@ logs:
 
 1. Extend the gate (`extend-design-gate`, `extend-evaluator-gate`, `extend-final-gate`) for a fresh review. A driver
    ruling can give that once (`concertino rule`), except the extra evaluator round while a carried plan fix is not
-   recorded as checked, and a passing review needs no answer at all. For a question without the form stamp any answer
-   path can give it.
+   recorded as checked, and a passing review needs no answer at all. A question without the form stamp is raised again
+   with it.
 2. Or halt.
 3. Or take the branch over: push it, open the pull request and merge it by hand on GitHub. The concertino delivery scripts
    stay refused for that run.
@@ -251,5 +250,4 @@ are not checked with your version. `<main>` is the project's main checkout; `ZZ-
    and `0`. Anything else: no answer can be relied on to clear a gate with this version; keep the output and see the
    table above.
 6. Raise a second question (step 1), ask it (step 3) and dismiss the form. `verify` must exit 11.
-7. Clean up: `concertino answer ZZ-1 halt --escalation-id <id>` for each id, then remove `.concertino/runs/ZZ-1` and the
-   two files `.concertino/asks/ZZ-1-*.json`.
+7. Clean up: remove `.concertino/runs/ZZ-1` and the two files `.concertino/asks/ZZ-1-*.json`.

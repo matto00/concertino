@@ -6,8 +6,7 @@ Says which spellings name a GitHub issue on a GitHub project, and the one spelli
 ## Requirements
 
 ### Requirement: One spelling for a GitHub ticket
-On a GitHub project every script and command that takes a ticket id SHALL accept `#12` and treat it, `12`, `GH-12` and `gh-12` as the one ticket `GH-12`: one run folder, one queue entry, the same ports. `follow-up-policy.cjs check` SHALL keep taking `#12` or `12` only. `concertino answer` and the dashboard are not covered: they read an id as written (CON-345 removes them).
-
+On a GitHub project every script and command that takes a ticket id SHALL accept `#12` and treat it, `12`, `GH-12` and `gh-12` as the one ticket `GH-12`: one run folder, one queue entry, the same ports. `follow-up-policy.cjs check` SHALL keep taking `#12` or `12` only.
 #### Scenario: Setup with the documented form
 - **WHEN** `setup-worktree.sh '#12'` runs on a GitHub project
 - **THEN** it succeeds, its ports are those of `GH-12`, and `run.start` is written under `runs/GH-12`

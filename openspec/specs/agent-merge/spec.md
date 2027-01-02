@@ -38,23 +38,15 @@ For a single PR the report SHALL be written under the worktree's `.concertino/ca
 - **THEN** the first audit's persisted report is unchanged
 
 ### Requirement: Agent-merge is a config default with a per-run override, exposed identically everywhere a run is launched
-Concertino SHALL support `agentMerge.enabled` (default `false`) and `agentMerge.mergeMethod` (default `squash`) as project config, and a per-run override that takes precedence over the config default when present. The override SHALL be exposed at three points: the `/concertino-deliver` slash command (`--agent-merge` / `--no-agent-merge`), the dashboard's `n` quick-launch prompt, and the launch plan screen — the launch plan SHALL display how the toggle resolved before the run launches.
+Concertino SHALL support `agentMerge.enabled` (default `false`) and `agentMerge.mergeMethod` (default `squash`) as project config, and a per-run override that takes precedence over the config default when present. The override SHALL be exposed on the `/concertino-deliver` slash command (`--agent-merge` / `--no-agent-merge`).
 
 #### Scenario: Config default applies with no override
-- **WHEN** a run is launched with no `--agent-merge`/`--no-agent-merge` flag and no launch-plan/`n`-prompt override
+- **WHEN** a run is launched with no `--agent-merge`/`--no-agent-merge` flag
 - **THEN** the orchestrator resolves `AGENT_MERGE` from `agentMerge.enabled` in the project config
 
 #### Scenario: A per-run override wins over the config default
 - **WHEN** a run is launched with `--agent-merge` (or `--no-agent-merge`) explicitly
 - **THEN** the orchestrator resolves `AGENT_MERGE` to that value regardless of the project config default
-
-#### Scenario: The n prompt accepts the same override
-- **WHEN** a ticket is typed into the dashboard's `n` prompt with a trailing `--agent-merge` or `--no-agent-merge` flag
-- **THEN** the launched run resolves `AGENT_MERGE` from that flag, the same as if it had been passed to `/concertino-deliver` directly
-
-#### Scenario: The launch plan shows the resolved value pre-flight
-- **WHEN** the launch plan screen is showing a batch of tickets to launch
-- **THEN** it displays whether agent-merge will run for this batch, before any run starts, and a key exists to toggle it
 
 ### Requirement: A disabled agent-merge run is unchanged from today's human-confirmation flow
 

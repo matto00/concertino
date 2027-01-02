@@ -7,7 +7,6 @@ const { spawnSync } = require('node:child_process');
 const F = require('./support/form-answers');
 const { reduce } = require('../lib/ui/reducer');
 const E = require('../lib/ui/escalations');
-const { buildEscalationHistory } = require('../lib/ui/screens/fleet/metrics');
 
 // CON-342: the event writer judges what it will write, not what it was given,
 // and a stray answer event leaves a form question open for every reader.
@@ -97,7 +96,6 @@ for (const [name, extra] of STRAYS) {
     const { root, id } = withStray(extra);
     assert.strictEqual(E.listEscalations(F.events(root, T))[0].open, true);
     assert.strictEqual(reduced(root).escalation.escalationId, id);
-    assert.strictEqual(buildEscalationHistory([{ events: F.events(root, T) }])[0].resolved, false);
   });
 }
 
@@ -111,7 +109,6 @@ test('the owner or a ruling still closes a form question, and anything closes an
     const { root } = withStray({ answer_source: source });
     assert.strictEqual(E.listEscalations(F.events(root, T))[0].open, false, source);
     assert.strictEqual(reduced(root).escalation, null, source);
-    assert.strictEqual(buildEscalationHistory([{ events: F.events(root, T) }])[0].resolved, true, source);
   }
   const { root } = withStray({}, { form: false });
   assert.strictEqual(E.listEscalations(F.events(root, T))[0].open, false);
@@ -131,7 +128,7 @@ const FINAL = 'proceed-to-delivery,extend-final-gate,halt';
 const spawned = (root) => run(root, ['run.topology', 'ticket=' + T, 'role=orchestrator', 'topology=spawned']);
 const rule = (root, id, option) => F.cli(root, ['rule', id, option, '--reason', 'because']);
 
-test('a ruling can follow a stray answer, over the answer file the dashboard left', () => {
+test('a ruling can follow a stray answer, over an answer file without the driver mark', () => {
   const { root, id } = withStray({ answer: 'fold-in' }, { options: TRIAGE });
   spawned(root);
   fs.writeFileSync(answerFile(root), JSON.stringify({ answer: 'discard' }));

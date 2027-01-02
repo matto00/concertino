@@ -1,7 +1,7 @@
 # address-failure-skill Specification
 
 ## Purpose
-Defines `/concertino-address-failure`, the command that audits a FAILED run's evidence and event log, restores or reconstructs its worktree/planning state, and resumes the ordinary executor/evaluator/skeptic delivery loop to actually fix and re-deliver it.
+Defines `/concertino-address-failure`, the command the driver runs for a run that stopped before delivery. It audits the run's evidence and event log, restores or reconstructs its worktree/planning state, and resumes the ordinary executor/evaluator/skeptic delivery loop to actually fix and re-deliver it.
 ## Requirements
 ### Requirement: `/concertino-address-failure` audits the failed run's event log before doing anything else
 On invocation with a `TICKET_ID`, `/concertino-address-failure` SHALL spawn
@@ -13,7 +13,7 @@ write action, extracting at minimum: the most recent `run.start` event
 and any evaluator/skeptic report referenced by an `evidence` event.
 
 #### Scenario: The audit reads the full event log before any write
-- **GIVEN** a FAILED run's `events.jsonl` contains a `run.start` event and a
+- **GIVEN** a stopped run's `events.jsonl` contains a `run.start` event and a
   timeline of `phase.enter`/`gate.result`/`verdict` events
 - **WHEN** `/concertino-address-failure <TICKET_ID>` is invoked
 - **THEN** the orchestrator reads that full log before creating or modifying
@@ -28,14 +28,14 @@ same branch if it was removed) rather than re-implementing worktree/branch
 detection.
 
 #### Scenario: An existing worktree is reused, not recreated
-- **GIVEN** the FAILED run's worktree is still present on disk
+- **GIVEN** the run's worktree is still present on disk
 - **WHEN** the Address-Failure entry point calls `setup-worktree.sh` with the
   audited branch name
 - **THEN** the existing worktree is reused unchanged (per `setup-worktree.sh`'s
   own idempotency contract)
 
 #### Scenario: A deleted worktree is recreated on the same branch
-- **GIVEN** the FAILED run's worktree directory no longer exists on disk, but
+- **GIVEN** the run's worktree directory no longer exists on disk, but
   its branch still exists in the repository
 - **WHEN** the Address-Failure entry point calls `setup-worktree.sh` with the
   audited branch name
@@ -79,16 +79,15 @@ proceeding as though a resume occurred.
 - **THEN** it proceeds as an ordinary fresh delivery run for the ticket
 - **AND** its audit summary states plainly that nothing was found to remediate
 
-### Requirement: The audit is persisted as evidence, visible in the drill-down's EVIDENCE panel
+### Requirement: The audit is persisted as evidence
 The Address-Failure entry point SHALL persist its audit summary via the
 existing `persist-evidence.sh`, under
-`.concertino/runs/<TICKET_ID>/evidence/`, so it appears in the drill-down
-screen's EVIDENCE panel like every other persisted artifact.
+`.concertino/runs/<TICKET_ID>/evidence/`, like every other persisted artifact.
 
-#### Scenario: The audit summary is discoverable in the drill-down
+#### Scenario: The audit summary is in the run's record
 - **GIVEN** `/concertino-address-failure` has run its audit step for a ticket
-- **WHEN** an operator opens that run's drill-down EVIDENCE panel
-- **THEN** the audit summary appears as an evidence entry
+- **WHEN** the run's record is read
+- **THEN** the audit summary is there as an evidence entry
 
 ### Requirement: Remediation reuses the existing executor/evaluator/skeptic/delivery loop, not a separate implementation of it
 The Address-Failure entry point SHALL continue the ordinary Execution →
@@ -107,7 +106,8 @@ this entry point.
 
 ### Requirement: `/concertino-address-failure` is a Claude Code slash command
 The Address-Failure entry point SHALL be reachable via a Claude Code slash
-command.
+command, which the driver runs. Neither the command nor the role text SHALL
+name a dashboard or a launcher.
 
 #### Scenario: The command is rendered
 - **WHEN** `concertino sync` runs

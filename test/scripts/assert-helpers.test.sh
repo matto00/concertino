@@ -190,10 +190,6 @@ d="$(defs agent-merge-permission-render.test.sh count_substr)"
 answers "count_substr counts occurrences" "$d" "" "count_substr needle '$WORK/file'" 2
 unknown "count_substr: missing file" "$d" "" "count_substr needle '$GONE'"
 unknown "count_substr: broken grep" "$d" "" "count_substr needle '$WORK/file'" broken
-d="$(defs watch-smoke.test.sh esc_count)"
-answers "esc_count counts occurrences" "$d" "" "esc_count needle '$WORK/file'" 2
-unknown "esc_count: missing file" "$d" "" "esc_count needle '$GONE'"
-unknown "esc_count: broken grep" "$d" "" "esc_count needle '$WORK/file'" broken
 d="$(defs check-gate-verdicts.test.sh count_lines)"
 answers "count_lines counts lines" "$d" "" "count_lines \$'a\nFAIL x' '^FAIL '" 1
 unknown "count_lines: broken grep" "$d" "" "count_lines 'a' 'a'" broken
@@ -218,15 +214,10 @@ or_absent_case check-merge-readiness.test.sh merge_calls "merge_calls" "" 1
 or_absent_case merge-pr.test.sh merge_calls "merge_calls" "" 1
 or_absent_case merge-pr.test.sh all_calls "all_calls" "" 2
 or_absent_case now-ms.test.sh node_calls "node_calls" "" 2
-or_absent_case escalation-kill-window.test.sh count 'count "$F" escalation.raised' "$LOG" 1
-or_absent_case escalation-waiter-target.test.sh COUNT_KIND 'COUNT_KIND "$F" escalation.raised' "$LOG" 1
 or_absent_case report-cost.test.sh event_count 'event_count "$F"' "$LOG" 2
-or_absent_case lib/wait-bounded.sh poll_count 'poll_count "$F"' "$FX/marks" 2
 
 d="$(defs report-cost.test.sh event_count)"
 unknown "event_count: path outside the fixture directory" "$d" "$GLOBALS" "event_count '$WORK/elsewhere'"
-d="$(defs lib/wait-bounded.sh poll_count)"
-unknown "poll_count: REPO unset" "$d" "unset REPO" "poll_count /polls"
 
 d="$(defs emit-event.test.sh log_lines)"
 answers "log_lines counts the log" "$d" "" "log_lines '$FX'" 2
@@ -234,28 +225,7 @@ answers "log_lines: nothing written yet" "$d" "" "log_lines '$FX/empty'" 0
 unknown "log_lines: fixture directory does not exist" "$d" "" "log_lines '$GONE'"
 unknown "log_lines: broken find" "$d" "" "log_lines '$FX'" broken
 
-d="$(defs escalation-kill-window.test.sh count _tally_present tally)"
-answers "tally composes three counts" "$d" "$GLOBALS" 'tally "$LOG"' "1/1/0"
-answers "tally: nothing written yet" "$d" "REPO='$FX/empty'" 'tally "$REPO/x/events.jsonl"' "0/0/0"
-unknown "tally: fixture directory does not exist" "$d" "$NOGLOBALS" "tally '$GONE/events.jsonl'"
-unknown "tally: broken grep" "$d" "$GLOBALS" 'tally "$LOG"' broken
-d="$(defs escalation-kill-window.test.sh valid_lines)"
-printf '{}\n' > "$FX/good.jsonl"
-answers "valid_lines: complete lines" "$d" "$GLOBALS" "valid_lines '$FX/good.jsonl'" ok
-answers "valid_lines: nothing written yet" "$d" "REPO='$FX/empty'" 'valid_lines "$REPO/x/events.jsonl"' ok
-unknown "valid_lines: fixture directory does not exist" "$d" "$NOGLOBALS" "valid_lines '$GONE/events.jsonl'"
-unknown "valid_lines: broken node" "$d" "$GLOBALS" "valid_lines '$FX/good.jsonl'" broken
-
 # Values whose empty (or "no") answer is what some assertion expects.
-d="$(defs escalation-kill-window.test.sh ids_of)"
-answers "ids_of finds the id" "$d" "" "ids_of '$LOG'" e1
-answers "ids_of: no match is empty" "$d" "" "ids_of '$WORK/file'" ""
-unknown "ids_of: missing file" "$d" "" "ids_of '$GONE'"
-unknown "ids_of: broken grep" "$d" "" "ids_of '$LOG'" broken
-d="$(defs escalation-kill-window.test.sh anchor)"
-answers "anchor finds the line" "$d" "EMIT_SCRIPT='$WORK/file'" "anchor '^alpha'" 1
-unknown "anchor: missing file" "$d" "EMIT_SCRIPT='$GONE'" "anchor x"
-unknown "anchor: broken grep" "$d" "EMIT_SCRIPT='$WORK/file'" "anchor x" broken
 d="$(defs ticket-pattern.test.sh extract)"
 answers "extract: no match is empty" "$d" "" "extract '$WORK/file'" ""
 unknown "extract: missing file" "$d" "" "extract '$GONE'"
@@ -279,10 +249,6 @@ unknown "json_field: missing file" "$d" "" "json_field '$GONE' role"
 unknown "json_field: broken node" "$d" "" "json_field '$LOG' role" broken
 d="$(defs follow-up-policy-render.test.sh manifest_has)"
 unknown "manifest_has: no manifest" "$d" "" "manifest_has '$GONE' x"
-d="$(defs lib/wait-bounded.sh capture_children)"
-unknown "capture_children: broken pgrep" "$d" "" "capture_children $$" broken
-d="$(defs lib/wait-bounded.sh children_alive assert_children_dead)"
-run "$d" "" "assert_children_dead label '#uncountable#1#'"; works "assert_children_dead: children not captured" FAIL
 
 # Pids: "no" is often what a check expects, so a pid that was never read must
 # give neither "no" nor an empty string that equals another empty one.
@@ -292,7 +258,7 @@ d="$(defs start-servers-freshness.test.sh pid_of)"
 answers "pid_of reads the recorded pid" "$d" "PIDS_DIR='$PIDS'" "pid_of backend" 4242
 unknown "pid_of: missing pid file" "$d" "PIDS_DIR='$GONE'" "pid_of backend"
 unknown "pid_of: no pid in the file" "$d" "PIDS_DIR='$PIDS'" "pid_of empty"
-for who in start-servers-freshness.test.sh:alive stop-servers.test.sh:alive escalation-waiter-target.test.sh:ALIVE; do
+for who in start-servers-freshness.test.sh:alive stop-servers.test.sh:alive; do
   d="$(defs "${who%:*}" "${who##*:}")"; n="${who##*:}"
   answers "$who: a running pid" "$d" "" "$n $$" yes
   unknown "$who: empty pid" "$d" "" "$n ''"
@@ -386,20 +352,16 @@ GUARDED="
 agent-merge-permission-render.test.sh:count_substr check-agent-merge-permission.test.sh:lacks_sync
 check-gate-verdicts.test.sh:count_lines check-merge-readiness.test.sh:merge_calls
 cleanup.test.sh:branch_in cleanup.test.sh:repo_state emit-event.test.sh:log_lines emit-event.test.sh:nw
-escalation-kill-window.test.sh:anchor escalation-kill-window.test.sh:count escalation-kill-window.test.sh:ids_of
-escalation-kill-window.test.sh:tally escalation-kill-window.test.sh:valid_lines
-escalation-waiter-target.test.sh:COUNT_KIND follow-up-policy-render.test.sh:manifest_has
+follow-up-policy-render.test.sh:manifest_has
 follow-up-policy.test.sh:nothing_left setup-worktree-args.test.sh:run_field setup-worktree-args.test.sh:has_str
 instrumentation-digest.test.sh:events_of instrumentation-digest.test.sh:field_of
-lib/wait-bounded.sh:assert_children_dead lib/wait-bounded.sh:capture_children lib/wait-bounded.sh:poll_count
 merge-pr.test.sh:all_calls merge-pr.test.sh:merge_calls merge-pr.test.sh:unaudited_refused
 now-ms.test.sh:node_calls openspec-validate-cmd.test.sh:markers_balanced persist-evidence.test.sh:redact_case
 prior-reports.test.sh:expect_fail rendered-scripts-drift.test.sh:run_drift_check report-cost.test.sh:event_count
 report-cost.test.sh:json_field resolve-review-base.test.sh:is_sha start-servers-freshness.test.sh:errs
 start-servers-freshness.test.sh:pid_of start-servers-freshness.test.sh:alive stop-servers.test.sh:alive
-escalation-waiter-target.test.sh:ALIVE
 standalone-triage-render.test.sh:extract_standalone_bullet standalone-triage-render.test.sh:render_with_label
-start-servers-freshness.test.sh:reused ticket-pattern.test.sh:extract watch-smoke.test.sh:esc_count
+start-servers-freshness.test.sh:reused ticket-pattern.test.sh:extract
 "
 DIRECT='(^|[^A-Za-z0-9_-])(grep|cat|wc|find)([[:space:]]|$)|2>[[:space:]]*/dev/null'
 offenders=""
@@ -415,16 +377,12 @@ done
 if [ -z "$offenders" ]; then ok "no assertion or counting helper searches or discards stderr itself"
 else bad "no assertion or counting helper searches or discards stderr itself" "$offenders"; fi
 
-# Exempt: a wait predicate, where a failed probe reads as "not yet" and ends in
-# wait_until's timeout failure, never in a pass.
-EXEMPT=" lib/wait-bounded.sh:_log_has "
 offenders=""
 for path in "$SRC"/*.test.sh "$SRC"/lib/*.sh; do
   f="${path#"$SRC"/}"
   case "$f" in assert-helpers.test.sh|lib/assert.sh) continue ;; esac
   while read -r name; do
     [ -n "$name" ] || continue
-    case "$EXEMPT" in *" $f:$name "*) continue ;; esac
     offenders="$offenders $f:$name"
   done <<<"$(sed -nE '/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)[[:space:]]*\{.*\}/{
       /(^|[^A-Za-z0-9_])(wc[[:space:]]|grep[[:space:]]+-[A-Za-z]*c)/s/^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*).*/\1/p

@@ -3,13 +3,13 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const F = require('./support/form-answers');
 const { raises } = require('../lib/next/answers');
 const { answerForm } = require('./support/verified-answer');
 
 // CON-342: a question raised with answer_via=form is closed by the form hook's
-// one owner event; no caller can write that answer; a poll records no second one.
+// one owner event; no caller can write that answer.
 
 const T = 'CON-1';
 const OLD_EMIT = path.join(__dirname, 'scripts', 'fixtures', 'old-emit-event', 'emit-event.sh');
@@ -17,7 +17,6 @@ const OLD_EMIT = path.join(__dirname, 'scripts', 'fixtures', 'old-emit-event', '
 const run = (root, args, env, script = F.EMIT) => spawnSync('bash', [script, ...args],
   { cwd: root, env: Object.assign({}, F.ENV, env), encoding: 'utf8', timeout: 90000 });
 const logFile = (root, ticket = T) => path.join(root, '.concertino', 'runs', ticket, 'events.jsonl');
-const answerFile = (root) => path.join(root, '.concertino', 'runs', T, 'answer.json');
 const ofKind = (root, kind) => F.events(root, T).filter((e) => e.kind === kind);
 const raisedId = (root) => ofKind(root, 'escalation.raised').pop().escalation_id;
 
@@ -62,7 +61,7 @@ test('a chosen option is the one owner event, and closes the question', () => {
   const input = F.ask(root, id);
   const told = F.answer(input, ['Ship it']);
   assert.match(told, new RegExp('recorded proceed-to-delivery; verify it, then send the run RESUME ' + T));
-  assert.doesNotMatch(told, /current answer path/);
+  assert.doesNotMatch(told, /raise the question again/);
   const [event, ...more] = F.records(root, T);
   assert.strictEqual(more.length, 0);
   assert.strictEqual(event.answer_source, 'owner');
@@ -109,7 +108,7 @@ test('free text on a gate question stays a record: the same id is asked again', 
   const input = F.ask(root, id);
   const told = F.answer(input, ['ship, but later']);
   assert.match(told, /recorded free text; the question stays open, ask the same id again; do not resume the run/);
-  assert.doesNotMatch(told, /RESUME|current answer path/);
+  assert.doesNotMatch(told, /RESUME|raise the question again/);
   const [event] = F.records(root, T);
   assert.strictEqual(event.answer_source, 'form-hook');
   assert.strictEqual('answer' in event, false);
@@ -155,15 +154,15 @@ test('a long answer leaves the line whole: the text stays in the record', () => 
   for (const line of fs.readFileSync(logFile(root), 'utf8').split('\n')) assert.ok(Buffer.byteLength(line) < 4000);
 });
 
-test('a form holding both kinds points only the unstamped one to the current path', () => {
+test('a form holding both kinds tells only the unstamped one to be raised again', () => {
   const root = F.project();
   const one = F.ask(root, F.escalate(root, 'CON-1', { form: true }));
   const two = F.ask(root, F.escalate(root, 'CON-2'));
   const told = F.answer({ questions: [...one.questions, ...two.questions], metadata: one.metadata }, ['Stop', 'Stop']);
   const [stamped, plain] = told.split('; CON-2-');
   assert.match(stamped, /RESUME CON-1/);
-  assert.doesNotMatch(stamped, /current answer path/);
-  assert.match(plain, /current answer path/);
+  assert.doesNotMatch(stamped, /raise the question again/);
+  assert.match(plain, /raise the question again with answer_via=form/);
 });
 
 test('a question raised by scripts from before the switch is closed the same way', () => {
@@ -197,7 +196,7 @@ test('a form question the form cannot hold is to be raised again', () => {
   const { root, id } = open({ options: 'a,b,c,d,e' });
   const r = F.cli(root, ['ask', id, '--question', 'Q?', '--option', 'A=a']);
   assert.match(r.stderr, /raise it again/);
-  assert.doesNotMatch(r.stderr, /current answer paths/);
+  assert.doesNotMatch(r.stderr, /with answer_via=form/);
 });
 
 test('ask --show prints the open question and registers nothing', () => {
@@ -223,116 +222,6 @@ test('ask --show prints the open question and registers nothing', () => {
   const sub = F.escalate(root, 'CON-2', { subs: [{ question: 'a?', options: ['y', 'n'] }] });
   assert.deepStrictEqual(JSON.parse(F.cli(root, ['ask', sub, '--show']).stdout).subQuestions,
     [{ question: 'a?', options: ['y', 'n'] }]);
-});
-
-test('concertino answer refuses a form question and records nothing', () => {
-  const { root, id } = open();
-  const before = fs.readFileSync(logFile(root), 'utf8');
-  for (const args of [[T, 'halt'], [T, 'halt', '--escalation-id', id]]) {
-    const r = F.cli(root, ['answer', ...args]);
-    assert.strictEqual(r.status, 1, r.stdout);
-    assert.match(r.stderr, /concertino ask/);
-    assert.match(r.stderr, /nothing was recorded/);
-  }
-  assert.strictEqual(fs.existsSync(answerFile(root)), false);
-  assert.strictEqual(fs.readFileSync(logFile(root), 'utf8'), before);
-});
-
-test('with several open, a form question is listed with the form, not a command that refuses', () => {
-  const { root, id } = open();
-  F.escalate(root, T, { options: 'a,b' });
-  const r = F.cli(root, ['answer', T, 'a']);
-  assert.strictEqual(r.status, 1);
-  assert.match(r.stderr, new RegExp('concertino ask ' + id));
-  assert.doesNotMatch(r.stderr, new RegExp('--escalation-id ' + id));
-});
-
-// ---------- the poll loop ---------------------------------------------------
-
-// An open unstamped question, as the role from before the switch raises it.
-function polled(opts) {
-  const root = F.project();
-  const id = F.escalate(root, T, Object.assign({ options: 'a,b' }, opts));
-  return { root, id };
-}
-const store = (root, value) => fs.writeFileSync(answerFile(root), JSON.stringify(value));
-const wait = (root, env) => run(root, ['escalation', '--wait-only', 'max_wait_sec=1', 'ticket=' + T], env);
-const marked = { answer: 'a', source: 'cli', channel: 'chat' };
-const age = (root) => {
-  const then = new Date(Date.now() - 31000);
-  fs.utimesSync(answerFile(root), then, then);
-};
-
-test('a dashboard answer is logged with its channel and no source', () => {
-  const { root } = polled();
-  store(root, { answer: 'a' });
-  assert.strictEqual(wait(root).stdout, 'a\n');
-  const [event] = F.records(root, T);
-  assert.strictEqual(event.resolution_channel, 'dashboard');
-  assert.strictEqual('answer_source' in event, false);
-});
-
-test('an answer already in the log is picked up without a second event', () => {
-  const { root } = polled();
-  assert.strictEqual(F.cli(root, ['answer', T, 'a']).status, 0);
-  const r = wait(root);
-  assert.deepStrictEqual([r.status, r.stdout], [0, 'a\n'], r.stderr);
-  assert.strictEqual(F.records(root, T).length, 1);
-});
-
-test('a command answer waits for the command\'s event, for 30 seconds', () => {
-  const { root } = polled();
-  store(root, marked);
-  assert.strictEqual(wait(root).status, 2);
-  assert.strictEqual(F.records(root, T).length, 0);
-  age(root);
-  assert.strictEqual(wait(root).stdout, 'a\n');
-  assert.strictEqual(F.records(root, T)[0].resolution_channel, 'chat');
-});
-
-test('a multi-part command answer waits the same way', () => {
-  const { root } = polled({ subs: [{ question: 'a?', options: ['y', 'n'] }] });
-  store(root, { subAnswers: ['y'], total: 1, complete: true, source: 'cli', channel: 'cli' });
-  assert.strictEqual(wait(root).status, 2);
-  age(root);
-  assert.strictEqual(wait(root).stdout, 'y\n');
-  assert.strictEqual(F.records(root, T)[0].resolution_channel, 'cli');
-});
-
-test('the deadline takes a stored command answer and writes no timeout', () => {
-  const { root } = polled();
-  store(root, marked);
-  const r = wait(root, { CONCERTINO_ESCALATION_TIMEOUT_MIN: '0' });
-  assert.deepStrictEqual([r.status, r.stdout], [0, 'a\n'], r.stderr);
-  assert.strictEqual(F.records(root, T).length, 1);
-  assert.strictEqual(F.records(root, T)[0].resolution_channel, 'chat');
-  assert.strictEqual(ofKind(root, 'escalation.timeout').length, 0);
-});
-
-test('the deadline writes no timeout over a logged answer', () => {
-  const { root, id } = polled();
-  run(root, ['escalation.answered', 'ticket=' + T, 'answer=a', 'escalation_id=' + id]);
-  assert.strictEqual(wait(root, { CONCERTINO_ESCALATION_TIMEOUT_MIN: '0' }).status, 1);
-  assert.strictEqual(ofKind(root, 'escalation.timeout').length, 0);
-});
-
-test('a killed waiter records a stored command answer, not a timeout', async () => {
-  const root = F.project();
-  const child = spawn('bash', [F.EMIT, 'escalation', '--await', 'ticket=' + T, 'question=q', 'options=a,b'],
-    { cwd: root, env: F.ENV, stdio: ['ignore', 'pipe', 'ignore'] });
-  let out = '';
-  child.stdout.on('data', (d) => { out += d; });
-  const done = new Promise((resolve) => child.on('close', resolve));
-  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  while (!fs.existsSync(logFile(root))) await pause(50);
-  store(root, marked);
-  await pause(1500);
-  assert.strictEqual(F.records(root, T).length, 0, 'still waiting for the command\'s event');
-  child.kill('SIGTERM');
-  assert.strictEqual(await done, 0);
-  assert.strictEqual(out, 'a\n');
-  assert.strictEqual(F.records(root, T).length, 1);
-  assert.strictEqual(ofKind(root, 'escalation.timeout').length, 0);
 });
 
 // ---------- readers ---------------------------------------------------------

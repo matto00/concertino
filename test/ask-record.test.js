@@ -26,7 +26,7 @@ for (const desktop of [false, true]) {
     const { root, id, input } = open();
     const told = F.answer(input, ['Ship it'], { desktop, notes: ['after the fix'] });
     assert.match(told, /recorded proceed-to-delivery/);
-    assert.match(told, /current answer path/);
+    assert.match(told, /raise the question again with answer_via=form/);
     const [event, ...more] = F.records(root, 'CON-1');
     assert.strictEqual(more.length, 0);
     const head = F.git(path.join(root, '.concertino', 'worktrees', 'CON-1'), 'rev-parse', 'HEAD');

@@ -13,11 +13,11 @@ The package's policy file SHALL state which escalations, identified by the exact
 - **THEN** `concertino rule` refuses and says the owner must decide
 
 ### Requirement: The rule command records a driver ruling
-`concertino rule <id> <option> --reason "..."` SHALL, for a delegated decision, close the escalation with one `escalation.answered` event carrying `answer_source=driver` and the reason, and wake any waiter on it. It SHALL accept follow-up triage, one extra round per gate per run, and a marked internal choice while the owner is away.
+`concertino rule <id> <option> --reason "..."` SHALL, for a delegated decision, close the escalation with one `escalation.answered` event carrying `answer_source=driver` and the reason. It SHALL accept follow-up triage, one extra round per gate per run, and a marked internal choice while the owner is away.
 
 #### Scenario: Follow-up triage
 - **WHEN** the driver rules `standalone` on an open triage escalation of a spawned run
-- **THEN** exactly one `escalation.answered` with `answer_source=driver` is logged, even with a waiter running
+- **THEN** exactly one `escalation.answered` with `answer_source=driver` is logged
 
 #### Scenario: Extra round
 - **WHEN** the driver rules `extend-final-gate` on the first final-gate budget escalation of a run
@@ -35,11 +35,11 @@ The command SHALL refuse without writing anything, and say the owner must decide
 - **THEN** `extend-final-gate` is refused
 
 ### Requirement: No run goes on with an unlogged ruling
-A waiter SHALL NOT resolve on a driver ruling that is not in the log, and a ruling that cannot be logged SHALL leave the question open to the owner.
+A ruling that cannot be logged SHALL leave the question open to the owner.
 
 #### Scenario: The event cannot be written
 - **WHEN** `rule` cannot append the event
-- **THEN** it exits non-zero, leaves no answer behind, and a running waiter does not resolve
+- **THEN** it exits non-zero, leaves no answer behind
 
 #### Scenario: Owner answers while a ruling is unlogged
 - **WHEN** an owner answer arrives while a driver-marked answer file exists and no driver event is logged
@@ -64,7 +64,7 @@ A split between two final reviewers SHALL be raised with options that match no d
 - **THEN** the command refuses and says the owner must decide
 
 ### Requirement: A ruling never counts as the owner
-A driver ruling SHALL NOT clear any gate, SHALL NOT be recorded or reported as a human answer, and SHALL be labelled as a driver ruling in the fleet pane and dashboard history. Reviewer roles SHALL name it as a driver ruling.
+A driver ruling SHALL NOT clear any gate, SHALL NOT be recorded or reported as a human answer, and SHALL be labelled as a driver ruling in the fleet pane. Reviewer roles SHALL name it as a driver ruling.
 
 #### Scenario: Hand-written ruling on a refused gate
 - **WHEN** the log holds `escalation.answered answer=proceed-to-delivery answer_source=driver` after a refusing final verdict

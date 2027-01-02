@@ -40,9 +40,8 @@ set -uo pipefail
 # Unlike next-report-number.sh (which fails on a missing <change-dir>),
 # a missing <tickets-dir> is created with `mkdir -p` — a local-provider
 # project's very first standalone follow-up may be filed before any human
-# has hand-created a tickets/ directory, and lib/ui/tickets/local.js's
-# readTickets() already treats a missing directory as a legitimate empty
-# state, not an error.
+# has hand-created a tickets/ directory, so a missing directory is a
+# legitimate empty state, not an error.
 # ===========================================================================
 
 TICKETS_DIR="${1:?usage: next-ticket-id.sh <tickets-dir> <prefix>}"

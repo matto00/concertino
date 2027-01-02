@@ -1,22 +1,8 @@
 # local-provider-drift-guard Specification
 
 ## Purpose
-Couples the local ticket provider's duplicated constants and logic (state-type filtering, the five-state vocabulary, and the tickets-directory argument) to their Linear-side or shell-side counterparts with tests that fail on divergence, so the two providers cannot silently disagree.
+Couples the local ticket provider's duplicated constants (the five-state vocabulary and the tickets-directory argument) to their shell-side counterparts with tests that fail on divergence, so they cannot silently disagree.
 ## Requirements
-### Requirement: stateTypesFromConfig is shared code, not a parallel implementation
-
-`lib/ui/tickets/local.js` SHALL obtain `stateTypesFromConfig` by importing it
-from `lib/ui/linear.js` (the same module it already imports `deriveEpics` and
-`OPEN_STATE_TYPES` from), and SHALL NOT define its own implementation of the
-function's logic.
-
-#### Scenario: local.js exports the same function linear.js defines
-
-- **WHEN** `lib/ui/tickets/local.js`'s `stateTypesFromConfig` export is
-  compared to `lib/ui/linear.js`'s `stateTypesFromConfig` export
-- **THEN** they are the identical function reference (an import/re-export),
-  not two separately-defined functions that happen to behave the same
-
 ### Requirement: The local provider's STATES vocabulary stays byte-identical to set-ticket-state.sh's copy
 
 `lib/ui/tickets/local.js`'s `STATES` array and `core/scripts/set-ticket-state.sh`'s `STATES` shell string SHALL contain the same five values in the same order.

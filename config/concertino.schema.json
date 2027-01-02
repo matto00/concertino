@@ -31,7 +31,7 @@
         "kind": { "enum": ["linear", "github", "local"] },
         "idExample": { "type": "string", "description": "Sample ticket id, e.g. HEL-26, used in rendered examples." },
         "pushStateChanges": { "type": "boolean", "default": false, "description": "CON-232. kind local only. When true, set-ticket-state.sh pushes the base branch to project.baseRemote after committing a ticket-state change. Default false: the commit stays local. Needs a concertino sync to take effect." },
-        "teamKey": { "type": "string", "description": "Linear team key the launch pad fetches tickets for, e.g. CON. Distinct from idExample, which is only a sample id for agent prose and is often a placeholder. Falls back to the idExample prefix when unset; LINEAR_TEAM_KEY overrides both." },
+        "teamKey": { "type": "string", "description": "Linear team key `concertino report` fetches tickets for, e.g. CON. Distinct from idExample, which is only a sample id for agent prose and is often a placeholder. Falls back to the idExample prefix when unset; LINEAR_TEAM_KEY overrides both." },
         "followUpLabel": { "type": "string", "minLength": 1, "description": "Label the orchestrator applies to a ticket it files as a standalone follow-up (linear: `labels` on the filing `CreateIssue` call; github: `--label`; local: frontmatter `labels`), so follow-ups are distinguishable from original scope on the board. The label must already exist in the ticket system. Unset: no label instruction is rendered and provenance lives only in the description's `origin_kind`/`origin_ticket` lines." },
         "followUpPolicy": {
           "type": "object",
@@ -145,26 +145,21 @@
     },
     "dashboard": {
       "type": "object",
-      "description": "Settings for `concertino watch`, the fleet dashboard. Distinct from `ui`, which describes whether the project under test has a user interface.",
+      "description": "Run-log retention. Distinct from `ui`, which describes whether the project under test has a user interface. Only retentionDays is read; the other keys are accepted so that an existing config stays valid.",
       "additionalProperties": false,
       "properties": {
-        "tmuxSession": { "type": "string", "description": "tmux session name holding one window per run.", "default": "concertino" },
-        "launchCommand": { "type": "string", "description": "Command `n` runs in a new tmux window. `{{TICKET}}` is substituted with the ticket id. Defaults to `claude \"/concertino-deliver {{TICKET}}\"`. Setting it pins the command for every ticket." },
-        "maxConcurrent": { "type": "integer", "minimum": 1, "description": "Cap on simultaneously running orchestrators launched from the launch pad's queue runner (lib/ui/queue.js). Sequential batches use maxConcurrent 1 — the same code path, not a separate one. Editable per-batch on the launch plan screen ('c'); this is only the default.", "default": 2 },
-        "escalationTimeoutMinutes": { "type": "integer", "minimum": 0, "description": "How long `emit-event.sh --await` blocks before giving up and letting the agent fall back to presenting the escalation in chat. Rendered into CONCERTINO_ESCALATION_TIMEOUT_MIN in .concertino.env by `concertino sync`. The orchestrator invokes --await inside a single harness command call, which has its own outer timeout (Claude Code caps a Bash call at ~10 minutes) — keep this comfortably under that, or the harness kills the wait before --await's own timeout can fire and log escalation.timeout cleanly.", "default": 8 },
-        "reapDeliveredAfterMinutes": {
-          "type": "integer",
-          "minimum": 0,
-          "default": 10,
-          "description": "Minutes to leave a DELIVERED run's tmux window open after it finishes, before the dashboard closes it. A harness returns to its prompt rather than exiting when the workflow ends, so without this an idle session holds a process, a window, and (with Remote Control enabled for all sessions) a phone-visible registration indefinitely. Scrollback is captured before the window is closed. A run still waiting on an escalation is never closed regardless. Set 0 to disable and only ever close windows that are already dead."
-        },
-        "retentionDays": { "type": "integer", "minimum": 1, "description": "How long, in days, a terminal run's event log under `.concertino/runs/<TICKET>/` is kept before `concertino prune` (or the best-effort prune at `concertino watch` startup) removes it. A run that has not yet emitted a `run.end` event is never pruned, regardless of age.", "default": 30 },
+        "tmuxSession": { "type": "string", "description": "No longer used." },
+        "launchCommand": { "type": "string", "description": "No longer used." },
+        "maxConcurrent": { "type": "integer", "description": "No longer used." },
+        "escalationTimeoutMinutes": { "type": "integer", "description": "No longer used." },
+        "reapDeliveredAfterMinutes": { "type": "integer", "description": "No longer used." },
+        "retentionDays": { "type": "integer", "minimum": 1, "description": "How long, in days, a terminal run's event log under `.concertino/runs/<TICKET>/` is kept before `concertino prune` removes it. A run that has not yet emitted a `run.end` event is never pruned, regardless of age.", "default": 30 },
         "launchPad": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": { "type": "boolean", "description": "Enables the ticket-provider launch pad, reached from `concertino watch`'s fleet view on 'N'. Read by lib/ui/linear.js launchPadStatus(), which additionally requires ticketProvider.kind=linear and a non-empty LINEAR_API_KEY — 'N' is always bound and explains whichever of the three is missing rather than doing nothing.", "default": false },
-            "backlog": { "type": "boolean", "description": "Whether the launch pad's fetch includes backlog-state tickets. Default true preserves today's behaviour (backlog, unstarted and started tickets all fetched). Set to exactly false to exclude backlog tickets — read by lib/ui/linear.js stateTypesFromConfig(), for a project whose backlog dwarfs its active work (see docs/dashboard.md).", "default": true }
+            "enabled": { "type": "boolean", "description": "No longer used." },
+            "backlog": { "type": "boolean", "description": "No longer used." }
           }
         }
       }
@@ -202,7 +197,7 @@
     },
     "agentMerge": {
       "type": "object",
-      "description": "Whether a verified run may merge its own PR via the cold auditor role, instead of stopping for a human 'merged' confirmation. Per-run override (--agent-merge/--no-agent-merge, the n prompt, the launch plan) takes precedence over this default.",
+      "description": "Whether a verified run may merge its own PR via the cold auditor role, instead of stopping for a human 'merged' confirmation. Per-run override (--agent-merge/--no-agent-merge on the slash command) takes precedence over this default.",
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean", "default": false, "description": "Project-level default. false preserves today's human-confirms-merge flow for every run that doesn't explicitly override it." },

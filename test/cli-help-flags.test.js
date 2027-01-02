@@ -2,7 +2,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { mkTmpDir } = require('./support/tmp');
@@ -11,13 +10,11 @@ const { mkTmpDir } = require('./support/tmp');
 // `--help`/`-h`, printing that subcommand's own usage block (sourced from
 // the same lib/cli/help.js lookup `concertino help` itself renders from) and
 // exiting 0 — taking precedence over the subcommand's own argument
-// validation/side effects. Exercised as real subprocesses (mirrors
-// test/answer.test.js's/test/completion.test.js's own rationale): several
-// of the 14 `cmd*` functions call `process.exit()` on other paths, which
-// would kill the test runner's own process if invoked in-process.
+// validation/side effects. Exercised as real subprocesses: several of the
+// `cmd*` functions call `process.exit()` on other paths, which would kill the
+// test runner's own process if invoked in-process.
 
 const BIN = path.resolve(__dirname, '..', 'bin', 'concertino');
-const REAL_EMIT_EVENT = path.resolve(__dirname, '..', 'core', 'scripts', 'emit-event.sh');
 
 function run(args) {
   try {
@@ -32,25 +29,9 @@ function newOut() {
   return mkTmpDir('concertino-help-flags-');
 }
 
-// A throwaway project root usable by `concertino answer`, same shape as
-// test/answer.test.js's newRoot() — a real git repo with a copy of the real
-// emit-event.sh under scripts/concertino/.
-function newAnswerRoot() {
-  const dir = mkTmpDir('concertino-help-flags-answer-');
-  const scriptsDir = path.join(dir, 'scripts', 'concertino');
-  fs.mkdirSync(scriptsDir, { recursive: true });
-  fs.copyFileSync(REAL_EMIT_EVENT, path.join(scriptsDir, 'emit-event.sh'));
-  fs.mkdirSync(path.join(scriptsDir, 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(path.dirname(REAL_EMIT_EVENT), 'lib', 'now-ms.sh'), path.join(scriptsDir, 'lib', 'now-ms.sh'));
-  fs.chmodSync(path.join(scriptsDir, 'emit-event.sh'), 0o755);
-  execFileSync('git', ['init', '-q'], { cwd: dir });
-  execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
-  return dir;
-}
-
 // ---------------------------------------------------------------------------
 // 6.1 — representative command from each argument-shape family: sync
-// (flag-only), update (positional key=value), answer (raw-argv).
+// (flag-only), update (positional key=value).
 // ---------------------------------------------------------------------------
 
 test('sync --help prints sync\'s own usage, exits 0, performs no sync', () => {
@@ -104,32 +85,6 @@ test('update -h takes precedence over the missing key=value positional error', (
   }
 });
 
-test('answer --help prints answer\'s own usage instead of the ticket/value validation error, exits 0, records no escalation', () => {
-  const root = newAnswerRoot();
-  try {
-    const { out: text, status } = run(['answer', '--help', '--out=' + root]);
-    assert.equal(status, 0, text);
-    assert.match(text, /concertino answer <ticket> <value>/);
-    assert.doesNotMatch(text, /usage: concertino answer <ticket> <value>/,
-      'must print the usage BLOCK, not the positional-argument validation error');
-    assert.ok(!fs.existsSync(path.join(root, '.concertino', 'runs')), '--help must write no run state');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('answer -h behaves identically to --help', () => {
-  const root = newAnswerRoot();
-  try {
-    const { out: text, status } = run(['answer', '-h', '--out=' + root]);
-    assert.equal(status, 0, text);
-    assert.match(text, /concertino answer <ticket> <value>/);
-    assert.ok(!fs.existsSync(path.join(root, '.concertino', 'runs')));
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 // ---------------------------------------------------------------------------
 // 6.2 — normal invocation (no --help/-h) is unaffected.
 // ---------------------------------------------------------------------------
@@ -166,23 +121,18 @@ test('a normal `update <key=value>` invocation still writes the config (unaffect
 });
 
 // ---------------------------------------------------------------------------
-// 6.3 — concertino help's aggregate output is unchanged after the help.js
-// refactor: every one of the 14 subcommands' sections is still present, in
-// the same relative order, followed by --version/help/Docs.
+// 6.3 — concertino help's aggregate output lists every subcommand's section in
+// order, followed by --version/help/Docs.
 // ---------------------------------------------------------------------------
 
-test('concertino help still lists all 14 subcommands, in the original order, with the Docs footer last', () => {
+test('concertino help lists the subcommands in order, with no removed one, and the Docs footer last', () => {
   const { out: text, status } = run(['help']);
   assert.equal(status, 0, text);
-  const order = ['init', 'sync', 'update', 'validate', 'diff', 'doctor', 'watch', 'prune',
-    'upgrade', 'gates', 'eject', 'migrate', 'answer', 'completion'];
-  // Search forward from the previous match — the intro paragraph above
-  // init's own section already mentions "concertino watch" once in passing
-  // ("same as concertino watch below"), so a plain indexOf() would find
-  // that earlier mention instead of watch's own section header.
+  const order = ['init', 'sync', 'update', 'validate', 'diff', 'doctor', 'prune',
+    'upgrade', 'gates', 'eject', 'migrate', 'ask', 'rule', 'completion'];
   let lastIndex = -1;
   for (const name of order) {
-    const idx = text.indexOf('concertino ' + name, lastIndex + 1);
+    const idx = text.indexOf('concertino ' + name + ' ', lastIndex + 1);
     assert.ok(idx > lastIndex, `expected "concertino ${name}" to appear after the previous command's section`);
     lastIndex = idx;
   }
@@ -192,12 +142,12 @@ test('concertino help still lists all 14 subcommands, in the original order, wit
   assert.ok(versionIdx > lastIndex, '--version must come after the last subcommand section');
   assert.ok(helpIdx > versionIdx, 'help must come after --version');
   assert.ok(docsIdx > helpIdx, 'Docs footer must come last');
+  assert.doesNotMatch(text, /concertino watch|concertino answer|dashboard TUI/);
 });
 
 // ---------------------------------------------------------------------------
 // 6.4 — bare `concertino --help` / bare `concertino -h` (no subcommand
-// token): both print the same aggregate help output, exit 0, and never
-// launch the dashboard.
+// token): both print the same aggregate help output and exit 0.
 // ---------------------------------------------------------------------------
 
 test('bare `concertino --help` prints the same aggregate output as `concertino help` and exits 0', () => {
@@ -212,80 +162,4 @@ test('bare `concertino -h` prints the same aggregate output as `concertino help`
   const aggregate = run(['help']);
   assert.equal(bare.status, 0, bare.out);
   assert.equal(bare.out, aggregate.out);
-});
-
-// ---------------------------------------------------------------------------
-// 6.5 — explicit `concertino watch --help` prints watch's own single-command
-// usage, not the aggregate `concertino help` listing.
-// ---------------------------------------------------------------------------
-
-test('explicit `concertino watch --help` prints watch\'s own usage, not the aggregate help listing', () => {
-  const { out: text, status } = run(['watch', '--help']);
-  assert.equal(status, 0, text);
-  assert.match(text, /concertino watch \[--config=PATH\]/);
-  assert.match(text, /Live fleet dashboard/);
-  // The aggregate listing's other sections and Docs footer must be absent —
-  // this is watch's single-command block only.
-  assert.doesNotMatch(text, /concertino init /);
-  assert.doesNotMatch(text, /Docs:/);
-});
-
-test('explicit `concertino watch -h` behaves identically', () => {
-  const { out: text, status } = run(['watch', '-h']);
-  assert.equal(status, 0, text);
-  assert.match(text, /concertino watch \[--config=PATH\]/);
-  assert.doesNotMatch(text, /Docs:/);
-});
-
-// ---------------------------------------------------------------------------
-// 6.6 — bare `concertino` with no flags at all still launches the dashboard,
-// unaffected by the bare-invocation --help/-h carve-out. Exercised in-process
-// against lib/cli/watch.js directly (not a bin/concertino subprocess,
-// mirroring test/watch.test.js's own mocking approach) since the real
-// dashboard blocks on tmux/stdin and would hang the test runner.
-// ---------------------------------------------------------------------------
-
-test('cmdWatch with no --help/-h flag still dispatches into the real dashboard (lib/ui/watch)', () => {
-  const watchModulePath = require.resolve('../lib/ui/watch');
-  let calledWith = null;
-  require.cache[watchModulePath] = {
-    id: watchModulePath, filename: watchModulePath, loaded: true,
-    exports: { watch: (opts) => { calledWith = opts; return Promise.resolve(); } },
-  };
-  const cliWatchPath = require.resolve('../lib/cli/watch');
-  delete require.cache[cliWatchPath];
-  try {
-    const { cmdWatch } = require('../lib/cli/watch');
-    const out = newOut();
-    try {
-      const result = cmdWatch({ _: [], out });
-      assert.ok(calledWith, 'the real lib/ui/watch#watch() must be invoked for a bare/no-flag call');
-      assert.equal(calledWith.root, path.resolve(out));
-      return result;
-    } finally {
-      fs.rmSync(out, { recursive: true, force: true });
-    }
-  } finally {
-    delete require.cache[watchModulePath];
-    delete require.cache[cliWatchPath];
-  }
-});
-
-test('cmdWatch with --help does NOT dispatch into lib/ui/watch', () => {
-  const watchModulePath = require.resolve('../lib/ui/watch');
-  let called = false;
-  require.cache[watchModulePath] = {
-    id: watchModulePath, filename: watchModulePath, loaded: true,
-    exports: { watch: () => { called = true; return Promise.resolve(); } },
-  };
-  const cliWatchPath = require.resolve('../lib/cli/watch');
-  delete require.cache[cliWatchPath];
-  try {
-    const { cmdWatch } = require('../lib/cli/watch');
-    cmdWatch({ _: [], help: true });
-    assert.equal(called, false, '--help must short-circuit before the real dashboard is ever reached');
-  } finally {
-    delete require.cache[watchModulePath];
-    delete require.cache[cliWatchPath];
-  }
 });

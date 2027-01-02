@@ -25,8 +25,8 @@ The `--help`/`-h` check SHALL run before any of the subcommand's own argument va
 - **THEN** the CLI prints `update`'s usage block and exits 0, rather than printing the `usage: concertino update <key=value>` validation error
 
 #### Scenario: Help requested on the raw-argv command
-- **WHEN** a user runs `concertino answer --help` or `concertino answer -h` (with no ticket/value positionals)
-- **THEN** the CLI prints `answer`'s usage block and exits 0, rather than printing the `usage: concertino answer <ticket> <value>` validation error
+- **WHEN** a user runs `concertino ask --help` or `concertino ask -h` (with no positionals)
+- **THEN** the CLI prints `ask`'s usage block and exits 0, rather than printing a validation error
 
 ### Requirement: Single source of truth for usage text
 Per-subcommand usage text SHALL be sourced from one shared location reused by both `concertino help` and each subcommand's own `--help`/`-h` output, so the two can never drift out of sync.
@@ -42,9 +42,9 @@ Subcommands SHALL behave exactly as before this change when `--help`/`-h` is not
 - **WHEN** a user runs `concertino gates --run=some-gate` (no `--help`/`-h`)
 - **THEN** the CLI executes `gates` normally, with no change in output or exit code compared to before this change
 
-#### Scenario: Explicit `watch` subcommand gets its own usage, not the aggregate help
-- **WHEN** a user runs `concertino watch --help` (explicit subcommand token)
-- **THEN** the CLI prints `watch`'s own single-command usage block (not the aggregate `concertino help` output) and exits 0, without launching the dashboard
+#### Scenario: Explicit `fleet` subcommand gets its own usage, not the aggregate help
+- **WHEN** a user runs `concertino fleet --help` (explicit subcommand token)
+- **THEN** the CLI prints `fleet`'s own single-command usage block (not the aggregate `concertino help` output) and exits 0
 
 (Bare `concertino --help`/`-h` with no subcommand token, and bare `concertino` with no flags, are specified by the `cli-default-command` capability's own delta in this change — see `specs/cli-default-command/spec.md` — since they concern the default-command dispatch, not a specific subcommand's own help behavior.)
 

@@ -47,23 +47,15 @@ file — so they stay generic and the config is the single source of truth.
   `PASS`/`READY` output stays as it was. A script of your own that runs this
   under `set -e` must do the same. `--raise-only` prints nothing, except
   `ESCALATION <id>` for a question raised with `answer_via=form` (CON-342: a run
-  never waits; the form answers it), and
-  `--await`/`--wait-only` print the answer; once a question is raised their exit
-  codes are the question's outcome, and the event writes inside their poll do
-  not change them; their early checks (ticket, main checkout, run folder) exit
-  non-zero. `--await` also exits non-zero when the escalation timed out or the
-  initial `escalation.raised` write failed — either way there is no answer
-  coming, so the caller must fall back to escalating in chat. Readers that count
-  or order verdicts (`gate-verdicts.cjs`, the fleet verdict rates) ignore an
-  identical repeat of a verdict (same fields, same non-empty `ref`, no
-  `run.start` between, at most 60 s later) through `lib/verdict-repeats.cjs`;
-  the log itself is never edited. Like the other
-  scripts it sources `.concertino.env`, for `CONCERTINO_ESCALATION_TIMEOUT_MIN`
-  (`--await`'s deadline) — but it checks **two** locations: next to itself
-  first, then `scripts/concertino/` under the main checkout. Escalations are
-  raised from inside a worktree, whose own copy of this directory has no
-  `.concertino.env`, so without that fallback the configured timeout would
-  never apply and `--await` would silently use its hardcoded default.
+  never waits; the form answers it). `--await` and `--wait-only` are refused:
+  exit non-zero, nothing written. Readers that count or order verdicts
+  (`gate-verdicts.cjs`, `report rounds`, `next`) ignore an identical repeat of a
+  verdict (same fields, same non-empty `ref`, no `run.start` between, at most
+  60 s later) through `lib/verdict-repeats.cjs`; the log itself is never edited.
+  Like the other scripts it sources `.concertino.env`, but it checks **two**
+  locations: next to itself first, then `scripts/concertino/` under the main
+  checkout. Escalations are raised from inside a worktree, whose own copy of
+  this directory has no `.concertino.env`.
 - `lib/now-ms.sh` defines `now_ms`, the one millisecond clock `emit-event.sh`,
   `assert-phase.sh`, `start-servers.sh` and `cleanup.sh` source (CON-283). It
   uses bash 5's `EPOCHREALTIME`, then `date +%s%N` (accepted only as 19
@@ -199,8 +191,8 @@ file — so they stay generic and the config is the single source of truth.
   `proceed-to-execution`, the evaluator gate by `proceed-past-evaluation`, the
   final gate by `proceed-to-delivery` (a `NOTE` says so). It is checked against
   Claude Code's transcript on every run of the script. No log line, whatever its
-  `answer_source`, and no saved result counts: not a driver ruling, not
-  `concertino answer` or the dashboard. The answer is the one to the latest
+  `answer_source`, and no saved result counts: not a driver ruling and no
+  answer event a caller wrote. The answer is the one to the latest
   question offering that option raised after the gate's latest verdict, given
   after the verdict; a `FAIL` line says why none cleared it. An answer among
   several questions counts for its own question only. An answer clears
@@ -372,7 +364,7 @@ file — so they stay generic and the config is the single source of truth.
 | `resolve-review-base.sh` | Resolve the review diff base ONCE per run (CON-152): merge-base of HEAD against a freshly-fetched `<remote>/<baseBranch>`, recorded as `REVIEW_BASE_SHA` in `workflow-state.md` so every review-bearing role diffs the identical surface instead of a bare, never-advancing local base ref | `<WORKTREE_PATH> [BASE_BRANCH] [BASE_REMOTE]` |
 | `cleanup.sh`        | Stop servers, tear down recorded fixtures, remove worktree | `<WORKTREE_PATH> <DEV_PORT> <BACKEND_PORT>`                 |
 | `fixtures.sh` | The per-run fixture ledger (CON-157): records the dev-datastore items a run creates or modifies, and removes the created ones by exact id through the project's `devData` commands, confirming each. A row nobody recorded is found only by the project's `probe`; without one it stays unreported. See `docs/config-reference.md` | `record <TICKET> created\|modified <kind> <id> [note]` \| `check <TICKET>` \| `teardown <TICKET>` \| `release <TICKET> <kind> <id> <reason>` |
-| `emit-event.sh`     | Append a dashboard event; `--await` blocks for an answer   | `<kind> [--await] k=v ...`                                  |
+| `emit-event.sh`     | Append a run-log event; `--raise-only` raises a question   | `<kind> [--raise-only] k=v ...`                             |
 | `persist-evidence.sh` | Copy an artifact into the main checkout, print a durable ref | `<TICKET_ID> <SOURCE_PATH>`                               |
 | `report-cost.sh` | Stop + SessionEnd + SubagentStop hook (CON-265): records a transcript's token counts as `run.cost` events, once per message (`lib/usage.cjs`); dollars only with `CONCERTINO_COST_USD=1`. On `SubagentStop` of a concertino role agent it also records `agent.return` (CON-361), with no transcript text. Wired by `concertino sync` unless `costTracking` is off; see `docs/config-reference.md` | reads a hook payload on stdin |
 | `agent-guard.cjs` | PreToolUse hook (CON-261): refuses a tool call that reads or prints a secrets file; exit 2 with a message. With the follow-up policy set it also judges Linear filing calls (CON-295, names in `lib/linear-tools.cjs`). Wired by `concertino sync`; see `docs/agent-guard.md` | reads a hook payload on stdin; `--in-place-edits=refuse\|allow` |

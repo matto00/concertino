@@ -4,7 +4,7 @@ Thanks for your interest in contributing. This document covers how to get set up
 
 ## Getting Started
 
-Concertino is a Node CLI (`bin/concertino`, `engines.node >= 16`) with **zero runtime dependencies** — the TUI (raw-mode stdin, ANSI rendering/diffing), CLI parsing, and the `core/` → adapter render pipeline are all hand-rolled in `lib/`, `core/`, `adapters/`, and `bin/`. The only `devDependency` is `openspec` (used for this project's own spec-driven change workflow under `openspec/`).
+Concertino is a Node CLI (`bin/concertino`, `engines.node >= 16`) with **zero runtime dependencies** — CLI parsing and the `core/` → adapter render pipeline are hand-rolled in `lib/`, `core/`, `adapters/`, and `bin/`. The only `devDependency` is `openspec` (used for this project's own spec-driven change workflow under `openspec/`).
 
 ```bash
 git clone <repo>
@@ -25,7 +25,7 @@ npm run test:selftest # real `concertino sync` of the helio example into a scrat
 
 `npm test` is `node test/run.js`. It finds test files by name (no list to add a new file to), runs several at a time, one process per file, prints each file's output under its name when it ends, and fails if any file fails, crashes or runs past the time limit. There are two kinds, both required to pass before any change lands:
 
-- **`test/**/*.test.js`** — run with `node --test` (one per `lib/` module: `fleet.test.js`, `watch.test.js`, `config.test.js`, etc.). Pure-function unit tests; several TUI modules (`watch.js`, screen renderers) are deliberately structured so their rendering/diffing logic is exposed as pure functions (`buildFrame`, `render`, `handleKey`, ...) callable without a real TTY — see the header comments in `test/watch.test.js` for the pattern. The mod's `hooks/fleet-pane/*.test.ts` are outside `test/` and run only under `claude plugin test`.
+- **`test/**/*.test.js`** — run with `node --test` (`config.test.js`, `reducer.test.js`, `cli-fleet.test.js`, etc.). Unit tests of `lib/` modules and subprocess tests of the CLI. The mod's `hooks/fleet-pane/*.test.ts` are outside `test/` and run only under `claude plugin test`.
 - **`test/scripts/*.test.sh`** — bash integration tests for the procedure scripts under `core/scripts/` (rendered into `scripts/concertino/` — see below), exercised through their actual `sh`/`bash` entry points, not reimplemented in JS.
 
 How the run is shaped:
@@ -41,18 +41,17 @@ There is no separate lint or format command and no pre-commit hook framework (no
 To run single test files:
 
 ```bash
-node test/run.js test/fleet.test.js test/scripts/cleanup.test.sh
-node --test test/fleet.test.js       # or directly
+node test/run.js test/reducer.test.js test/scripts/cleanup.test.sh
+node --test test/reducer.test.js     # or directly
 bash test/scripts/cleanup.test.sh
 ```
 
 ## Code conventions actually followed here
 
-- **Zero runtime dependencies.** `package.json`'s `dependencies` is empty on purpose — this is a hand-rolled TUI and CLI parser, not a wrapper around a terminal-UI or argv-parsing library. Don't add a runtime dependency without discussing it first.
-- **Pure render/key-handling functions.** Screen modules under `lib/ui/screens/*.js` (and `lib/ui/watch.js` itself) separate pure logic — `render(state, opts) -> string`, `handleKey(key, state) -> action | null` — from the stateful driver (`watch.js`'s poll loop, which owns mutable session state and applies the actions those pure functions return). This is what makes screens testable without a real terminal; follow it for new screens rather than reaching into process/stdin state directly from a renderer.
-- **File organization**: `bin/concertino` is the CLI entry point (subcommand dispatch: `init`, `sync`, `validate`, `diff`, `doctor`, `watch`, `prune`, `upgrade`, `gates`, `eject`, `migrate`, `completion`); `lib/config.js` holds shared config loading/validation/defaulting logic used by both `bin/concertino` and the settings screen; `lib/ui/` is the dashboard (`watch.js` drives the poll loop and owns session state, `lib/ui/screens/*.js` are the individual screens, everything else in `lib/ui/` — `layout.js`, `format.js`, `store.js`, `reducer.js`, `cache.js`, ... — are the modules screens share); `core/` is the project-neutral source of truth (laws, role templates, procedure scripts); `adapters/` holds the Claude Code rendering templates; `test/` mirrors `lib/` one-to-one for JS unit tests, plus `test/scripts/` for the bash procedure-script tests.
-- **No enforced file-size budget.** Unlike some sibling projects, there is currently no lint rule or convention document capping file size — `lib/ui/watch.js` and `lib/ui/screens/fleet.js` have grown past 2,000 and 1,500 lines respectively as a result. That's tracked as audit debt (see `docs/repo-audit-2026-08.md`), not a pattern to imitate in new code: keep new modules focused, and propose a split in the PR description if a file you're editing is growing unreasonably large.
-- **Comment-heavy, provenance-tracking style.** Non-obvious decisions are documented inline with the originating ticket id (`// CON-52: ...`) rather than left to commit-message archaeology. Follow this when a change encodes a decision that isn't self-evident from the code alone — it is what makes files like `watch.js` navigable despite their size.
+- **Zero runtime dependencies.** `package.json`'s `dependencies` is empty on purpose — this is a hand-rolled CLI, not a wrapper around an argv-parsing library. Don't add a runtime dependency without discussing it first.
+- **File organization**: `bin/concertino` is the CLI entry point (subcommand dispatch); `lib/cli/` holds one module per subcommand; `lib/config.js` holds shared config loading/validation/defaulting logic; `lib/ui/` holds what reads and writes the run logs and tickets (`store.js`, `reducer.js`, ...; it has no user interface of its own); `core/` is the project-neutral source of truth (laws, role templates, procedure scripts); `adapters/` holds the Claude Code rendering templates; `hooks/fleet-pane/` is the Claude Code pane; `test/` holds the JS tests, plus `test/scripts/` for the bash procedure-script tests.
+- **No enforced file-size budget.** There is currently no lint rule or convention document capping file size: keep new modules focused, and propose a split in the PR description if a file you're editing is growing unreasonably large.
+- **Comment-heavy, provenance-tracking style.** Non-obvious decisions are documented inline with the originating ticket id (`// CON-52: ...`) rather than left to commit-message archaeology. Follow this when a change encodes a decision that isn't self-evident from the code alone — it is what makes long files navigable despite their size.
 - **Keep changes behavior-preserving unless the change is explicitly about behavior.** Structural/cleanup changes should not also fix unrelated bugs or add features in the same commit; flag anything else you notice as a follow-up instead of folding it in.
 - **Never commit secrets, credentials, or `.env` files.** `.concertino/cache/` in particular holds full ticket descriptions and comment threads pulled from your ticket provider and is already gitignored — don't narrow that ignore rule in a way that would expose it.
 

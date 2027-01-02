@@ -9,8 +9,7 @@ const configLib = require('../lib/config');
 const renderLib = require('../lib/cli/render');
 
 // CON-57: lib/config.js is the shared extraction (design.md Decision 2/3)
-// both `bin/concertino` (cmdValidate/cmdUpdate) and the settings screen
-// reach for. These tests exercise collectConfigIssues/flattenSchema/
+// cmdValidate/cmdUpdate reach for. These tests exercise collectConfigIssues/
 // withDefaults directly as a library, independent of the CLI's own stdout
 // formatting (covered separately by test/validate.test.js's byte-identical-
 // output checks).
@@ -94,15 +93,8 @@ test('an integer budgets.executionCycles is accepted', () => {
 });
 
 // --- Dashboard (tasks.md 1.3, skeptic round 1 change request 3) -----------
-// Minimums mirror config/concertino.schema.json exactly: maxConcurrent >= 1,
-// escalationTimeoutMinutes >= 0, retentionDays >= 1.
-
-test('dashboard.maxConcurrent below its schema minimum (1) is rejected', () => {
-  const { errors } = configLib.collectConfigIssues(
-    baseConfig({ dashboard: { maxConcurrent: 0 } }), { out: __dirname },
-  );
-  assert.ok(errors.some((e) => e.path === 'dashboard.maxConcurrent'));
-});
+// Only retentionDays is read (by `prune`), so only it is checked. It mirrors the
+// schema's minimum of 1.
 
 test('dashboard.retentionDays below its schema minimum (1) is rejected', () => {
   const { errors } = configLib.collectConfigIssues(
@@ -111,71 +103,16 @@ test('dashboard.retentionDays below its schema minimum (1) is rejected', () => {
   assert.ok(errors.some((e) => e.path === 'dashboard.retentionDays'));
 });
 
-test('dashboard.escalationTimeoutMinutes at its schema minimum (0) is accepted', () => {
-  const { errors } = configLib.collectConfigIssues(
-    baseConfig({ dashboard: { escalationTimeoutMinutes: 0 } }), { out: __dirname },
-  );
-  assert.equal(errors.filter((e) => e.path === 'dashboard.escalationTimeoutMinutes').length, 0);
-});
-
-test('a non-string dashboard.tmuxSession is rejected', () => {
-  const { errors } = configLib.collectConfigIssues(
-    baseConfig({ dashboard: { tmuxSession: 42 } }), { out: __dirname },
-  );
-  assert.ok(errors.some((e) => e.path === 'dashboard.tmuxSession'));
-});
-
-test('a non-boolean dashboard.launchPad.enabled is rejected', () => {
-  const { errors } = configLib.collectConfigIssues(
-    baseConfig({ dashboard: { launchPad: { enabled: 'yes' } } }), { out: __dirname },
-  );
-  assert.ok(errors.some((e) => e.path === 'dashboard.launchPad.enabled'));
-});
-
-test('a below-minimum dashboard value keeps the config otherwise valid — only that one field fails', () => {
-  const { errors } = configLib.collectConfigIssues(
-    baseConfig({ dashboard: { maxConcurrent: -1 } }), { out: __dirname },
-  );
-  assert.equal(errors.length, 1);
-  assert.equal(errors[0].path, 'dashboard.maxConcurrent');
-});
-
-// --- flattenSchema / schemaSectionOrder -----------------------------------
-
-test('schemaSectionOrder matches config/concertino.schema.json\'s own top-level declaration order', () => {
-  const schema = configLib.loadSchema();
-  const order = configLib.schemaSectionOrder(schema);
-  assert.deepEqual(order, [
-    'harnesses', 'project', 'ticketProvider', 'specProvider', 'worktree', 'devServers',
-    'gates', 'fullRunLimit', 'gateReuse', 'canonicalDocs','ui', 'dashboard', 'budgets', 'models', 'modelTiers',
-    'speeds', 'agentMerge', 'ci', 'costTracking', 'agentGuard', 'yieldGuard', 'devData', 'commitTrailer',
-  ]);
-});
-
-test('flattenSchema resolves $ref for models/modelTiers/devServers', () => {
-  const schema = configLib.loadSchema();
-  const flat = configLib.flattenSchema(schema, {});
-  assert.ok(flat.has('models.claude-code.skeptic'));
-  assert.ok(flat.has('modelTiers.claude-code.standard'));
-  assert.ok(flat.has('devServers.frontend.health'));
-});
-
-test('flattenSchema carries description/type/enum/default through for a representative field', () => {
-  const schema = configLib.loadSchema();
-  const flat = configLib.flattenSchema(schema, {});
-  const entry = flat.get('dashboard.maxConcurrent');
-  assert.equal(entry.type, 'integer');
-  assert.equal(entry.default, 2);
-  assert.match(entry.description, /maxConcurrent/i);
-
-  const enumEntry = flat.get('ui.tool');
-  assert.deepEqual(enumEntry.enum, ['playwright', 'none']);
-});
-
-test('getAtPath reads a nested value and returns undefined for a missing path', () => {
-  assert.equal(configLib.getAtPath({ a: { b: 1 } }, 'a.b'), 1);
-  assert.equal(configLib.getAtPath({ a: {} }, 'a.b.c'), undefined);
-  assert.equal(configLib.getAtPath({}, 'a.b'), undefined);
+// CON-345: helio's config sets dashboard.launchPad.enabled, and an existing
+// config must keep passing whatever the old keys hold.
+test('dashboard keys only the dashboard read are accepted and ignored', () => {
+  const dashboard = {
+    tmuxSession: 42, launchCommand: 'claude "/concertino-deliver {{TICKET}}"', maxConcurrent: -1,
+    escalationTimeoutMinutes: 0, reapDeliveredAfterMinutes: 10, launchPad: { enabled: 'yes', backlog: false },
+  };
+  const { errors, warnings } = configLib.collectConfigIssues(baseConfig({ dashboard }), { out: __dirname });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(warnings.filter((w) => /^dashboard|teamKey/.test(w.path)), []);
 });
 
 // --- models -----------------------------------------------------------------
@@ -1050,9 +987,9 @@ test('collectConfigIssues rejects a non-boolean agentGuard key and a non-object 
 });
 
 test('the schema documents both agentGuard keys with their defaults', () => {
-  const flat = configLib.flattenSchema(configLib.loadSchema(), {});
-  assert.equal(flat.get('agentGuard.enabled').default, true);
-  assert.equal(flat.get('agentGuard.refuseInPlaceEdits').default, true);
+  const { properties } = require('../config/concertino.schema.json').properties.agentGuard;
+  assert.equal(properties.enabled.default, true);
+  assert.equal(properties.refuseInPlaceEdits.default, true);
 });
 
 // --- ci (CON-207) -------------------------------------------------------------

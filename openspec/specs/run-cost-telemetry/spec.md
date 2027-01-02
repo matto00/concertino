@@ -33,19 +33,6 @@ When `costTracking.enabled` is true, `report-cost.sh` SHALL look up the model id
 - **WHEN** `enabled` is false
 - **THEN** the event omits `cost_usd`
 
-### Requirement: `submitTicket()` unconditionally injects `CONCERTINO_TICKET`
-`lib/ui/prompt.js`'s `submitTicket()` SHALL merge `{ CONCERTINO_TICKET:
-<the resolved ticket id> }` into the `env` map passed to `session.spawn()`
-for every spawn, regardless of launch path (the `n` prompt, queue tick,
-force-start, restart, address-failure) — never overwriting a caller-supplied
-env value on key collision, though none exists between `CONCERTINO_TICKET` and
-any pre-existing injected key today.
-
-#### Scenario: Plain launch
-- **WHEN** a ticket is launched via the `n` prompt
-- **THEN** the spawned session's environment includes `CONCERTINO_TICKET`
-  set to that ticket's id
-
 ### Requirement: `cost_usd` is parsed as a number before summation, tolerating string encoding
 `lib/ui/reducer.js`'s `run.cost` fold SHALL parse `ev.cost_usd` via `Number(...)` before adding it to `run.costUsd`, since it arrives as a JSON string. An event whose `cost_usd` is absent or unparseable SHALL leave `run.costUsd` unchanged (so it stays `null` until an event carries a figure) while its token fields are still summed.
 
@@ -82,7 +69,7 @@ with no `run.cost` events SHALL have `run.costUsd === null` (not `0`) and
   `cost_usd` field and one where `cost_usd` was omitted (unrecognized model)
 - **THEN** `run.costUsd` equals only the sum of the events that carried
   `cost_usd`, and the run is still distinguishable downstream as
-  partially-reporting (see `fleet-metrics-spend`'s coverage requirement)
+  partially-reporting
 
 ### Requirement: Usage is counted once per message
 The `Stop`, `SessionEnd` and `SubagentStop` hooks SHALL emit `run.cost` events carrying only the not yet counted usage of each distinct message, with the four token kinds apart, `model`, `role`, `agent_id`, `scope` and `usage_v=2`, and no transcript text. It SHALL never fail the session.

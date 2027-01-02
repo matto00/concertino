@@ -143,9 +143,6 @@ export type AccountUsage = { rateLimits: { kind: string; percentUsed: number; re
 /** Which view the detail block shows. */
 export type DetailTab = 'overview' | 'ticket' | 'activity' | 'comments'
 
-/** The person's in-progress answer to one escalation: the picked option per question (or typed text) and a note. */
-export type AnswerDraft = { picks: (string | null)[]; note: string }
-
 export type FleetState = {
   lanes: Lane[]
   error: string | null
@@ -169,8 +166,6 @@ declare module 'claude-code' {
       showAll: boolean
       /** Orchestrator agent id per ticket once matched, so a later drop from the agent list reads `stalled`. */
       knownAgents: Record<string, string>
-      /** Escalation answer drafts, keyed by escalation key. */
-      drafts: Record<string, AnswerDraft>
       /** Collapsed lane groups the person has opened (`done`, `failed`). */
       openGroups: string[]
       /** The detail block's tab. */

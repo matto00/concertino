@@ -51,12 +51,12 @@ instruct the sub-agent to poll, sleep, or otherwise block waiting for an answer 
 - **WHEN** the orchestrator receives such a verdict
 - **THEN** its documented handling is to put the question to the owner, not to answer it itself
 
-### Requirement: Sub-agents never call `emit-event.sh` or reason about TUI/topology state
+### Requirement: Sub-agents never call `emit-event.sh` or reason about topology state
 The `ESCALATION` raise procedure in `executor.md`/`evaluator.md`/`skeptic.md`/`auditor.md` SHALL
 NOT instruct the sub-agent to invoke `emit-event.sh` directly, or to make any decision based on
-TUI presence or topology — that decision SHALL remain solely the orchestrator's, made in its one
+topology — that decision SHALL remain solely the orchestrator's, made in its one
 existing procedure, so the behavior composes uniformly regardless of which role raised the
-question and independent of whatever CON-126 (TUI detection, not built here) eventually decides.
+question.
 
 #### Scenario: No sub-agent role doc references emit-event.sh for a raise
 - **WHEN** the `ESCALATION` raise procedure in each of `executor.md`/`evaluator.md`/`skeptic.md`/

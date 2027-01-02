@@ -51,7 +51,7 @@ The plugin hook SHALL record an answer only when the question matches a registra
 
 ### Requirement: The record clears no gate
 
-The hook's event and record SHALL clear no gate by themselves: a gate accepts an answer only after it is verified against the session transcript. For a question without the `answer_via=form` stamp, the existing answer paths SHALL keep working after a record.
+The hook's event and record SHALL clear no gate by themselves: a gate accepts an answer only after it is verified against the session transcript. A record on a question without the `answer_via=form` stamp SHALL leave it open.
 
 #### Scenario: Gate-passing choice recorded by the hook
 - **WHEN** the hook records `proceed-to-delivery` and no transcript confirms it
@@ -59,7 +59,7 @@ The hook's event and record SHALL clear no gate by themselves: a gate accepts an
 
 #### Scenario: Question stays open
 - **WHEN** the hook has recorded an answer to a question without the stamp
-- **THEN** the dashboard still shows the escalation and a waiting `--await` behaves as before
+- **THEN** the question is still listed as open
 
 ### Requirement: Doctor checks the hook
 

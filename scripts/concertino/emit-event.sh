@@ -5,42 +5,31 @@ set -uo pipefail
 # ===========================================================================
 # emit-event.sh — append one structured event to a run's event log.
 #
-# The telemetry seam for the Concertino dashboard. Called by the other
-# procedure scripts and by the agent roles at the moments they already write
-# workflow-state.md.
+# The telemetry seam: the fleet snapshot and `report` read this log. Called by
+# the other procedure scripts and by the agent roles at the moments they already
+# write workflow-state.md.
 #
 # Usage:
 #   emit-event.sh <kind> k=v [k=v ...]
-#   emit-event.sh escalation --await ticket=<ID> question=<text> options=a,b
 #   emit-event.sh escalation --raise-only ticket=<ID> question=<text> options=a,b
-#   emit-event.sh escalation --wait-only max_wait_sec=<n> ticket=<ID>
 #
 # `ticket=<ID>` is required; everything else is written through to the JSON
 # object verbatim. Values matching an integer or true/false are emitted
 # unquoted; everything else is a JSON string.
 #
-# `escalation` supports three composable modes (CON-76 — see design.md
-# Decision 1 for the full rationale):
-#   --await       (unchanged) write escalation.raised (+ the one-time stale-
-#                 answer.json-discard check), then block-poll to resolution.
-#   --raise-only  write escalation.raised (+ that same discard check), then
-#                 return immediately, exit 0, no polling. Used by a subagent
-#                 orchestrator that is about to bubble instead of block. With
-#                 answer_via=form (CON-342: the form answers it, nothing
-#                 waits) it prints `ESCALATION <id>`; else nothing.
+# `escalation --raise-only` writes escalation.raised (and first moves aside a
+# stale answer.json, recording escalation.answer_discarded), then returns.
+# With answer_via=form (CON-342: the form answers it) it prints
+# `ESCALATION <id>`; else nothing. Nothing here waits for an answer: --await
+# and --wait-only are refused and write nothing.
 #
 # CON-342: a caller may state answer_source=driver, form-hook or agent-default
 # only; owner and human are refused. An owner answer is written by the plugin's
-# form hook only, and the poll loop writes no answer_source and no second answer
-# event.
-#   --wait-only max_wait_sec=<n> ticket=<id>
-#                 skip the write AND the discard check (both already ran once
-#                 in the --raise-only/--await call that raised this escalation),
-#                 and poll for up to <n> seconds. Exit 0 (resolved), 1 (the
-#                 escalation's real deadline reached — escalation.timeout
-#                 recorded, terminal), or 2 (still open — this call's own
-#                 short budget simply elapsed; call again). Installs no
-#                 TERM/INT trap — see design.md Decision 1c.
+# form hook only.
+#
+# driver-ruling-aware: `concertino rule` looks for that word here before it
+# writes a ruling, so that an older script with a poll loop that would take the
+# ruling's answer file for another writer's is refused. Keep it.
 #
 # Writes to  <main checkout>/.concertino/runs/<TICKET>/events.jsonl
 # — the MAIN checkout, never the worktree, because cleanup.sh --phase4
@@ -53,11 +42,9 @@ set -uo pipefail
 # resolved main checkout. The second is what makes this work in the real
 # invocation context — escalations are raised from inside a worktree, whose own
 # copy of this directory never has `.concertino.env` (it is gitignored and is
-# not copied into a worktree by default). The one setting this script reads is
-# CONCERTINO_ESCALATION_TIMEOUT_MIN, which sets --await's own deadline; with no
-# `.concertino.env` at either location the hardcoded default below applies.
+# not copied into a worktree by default).
 #
-# EXIT STATUS AND STDOUT (CON-215): the plain event write (no escalation mode)
+# EXIT STATUS AND STDOUT (CON-215): the plain event write (no --raise-only)
 # says whether the event it was given is in the log.
 #   - Written: exit 0, and exactly one line on stdout,
 #       RECORDED kind=<kind> ticket=<TICKET> t=<ms>
@@ -75,12 +62,10 @@ set -uo pipefail
 # A caller that must not be stopped by a lost event ignores the status itself
 # (`|| true`) and discards stdout (`>/dev/null`); every procedure script does.
 # Telemetry still never fails a delivery run by itself: no script here aborts
-# on this status. The escalation modes keep their own stdout and exit contracts
-# once a question is raised (--await/--wait-only print the answer; --raise-only
-# prints nothing); their early checks (ticket, main checkout, run folder) exit
-# non-zero like the plain write. The writes inside an --await/--wait-only poll
-# (escalation.answered, .timeout, .malformed, .answer_discarded) report their
-# loss only through the question's own outcome, by design.
+# on this status. --raise-only keeps its own stdout contract once a question is
+# raised; its early checks (ticket, main checkout, run folder) exit non-zero
+# like the plain write. The escalation.answer_discarded write inside a raise is
+# best effort.
 #
 # CON-171: NOT purely side-effect-free telemetry. A `verdict` invocation with
 # `role=auditor` also RELEASES the auditor's script-owned Phase-4 teardown
@@ -153,16 +138,17 @@ drop_unwritten() {
 }
 drop_unwritten "$KIND"; KIND="$CLEAN"
 
-AWAIT=0
 RAISE_ONLY=0
-WAIT_ONLY=0
 ARGS=()
 for a in "$@"; do
-  case "$a" in
-    --await)      AWAIT=1 ;;
+  drop_unwritten "$a"
+  case "$CLEAN" in
+    # Removed wait modes: refused before anything is written, so that an older
+    # caller reads "not answered".
+    --await|--wait-only)
+      not_written "${CLEAN} was removed, nothing waits for an answer here: raise with --raise-only answer_via=form and ask through \`concertino ask <id>\`" ;;
     --raise-only) RAISE_ONLY=1 ;;
-    --wait-only)  WAIT_ONLY=1 ;;
-    *)            drop_unwritten "$a"; ARGS+=("$CLEAN") ;;
+    *)            ARGS+=("$CLEAN") ;;
   esac
 done
 
@@ -299,23 +285,18 @@ if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
 fi
 FIELDS=""
 # `context` (escalation-only) is captured separately from every other field so
-# the --await path can truncate/persist it on its own if the line doesn't
+# a raise can truncate/persist it on its own if the line doesn't
 # fit — see write_escalation_raised() below. OTHER_FIELDS mirrors FIELDS but
 # never includes context, so that function can rebuild the line without it.
 CONTEXT=""
 OTHER_FIELDS=""
 # `sub_questions` (multi-part escalation only, CON-46) is likewise captured
-# raw — analogous to CONTEXT — so --await can JSON.parse it up front to learn
-# `total` (design.md Decision 1's "capture a raw value" task) and so
-# write_escalation_raised() can guard its size independently of whether
-# `context` is present (design.md Decision 4). Still folded into
+# raw — analogous to CONTEXT — so that write_escalation_raised() can guard its
+# size independently of whether `context` is present (design.md Decision 4).
+# Still folded into
 # FIELDS/OTHER_FIELDS exactly like any other caller field for the write
 # itself — this needs no new encoding path, only the extra raw copy.
 SUB_QUESTIONS=""
-# --wait-only only (CON-76 design.md Decision 1b) — this call's own short
-# per-call poll budget, distinct from the escalation's real deadline. Never
-# folded into FIELDS/OTHER_FIELDS: it is a --wait-only invocation parameter,
-# not part of any event payload.
 # CON-166: captured separately (like CONTEXT/SUB_QUESTIONS above) so the
 # post-loop verdict-SHA logic below can tell "the caller stated a head_sha"
 # apart from "the generic k=v passthrough already wrote one" — the generic
@@ -330,7 +311,6 @@ HEAD_SHA=""
 # the extra raw copy the post-loop validation needs.
 CATEGORY=""
 GATE_FIELD=""
-MAX_WAIT_SEC=""
 # CON-190/CON-191: captured separately (like CATEGORY/GATE_FIELD above) so the
 # post-lease-release validation block below can enforce ticket.filed's
 # required fields/enums and the closed role set, without refusing in the
@@ -364,7 +344,6 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
     ticket)       TICKET="$val" ;;
     role)         ROLE="$val" ;;
     project)      PROJECT="$val" ;;
-    max_wait_sec) MAX_WAIT_SEC="$val" ;;
     head_sha)
       # Falls through to FIELDS exactly like the generic `*)` case (that half
       # is precondition-guaranteed by today's script and is not new
@@ -384,8 +363,8 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
     t|kind|session)  ;;
     resolution_channel)
       # CON-188 design.md Decision 4/7: validated here so EVERY caller — the
-      # generic write path used by `concertino answer` (lib/cli/answer.js),
-      # and any future caller — is refused non-zero, before any RUN_DIR is
+      # generic write path used by `concertino rule` (lib/ask/rule.js), and
+      # any future caller — is refused non-zero, before any RUN_DIR is
       # created or line written, rather than silently recording a bogus
       # channel. Falls through to FIELDS/OTHER_FIELDS exactly like the
       # generic `*)` case once validated — no new encoding path.
@@ -490,8 +469,7 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
       # (design.md Decision 1: no new raw-JSON embedding code path), so this
       # still folds into FIELDS/OTHER_FIELDS exactly like the `*)` case below.
       # SUB_QUESTIONS is the extra raw copy write_escalation_raised()'s
-      # oversized-payload guard and --await's own up-front `total` parse
-      # both need.
+      # oversized-payload guard needs.
       SUB_QUESTIONS="$val"
       FIELDS="${FIELDS},\"sub_questions\":$(json_value "$val")"
       OTHER_FIELDS="${OTHER_FIELDS},\"sub_questions\":$(json_value "$val")"
@@ -537,8 +515,8 @@ if [ "$KIND" = "verdict" ]; then
   fi
 fi
 
-# A terminal event that cannot be ticket-tagged is the one telemetry loss the
-# dashboard can never recover from: "terminal" is defined as "has emitted
+# A terminal event that cannot be ticket-tagged is the one telemetry loss a
+# reader can never recover from: "terminal" is defined as "has emitted
 # run.end" (lib/ui/retention.js), so silently dropping this write leaves the
 # run apparently live forever (CON-64). Warn loudly instead of no-op'ing
 # without a trace. CON-215: every kind now reports the loss and exits non-zero
@@ -547,7 +525,7 @@ fi
 if [ -z "$TICKET" ] || ! looks_like_ticket "$TICKET"; then
   if [ "$KIND" = "run.end" ]; then
     echo "emit-event.sh: WARNING: ${KIND} with missing/malformed ticket '${TICKET}' — event NOT written;" >&2
-    echo "the run will appear stuck (non-terminal) on the dashboard. Pass the canonical ticket ID explicitly." >&2
+    echo "the run will appear stuck (non-terminal) in the fleet snapshot. Pass the canonical ticket ID explicitly." >&2
     exit 1
   fi
   not_written "missing or malformed ticket '${TICKET}' (expected a ticket id such as CON-14, ending in a digit)"
@@ -589,9 +567,8 @@ fi
 # `verdict`) still releases its Phase-4 teardown lease (design.md Decision 5 /
 # C3). The legal set is the five agent roles plus `script` (the emitter's own
 # default, and what every procedure script — including cleanup.sh's run.end —
-# emits under) and `dashboard` (currently inert — see design.md Decision 5 —
-# but retained so routing lib/ui/session.js through this emitter later is not
-# a silent breaking change). A five-value set would refuse `run.end` and
+# emits under) and `dashboard` (written by no current caller; kept so that an
+# older one is not refused). A five-value set would refuse `run.end` and
 # leave every run non-terminal forever; do not narrow this without re-reading
 # that decision.
 case "$ROLE" in
@@ -721,9 +698,6 @@ fi
 RUN_DIR="${ROOT}/.concertino/runs/${TICKET}"
 mkdir -p "$RUN_DIR" 2>/dev/null || not_written "cannot create the run folder ${RUN_DIR}"
 LOG="${RUN_DIR}/events.jsonl"
-# Defined here (not just before the poll loop, as before CON-76) so
-# --wait-only — which never runs write_escalation_raised() or the discard
-# check — can still reference it.
 ANSWER_FILE="${RUN_DIR}/answer.json"
 
 build_line() {
@@ -780,56 +754,35 @@ elif [ "$KIND" = "verdict" ]; then
   FIELDS="${FIELDS}${CLEAN_FIELDS}"
 fi
 
-# CON-309: every append of an escalation.raised line goes through here. For
-# --await, which installs its kill handler before the raise (see on_kill), the
-# phase says what a signal may do: `before` the line is in the log nothing
-# is written; `writing`, around the append itself, the signal is only
-# remembered (the handler decides nothing, so no moment between the append
-# and the next assignment can be misread); from `raised` on the question is
-# closed with its escalation.timeout. Without a phase (--raise-only, a plain
-# event) this is a bare append.
-AWAIT_PHASE=""
-KILL_PENDING=0
+# Every append of an escalation.raised line goes through here.
 append_raise() {
   local line="$1"
-  [ -z "$AWAIT_PHASE" ] || AWAIT_PHASE=writing
   set_stale_answer_aside
   if ! printf '%s\n' "$line" >> "$LOG" 2>/dev/null; then
     restore_stale_answer
-    [ -z "$AWAIT_PHASE" ] || AWAIT_PHASE=before
     return 1
   fi
-  # Still `writing` for --await, so no kill lands between the line and this record.
   record_discarded_answer "$line"
-  [ -n "$AWAIT_PHASE" ] || return 0
-  # A raise line cut at the size limit carries no id; the call then has none.
+  # CON-216: a raise line cut at the size limit carries no id; the call then has
+  # none.
   case "$line" in *"\"escalation_id\":\"${ESCALATION_ID:-}\""*) ;; *) ESCALATION_ID="" ;; esac
-  AWAIT_PHASE=raised
-  [ "$KILL_PENDING" -eq 1 ] && on_kill
   return 0
 }
 
-# An answer.json that predates a raise may belong to an earlier escalation (a
-# --await killed after a human answered but before it consumed the answer).
-# Acting on it would apply a stale approval to a question nobody meant to
-# answer, so it is never consumed, and never dropped silently either:
+# An answer.json that predates a raise may belong to an earlier escalation.
+# Left in place it would mark the new question answered (the fleet snapshot
+# reads the file), so it is moved away, never dropped silently:
 # escalation.answer_discarded records that it existed.
 #
 # CON-320: it is moved aside immediately BEFORE the raise line is appended, once
 # the line is already built (building it can take seconds). Once that line is
 # visible anyone may answer it, so nothing removes answer.json after that.
 #
-# CON-76 design.md Decision 1a: this belongs to the *write* (--await and
-# --raise-only, which set STALE_DISCARD), never to --wait-only's repeated poll
-# nor to a plain event.
+# Only --raise-only sets STALE_DISCARD, never a plain event.
 STALE_DISCARD=0
 STALE_ASIDE=""
 set_stale_answer_aside() {
   [ "$STALE_DISCARD" -eq 1 ] || return 0
-  # CON-156 (cycle 2, finding 4): the malformed-content dedupe marker is scoped
-  # to this run directory, not to one escalation. Left in place, the same
-  # malformed file in a LATER escalation would warn zero times.
-  rm -f "$ANSWER_FILE.malformed-warned" 2>/dev/null || true
   local aside="${RUN_DIR}/.answer-stale.$$"
   mv -f "$ANSWER_FILE" "$aside" 2>/dev/null && STALE_ASIDE="$aside"
   return 0
@@ -862,7 +815,7 @@ record_discarded_answer() {
 #
 # Returns non-zero if the append failed. Callers decide what that means:
 # ordinary telemetry ignores it (a lost event must never fail a delivery run),
-# but --await must not wait on an escalation it could not record.
+# but a raise that was not recorded fails its call.
 #
 # CON-215: WRITE_CAPPED says the caller's fields were swapped for the marker, and
 # WRITE_T the timestamp of the line just built. Only the plain write below reads
@@ -889,7 +842,7 @@ write_line() {
   return 0
 }
 
-if [ "$AWAIT" -eq 0 ] && [ "$RAISE_ONLY" -eq 0 ] && [ "$WAIT_ONLY" -eq 0 ]; then
+if [ "$RAISE_ONLY" -eq 0 ]; then
   write_line "$KIND" || not_written "could not append to ${LOG} (unwritable, or the disk is full)"
   if [ "$WRITE_CAPPED" -eq 1 ]; then
     echo "emit-event.sh: ${KIND} written WITHOUT its fields (over ${MAX_LINE} bytes): only a truncated marker is in the log; shorten the fields and emit again" >&2
@@ -898,39 +851,6 @@ if [ "$AWAIT" -eq 0 ] && [ "$RAISE_ONLY" -eq 0 ] && [ "$WAIT_ONLY" -eq 0 ]; then
   printf 'RECORDED kind=%s ticket=%s t=%s\n' "$KIND" "$TICKET" "$WRITE_T"
   exit 0
 fi
-
-# CON-188 design.md Decision 2: reads the LAST escalation.raised event logged
-# for $TICKET and prints one field of it ("raised_at", "sub_questions", or
-# "escalation_id"); empty if none is found. Re-derived fresh on every call —
-# never cached — since the resolving process is frequently a different one
-# than the raising process (--raise-only raises, `concertino answer` or a
-# later --wait-only resolves), so there is no call-stack to thread the id
-# through. Moved to top level (was previously defined only inside the
-# --wait-only branch) so try_resolve() and the --await paths below can call it
-# too, not just --wait-only's own poll loop.
-read_raised_field() {
-  node -e '
-    try {
-      const fs = require("fs");
-      const raw = fs.readFileSync(process.argv[1], "utf8");
-      const ticket = process.argv[2];
-      const field = process.argv[3];
-      let last = null;
-      for (const line of raw.split("\n")) {
-        if (!line.trim()) continue;
-        let ev;
-        try { ev = JSON.parse(line); } catch { continue; }
-        if (ev && ev.kind === "escalation.raised" && ev.ticket === ticket) last = ev;
-      }
-      if (!last) { process.stdout.write(""); process.exit(0); }
-      let v;
-      if (field === "raised_at") v = last.t;
-      else if (field === "escalation_id") v = last.escalation_id;
-      else v = last.sub_questions;
-      process.stdout.write(v == null ? "" : String(v));
-    } catch (e) { process.stdout.write(""); }
-  ' "$LOG" "$TICKET" "$1" 2>/dev/null
-}
 
 # escalation.raised's `context` field (if any) gets its own write path: an
 # oversized context is what pays down the byte budget — truncated visibly and
@@ -1056,648 +976,31 @@ write_escalation_raised() {
   return $?
 }
 
-# CON-216 design.md Decision 7. The id an event of this call carries: a waiter
-# that raised its own escalation uses its own id (empty when its raise line was
-# cut at the size limit and so carries none); --wait-only has none of its own and
-# keeps using the latest raise.
-event_escalation_id() {
-  if [ "${AWAIT_OWN:-0}" -eq 1 ]; then printf '%s' "${ESCALATION_ID:-}"; else read_raised_field escalation_id; fi
-}
-
-# With no argument: prints "<number of raises of this ticket in the log> <1 if
-# the raise with this call's id is among them, else 0>". With "status": prints
-# "newer" when a raise line later than this call's own exists, else "latest".
-raise_info() {
-  node -e '
-    try {
-      const fs = require("fs");
-      const evs = fs.readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return null; } });
-      const raises = evs.filter((e) => e && e.kind === "escalation.raised" && e.ticket === process.argv[2]);
-      const id = process.argv[3];
-      const at = id ? raises.findIndex((e) => e.escalation_id === id) : -1;
-      if (process.argv[5] === "status") {
-        const n = Number(process.argv[4]);
-        process.stdout.write(id && at >= 0 ? (at === raises.length - 1 ? "latest" : "newer") : (!id && raises.length > n ? "newer" : "latest"));
-      } else process.stdout.write(raises.length + " " + (at >= 0 ? 1 : 0));
-    } catch (e) { process.stdout.write("0 0"); }
-  ' "$LOG" "$TICKET" "${ESCALATION_ID:-}" "${OWN_RAISE_N:-0}" "${1:-}" 2>/dev/null
-}
-
-# CON-309: from here on the call is recording an answer and will exit 0 by
-# itself. --await ignores TERM/INT for that stretch (a reset to the default
-# would let a kill land between the answer and its event); --wait-only has no
-# handler and keeps its plain reset, so a kill there still leaves the question
-# open for the next poll.
-disarm_kill() {
-  if [ "${AWAIT_OWN:-0}" -eq 1 ]; then trap '' TERM INT; else trap - TERM INT; fi
-}
-
-# CON-342: is this question's answer ($1, its id, or empty) already in the log?
-# A form record closes nothing. Without an id, an answer without one after the
-# latest raise counts. awk on raw lines, as log_state below.
-answer_logged() {
-  CK_ID="$1" CK_TICKET="$(json_string "$TICKET")" awk '
-    BEGIN { id = ENVIRON["CK_ID"]; tk = "\"ticket\":" ENVIRON["CK_TICKET"]
-            idpat = "\"escalation_id\":\"" id "\""; found = 0 }
-    index($0, tk) == 0 { next }
-    /"kind":"escalation\.raised"/ { if (id == "") found = 0; next }
-    /"kind":"escalation\.answered"/ {
-      if (index($0, "\"answer_source\":\"form-hook\"") > 0) next
-      if (id != "" ? index($0, idpat) > 0 : index($0, "\"escalation_id\":") == 0) found = 1
-    }
-    END { exit found ? 0 : 1 }
-  ' "$LOG" 2>/dev/null
-}
-
-# CON-342: what the poll does about the answered event of a stored answer.
-# Prints `skip` (write none), `wait` (not resolved yet) or `write <channel>`.
-# $1 the file read, $2 the answer file itself, $3 the id, $4 1 when this call
-# may write. `concertino answer` writes its file before its event and marks it
-# source=cli, so a marked file waits for that event until it is 30 seconds old
-# (its own mtime, the same for every --wait-only process). RESOLVE_NOW=1, on a
-# kill or the deadline, does not wait.
-RESOLVE_NOW=0
-event_plan() {
-  if [ "$4" -ne 1 ] || answer_logged "$3"; then echo skip; return 0; fi
-  local mark
-  case "$(<"$1")" in
-    *'"source":"cli"'*) ;;
-    *) echo "write dashboard"; return 0 ;;
-  esac
-  mark="$(node -e '
-    try {
-      const fs = require("fs");
-      const a = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-      if (a.source === "cli") {
-        const channel = ["dashboard", "cli", "chat"].includes(a.channel) ? a.channel : "cli";
-        const young = Date.now() - fs.statSync(process.argv[2]).mtimeMs < 30000;
-        process.stdout.write(channel + (young ? " young" : " old"));
-      }
-    } catch {}
-  ' "$1" "$2" 2>/dev/null)"
-  # No result (node was killed) is read as young, never as a dashboard answer.
-  case "$mark" in
-    *" old") echo "write ${mark% *}" ;;
-    *)
-      mark="${mark% *}"
-      if [ "$RESOLVE_NOW" -eq 1 ]; then echo "write ${mark:-cli}"; else echo wait; fi ;;
-  esac
-}
-
-# Shared by --await's and --wait-only's poll loops (CON-76): checks
-# ANSWER_FILE for a resolution matching MULTI_PART/TOTAL (both already set by
-# the caller). On a genuine resolution: disarms any kill trap (a no-op when
-# none is installed, as for --wait-only — see design.md Decision 1c), records
-# escalation.answered, prints the answer(s) to stdout exactly as before this
-# refactor, and returns 0. Returns 1 (no output, no write) when not yet
-# resolved — the caller keeps polling.
-try_resolve_from() {
-  local read_file="$1" answer_path="$2" write_answered="$3"
-  if [ "$MULTI_PART" -eq 1 ]; then
-    # design.md Decision 2/spec.md: resolved ONLY when the file parses AND
-    # `complete === true` — never on file-presence alone, and never by
-    # independently re-deriving completeness from `subAnswers.length`. A
-    # parseable file with `complete: false` (or missing/malformed) is treated
-    # identically to the file not existing yet: keep polling.
-    [ -f "$read_file" ] || return 1
-    # CON-156: `complete === true` is necessary but not sufficient — it must
-    # ALSO carry a `subAnswers` array whose length matches this escalation's
-    # own `$TOTAL` (learned from the escalation.raised event, never from the
-    # answer file itself). A `complete: true` file that fails this shape
-    # check is malformed, not resolved — e.g. the single-question `{answer,
-    # complete}` shape mistakenly used to answer a multi-part escalation.
-    # `node` reports which of the three outcomes it found via a one-word
-    # prefix on stdout (nothing at all still means "not resolved yet", the
-    # pre-existing signal every other path here relies on):
-    #   "OK:<json array>"     — well-formed, resolved
-    #   "MALFORMED:<message>" — complete:true but the shape is wrong
-    #
-    # CON-179: each `subAnswers` entry may be either the bare legacy value
-    # (a hand-edited or pre-CON-179 answer.json — see CON-151, where a
-    # purely positional array let an off-by-one silently misattribute one
-    # sub-question's answer to another) or `{question, value}`, written by
-    # store.writeSubAnswer() whenever it knows the sub-question's own text.
-    # When an entry carries `question`, it is checked against THIS
-    # escalation's own currently-raised `sub_questions[index].question`
-    # (passed in as argv[3], the same $SUB_QUESTIONS this call already
-    # derived TOTAL from — never re-read from the answer file, which is
-    # exactly the untrusted side of this check). A mismatch means the
-    # answer file was written against a different, or differently-ordered,
-    # raise of this escalation — reject it the same loud, non-destructive
-    # way as every other malformed shape here, never silently misattribute
-    # it. An entry with no `question` (the legacy shape) is not checked —
-    # "files already on disk in the old shape still resolve" — there is no
-    # provenance to validate.
-    # CON-180 (cycle 2 review): the malformed-dedupe hash MUST be derived from
-    # the exact same bytes the verdict below was computed from. The original
-    # shape here read the file once (inside node, to build the verdict) and
-    # then AGAIN via a separate bash-side `cksum "$ANSWER_FILE"` call — two
-    # reads of a file this process does not hold any lock on, with the poll
-    # loop's own writer (a human/dashboard/CLI answering) free to rewrite it
-    # in the gap. A rewrite landing in that gap makes the hash describe
-    # different content than the verdict it is meant to deduplicate,
-    # defeating the marker and re-warning on content that, from this
-    # process's own single point of view, never should have looked new. This
-    # reproduces the CI dump (run 34593785095): the first escalation's two
-    # `escalation.malformed` events, one poll apart, landed right around the
-    # test's own `write_sub_answer` call. Fixed by hashing the raw buffer
-    # node already read to build the verdict, inside the SAME node process,
-    # and threading that hash out through the result string — no second read,
-    # by anyone, of a file that can change out from under this check.
-    local result reason sub_answers_json content_hash stored_hash
-    result="$(node -e '
-      const crypto = require("crypto");
-      let raw;
-      try {
-        raw = require("fs").readFileSync(process.argv[1]);
-      } catch { process.exit(0); /* not resolved yet -- keep polling */ }
-      const rawHash = crypto.createHash("sha1").update(raw).digest("hex");
-      try {
-        const a = JSON.parse(raw.toString("utf8"));
-        const total = Number(process.argv[2]);
-        let subQuestions = [];
-        try {
-          const parsed = process.argv[3] ? JSON.parse(process.argv[3]) : [];
-          if (Array.isArray(parsed)) subQuestions = parsed;
-        } catch { /* no raised sub_questions to validate against */ }
-        const entryValue = (e) => (e && typeof e === "object" && !Array.isArray(e) && "value" in e) ? e.value : e;
-        const entryQuestion = (e) => (e && typeof e === "object" && !Array.isArray(e) && "question" in e) ? e.question : null;
-        const malformed = (msg) => process.stdout.write("MALFORMED:" + rawHash + ":" + msg);
-        if (a && a.complete === true) {
-          const arr = a.subAnswers;
-          if (!Array.isArray(arr)) {
-            malformed("subAnswers is missing or not an array (expected an array of "
-              + total + " answers, one per sub-question)");
-          } else if (arr.length !== total) {
-            malformed("subAnswers has " + arr.length + " entries, expected " + total
-              + " (one per sub-question) — arity mismatch");
-          } else if (arr.some((x) => entryValue(x) == null || entryValue(x) === "")) {
-            // CON-156 (cycle 3, finding 2): `complete: true` asserts every
-            // sub-question was answered — a null/empty slot inside an
-            // otherwise-right-length array is the same class of lie as a
-            // wrong-length array (a hand-edited or partially-clobbered
-            // answer.json), and must be rejected the same way, not silently
-            // resolved with an empty answer for that sub-question.
-            const emptyAt = arr.map((x, i) => (entryValue(x) == null || entryValue(x) === "" ? i : -1)).filter((i) => i !== -1);
-            malformed("subAnswers has a null/empty entry at index "
-              + emptyAt.join(",") + " while complete=true (every slot must be filled)");
-          } else {
-            // CON-179: provenance check -- only for entries that carry a
-            // question (the legacy bare-value shape has nothing to check).
-            const mismatchAt = arr.map((x, i) => {
-              const q = entryQuestion(x);
-              if (q == null) return -1;
-              const expected = subQuestions[i] && subQuestions[i].question;
-              return (expected != null && q !== expected) ? i : -1;
-            }).filter((i) => i !== -1);
-            if (mismatchAt.length > 0) {
-              malformed("sub-answer question text does not match the "
-                + "currently-raised escalation at index " + mismatchAt.join(",")
-                + " -- this answer.json may belong to a different or reordered escalation");
-            } else {
-              process.stdout.write("OK:" + JSON.stringify(arr.map(entryValue)));
-            }
-          }
-        }
-      } catch { /* not resolved yet — keep polling */ }
-    ' "$read_file" "$TOTAL" "$SUB_QUESTIONS" 2>/dev/null)"
-    case "$result" in
-      OK:*)
-        sub_answers_json="${result#OK:}"
-        ;;
-      MALFORMED:*)
-        local payload="${result#MALFORMED:}"
-        content_hash="${payload%%:*}"
-        reason="${payload#*:}"
-        # Non-destructive and self-correcting (preferred option in the
-        # ticket): keep polling exactly as if nothing had been written yet —
-        # never write escalation.answered for a malformed file. Guarded so a
-        # human/agent sees this once per distinct malformed CONTENT, not once
-        # per second of the poll loop, but re-warns if the file changes again
-        # (e.g. a second, differently-wrong attempt).
-        #
-        # CON-156 (cycle 2, finding 2): the stderr line alone is not enough —
-        # under --await, stderr is buffered inside the agent's own blocked
-        # Bash call and never reaches anyone until that call returns (by
-        # which point the escalation may already be long past due); under
-        # --wait-only the marker file below means only the FIRST of many
-        # short-lived polling processes ever prints it, so a human/dashboard
-        # attached only after that first poll sees nothing. Recording a
-        # dedicated, NON-TERMINAL `escalation.malformed` event fixes both: the
-        # event log — and therefore the dashboard, which is always watching it
-        # — carries the diagnostic regardless of which process happened to be
-        # polling when the bad file landed. "Non-terminal" here means exactly
-        # what it means for `escalation.answer_discarded` elsewhere in this
-        # script: reducer.js must NOT treat it as clearing `run.escalation`
-        # the way `escalation.answered`/`escalation.timeout` do (see
-        # lib/ui/reducer.js's `escalation.malformed` case) — the escalation
-        # stays open and NEEDS YOU, exactly as it should while its own
-        # answer.json remains malformed.
-        local warn_marker="$answer_path.malformed-warned"
-        # CON-180 (cycle 2 fix): `content_hash` is now the sha1 of the exact
-        # bytes node's verdict above was computed from (threaded through
-        # `result`, split out above) — never a second, independent read of
-        # $ANSWER_FILE. See the comment above the node invocation for why the
-        # old two-read shape (verdict from one read, `cksum` from another)
-        # was the actual CON-180 mechanism: a rewrite landing between the two
-        # reads made the dedupe hash describe different content than the
-        # verdict it was meant to deduplicate.
-        #
-        # `pid`/`poll_n` remain as CI diagnostics: they distinguish "one
-        # process re-warned on consecutive polls" from "two processes polled
-        # the same file" if a DIFFERENT extra-malformed symptom ever
-        # resurfaces. Purely additive fields; never consulted by any control
-        # flow here.
-        stored_hash="$(cat "$warn_marker" 2>/dev/null || printf '%s' "<absent>")"
-        MALFORMED_POLL_N=$(( ${MALFORMED_POLL_N:-0} + 1 ))
-        if [ ! -f "$warn_marker" ] || [ "$stored_hash" != "$content_hash" ]; then
-          echo "concertino: $answer_path is malformed and was NOT recorded as an answer — $reason" >&2
-          # CON-188 task 3.4: read back rather than relying on any in-process
-          # ESCALATION_ID — try_resolve() runs in both --await's own process
-          # (which raised the escalation) and --wait-only's separate poll
-          # process (which never raised it in this process at all).
-          local resolve_id
-          resolve_id="$(event_escalation_id)"
-          FIELDS=",\"reason\":$(json_value "$reason")"
-          FIELDS="${FIELDS},\"pid\":$$,\"poll_n\":$MALFORMED_POLL_N"
-          FIELDS="${FIELDS},\"content_hash\":$(json_value "$content_hash"),\"stored_hash\":$(json_value "$stored_hash")"
-          [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-          write_line escalation.malformed || true
-          printf '%s' "$content_hash" > "$warn_marker" 2>/dev/null || true
-        fi
-        return 1
-        ;;
-      *)
-        return 1
-        ;;
-    esac
-    local resolve_id plan
-    resolve_id="$(event_escalation_id)"
-    plan="$(event_plan "$read_file" "$answer_path" "$resolve_id" "$write_answered")"
-    [ "$plan" != wait ] || return 1
-    # Disarm before the final write — same reasoning as the single-question
-    # path just below.
-    disarm_kill
-    # `sub_answers` mirrors the existing singular `answer` field — a
-    # JSON-string-encoded value through the same generic mechanism
-    # `sub_questions` itself uses (design.md Decision 5).
-    FIELDS=",\"sub_answers\":$(json_value "$sub_answers_json"),\"resolution_channel\":\"${plan#write }\""
-    [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-    [ "$plan" = skip ] || write_line escalation.answered
-    # One sub-answer per line, in sub-question order — the stdout contract
-    # stays "read stdout, get the answer(s)" without inventing a second
-    # output channel (design.md Decision 5).
-    printf '%s' "$sub_answers_json" | node -e '
-      let s = "";
-      process.stdin.on("data", (d) => { s += d; });
-      process.stdin.on("end", () => {
-        let arr;
-        try { arr = JSON.parse(s); } catch { arr = []; }
-        for (const a of arr) process.stdout.write(String(a == null ? "" : a) + "\n");
-      });
-    ' || { [ "${AWAIT_OWN:-0}" -eq 1 ] && exit 1; }   # a real exit: a return would let a repeat record the answer twice
-    return 0
-  fi
-
-  [ -f "$read_file" ] || return 1
-  # CON-340 (driver-ruling-aware): a file marked source=driver was written by
-  # `concertino rule`, which records the event itself. It resolves only once
-  # that event is in the log (node exits 10), and is never recorded here.
-  local answer resolve_id rc
-  resolve_id="$(event_escalation_id)"
-  answer="$(node -e '
-    try {
-      const fs = require("fs");
-      const [file, log, id] = process.argv.slice(1);
-      const a = JSON.parse(fs.readFileSync(file, "utf8"));
-      const answer = String(a.answer == null ? "" : a.answer);
-      if (a.source === "driver") {
-        const logged = !!id && fs.readFileSync(log, "utf8").split("\n").some((l) => {
-          try {
-            const e = JSON.parse(l);
-            return e.kind === "escalation.answered" && e.answer_source === "driver"
-              && e.escalation_id === id && String(e.answer) === answer;
-          } catch { return false; }
-        });
-        if (!logged) process.exit(0);
-        process.exitCode = 10;
-      }
-      process.stdout.write(answer);
-    } catch { process.stdout.write(""); }
-  ' "$read_file" "$LOG" "$resolve_id" 2>/dev/null)"
-  rc=$?
-  [ -n "$answer" ] || return 1
-  local plan=skip
-  if [ "$rc" -ne 10 ]; then
-    plan="$(event_plan "$read_file" "$answer_path" "$resolve_id" "$write_answered")"
-    [ "$plan" != wait ] || return 1
-  fi
-  # Disarm before the final write: from here on we are exiting 0 with a real
-  # answer, so a signal landing in this last stretch must not overwrite that
-  # outcome with a spurious escalation.timeout.
-  disarm_kill
-  if [ "$rc" -eq 10 ]; then
-    echo "concertino: this answer is a driver ruling (answer_source=driver), not the owner's" >&2
-    printf '%s\n' "$answer"
-    return 0
-  fi
-  # The channel is the dashboard's, or the marked file's. No answer_source: a
-  # file is not the owner (CON-342).
-  # $answer is free text a human typed at the escalation screen — unbounded by
-  # construction, so this write needs the cap as much as any other.
-  FIELDS=",\"answer\":$(json_value "$answer"),\"resolution_channel\":\"${plan#write }\""
-  [ -n "$resolve_id" ] && FIELDS="${FIELDS},\"escalation_id\":$(json_string "$resolve_id")"
-  [ "$plan" = skip ] || write_line escalation.answered
-  printf '%s\n' "$answer"
-  return 0
-}
-
-
-# --await's poll step. It resolves from answer.json only while its own raise is
-# still the latest of the ticket: the file is copied FIRST and the check made
-# second, because a newer raise's answer can only exist after that raise's line.
-# Once a newer raise exists it reads its own answers/<id>.json instead; only
-# `concertino answer` writes that file and it records escalation.answered itself,
-# so nothing is written here. A waiter with no id of its own cannot be named a
-# file, so it keeps waiting. --wait-only keeps reading answer.json (the latest).
-try_resolve() {
-  [ "${AWAIT_OWN:-0}" -eq 1 ] || { try_resolve_from "$ANSWER_FILE" "$ANSWER_FILE" 1; return $?; }
-  local snap status rc own
-  snap="${RUN_DIR}/.answer-snap.$$"
-  cp "$ANSWER_FILE" "$snap" 2>/dev/null || snap=""
-  status="$(raise_info status)"
-  if [ "$status" = "latest" ]; then
-    [ -n "$snap" ] || return 1
-    try_resolve_from "$snap" "$ANSWER_FILE" 1; rc=$?
-    rm -f "$snap"
-    return $rc
-  fi
-  [ -z "$snap" ] || rm -f "$snap"
-  [ -n "${ESCALATION_ID:-}" ] || return 1
-  own="${RUN_DIR}/answers/${ESCALATION_ID}.json"
-  try_resolve_from "$own" "$own" 0
-}
-
-# --- --wait-only: poll an already-raised escalation, bounded by this call's
-# own short budget (CON-76 design.md Decisions 1b/1c/2/3) ------------------
-if [ "$WAIT_ONLY" -eq 1 ]; then
-  # design.md Decision 1b: default a missing/malformed max_wait_sec rather
-  # than let arithmetic below fail on an empty or non-numeric value.
-  case "$MAX_WAIT_SEC" in
-    ''|*[!0-9]*) MAX_WAIT_SEC=25 ;;
-  esac
-
-  # read_raised_field() is defined at top level (above write_escalation_raised)
-  # so it is shared with try_resolve()/the --await paths — see its definition
-  # for the full rationale.
-  RAISED_AT="$(read_raised_field raised_at)"
-  # design.md Decision 1b: sub_questions/total detection reads from the same
-  # already-logged escalation.raised event raised_at is read from — the same
-  # source, never a separately-supplied total= argument.
-  SUB_QUESTIONS="$(read_raised_field sub_questions)"
-
-  MULTI_PART=0
-  TOTAL=0
-  if [ -n "$SUB_QUESTIONS" ]; then
-    MULTI_PART=1
-    TOTAL="$(printf '%s' "$SUB_QUESTIONS" | node -e '
-      try {
-        const arr = JSON.parse(require("fs").readFileSync(0, "utf8"));
-        process.stdout.write(String(Array.isArray(arr) ? arr.length : 0));
-      } catch { process.stdout.write("0"); }
-    ' 2>/dev/null)"
-    [ -z "$TOTAL" ] && TOTAL=0
-  fi
-
-  # design.md Decision 2: the REAL deadline is anchored to the persisted
-  # raise time, not to this call's own start time — it survives being split
-  # across many short --wait-only calls. Left unset (never reached) when no
-  # escalation.raised event is found for this ticket at all — a caller error,
-  # not a case this call can usefully treat as "timed out".
-  TIMEOUT_MIN="${CONCERTINO_ESCALATION_TIMEOUT_MIN:-60}"
-  if [ -n "$RAISED_AT" ]; then
-    REAL_DEADLINE_MS=$(( RAISED_AT + TIMEOUT_MIN * 60 * 1000 ))
-  fi
-
-  # design.md Decision 1c: no on_kill trap here — a TERM/INT during this call
-  # simply ends the process with no event written, leaving the escalation
-  # exactly as open as it was before this poll attempt.
-
-  # CON-320: the budget is checked AFTER the poll. Whole-second timestamps mean
-  # a second boundary can pass before a first check, and a call that never polls
-  # would report a stored answer as still open.
-  CALL_DEADLINE=$(( $(date +%s) + MAX_WAIT_SEC ))
-  while :; do
-    if try_resolve; then
-      exit 0
-    fi
-    if [ -n "$RAISED_AT" ] && [ "$(now_ms)" -ge "$REAL_DEADLINE_MS" ]; then
-      # The escalation's own real deadline — not this call's max_wait_sec —
-      # has been reached: terminal, exactly as --await's own timeout is.
-      # CON-188 task 3.3: escalation_id only, NO resolution_channel — a
-      # timeout is the absence of a resolution channel (design.md Decision 4).
-      # CON-342: a stored `concertino answer` file is an answer, not a
-      # timeout, and a logged answer needs no closing event.
-      RESOLVE_NOW=1
-      if try_resolve; then exit 0; fi
-      FIELDS=""
-      RESOLVE_ID="$(read_raised_field escalation_id)"
-      [ -n "$RESOLVE_ID" ] && FIELDS=",\"escalation_id\":$(json_string "$RESOLVE_ID")"
-      answer_logged "$RESOLVE_ID" || write_line escalation.timeout || true
-      exit 1
-    fi
-    sleep 1
-    [ "$(date +%s)" -lt "$CALL_DEADLINE" ] || break
-  done
-
-  # This call's own short budget elapsed first — still open, neither resolved
-  # nor timed out. No discard, no write. The caller calls --wait-only again.
-  exit 2
-fi
-
-# CON-309: --await's kill handler. A harness-imposed call timeout (Claude
-# Code's Bash tool defaults to 120000ms — well inside this script's own default
-# wait) kills the process with SIGTERM (Ctrl-C sends SIGINT), not by letting the
-# deadline elapse. The handler is installed BEFORE the question is written, so
-# no kill can leave an escalation.raised in the log with nothing to say the wait
-# ended; AWAIT_PHASE (see append_raise) says what is true at that moment.
-#
-# Exit directly rather than clearing the trap and re-raising the signal: a
-# script that reaches this point is, by construction, running as the
-# backgrounded half of `--await` (the caller invoked it as a blocking foreground
-# call, but under job-control-off — the normal case for a non-interactive
-# script — bash auto-ignores INT/QUIT for async jobs at spawn). `trap - INT`
-# would revert to exactly that inherited SIG_IGN, so a self-sent `kill -s INT
-# "$$"` silently no-ops and the process sails on to its 60-minute default
-# deadline instead of dying — the trap would then have recorded
-# escalation.timeout while the process itself kept running, which is worse
-# than doing nothing. A plain `exit` has no such failure mode.
-on_kill() {
-  case "${AWAIT_PHASE:-}" in
-    before)  exit 1 ;;                       # nothing is in the log: write nothing
-    writing) KILL_PENDING=1; return 0 ;;     # append_raise acts on it once the line is in
-  esac
-  close_unanswered
-}
-
-# CON-309: prints "closed" when the log already holds an escalation.answered or
-# escalation.timeout for this call's question, else "open". Done with awk, not
-# node: an inherited ignore of TERM/INT (the `trap ''` in close_unanswered)
-# survives awk but not node, and a check that dies must never read as "open".
-# This script writes every event, so kind and id are flat fields and a quote
-# inside a text is escaped: matching the raw line is safe. A raise without an id
-# is its own raise number (OWN_RAISE_N), or the latest one without an id while
-# that is not set yet; an event without an id that follows it closes it.
-log_state() {
-  CK_ID="${ESCALATION_ID:-}" CK_TICKET="$(json_string "$TICKET")" CK_N="${OWN_RAISE_N:-0}" awk '
-    BEGIN { id = ENVIRON["CK_ID"]; tk = "\"ticket\":" ENVIRON["CK_TICKET"]; n = ENVIRON["CK_N"] + 0
-            idpat = "\"escalation_id\":\"" id "\""; none = "\"escalation_id\":"; closed = 0; track = 0; seen = 0 }
-    index($0, tk) == 0 { next }
-    /"kind":"escalation\.raised"/ {
-      seen++
-      if (id == "") track = (n > 0) ? (seen == n) : (index($0, none) == 0)
-      if (id == "" && track) closed = 0          # a closing event of an earlier question does not count
-      next
-    }
-    /"kind":"escalation\.(answered|timeout)"/ {
-      if (index($0, "\"answer_source\":\"form-hook\"") > 0) next   # CON-335: a record closes nothing
-      if (id != "") { if (index($0, idpat) > 0) closed = 1 }
-      else if (track && index($0, none) == 0) closed = 1
-    }
-    END { print closed ? "closed" : "open" }
-  ' "$LOG" 2>/dev/null
-}
-
-# CON-309: closes a question that got no answer, for the kill handler and for
-# the deadline. Exactly one terminal event per question:
-#  1. ignore further signals, so two signals give one timeout (awk, grep, cp and
-#     sleep keep that ignore; node does not, so no step may read a dead node as
-#     "no answer");
-#  2. an answer or timeout already in the log: write nothing;
-#  3. once polling has begun, a complete stored answer is recorded as the answer
-#     (try_resolve returns 1 both for "none" and for a dead node, so it is
-#     repeated while an answer file exists);
-#  4. otherwise one escalation.timeout.
-close_unanswered() {
-  trap '' TERM INT
-  local state="" n=0
-  while [ "$n" -lt 3 ]; do
-    state="$(log_state)"
-    case "$state" in closed|open) break ;; esac
-    n=$((n + 1))
-  done
-  if [ "$state" = closed ]; then rm -f "${RUN_DIR}/.answer-snap.$$" 2>/dev/null; exit 1; fi
-  if [ "${AWAIT_PHASE:-}" = waiting ]; then
-    RESOLVE_NOW=1   # CON-342
-    n=0
-    while :; do
-      if try_resolve; then exit 0; fi
-      n=$((n + 1))
-      [ "$n" -lt 3 ] || break
-      [ -f "$ANSWER_FILE" ] || [ -f "${RUN_DIR}/answers/${ESCALATION_ID:-_}.json" ] || break
-    done
-  fi
-  rm -f "${RUN_DIR}/.answer-snap.$$" 2>/dev/null
-  # CON-188 task 3.3: ESCALATION_ID is already set (this is the same process
-  # that raised the escalation), empty when its raise line was cut.
-  FIELDS=""
-  [ -n "${ESCALATION_ID:-}" ] && FIELDS=",\"escalation_id\":$(json_string "$ESCALATION_ID")"
-  write_line escalation.timeout || true
-  exit 1
-}
-
-# An escalation always lands in the log as `escalation.raised`, whatever kind
-# the caller passed, so the reducer has one thing to look for. Relabelling
-# before the write is deliberate: the longer kind string has to be inside the
-# byte cap, not sneaked past it afterwards.
+# --- --raise-only: an escalation -------------------------------------------
+# It always lands in the log as `escalation.raised`, whatever kind the caller
+# passed, so the reducer has one thing to look for. Relabelling before the write
+# is deliberate: the longer kind string has to be inside the byte cap, not
+# sneaked past it afterwards.
 #
 # CON-188 design.md Decision 1: generate the escalation_id here, once per
-# raise — this point is reached exactly once per --await/--raise-only call
-# (the WAIT_ONLY branch above always exits before here), so it is the one
-# moment every escalation passes through exactly once, in both modes.
-# Folded into both FIELDS and OTHER_FIELDS (like sub_questions above) so it
-# survives write_escalation_raised()'s oversized-line rebuild paths, which
+# raise. Folded into both FIELDS and OTHER_FIELDS (like sub_questions above) so
+# it survives write_escalation_raised()'s oversized-line rebuild paths, which
 # rebuild the line from OTHER_FIELDS.
 ESCALATION_ID="${TICKET}-$(now_ms)-$(random_hex)"
 FIELDS="${FIELDS},\"escalation_id\":$(json_string "$ESCALATION_ID")"
 OTHER_FIELDS="${OTHER_FIELDS},\"escalation_id\":$(json_string "$ESCALATION_ID")"
 
-# If that write fails there is nothing for a human to answer — the dashboard
-# will never show the escalation, so polling for an answer would block for the
-# full timeout on a question nobody was asked. Bail immediately instead and let
-# the caller fall back to presenting the escalation in chat, exactly as it does
-# on timeout.
-if [ "$AWAIT" -eq 1 ]; then
-  AWAIT_PHASE=before
-  trap on_kill TERM INT
-fi
+# A failed write leaves no question to answer; the caller falls back to chat.
 STALE_DISCARD=1
 if ! write_escalation_raised; then
   exit 1
 fi
-# CON-216: a raise line cut at the size limit carries no id. Then this call has
-# no id of its own: its events carry none (the reducer treats an event without
-# an id as being about the escalation on screen). OWN_RAISE_N marks which raise
-# line is its own.
-read -r OWN_RAISE_N OWN_ID_LOGGED <<< "$(raise_info)"
-[ "${OWN_ID_LOGGED:-0}" = "1" ] || ESCALATION_ID=""
 
-# --- --raise-only: write escalation.raised (above) and return immediately -
-if [ "$RAISE_ONLY" -eq 1 ]; then
-  if [ "$ANSWER_VIA" = form ]; then
-    if [ -n "$ESCALATION_ID" ]; then
-      printf 'ESCALATION %s\n' "$ESCALATION_ID"
-    else
-      echo "emit-event.sh: the raise was cut at ${MAX_LINE} bytes and carries no id; shorten it and raise again" >&2
-    fi
+if [ "$ANSWER_VIA" = form ]; then
+  if [ -n "$ESCALATION_ID" ]; then
+    printf 'ESCALATION %s\n' "$ESCALATION_ID"
+  else
+    echo "emit-event.sh: the raise was cut at ${MAX_LINE} bytes and carries no id; shorten it and raise again" >&2
   fi
-  exit 0
 fi
-
-# --- --await from here down: unchanged behavior ----------------------------
-AWAIT_OWN=1
-
-# design.md Decision 1/2: when raised with `sub_questions`, --await is in
-# multi-part mode. Learn `total` (the sub-question count) up front, before
-# entering the poll loop, so the completeness check below never has to
-# re-derive it from `answer.json` itself (a stale/mismatched `total` inside
-# that file is exactly the kind of divergence the explicit `complete` field —
-# not `subAnswers.length` — is meant to catch structurally). A malformed
-# `sub_questions` value degrades to `total=0`, which simply never matches any
-# real `answer.json`'s `complete:true` and so never resolves — the caller
-# already gets nothing usable from a malformed payload either way.
-MULTI_PART=0
-TOTAL=0
-if [ -n "$SUB_QUESTIONS" ]; then
-  MULTI_PART=1
-  TOTAL="$(printf '%s' "$SUB_QUESTIONS" | node -e '
-    try {
-      const arr = JSON.parse(require("fs").readFileSync(0, "utf8"));
-      process.stdout.write(String(Array.isArray(arr) ? arr.length : 0));
-    } catch { process.stdout.write("0"); }
-  ' 2>/dev/null)"
-  [ -z "$TOTAL" ] && TOTAL=0
-fi
-
-# --- blocking escalation ---------------------------------------------------
-# Poll for the answer file the dashboard writes. This is the whole control
-# plane: no keystroke injection, no detecting when a harness is at a prompt.
-TIMEOUT_MIN="${CONCERTINO_ESCALATION_TIMEOUT_MIN:-60}"
-DEADLINE=$(( $(date +%s) + TIMEOUT_MIN * 60 ))
-# From here a kill takes a stored answer first (see close_unanswered).
-AWAIT_PHASE=waiting
-
-while [ "$(date +%s)" -lt "$DEADLINE" ]; do
-  if try_resolve; then
-    exit 0
-  fi
-  sleep 1
-done
-
-# Timed out: tell the log, and exit non-zero so the caller falls back to its
-# own escalation path (printing the question to chat). The dashboard is an
-# accelerator for escalations — never a new way for a run to hang.
-# close_unanswered ignores further signals first, so this last stretch cannot
-# race a kill into writing escalation.timeout twice, and writes nothing when the
-# log already holds an answer to this question.
-close_unanswered
+exit 0
