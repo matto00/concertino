@@ -128,5 +128,74 @@ rm -rf "$OUT"
 has "b.1 init.js scaffolds the corrected validateCmd" 'validateCmd: '"'"'openspec validate "<CHANGE_NAME>" --type change'"'"'' "$ROOT/lib/cli/init.js"
 hasnt "b.2 init.js does not scaffold the broken --change form" "validateCmd: 'openspec validate --change" "$ROOT/lib/cli/init.js"
 
-echo "  $PASS passed, $FAIL failed"
+# ===========================================================================
+# (c) CON-224: each example config's validateCmd, run against a real change
+# ===========================================================================
+NOT_RUN=""
+EXAMPLE_CMDS="$(node -e '
+  const fs = require("fs"), path = require("path"), dir = process.argv[1];
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+    const sp = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).specProvider;
+    if (sp && sp.validateCmd) console.log(f + "\t" + sp.validateCmd);
+  }
+' "$ROOT/config/examples")"; LIST_RC=$?
+
+if [ "$LIST_RC" -ne 0 ] || [ -z "$EXAMPLE_CMDS" ]; then
+  bad "c.0 read a validateCmd from config/examples" "node exited $LIST_RC, found [$EXAMPLE_CMDS]"
+elif ! command -v openspec >/dev/null 2>&1; then
+  echo "  SKIP c openspec is not installed: the example configs' validateCmd was NOT run"
+  NOT_RUN="; NOT RUN: the example configs' validateCmd (openspec is not installed)"
+else
+  # A scratch project with one valid change and one invalid one (no delta).
+  PROJ="$(mktemp -d)"
+  VOUT="$PROJ/validate-out.txt"
+  mkdir -p "$PROJ/home" "$PROJ/openspec/changes/good-change/specs/sample" "$PROJ/openspec/changes/bad-change"
+  printf '## Why\n\nA fixture.\n\n## What Changes\n\n- Adds a sample requirement.\n' \
+    | tee "$PROJ/openspec/changes/good-change/proposal.md" > "$PROJ/openspec/changes/bad-change/proposal.md"
+  printf '## ADDED Requirements\n\n### Requirement: Sample\nThe system SHALL do the sample thing.\n\n#### Scenario: Sample\n- **WHEN** it runs\n- **THEN** it does the sample thing\n' \
+    > "$PROJ/openspec/changes/good-change/specs/sample/spec.md"
+
+  run_validate() { # <command> <change name>: the command's own exit status
+    (
+      cd "$PROJ" || exit 125
+      HOME="$PROJ/home" XDG_CONFIG_HOME="$PROJ/home/config" XDG_DATA_HOME="$PROJ/home/data" \
+        XDG_CACHE_HOME="$PROJ/home/cache" XDG_STATE_HOME="$PROJ/home/state" OPENSPEC_TELEMETRY=0 \
+        bash -c "${1//"<CHANGE_NAME>"/$2}"
+    ) < /dev/null > "$VOUT" 2>&1
+  }
+
+  validate_cmd_ok() { # <command>: 0 when openspec accepts it, else 1 and WHY
+    local rc=0
+    run_validate "$1" good-change || rc=$?
+    if [ "$rc" -ne 0 ]; then WHY="[$1] exited $rc on the valid change: $(cat "$VOUT")"; return 1; fi
+    if run_validate "$1" bad-change; then WHY="[$1] exited 0 on the invalid change"; return 1; fi
+  }
+
+  while IFS=$'\t' read -r config cmd; do
+    if validate_cmd_ok "$cmd"; then
+      ok "c.1 openspec accepts the validateCmd of $config"
+    else
+      bad "c.1 openspec accepts the validateCmd of $config" "$WHY"
+    fi
+  done <<<"$EXAMPLE_CMDS"
+
+  # The check must be able to fail.
+  for broken in 'openspec validate --change "<CHANGE_NAME>"' 'openspec validate --changes "<CHANGE_NAME>"'; do
+    if validate_cmd_ok "$broken"; then
+      bad "c.2 the check rejects $broken" "it was accepted"
+    else
+      ok "c.2 the check rejects $broken"
+    fi
+  done
+
+  # Shows the invalid change is there and invalid: --changes validates every
+  # change, so without it this exits 0.
+  if run_validate 'openspec validate --changes "<CHANGE_NAME>"' good-change; then
+    bad "c.3 --changes with the valid name fails on the invalid change" "exited 0: $(cat "$VOUT")"
+  else
+    ok "c.3 --changes with the valid name fails on the invalid change"
+  fi
+fi
+
+echo "  $PASS passed, $FAIL failed$NOT_RUN"
 [ "$FAIL" -eq 0 ]

@@ -371,7 +371,7 @@ The guard is also active in the owner's own Claude Code sessions in the reposito
 | `changeDir` | string | Change-directory template; `<CHANGE_NAME>` is filled at runtime. Defaults: `openspec/changes/<CHANGE_NAME>` (openspec) or `spec/changes/<CHANGE_NAME>` (none). |
 | `scaffoldCmd` | string | (openspec) command to create an empty change. |
 | `applyCmd` | string | (openspec) command returning apply instructions + `contextFiles`. |
-| `validateCmd` | string | (openspec) validation command run before handoff. |
+| `validateCmd` | string | (openspec) validation command run before handoff. Warning: `--changes` is a different option: it validates every change, not the named one. |
 | `archiveCmd` | string | (openspec) archive command run at delivery. |
 
 `concertino init` scaffolds this provider: `openspec` → optional `npm i -D openspec`
