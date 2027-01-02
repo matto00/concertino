@@ -526,9 +526,11 @@ test('command: next prints the action, done says what is missing, with their exi
 
 test('command: a part not covered exits 3, a usage error 1', () => {
   const p = project();
-  const none = cli(p, 'next', 'CON-2');
+  confirmed(p);
+  record(p, { kind: 'pr' });
+  const none = cli(p, 'next', 'CON-1');
   assert.strictEqual(none.status, 3, none.stderr);
-  assert.match(none.stdout, /setup is not covered/);
+  assert.match(none.stdout, /delivery is not covered/);
   for (const args of [['next'], ['next', 'CON-1', '--all'], ['done', 'CON-1']]) {
     const bad = cli(p, ...args);
     assert.strictEqual(bad.status, 1, args.join(' '));

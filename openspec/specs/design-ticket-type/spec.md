@@ -14,8 +14,8 @@ ticket. A Linear label matching exactly `type:design` SHALL mark it as one.
 Absent that label, a title starting with the literal prefix `[DESIGN] `
 SHALL also mark it as one. When neither signal is present, the ticket
 SHALL be treated as an ordinary (`feature`/`task`/`bug`) ticket, unchanged
-from today. The resolved value SHALL be recorded as `TICKET_TYPE: design |
-feature` in `workflow-state.md` at Setup, alongside `AGENT_MERGE`.
+from today. The resolved value SHALL be recorded at Setup in the premise record's `Type:` line, and the first writing
+step after the worktree SHALL copy it to `workflow-state.md` as `TICKET_TYPE: design | feature`.
 
 #### Scenario: Label marks a design ticket
 - **WHEN** the orchestrator fetches a ticket labeled `type:design`
@@ -32,32 +32,32 @@ feature` in `workflow-state.md` at Setup, alongside `AGENT_MERGE`.
 - **THEN** `TICKET_TYPE` resolves to `feature`, and Setup/Planning proceed
   exactly as they do today
 
-### Requirement: Planning extracts a design ticket's open questions and raises them as one multi-part escalation
+### Requirement: Planning extracts a design ticket's open questions and raises them as multi-part escalations
 The orchestrator SHALL, for a ticket with `TICKET_TYPE: design`, after
-`ticket.md` is written (Phase 1 steps 1–2, unchanged), scan the ticket body
+`ticket.md` is written (the `design-questions` step), scan the ticket body
 line by line (heading or plain paragraph, any nesting level) for the first
 line whose text matches the regex `/open questions?/i`, and, when found,
 extract the markdown bullet list immediately following it (skipping only
 blank lines; stopping at the first non-bullet, non-blank line) as one
-`sub_questions[]` entry per bullet, then raise them as a single multi-part
-`emit-event.sh escalation` call using the existing `sub_questions=`
-mechanism. This matching rule intentionally does not require a dedicated
+`sub_questions[]` entry per bullet, then raise them as multi-part
+`emit-event.sh escalation` calls using the existing `sub_questions=`
+mechanism, one call for up to four questions and one after another for more. This matching rule intentionally does not require a dedicated
 heading — a plain lead-in sentence (e.g. "Open questions this ticket should
 resolve:") immediately followed by a bullet list SHALL also match. When no
 line matches `/open questions?/i`, or a match exists but no bullet list
 immediately follows it, the orchestrator SHALL instead raise a
 single-question Planning ESCALATION asking what the design ticket should
 resolve, rather than proceeding as though there were nothing to ask. Each
-question and its recorded answer SHALL be persisted into
-`workflow-state.md`'s `DESIGN_QUESTIONS` field.
+question and its recorded answer SHALL be written, with its triage verdict, to
+`design-triage.md` in the change folder.
 
 #### Scenario: Open questions extracted from a heading
 - **GIVEN** a design ticket whose body contains a `## Open questions`
   heading followed by three bullets
 - **WHEN** Planning runs
 - **THEN** the orchestrator raises one multi-part escalation with three
-  `sub_questions[]` entries, one per bullet, and persists each
-  question/answer pair into `DESIGN_QUESTIONS` once answered
+  `sub_questions[]` entries, one per bullet, and writes each
+  question/answer pair to `design-triage.md` once answered
 
 #### Scenario: Open questions extracted from a plain lead-in sentence, no heading
 - **GIVEN** a design ticket whose body contains no heading named "open
@@ -86,29 +86,27 @@ question and its recorded answer SHALL be persisted into
   ESCALATION rather than attempting to parse the prose as questions
 
 ### Requirement: Each answered question is triaged via the existing follow-up-triage sub-procedure
-The orchestrator SHALL, for each question in `DESIGN_QUESTIONS` whose
+The orchestrator SHALL, for each answered question whose
 answer plausibly implies future work, invoke the "Triaging a suggested
 follow-up" sub-procedure (see the `followup-triage` capability) with
 `description` set to the question plus its answer and `files=unknown`,
-recording the resulting `fold-in`/`standalone`/`discard` verdict back into
-`DESIGN_QUESTIONS`. When an answer plainly implies no action, the
+recording the resulting `fold-in`/`standalone`/`discard` verdict in
+`design-triage.md`. When an answer plainly implies no action, the
 orchestrator MAY record an implicit `discard` directly, stating why,
 without invoking the sub-procedure. A `fold-in` verdict SHALL cause the
-orchestrator to apply `followup-triage`'s existing plan-revision
-requirement (extending `ticket.md`/`proposal.md`/`design.md`/`tasks.md` to
-cover the combined scope of every `fold-in` question, re-validating, and
-re-running the design gate) before proceeding into the ordinary
-Execution/Evaluation/final-gate/Delivery pipeline for that combined scope.
+combined scope of every `fold-in` question to be added to `ticket.md`,
+planned and validated, and passed through the design gate before the ordinary
+Execution/Evaluation/final-gate/Delivery pipeline runs for that scope.
 A `standalone` verdict SHALL cause the orchestrator to file a follow-up
 ticket per `followup-triage`'s existing standalone behavior, recording its
-identifier into `DESIGN_QUESTIONS`.
+identifier in `design-triage.md`.
 
 #### Scenario: A question triaged fold-in pulls the ticket into the ordinary pipeline
 - **GIVEN** a design ticket where one question's answer triages to
   `fold-in`
 - **WHEN** the orchestrator proceeds
 - **THEN** it extends the change's plan artifacts to cover that scope,
-  re-validates, re-runs the design gate to `CONFIRM`, and then runs
+  re-validates, has the design gate pass, and then runs
   Execution/Evaluation/the final gate/Delivery for that scope exactly as it
   would for an ordinary ticket
 
@@ -118,7 +116,7 @@ identifier into `DESIGN_QUESTIONS`.
 - **WHEN** the orchestrator proceeds
 - **THEN** a new ticket exists summarizing that question's implied work and
   linking back to the design ticket, and its identifier is recorded in
-  `DESIGN_QUESTIONS`
+  `design-triage.md`
 
 #### Scenario: An answer implying no action may skip the triage round-trip
 - **GIVEN** a design ticket where one question's answer is purely a
@@ -129,7 +127,7 @@ identifier into `DESIGN_QUESTIONS`.
 
 ### Requirement: A design ticket is done only when every question is triaged and actioned
 The orchestrator SHALL NOT treat a design ticket as complete until: every
-question in `DESIGN_QUESTIONS` has a recorded verdict; every `standalone`
+question in `design-triage.md` has a recorded verdict; every `standalone`
 verdict has an actually-filed follow-up ticket (not merely a recorded
 verdict); and every `fold-in` verdict's combined scope has completed
 ordinary delivery. A recorded verdict with no corresponding filed ticket or
@@ -141,14 +139,14 @@ completed delivery SHALL NOT be treated as satisfying this requirement.
 - **THEN** the design ticket is not yet complete
 
 #### Scenario: All verdicts actioned satisfies done
-- **GIVEN** every question in `DESIGN_QUESTIONS` has a recorded verdict,
+- **GIVEN** every question in `design-triage.md` has a recorded verdict,
   every `standalone` verdict has a filed ticket id, and every `fold-in`
   scope has completed delivery
 - **THEN** the design ticket is complete
 
 ### Requirement: Phase 4 cleanup proceeds without a merged-PR confirmation when no question triaged fold-in
 The orchestrator SHALL, for a design ticket where no question in
-`DESIGN_QUESTIONS` triaged to `fold-in`, treat "every `standalone`/`discard`
+`design-triage.md` triaged to `fold-in`, treat "every `standalone`/`discard`
 verdict resolved" as the entry condition for Phase 4, in place of the
 ordinary "human 'merged' confirmation or auditor `MERGE` verdict"
 precondition — since no code was ever executed or pushed for that ticket.

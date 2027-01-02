@@ -316,8 +316,10 @@ FAILED section is actually on screen.
   (recreated first if it no longer exists) running `/concertino-address-failure
   <TICKET>`, which audits the run's own event log (the same timeline the
   drill-down's TIMELINE/GATES/EVIDENCE panels already render), restores
-  planning state, and resumes the ordinary Execution → Evaluation → final
-  gate → Delivery → Cleanup loop to correct and finish it — reusing the
+  planning state, and resumes the ordinary run to correct and finish it (the
+  restored worktree starts a new run, so `concertino next` has the plan
+  recorded and reviewed again before Execution → Evaluation → final gate →
+  Delivery → Cleanup) — reusing the
   existing executor/evaluator/skeptic machinery, not a separate, lighter
   role. It updates the *existing* row (same ticket, same event log), rather
   than creating a new one; while the redrive is in flight the row reads

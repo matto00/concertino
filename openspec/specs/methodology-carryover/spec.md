@@ -126,14 +126,14 @@ check itself performs.
 
 #### Scenario: Either input file is missing entirely
 - **WHEN** `workflow-state.md` or `tasks.md` does not exist at the expected
-  change-dir path (a hard environmental error — Setup always writes
+  change-dir path (a hard environmental error — the first writing step after the worktree writes
   `workflow-state.md`)
 - **THEN** the check exits `2` with `MISSING <path>` — never `0`
 
 #### Scenario: An existing workflow-state.md simply predates these fields
 - **WHEN** `workflow-state.md` exists but has no `CONSTRAINTS`,
   `CONSTRAINT_REVIEWS`, or `SKEPTIC_VERDICTS_TOTAL` line (every run predating
-  this change, and this run's own file before Setup writes it with the new
+  this change, and this run's own file before it was written with the new
   fields)
 - **THEN** the check treats each absent field as its empty default and, with
   no constraint markers in `tasks.md` either, exits `0` (`OK (none)`)

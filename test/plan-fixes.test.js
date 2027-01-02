@@ -124,7 +124,7 @@ test('a second refusal of small fixes is carried, passes the gate and starts the
   ok(design(w, 'REFUTE', SMALL, reportText(1) + 'first'));
   assert.strictEqual(lastVerdict(w).carried, false, 'the first refusal is never carried');
   assert.notStrictEqual(tool(w, 'carried', T).status, 0);
-  assert.strictEqual(next(w).covered, false);
+  assert.strictEqual(next(w).part, 'planning');
   ok(design(w, 'REFUTE', SMALL, reportText(1)));
   const e = lastVerdict(w);
   assert.strictEqual(e.carried, true);
@@ -133,6 +133,12 @@ test('a second refusal of small fixes is carried, passes the gate and starts the
   const said = ok(tool(w, 'carried', T));
   assert.strictEqual(said.stdout, 'F1 behaviour src/a.js: return early on an empty list\n');
   assert.strictEqual(ok(tool(w, 'list', T)).stdout, said.stdout);
+  // The carried fixes are written into the tasks before the first executor.
+  const write = next(w);
+  assert.deepStrictEqual([write.action, write.role], ['write', 'fix-tasks'], write.why);
+  fs.mkdirSync(path.join(w.wt, 'openspec', 'changes', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(w.wt, 'openspec', 'changes', 'x', 'tasks.md'), '- [ ] F1\n');
+  ok(emit(w, ['evidence', `ticket=${T}`, 'role=orchestrator', 'ref=tasks.md', 'label=step-fix-tasks']));
   const action = next(w);
   assert.deepStrictEqual([action.action, action.role], ['spawn', 'executor'], action.why);
 });

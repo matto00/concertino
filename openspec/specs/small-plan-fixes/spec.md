@@ -49,7 +49,7 @@ A design `REFUTE` SHALL be carried only when no design `CONFIRM`, no executor ru
 
 #### Scenario: Second refusal, all small
 - **WHEN** the second refusal's findings all name a fix
-- **THEN** the design gate passes and `concertino next` starts building
+- **THEN** the design gate passes, and `concertino next` has the fixes added to the tasks and then starts building
 
 #### Scenario: A refusal after a confirmation
 - **WHEN** the plan was confirmed and a later re-review refuses twice with only small fixes

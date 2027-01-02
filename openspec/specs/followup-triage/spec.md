@@ -109,7 +109,8 @@ from), `proposal.md`, `design.md` (if the added scope needs its own
 decisions), and `tasks.md` are extended to cover the added scope;
 (2) `openspec validate <CHANGE_NAME> --type change` exits zero; (3) a fresh
 design-soundness skeptic gate (`GATE=design`) is run on the revised plan and
-reaches `CONFIRM`, bounded by the same `SKEPTIC_DESIGN_ROUNDS` already
+the plan passes the design gate (a `CONFIRM`, a carried refusal or the owner's
+override), bounded by the same `SKEPTIC_DESIGN_ROUNDS` already
 resolved for this run. Only once all three hold does the orchestrator
 re-enter (or continue) the Execution/Evaluation loop for the added scope. A
 `fold-in` decision recorded via `escalation.answered` with no corresponding
@@ -121,8 +122,8 @@ the specific gap CON-30 left open.
 - **WHEN** the orchestrator proceeds
 - **THEN** `ticket.md`/`proposal.md`/`design.md`/`tasks.md` in the current
   change have been extended to cover the added scope, `openspec validate` has
-  been re-run clean, and a fresh design-gate skeptic `CONFIRM` has been
-  obtained, all before Execution starts on the added scope
+  been re-run clean, and a fresh design review has run and the plan has passed
+  the design gate, all before Execution starts on the added scope
 
 #### Scenario: Fold-in at Phase 4 reopens Execution instead of proceeding to cleanup
 - **GIVEN** the human selects `fold-in` for the Phase 4 post-cleanup
