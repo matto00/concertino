@@ -317,7 +317,8 @@ its run by hand. Its local branch stays, because nothing records its landing.
 
 - `cleanup.sh` refuses an open, partly merged or unreadable stack, but not one
   whose event log is lost or that was set up a second time by hand. Its tickets
-  stay refused until the run is pruned, about 30 days later.
+  stay refused until someone runs `concertino prune` and it removes the run, at
+  least `dashboard.retentionDays` (default 30) days later.
 - `cleanup.sh` knows a stack by its capital id. `stack-1` skips that check, with
   the same effect.
 - With the event log lost and the attempt record unreadable (or without a PR

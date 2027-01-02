@@ -978,9 +978,10 @@ first.
   to its spawner, so without its own `TICKET_ID` it records nothing.
 - An inline run that stops undelivered keeps collecting that session's later
   turns.
-- Event logs are pruned after `dashboard.retentionDays` (30), so the figures
-  cover that window. Save `report tokens --json` to compare before and after a
-  change.
+- Event logs are removed only when `concertino prune` runs (it keeps a finished
+  run's log for `dashboard.retentionDays`, default 30), so the figures cover
+  every log still on disk. Save `report tokens --json` to compare before and
+  after a change.
 
 ### The pricing table
 

@@ -28,6 +28,7 @@
 - `docs/driver-rulings.md` — text
 - `docs/form-answers.md` — text
 - `docs/quickstart.md` — text
+- `docs/ticket-stacks.md` — a run record goes only when `concertino prune` is run
 - `hooks/fleet-pane/lanes.test.ts` — drafting tests removed
 - `hooks/fleet-pane/lanes.ts` — drafting helpers removed
 - `hooks/fleet-pane/refresh.test.ts` — drafting tests removed
@@ -133,6 +134,7 @@
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-3.md` — evaluator report
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-4.md` — evaluator report
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-5.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-6.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/proposal.md` — planning
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/reachability.md` — check results
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests-summary.md` — one row per file of the removed test names
@@ -140,6 +142,7 @@
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-design-1.md` — design gate report
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-design-2.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-final-1.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-final-2.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/specs/agent-only-cli/spec.md` — delta spec
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/tasks.md` — tasks ticked
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/ticket.md` — ticket
