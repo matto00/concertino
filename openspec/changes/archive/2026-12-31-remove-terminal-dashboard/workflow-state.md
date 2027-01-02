@@ -6,9 +6,9 @@ WORKTREE_PATH: .concertino/worktrees/task/remove-terminal-dashboard/CON-345
 BRANCH: task/remove-terminal-dashboard/CON-345
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Execution
+PHASE: Delivery
 EXECUTOR_RUNS: 9
-EVAL_CYCLES: 3
+EVAL_CYCLES: 4
 DEV_PORT: 5592
 BACKEND_PORT: 8499
 LAST_EVAL_VERDICT: PASS
@@ -31,5 +31,5 @@ LAST_EVAL_REPORT: .concertino/runs/CON-345/evidence/openspec/changes/remove-term
 EXECUTOR_AGENT_ID: a539f3e1381e6cfb8
 EVALUATOR_AGENT_ID: a457516b711b896cc
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 4
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 5

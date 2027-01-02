@@ -138,6 +138,8 @@
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-5.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-6.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-7.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-8.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-final-3.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/proposal.md` — planning
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/reachability.md` — check results
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests-summary.md` — one row per file of the removed test names
