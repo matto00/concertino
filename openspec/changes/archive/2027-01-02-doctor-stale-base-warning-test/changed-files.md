@@ -1,0 +1,9 @@
+- `test/scripts/doctor-base-branch.test.sh` — stub `claude` on `PATH` and re-enable the warning-not-error check
+- `openspec/changes/doctor-stale-base-warning-test/.openspec.yaml` — change metadata
+- `openspec/changes/doctor-stale-base-warning-test/changed-files.md` — this list
+- `openspec/changes/doctor-stale-base-warning-test/design.md` — design
+- `openspec/changes/doctor-stale-base-warning-test/proposal.md` — proposal
+- `openspec/changes/doctor-stale-base-warning-test/skeptic-design-1.md` — design gate report
+- `openspec/changes/doctor-stale-base-warning-test/tasks.md` — tasks
+- `openspec/changes/doctor-stale-base-warning-test/ticket.md` — ticket
+- `openspec/changes/doctor-stale-base-warning-test/workflow-state.md` — run state
