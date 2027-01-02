@@ -43,6 +43,15 @@ git -C "$PRIMARY" -c user.email=t@t.com -c user.name=t commit -q -m init
 git -C "$PRIMARY" branch -M main
 git -C "$PRIMARY" push -q origin main
 
+# CON-101: stub the claude CLI (as doctor-artifacts.test.sh does). A missing
+# `claude` is an error to doctor, which would fail the "not an error" check
+# below for a reason unrelated to the base branch.
+STUBBIN="$WORK/stubbin"
+mkdir -p "$STUBBIN"
+printf '#!/bin/sh\necho "claude stub 0.0.0"\n' > "$STUBBIN/claude"
+chmod +x "$STUBBIN/claude"
+export PATH="$STUBBIN:$PATH"
+
 # --- freshly current: no warning --------------------------------------------
 OUT="$WORK/doctor.txt"
 node "$ROOT/bin/concertino" doctor --out="$PRIMARY" > "$OUT" 2>&1
@@ -64,12 +73,7 @@ has "names Phase 4 cleanup's fast-forward as the usual cause" "fast-forward"    
 has "tells the user how to fix it"        "run \`concertino sync\`"            "$OUT"
 # A warning, never a hard failure — matches doctor-artifacts.test.sh's own
 # assertion for the drift check this names the cause of.
-# CON-101: disabled — false-fails in real CI because doctor's aggregate
-# "action required" verdict also reflects the unrelated `claude` CLI
-# check (config/examples/generic.json declares harnesses:["claude-code"],
-# and CI runners don't have the `claude` CLI on PATH). Needs the same
-# stub-PATH treatment doctor-artifacts.test.sh already got; see CON-101.
-# hasnt "staleness is a warning, not an error" "action required"                 "$OUT"
+hasnt "staleness is a warning, not an error" "action required"                 "$OUT"
 
 # --- fast-forwarding clears the warning -------------------------------------
 git -C "$PRIMARY" fetch -q origin main
