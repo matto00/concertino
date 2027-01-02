@@ -153,28 +153,127 @@ FIX_BEFORE_MANIFEST="$(fixture_manifest)"
 # GIT_DIR-only vs. GIT_DIR+GIT_WORK_TREE+GIT_INDEX_FILE against the same
 # fixture) before this helper's logic was written, per the ticket's own
 # verification standard. GIT_INDEX_FILE alone does not prevent the flip.
-# Invoked directly (node for .mjs/.js, bash for .sh, otherwise executed
+# Invoked directly (node for .mjs/.js, and for a .cjs that is not both
+# executable and naming an interpreter after `#!`; bash for .sh; otherwise executed
 # as-is) rather than through `npm run` — npm merely forks a child that
 # inherits the same ambient GIT_* environment either way, and direct
 # invocation keeps this helper independent of the target repo's own
 # npm/package.json wiring being reproducible inside the fixture.
-run_target() {
+first_line() {
+  local line=""
+  IFS= read -r line < "$TARGET_ABS"
+  printf '%s' "$line"
+}
+
+target_arm() {
   case "$TARGET_ABS" in
-    *.mjs|*.js) node "$TARGET_ABS" ;;
-    *.sh)       bash "$TARGET_ABS" ;;
-    *)          "$TARGET_ABS" ;;
+    *.mjs|*.js) echo node ;;
+    *.sh)       echo bash ;;
+    *.cjs)
+      # A bare `#!` names no interpreter, so bash would read the JavaScript.
+      if [ -x "$TARGET_ABS" ] && [[ "$(first_line)" == '#!'*[!\ $'\t']* ]]; then echo direct; else echo node; fi
+      ;;
+    *)          echo direct ;;
   esac
 }
 
+run_target() {
+  case "$(target_arm)" in
+    node) node "$TARGET_ABS" ;;
+    bash) bash "$TARGET_ABS" ;;
+    *)    "$TARGET_ABS" ;;
+  esac
+}
+
+# `type -P` also returns a non-executable file when no executable one is found.
+on_path() { local found; found="$(type -P "$1")" && [ -x "$found" ]; }
+
+# CON-289: prints why the target cannot be started, or nothing. Decided before
+# the run, never from the exit status alone: a script that ran may exit 126 or
+# 127. Only these conditions, and a failed exec (checked after the run), are
+# detected.
+start_failure() {
+  [ -r "$TARGET_ABS" ] || { echo "the file is not readable"; return; }
+  local arm line interp args name
+  arm="$(target_arm)"
+  if [ "$arm" != direct ]; then
+    on_path "$arm" || echo "there is no executable '${arm}' on PATH"
+    return
+  fi
+  [ -x "$TARGET_ABS" ] || { echo "the file is not executable"; return; }
+  line="$(first_line)"
+  [[ "$line" == '#!'* ]] || return
+  # Only spaces and tabs separate, as for the kernel: a CR is part of the name.
+  line="${line#??}"
+  line="${line#"${line%%[! $'\t']*}"}"
+  line="${line%"${line##*[! $'\t']}"}"
+  [ -n "$line" ] || return
+  interp="${line%%[ $'\t']*}"
+  args="${line#"$interp"}"
+  args="${args#"${args%%[! $'\t']*}"}"
+  if [ ! -f "$interp" ] || [ ! -x "$interp" ]; then
+    echo "its interpreter '${interp}' is not an executable file"
+    return
+  fi
+  [ "${interp##*/}" = env ] || return
+  if [[ "$args" == '-S '* ]]; then
+    # Look past `-i` and NAME=value words. env -S rewrites quotes, escapes and
+    # variables, and a PATH assignment moves the lookup: leave those unchecked.
+    local words="${args#-S }" ignore_env=""
+    words="${words//[$'\r\v\f']/ }" # env -S separates words on these too
+    while :; do
+      words="${words#"${words%%[! $'\t']*}"}"
+      name="${words%%[ $'\t']*}"
+      case "$name" in
+        *[\'\"\\\$]*|PATH=*) return ;;
+        -i) ignore_env=1; words="${words#"$name"}" ;;
+        -*) break ;;
+        *=*) words="${words#"$name"}" ;;
+        *) break ;;
+      esac
+    done
+    if [ -n "$ignore_env" ]; then
+      # With no PATH, env searches the system default, not this one.
+      case "$name" in ''|-*) return ;; esac
+      PATH="$(command -p getconf PATH)" on_path "$name" \
+        || echo "env cannot find an executable '${name}' on the default PATH"
+      return
+    fi
+  elif [[ "$OSTYPE" == darwin* ]]; then
+    name="${args%%[ $'\t']*}"
+  else
+    # Linux passes the rest of the line to env as one argument.
+    name="$args"
+  fi
+  case "$name" in ''|-*|*=*) return ;; esac
+  on_path "$name" || echo "env cannot find an executable '${name}' on PATH"
+}
+
 RUN_CMD_DESC="(cd ${FIXTURE_WT} && GIT_DIR=${FIXTURE_GIT_DIR} GIT_INDEX_FILE=${FIXTURE_GIT_DIR}/index <invoke ${TARGET_REL}>)  # GIT_WORK_TREE deliberately unset — see script header"
-RUN_OUTPUT="$(
-  cd "$FIXTURE_WT" && \
-  unset GIT_WORK_TREE; \
-  GIT_DIR="$FIXTURE_GIT_DIR" \
-  GIT_INDEX_FILE="${FIXTURE_GIT_DIR}/index" \
-  run_target 2>&1
-)"
-RUN_EXIT=$?
+# From the fixture worktree, so a relative interpreter path resolves as in the run.
+NOT_STARTED="$(cd "$FIXTURE_WT" && start_failure)"
+if [ -n "$NOT_STARTED" ]; then
+  RUN_OUTPUT="$NOT_STARTED"
+  RUN_EXIT="not run"
+else
+  RUN_OUTPUT="$(
+    cd "$FIXTURE_WT" && \
+    unset GIT_WORK_TREE; \
+    GIT_DIR="$FIXTURE_GIT_DIR" \
+    GIT_INDEX_FILE="${FIXTURE_GIT_DIR}/index" \
+    run_target 2>&1
+  )"
+  RUN_EXIT=$?
+  # A failed exec (a wrong-format binary) is reported by this shell, so the
+  # output opens with this script's path and then names the target. A target
+  # that started reports under its own name.
+  case "${RUN_EXIT}:${RUN_OUTPUT}" in
+    12[67]:"${BASH_SOURCE[0]}: "*"${TARGET_ABS}: "*)
+      NOT_STARTED="$RUN_OUTPUT"
+      RUN_EXIT="not run"
+      ;;
+  esac
+fi
 
 # --- Step 4: after-state + pass/fail corruption verdict on the fixture -----
 FIX_AFTER_BARE="$(fixture_bare)"
@@ -183,6 +282,10 @@ FIX_AFTER_MANIFEST="$(fixture_manifest)"
 
 VERDICT="PASS"
 CORRUPTION_NOTES=""
+if [ -n "$NOT_STARTED" ]; then
+  VERDICT="FAIL"
+  CORRUPTION_NOTES="- target not run: ${NOT_STARTED}"$'\n'
+fi
 if [ "$FIX_BEFORE_BARE" != "$FIX_AFTER_BARE" ]; then
   VERDICT="FAIL"
   CORRUPTION_NOTES="${CORRUPTION_NOTES}- fixture bareness changed: '${FIX_BEFORE_BARE}' -> '${FIX_AFTER_BARE}'"$'\n'
@@ -263,7 +366,8 @@ TRANSCRIPT="${EVIDENCE_DIR}/${FLATTENED}.md"
   printf 'BEFORE:\n%s\n\nAFTER:\n%s\n' "$REAL_BEFORE" "$REAL_AFTER"
   echo '```'
   echo ""
-  echo "Real-repo tripwire: **${REAL_TRIPWIRE}**"
+  # Not bold: the delivery gate searches the whole transcript for a bold PASS.
+  echo "Real-repo tripwire: ${REAL_TRIPWIRE}"
   echo ""
   echo "## Verdict"
   echo ""
@@ -289,6 +393,12 @@ PERSIST_RC=$?
 echo "$PERSIST_OUT"
 if [ "$PERSIST_RC" -ne 0 ]; then
   echo "FAIL could not persist isolation-test transcript: ${PERSIST_OUT}" >&2
+  exit 1
+fi
+
+if [ -n "$NOT_STARTED" ]; then
+  echo "FAIL target script '${TARGET_REL}' could not be run: ${NOT_STARTED}" >&2
+  echo "     ${TRANSCRIPT}" >&2
   exit 1
 fi
 
