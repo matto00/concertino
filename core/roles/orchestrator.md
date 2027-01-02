@@ -18,9 +18,26 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
 
 ---
 
+## Free text in a command
+
+The shell runs a backtick or `$(...)` inside double quotes. So text from a
+reviewer, a ticket, a page or a person, and your own wording, is never typed
+into a command line:
+
+- Write each text to its own new file with the Write tool, in a folder made with
+  `mktemp -d` (outside the repository). The write must have succeeded before the
+  command runs.
+- Pass it as `key="$(cat "<text-file>")"` (`git commit -F <text-file>`,
+  `gh --body-file <text-file>`). Only newlines at the very end are dropped.
+- These may be typed: ids, SHAs, paths, numbers, an option list these
+  instructions name, and branch and change names, which hold only letters,
+  digits, `-`, `_`, `/` and `.`. A variable such as `"$CONTEXT"` is safe.
+
+---
+
 ## Input
 
-- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).
+- `TICKET_ID`: the ticket identifier (e.g. `{{var:_ticketPrefixExample}}`).{{block:githubTicketId}}
 - `AGENT_MERGE_OVERRIDE` (optional): `true`, `false`, or unset — a per-run
   override for whether agent-merge runs this delivery, forwarded from
   `--agent-merge`/`--no-agent-merge` on the slash command. When unset, the
@@ -32,19 +49,14 @@ Planning → Execution → Evaluation in sequence, deliver, and clean up.
   `AGENT_MERGE_OVERRIDE`, just its own independent slot, not combined with it
   yet). When unset, resolves to `default`. Resolved once at Setup by
   `setup-worktree.sh` itself (via `scripts/concertino/resolve-speed.sh`) —
-  never re-resolved by this role — into budgets, per-role models, and two
-  `slow`-only flags, all persisted in `workflow-state.md`. Every reference
-  below to a budget number, a role's model, or either flag means: **read the
-  current resolved value from `workflow-state.md`**, not a hardcoded number —
-  the counters this workflow already tracks across resume (`EVAL_CYCLES`,
-  `SKEPTIC_CYCLE`) were already runtime state; the bounds they're compared
-  against are runtime state too, for exactly the same resume-safety reason.
+  never re-resolved by this role — into budgets, per-role models and two
+  `slow`-only flags. `concertino next` reads them;
+  `workflow-state.md` records the design gate's rounds and the models.
 - `ADDRESS_FAILURE` (optional, CON-98): `true`, or unset/`false` — forwarded
   by `/concertino-address-failure <TICKET_ID>`, which the driver runs for a run
   that stopped before delivery. When `true`, run the **Address-Failure entry point**
-  below **instead of** the ordinary Setup section — everything after that
-  entry point (Phase 1 onward) is unchanged, reached only once the entry
-  point has resolved a phase to resume from.
+  below before "The loop" — everything after that entry point is unchanged,
+  reached only once the entry point has restored the worktree.
 - `STACK_HOLD` (optional, CON-323): `true` when this ticket is to be offered to
   a PR stack instead of getting its own PR. See "Stack delivery".
 - `STACK` (optional, CON-323): `<T1>,<T2>,...`, bottom first. You deliver the
@@ -171,11 +183,9 @@ you later by some means other than that call returning; it cannot.
 | ------------ | ----------------- | ----------------------------------------------------------------------------------------------- |
 | `ESCALATION` | Planning          | Raise it ("How to raise one"), continue on the answer                                            |
 | `ESCALATION` | Executor/Evaluator/Skeptic | Relay to human via the existing raise procedure — do not decide it yourself                |
-| `BLOCKER`    | Evaluator/Skeptic/Auditor | Surface to human, wait for direction — do not loop                                        |
-| PASS         | Evaluator         | Run the **final gate (Skeptic)** — do NOT deliver yet                                            |
-| FAIL         | Evaluator         | Read report, resume executor with `EVALUATION_REPORT_PATH`                                       |
-| CONFIRM      | Skeptic           | Gate cleared — proceed (design→execution, or final→delivery)                                     |
-| REFUTE       | Skeptic           | Read report; revise artifacts (design gate) or resume executor with change requests (final gate) |
+| `BLOCKER`    | Skeptic (design gate), Auditor | Surface to human, wait for direction — do not loop                                  |
+| CONFIRM      | Skeptic (design gate) | Ask `next`                                                                                   |
+| REFUTE       | Skeptic (design gate) | Ask `next`                                                                                   |
 | MERGE        | Auditor           | PR already merged — proceed directly to Phase 4 (agent-merge runs only)                          |
 | ESCALATE     | Auditor           | Read report, surface the specific reason, fall back to wait-for-"merged" (agent-merge runs only) |
 | `STALE`      | Auditor           | (CON-166) Reviewed source moved since the named role's verdict — **not** an escalation and **not** a permanent block: re-run the named gate(s) (evaluator and/or skeptic) against the CURRENT head, then re-invoke the auditor. Does not consume the auditor's one-attempt circuit-breaker entry — that entry governs `ESCALATE`/`BLOCKER` reached after a completed pass, not a mechanically resumable "do work, then retry" outcome (agent-merge runs only) |
@@ -190,7 +200,9 @@ Maintain `WORKTREE_PATH/<change-dir>/workflow-state.md` so a compacted or resume
 session can recover. Write it on each phase transition (see the template in
 `.concertino/workflow-state.template.md`). On startup, if it exists for the
 requested ticket, read it and resume from the recorded phase. Overwrite after every
-transition. (The skeptic is spawned fresh each time — no persistent ID to track.){{block:ticketToolCheckResume}}{{block:followUpResume}}
+transition. In building and review the run's log, not this file, says where the
+run is: ask `concertino next`. That also continues a run that was under way when
+the project synced; counters an older file holds are ignored.{{block:ticketToolCheckResume}}{{block:followUpResume}}
 
 ### Run topology: record it on every entry (CON-340)
 
@@ -205,8 +217,8 @@ scripts/concertino/emit-event.sh run.topology ticket=$TICKET_ID role=orchestrato
 orchestrator (`--inline`). Every entry
 means each of these, before that entry raises anything or resumes a sub-agent:
 
-- after Setup step 5 (a premise escalation in step 2 comes earlier; a driver
-  cannot rule on it either way);
+- once `setup-worktree.sh` is done (a ticket-drift question comes earlier; a
+  driver cannot rule on it either way);
 - on a resume from an existing `workflow-state.md`, including an `--inline`
   command that takes over a run another orchestrator started;
 - on a cold `RESUME — do not start over` spawn;
@@ -220,47 +232,6 @@ means each of these, before that entry raises anything or resumes a sub-agent:
 `run.start` says `spawned`, and at least one exists. Never record `spawned`
 when you are the main session.
 
-### The two execution counters (CON-221)
-
-They count different things. Never read one as the other.
-
-- `EXECUTOR_RUNS`: add 1 before **every** executor spawn or resume, for any
-  reason (first run, evaluator `FAIL`, final-gate `REFUTE`, follow-up, an
-  escalation answer, a cold fallback spawn). It records the shape of the run.
-  No budget bounds it, and you never compare it with one.
-- `EVAL_CYCLES`: add 1 on every evaluator `FAIL` verdict that counts (see "A
-  verdict counts only with its record"), wherever in the run it arrives. A
-  `PASS` and a skeptic `REFUTE` do not change it. It is the only quantity
-  `EXECUTION_CYCLES` bounds, and it is never lowered.
-
-Every evaluator spawn **or resume** carries the current `EVAL_CYCLES=<n>` from
-`workflow-state.md`; the value the evaluator got at its original spawn is stale.
-
-### Legacy state file (before CON-221)
-
-A `workflow-state.md` with a `CYCLE` line and no `EVAL_CYCLES` comes from before
-these counters. Convert it before anything else uses it. Derive neither value
-from `CYCLE`, which mixed the two, and do not start either at 0. Count them from
-the ticket's event log (main checkout,
-`.concertino/runs/<TICKET_ID>/events.jsonl`):
-
-- **Window:** every event after the ticket's last `run.end` with
-  `status=delivered`, or the whole log if there is none. `run.start` is **not**
-  the boundary (an address-failure re-entry writes a new one, which would hand a
-  run that had spent its budget a fresh one), and neither is `run.end` with
-  `status=escalated`.
-- `EVAL_CYCLES`: the number of `verdict` events with `role=evaluator` and
-  `verdict=FAIL` in that window.
-- `EXECUTOR_RUNS`: the number of `agent.spawn` plus `agent.resume` events with
-  `agent=executor` in that window.
-
-Write both lines and remove the `CYCLE` line. Counting too high only brings the
-escalation earlier. If the log cannot be read, write neither value: the usage is
-unknown, and the budget check below ends in a `BLOCKER`.
-
-The same counting fills both fields whenever you **rebuild** a missing
-`workflow-state.md` for a ticket that already has a log.
-
 ---
 
 ## Run telemetry
@@ -271,9 +242,11 @@ points you are already stopping at.
 
 ```bash
 scripts/concertino/emit-event.sh phase.enter \
-  ticket=$TICKET_ID role=orchestrator phase=<Phase> \
-  eval_cycles=<EVAL_CYCLES> executor_runs=<EXECUTOR_RUNS>
+  ticket=$TICKET_ID role=orchestrator phase=<Phase>
 ```
+
+Once `concertino next` has answered, add `eval_cycles=` and `executor_runs=` from
+its latest `inputs`; leave them out where there is none.
 
 `<Phase>` must be exactly one of: `Setup | Planning | Execution | Evaluation |
 Delivery | Cleanup` (the same enum as `workflow-state.template.md`'s `PHASE:`
@@ -302,20 +275,34 @@ lost event never fails a delivery and their `PASS`/`READY` output is unchanged.
 
 Also emit:
 
-- `agent.spawn role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you spawn one of these two,
-- `agent.spawn role=orchestrator agent=<skeptic|auditor>` when you spawn one of the others,
-- `agent.resume role=orchestrator agent=<executor|evaluator> eval_cycles=<n> executor_runs=<n>` when you resume one.
+- `agent.spawn role=orchestrator agent=<executor|evaluator|skeptic|auditor>` when you spawn one,
+- `agent.resume role=orchestrator agent=<executor|evaluator>` when you resume one.
+
+A spawn or resume also carries the counts of the `next` answer it carries out
+("The loop").
 
 Each spawn and resume also states `gate=`, where the work goes: skeptic
 `design|final`, evaluator `evaluator`, auditor `merge`, executor `evaluator` (or
 `final` when fixing a final-gate `REFUTE`). A resume states `agent_id=`. After
-`pr`, an executor, evaluator or skeptic spawn or resume states `reason=`. If the call
+`pr`, an executor, evaluator or skeptic spawn or resume states
+`reason="$(cat "<reason-file>")"`. If the call
 errors or returns nothing, emit
 `agent.return role=orchestrator agent=<role> outcome=<error|empty>` (`agent_id=` if known).
 
-On an executor or evaluator spawn or resume, send the values **after** any
-increment (add 1 to `EXECUTOR_RUNS`, then emit): the event is what puts the new
-value in the record.
+**A child's return (CON-341).** A return with a result is written by the
+`SubagentStop` usage hook, which is not wired where cost tracking is off, and
+`concertino next` and `done` need it. So after every child you wait for
+(executor, evaluator, skeptic, auditor or a stack fix's executor, spawned or resumed)
+has returned with a result, look in the log for its `agent.return` after your
+spawn or resume event. If there is none, record its return yourself:
+
+```bash
+scripts/concertino/emit-event.sh agent.return ticket=<ticket of the spawn> role=orchestrator agent=<role> outcome=finished agent_id=<id>
+```
+
+The id is the one you resumed (your resume event's `agent_id=`), or for a spawn
+the id the `Agent` call's result names. Keep it: a later resume needs it. With
+neither, leave `agent_id=` out.
 
 **Never emit `run.end` for a circuit breaker that sends the run to the human
 instead of to delivery (CON-182).** An earlier version of this document had
@@ -344,224 +331,63 @@ Never let telemetry block delivery: if a call fails, continue.
 
 ---
 
-## Setup
+## This project
 
-1. **Fetch the ticket** (title + description + acceptance criteria) and set its
-   status to *In Progress*.{{block:followUpDispatch}}
-   {{block:ticketProvider}}
+The procedure files `next` names refer here.
 
-   **Check for a design-ticket type (CON-100).** Also immediately after the
-   fetch: a label matching exactly `type:design`
-   marks the ticket as one. Absent that label, a title starting with the
-   literal prefix `[DESIGN] ` also marks it as one. Absent both, the ticket
-   is an ordinary (`feature`/`task`/`bug`) ticket. The label wins when both
-   are present. There is no
-   "unsupported value"/ambiguity case to hard-stop on — "design" is a single
-   boolean-ish signal (a ticket either is or isn't one), two agreeing signals
-   is not a conflict, and there is no open value set to validate against.
-   Record the resolved value as `TICKET_TYPE` (`design` or `feature`) for
-   step 7 below.
-2. **Validate the ticket's premise against the live tree (CON-136).** A
-   ticket's premise decays silently between filing and running: files move,
-   fixes land elsewhere, root causes get refuted, sibling tickets subsume
-   scope. An agent that trusts a stale ticket does not fail loudly — it
-   builds correct, well-tested machinery for a problem that no longer
-   exists, and every downstream gate passes, because those gates check the
-   work against the ticket, not the ticket against reality. This step runs
-   here, before a branch is derived or a worktree exists, because the
-   worktree is the expensive artifact (a branch, a port allocation, a
-   running dev/backend server pair) every subsequent phase is built around.
+**Ticket provider.** Fetch the ticket: title, description, acceptance
+criteria.{{block:followUpDispatch}}
+{{block:ticketProvider}}
 
-   **Procedure.** Against the live main checkout (the directory this session
-   is itself running in — no worktree exists yet):
-   - Verify the ticket's stated premise: for a bug/incident ticket, confirm
-     the stated root cause still holds; for any ticket citing specific
-     files, paths, symbols, or counts, confirm they exist as described.
-   - Check for already-done scope: which acceptance-criteria bullets, if
-     any, are already satisfied on the base branch.
-   - Check for sibling collisions, {{block:siblingScope}}, cross-checked against
-     recent merge history (`git log --oneline -20 <base>` is enough to
-     catch a same-epic sibling merged in the preceding days). No broader
-     search — collisions with tickets outside the current epic/parent are
-     out of scope.
+**Check for a design-ticket type (CON-100).** The label `type:design` (exact match) marks one;
+else a title starting `[DESIGN] ` does. Otherwise the type is `feature`.
 
-   **Evidence write — one shell invocation, before step 3 below.** Construct
-   `premise-validation.md` in this fixed shape:
+**Sibling collisions** (premise check): look {{block:siblingScope}}, against
+`git log --oneline -20 <base>`.
 
-   ```markdown
-   ## Premise Validation
-
-   **Claims checked:** <one line per cited fact/root-cause claim, each tagged CONFIRMED | STALE | UNVERIFIABLE, with what was found>
-   **Already-done scope:** <which acceptance-criteria bullets, if any, are already satisfied on the base branch — or "none">
-   **Sibling collisions:** <recently-merged tickets, especially epic siblings, whose scope overlaps or invalidates this ticket's enumeration — or "none found">
-   **Verdict:** no-drift | minor-staleness | material-drift
-   ```
-
-   Then issue the write, the persist call, and the cleanup as **one shell
-   invocation** against the main checkout's absolute repo-root path (a bare
-   filename at that root — required for `persist-evidence.sh` to resolve the
-   correct destination; concertino runs multiple orchestrators unattended
-   against one shared main checkout, so a fixed filename there is a genuine
-   cross-run collision surface — one invocation shrinks, but does not
-   eliminate, that window):
-
-   ```bash
-   # $MAIN_CHECKOUT_ROOT is this session's own absolute working directory —
-   # no worktree exists yet, so this IS the main checkout.
-   cat > "$MAIN_CHECKOUT_ROOT/premise-validation.md" <<'EOF'
-   ...
-   EOF
-   ( cd "$MAIN_CHECKOUT_ROOT" && scripts/concertino/persist-evidence.sh "$TICKET_ID" premise-validation.md; rm -f premise-validation.md )
-   ```
-
-   **Verdict branch.**
-   - **`no-drift` or `minor-staleness`** → proceed directly to step 3
-     (branch derivation). `minor-staleness` (a moved path, an off-by-one
-     count — something that doesn't change what gets built) is corrected
-     inline in the artifact; no escalation.
-   - **`material-drift`** (a refuted root cause, scope already fully
-     implemented, or a sibling collision that invalidates the ticket's
-     enumeration) → raise a `ticket-drift` escalation via the existing "How
-     to raise one" procedure below, with `claimed` set to what the ticket
-     states, `actual` set to what the live tree/base branch shows, and
-     `options` covering at least `proceed-as-written`,
-     `proceed-with-restated-scope`, `halt`. Do not proceed to step 3 or call
-     `setup-worktree.sh` until it resolves. If
-     `gather-escalation-context.sh` itself fails and the escalation is
-     raised without `context=` (its own documented degraded-raise
-     fallback), step 5's gate below will still fail closed on the missing
-     `TICKET-DRIFT-ESCALATION` marker — this is intended fail-closed
-     behavior, not a bug to fix by loosening that check to an
-     existence-only test.
-
-   **Cost on a no-drift ticket.** One read/verification pass over the
-   ticket's own cited facts against the live tree (typically a handful of
-   `grep`/`git log`/file-existence checks) plus one short
-   `persist-evidence.sh` write — no sub-agent spawn, no new escalation, no
-   new loop. The same order of cost as step 7's own per-run evidence write.
-
-   **Where the mechanical backstop actually fires.** Be honest about this:
-   `assert-phase.sh setup` (step 5 below) cannot structurally run before the
-   worktree exists — its checks resolve against `$WORKTREE_PATH`, which step
-   4 creates. So a run that skips this step is not caught until the
-   worktree already exists; the "written before branch derivation" ordering
-   above is a prompt-level instruction, not something the gate can enforce
-   before the fact. The backstop still fires before Planning or Execution
-   ever begins, though — materially earlier than every real incident this
-   step responds to was actually caught.
-
-   **Distinct from `core/laws/ticket-drafting-escalation.md`.** That law
-   covers ambiguity present *at drafting time* — a ticket that was never
-   well-specified. This step covers a well-drafted ticket that has since
-   become *untrue* — facts changed after filing. Adjacent, never merged.
 {{block:branchNaming}}
-4. **Create the worktree** by calling the canonical script (do not hand-roll
-   `git worktree` / env-copy / port math — the script is the source of truth),
-   passing `SPEED` (or `default` if unset) as the third argument — this is
-   also where the run's speed gets resolved, once, authoritatively:
 
-   ```bash
-   scripts/concertino/setup-worktree.sh "$TICKET_ID" "<branch>" "${SPEED:-default}"
-   ```
+**Agent merge.** `AGENT_MERGE_OVERRIDE` when it is `true` or `false`, else
+`{{var:agentMerge.enabled}}`. Resolved once, in the premise record.
 
-   Parse its `READY` lines for `worktree=`, `dev_port=`, `backend_port=` and store
-   them as `WORKTREE_PATH`, `DEV_PORT`, `BACKEND_PORT`. **These are now the
-   authoritative ports** — do not recompute them later. Also parse `speed=`,
-   `budgets=` (a JSON object), `models=` (a JSON object, per role),
-   `second_final_gate_skeptic=` and `evaluator_clean_worktree=`
-   — these are the run's one authoritative speed
-   resolution (`setup-worktree.sh` already called `resolve-speed.sh`
-   internally; **do not call it again yourself**).
-   If the script prints `FAIL` instead (including a failed speed resolution —
-   an unrecognized speed name, or missing model-tier data), treat it as a `BLOCKER`: surface to the
-   human rather than guessing a resolution.
-5. **Gate before advancing:** `scripts/concertino/assert-phase.sh setup "$WORKTREE_PATH" "$TICKET_ID"`.
-   If it prints `FAIL`, do not proceed — re-run setup or escalate. Then record
-   the run's topology ("Run topology", under "Workflow State").
-5a. **Resolve the review base's remote/branch coordinates once, for the
-   whole run (CON-152).** A bare `git diff main...HEAD` (or any other
-   hand-computed base) is wrong in a long-lived worktree: a local
-   base-branch ref is created once at branch time and never moves, while
-   the remote base branch keeps advancing as sibling tickets merge mid-run
-   — so a diff computed against a stale ref silently grows to include
-   unrelated work. **Recording a resolved SHA once has the identical
-   failure mode one layer later** (a first cut of this fix tried exactly
-   that, and cycle-2 review caught it): the moment ANY reconciliation
-   happens mid-run — this run's own step 7 `check-pr-mergeable.sh --update-base`
-   (the `BASE-MOVED` handling in step 8), or a human manually merging the
-   base in — a cached SHA is now stale in the other
-   direction (it under-counts commits the branch has since absorbed), and a
-   diff against it re-flags already-merged-in base commits as though they
-   were still under review. So only the REMOTE and BRANCH NAME are resolved
-   and cached here — those genuinely don't change mid-run — never the SHA
-   itself:
+**Review base (CON-152).** In `workflow-state.md` record
+`REVIEW_BASE_BRANCH` (`$CONCERTINO_BASE_BRANCH`, else
+`{{var:project.baseBranch}}`) and `REVIEW_BASE_REMOTE`
+(`$CONCERTINO_BASE_REMOTE`, else `origin`): names only, never a SHA. Every
+role resolves the base live with `resolve-review-base.sh` and checks its exit
+status.
 
-   ```bash
-   REVIEW_BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-{{var:project.baseBranch}}}"
-   REVIEW_BASE_REMOTE="${CONCERTINO_BASE_REMOTE:-origin}"
-   ```
+**Canonical standards**, binding for the planning artifacts:
+{{block:docsOrchestrator}}
 
-   Record `REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` in `workflow-state.md`
-   (step 7 below). **Every review-bearing role (executor's gate-selection
-   diff, evaluator, skeptic, auditor) computes its own diff base LIVE,
-   immediately before it diffs**, by calling the canonical script (never
-   hand-rolled, and never by reading a cached SHA):
+**Scaffold a change** (`CHANGE_NAME`: kebab-case, 3-5 words):
+{{block:specScaffold}}
 
-   ```bash
-   BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
-     || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-   ```
+**Planning artifacts** (proposal/design/tasks, plus spec deltas if the change
+affects a contract):
 
-   which fetches `$REVIEW_BASE_REMOTE/$REVIEW_BASE_BRANCH` fresh and prints
-   EXACTLY the resolved SHA on stdout (nothing else — no prefix, no other
-   output) — the true merge-base AT THE MOMENT OF THE CALL. This is what
-   actually closes CON-152: every role sees a base that reflects whatever
-   has really landed on the remote base branch and whatever this branch has
-   really absorbed, right up to the instant it reviews, instead of a value
-   that was only ever correct at Setup. **Check the exit status, always**
-   (CON-152 cycle 3, finding 2): on failure the script prints one "FAIL
-   ..." line to stderr and NOTHING to stdout, and exits non-zero — a caller
-   that piped its output through `sed`/`awk` to extract a value, or that
-   ignored the exit code, would see an empty `BASE_SHA` and turn a
-   subsequent `git diff "$BASE_SHA"...HEAD` into a silent empty diff
-   (`HEAD...HEAD`) instead of a loud failure. The `|| { ...; exit 1; }`
-   above is load-bearing, not decorative — treat it as a `BLOCKER` for
-   whichever role hit it, surfaced rather than silently reviewing nothing.
-   **Fallback for a resumed/older run with no `REVIEW_BASE_BRANCH`/
-   `REVIEW_BASE_REMOTE` in `workflow-state.md`:** `resolve-review-base.sh`
-   itself sources the SAME co-located `.concertino.env` `setup-worktree.sh`
-   sources (CON-152 cycle 3, finding 3 — a project whose base branch isn't
-   `main` must not silently fall back to a hardcoded, wrong `main`/`origin`
-   default) before falling back further to a literal `main`/`origin` only
-   when even that file doesn't define `CONCERTINO_BASE_BRANCH`/
-   `CONCERTINO_BASE_REMOTE` — this degrades to the same config resolution
-   `setup-worktree.sh` itself uses, never to an unresolved `<base>` a role
-   has to improvise.
-6. **Resolve `AGENT_MERGE` once, for the whole run.** `AGENT_MERGE_OVERRIDE`
-   takes precedence when it is `true` or `false`; otherwise fall back to the
-   config default `{{var:agentMerge.enabled}}`. This resolution happens
-   exactly once, here — never recomputed later in the run.
-7. Write initial `workflow-state.md` (PHASE: Planning, `REVIEW_BASE_BRANCH:
-   <resolved value>` and `REVIEW_BASE_REMOTE: <resolved value>` (from step
-   5a — coordinates only, never a cached SHA), AGENT_MERGE: `<resolved
-   value>`, `TICKET_TYPE: <resolved value>` (from the design-ticket-type
-   check above), `DESIGN_QUESTIONS: null`, `EXECUTOR_RUNS: 0` and `EVAL_CYCLES: 0`
-   (only here; later transitions carry both forward, and a rebuilt file follows
-   "Legacy state file" above instead), plus every field parsed in step 4:
-   `SPEED`, `EXECUTION_CYCLES`, `SKEPTIC_DESIGN_ROUNDS`, `SKEPTIC_FINAL_ROUNDS`,
-   `DEBUG_ATTEMPTS`, `MODELS`, `SECOND_FINAL_GATE_SKEPTIC`,
-   `EVALUATOR_CLEAN_WORKTREE` — see `core/workflow-state.template.md`). Every
-   subsequent phase transition below that rewrites `workflow-state.md` carries
-   these fields forward unchanged; they are resolved exactly once, here, for
-   the whole run — `DESIGN_QUESTIONS` itself is the one exception, updated as
-   Phase 1 Planning's design-ticket branch raises/answers/triages each
-   question (see below).
+**Stated CLI surface (CON-130, CON-154).** The `openspec` invocations below
+target `@fission-ai/openspec` **v1.10.0**. If `openspec <cmd> --help` ever
+disagrees with a command documented here, trust `--help`, do not guess, and
+file a follow-up ticket rather than improvising a flag.
+
+<!-- documented-as-broken:start -->
+One trap this has already produced: on 1.10.0 `openspec validate --change
+"<NAME>"` fails with `unknown option '--change' (Did you mean --changes?)`.
+**Do not accept that suggestion.** `--changes` is a real flag with different
+semantics -- it validates *every* change rather than the named one, so it
+passes while checking something other than what you meant. The correct form
+is `openspec validate "<NAME>" --type change`. Note the consuming repo may
+override this via `specPlanning.validateCmd` in its own config, so a wrong
+command can originate there rather than here.
+<!-- documented-as-broken:end -->
+{{block:specArtifacts}}
 
 ---
 
 ## Address-Failure entry point
 
-CON-98. Run this **instead of** the ordinary Setup section above whenever
+CON-98. Run this first, before "The loop", whenever
 `ADDRESS_FAILURE=true` (the driver runs
 `/concertino-address-failure <TICKET_ID>`). Its job is to figure out what
 actually happened to a run that stopped before delivery, restore whatever
@@ -610,11 +436,11 @@ never a second, parallel implementation of it.
 
    Then record the run's topology ("Run topology", above).
 
-   Parse `WORKTREE_PATH`/`DEV_PORT`/`BACKEND_PORT` exactly as ordinary Setup
-   step 4 does. **If the script prints `FAIL`** — e.g. the branch itself was
+   Parse `WORKTREE_PATH`/`DEV_PORT`/`BACKEND_PORT` from its `READY` lines.
+   **If the script prints `FAIL`** — e.g. the branch itself was
    also deleted (a stale branch-cleanup job, alongside a manually-removed
    worktree) — treat it as a `BLOCKER`, surfaced to the human exactly like
-   any other environmental Setup failure. Never silently downgrade this to
+   any other environmental setup failure. Never silently downgrade this to
    "just start fresh" without saying so — that would discard whatever the
    original attempt actually got right without ever telling anyone.
 3. **Reconstruct planning state if needed.**
@@ -625,490 +451,245 @@ never a second, parallel implementation of it.
    - If it is **missing** (the worktree was recreated in step 2 AND the
      change was never committed to the branch), reconstruct
      `ticket.md`/`proposal.md`/`design.md`/`tasks.md` (and any spec deltas)
-     from `.concertino/runs/$TICKET_ID/evidence/` — Phase 1's own
-     `persist-evidence.sh` output, durable in the main checkout independent
+     from `.concertino/runs/$TICKET_ID/evidence/` — the planning artifacts
+     "The loop" persists, durable in the main checkout independent
      of the worktree's own lifecycle — writing them back into
-     `WORKTREE_PATH/<change-dir>/` and resuming from **Planning** (Phase 1,
-     step 3 onward: the artifacts already exist, reconstructed, so proceed
-     to the design-soundness gate rather than re-drafting from scratch).
+     `WORKTREE_PATH/<change-dir>/`, then ask `next`.
    - If evidence is **also** missing (nothing ever got far enough to persist
      anything), there is nothing to remediate: fall back to an ordinary
-     fresh delivery run for this ticket (equivalent to treating this exactly
-     like Setup step 1 with `ADDRESS_FAILURE` unset), and **state this
-     plainly** in the audit summary from step 1 — never silently proceed as
-     though a resume occurred when none did.
-   - Whenever `workflow-state.md` is rebuilt here (either missing case,
-     including the fresh-run fallback), fill `EXECUTOR_RUNS` and `EVAL_CYCLES`
-     by counting the event log as "Legacy state file" describes, never with 0:
-     the earlier attempt's evaluator `FAIL`s still count.
-4. **Persist the audit as evidence**, via the same script Phase 1 step 6
-   already uses, so the copy survives the worktree like any other evidence:
+     fresh delivery run for this ticket (`ADDRESS_FAILURE` unset: ask `next`),
+     and **state this plainly** in the audit summary from step 1 — never
+     silently proceed as though a resume occurred when none did.
+4. **Persist the audit as evidence**, with the script "The loop" uses,
+   so the copy survives the worktree like any other evidence:
 
    ```bash
    scripts/concertino/persist-evidence.sh "$TICKET_ID" "<path to the audit summary>"
    ```
 
-   On `READY ref=<path>`, emit an `evidence` event exactly as Phase 1 step 6
-   does (`label=address-failure-audit`). On `FAIL`, skip the event and
+   On `READY ref=<path>`, emit an `evidence` event as "The loop" does
+   (`label=address-failure-audit`). On `FAIL`, skip the event and
    continue — never block the resume on a failed persist.
-5. **Resume the ordinary loop.** Continue from whichever phase step 3
-   resolved — Execution, Evaluation, Delivery, or Cleanup — using that
-   phase's own section below unchanged. The one addition: the **first**
-   executor call resumed this way (whether a cold spawn, if step 3 landed on
-   Execution with no warm agent to resume, or a warm resume) receives step
-   1's audit findings the same way an ordinary Evaluation-loop FAIL cycle
-   passes `EVALUATION_REPORT_PATH` — this is the literal "reuses the
-   existing executor/evaluator/skeptic loop" the design calls for, not a
-   parallel implementation of it. Every phase transition from here on
+5. **Resume the ordinary loop.** Ask `next`, or go on to Delivery or Cleanup
+   where step 3 says so, using that section below unchanged. The one addition: the **first**
+   executor call resumed this way (the first executor step `concertino next`
+   gives, when the phase is building or review) is also given step 1's audit
+   summary, as context beside the step's own inputs — this is the literal
+   "reuses the existing executor/evaluator/skeptic loop" the design calls for,
+   not a parallel implementation of it. The earlier attempt's refusals still
+   count against the budgets. Every phase transition from here on
    updates `workflow-state.md`/emits telemetry exactly as it always does;
    nothing below this point needs to know the run entered through this
-   entry point rather than ordinary Setup.
+   entry point.
 
 ---
 
-## Phase 1: Planning
+## The loop
 
-Execute directly (no subagent).
+From setup to the last review you decide nothing about the order: `concertino
+next` does, from the run's log. You keep no execution or review counter. Loop,
+from the main checkout:
 
-The project's **canonical standards** are binding for the planning artifacts
-you author below — read the relevant one now, at the point you need it, not
-from memory:
-{{block:docsOrchestrator}}
+```bash
+concertino next "$TICKET_ID" --json
+```
 
-1. **Derive a change name** from the ticket title: kebab-case, 3–5 words. Set as `CHANGE_NAME`.
-2. **Scaffold the change and write ticket context:**
-   {{block:specScaffold}}
-   Write the full ticket content (title, description, acceptance criteria) to
-   `WORKTREE_PATH/<change-dir>/ticket.md`. Sub-agents read this instead of receiving
-   ticket content inline. The title goes on the first line (`# <TICKET_ID>: <Title>`),
-   immediately followed by a `## Description` heading whose content is the ticket's
-   description — this is what the fleet snapshot parses out of
-   the persisted file. Anything else goes in its own `##` sections after it.
+Do that one thing, then `concertino done "$TICKET_ID" <id>` with the answer's
+`id`. Repeat until the action is `finished`. A `done` that says "not done"
+(exit 3): ask `next` again and do what it says.
 
-   Only `Done when` (the acceptance criteria) and `Must not` bind the plan. Older
-   tickets: acceptance criteria read as `Done when` (none: the stated outcome),
-   out-of-scope and must-not lines as `Must not`. The rest of the ticket, `Agent
-   notes` included, is not binding. An open `Decide` is an `ESCALATION`.
+| `action` | What you do |
+| --- | --- |
+| `write` | First run `concertino verify <id>` for each of `inputs.questions`: the answers this delivery already has (exit 0, or 10 for a driver ruling), which the step applies. On another exit, where the step needs that answer, raise its question again with `replaces=<id>`. Then read the file `inputs.read` and follow it, filling `<TICKET>` with `$TICKET_ID`. A step you cannot complete is a blocker. |
+| `spawn`, `resume` | Record the event, then start `role`, passing `inputs` as below. Wait for its return inside this turn. |
+| `run` | Run `inputs.command` as given (timeout `inputs.timeout_ms`). A script that prints `FAIL` is a blocker. Once `setup-worktree.sh` is done, record the run's topology. |
+| `raise` | Raise it ("How to raise one") with `inputs.question` (add your recommendation), exactly `inputs.options` and `answer_via=form`. With `inputs.context_kind`, gather that kind's context. |
+| `wait` | See below. |
+| `finished` | `inputs.status`: this delivery is over; unless it is a new one (below), stop (`BLOCKED halted`, or `DONE <pr>` when `delivered`). `inputs.next_part` naming cleanup: Phase 4's no-code entry. Otherwise go on to Delivery. |
 
-   **`TICKET_TYPE == design` (CON-100):** stop here — do not continue with
-   step 3 below. Instead jump to "Design-ticket Planning," immediately after
-   step 6 below, which replaces steps 3–6 for a design ticket (except where
-   its own step 4 says otherwise).
-3. **Create the planning artifacts** (proposal/design/tasks, plus spec deltas if
-   the change affects a contract), in dependency order — **`TICKET_TYPE ==
-   feature` only**, per the branch in step 2 above:
+**A new delivery.** When you were started by a request to deliver the ticket
+(not `RESUME`, warm or cold, and not Address-Failure) and your first `next`
+answers `finished` with `inputs.status`, the ticket is being delivered again.
+Record that once and ask `next`, which sets it up from the start and wins over
+an old `workflow-state.md`:
 
-   **Stated CLI surface (CON-130, CON-154).** The `openspec` invocations below
-   target `@fission-ai/openspec` **v1.10.0**. If `openspec <cmd> --help` ever
-   disagrees with a command documented here, trust `--help`, do not guess, and
-   file a follow-up ticket rather than improvising a flag.
+```bash
+scripts/concertino/emit-event.sh evidence \
+  ticket=$TICKET_ID role=orchestrator ref=new-delivery label=new-delivery
+```
 
-   <!-- documented-as-broken:start -->
-   One trap this has already produced: on 1.10.0 `openspec validate --change
-   "<NAME>"` fails with `unknown option '--change' (Did you mean --changes?)`.
-   **Do not accept that suggestion.** `--changes` is a real flag with different
-   semantics -- it validates *every* change rather than the named one, so it
-   passes while checking something other than what you meant. The correct form
-   is `openspec validate "<NAME>" --type change`. Note the consuming repo may
-   override this via `specPlanning.validateCmd` in its own config, so a wrong
-   command can originate there rather than here.
-   <!-- documented-as-broken:end -->
-{{block:specArtifacts}}
-4. **Escalate if needed:** stop and present an `ESCALATION` block for new external
-   dependencies, major architectural changes, breaking API changes, or scope
-   significantly beyond the ticket. Self-approve everything else.
-   - **Methodology-carryover (CON-161):** when the human's answer to a
-     Planning `ESCALATION` itself settles a standing methodology constraint
-     (no skeptic verdict involved), append a
-     `{"gate":"planning","round":1,"verdict":"n/a","promoted":[...]}`
-     `CONSTRAINT_REVIEWS` entry to `workflow-state.md`, plus the matching
-     `CONSTRAINTS` entry (`"agreed_at":"planning"`) and `tasks.md`
-     `## Standing Constraints` bullet — immediately upon resolution, before
-     continuing Planning. This entry does **not** increment or count against
-     `SKEPTIC_VERDICTS_TOTAL`.
-4a. **Gate-chain advisory (CON-132; non-blocking, complementary to the
-   mechanical Delivery-time check).** If the ticket text or an early
-   file-touch plan suggests `.husky/**` or a script `.husky/pre-commit`
-   invokes will be touched, note this explicitly and remind the design-gate
-   skeptic (step 5) to hold `design.md` to a `## Gate-Chain Implications
-   Checklist` section answering, verbatim: **What does it execute?** /
-   **What environment does it inherit, and from where?** / **Does it write
-   anything outside its own sandbox?** / **Does it behave differently from
-   a linked worktree than from a main checkout?** / **What happens on its
-   first run?** — the same wording `check-gate-chain-change.sh`'s Delivery
-   gate (Phase 3) checks for mechanically. This is advisory only (the real
-   diff doesn't exist until Execution) — the hard block is at Delivery.
-5. **Design-soundness gate (Skeptic).** Spawn the skeptic **fresh** (cold — never
-   resumed) with `GATE=design`, `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`. On
-   Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
-   `MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
-   "Per-spawn model overrides" below for the full contract this relies on.
-   **Wait for its verdict inside this turn before proceeding**; if the harness
-   can't wait inline, poll for the skeptic's report file, or escalate.
-   - **CONFIRM** → apply any "Fix before merge" list (below), then proceed.
-   - **REFUTE** → read the report and treat each numbered required revision as a
-     **checklist**: revise the artifacts so every item is addressed, then re-run the
-     design gate (fresh spawn). Budget: read `SKEPTIC_DESIGN_ROUNDS` from
-     `workflow-state.md` (resolved once at Setup from the run's speed — the
-     `default` speed's value is **{{var:budgets.skepticDesignRounds}}**, shown
-     here only as an illustrative example; the live run's authoritative bound
-     is whatever `workflow-state.md` actually holds) REFUTE rounds. **If the _same_ change request survives a round you
-     believed you fixed, do not burn further rounds** — present that item to
-     the human as an `ESCALATION` immediately. If still REFUTE at the last
-     round, escalate. **Every escalation of a design-gate `REFUTE`** — at the
-     last round, or sooner because the same item survived — is raised with
-     **`options=proceed-to-execution,extend-design-gate,halt`** (CON-185).
-     Those tokens are a contract, like the final gate's: the owner's verified
-     form answer `proceed-to-execution`, to a question raised after the latest
-     design-gate verdict, is what lets the run's PR be opened and merged without
-     a design `CONFIRM` (`check-gate-verdicts.sh`). Any other option set leaves
-     a run an owner chose to proceed with unable to open a PR. It is a gate
-     question: raise it as "A question that offers a gate option" says.
-   - **Do not brief the next skeptic on earlier objections (CON-199).** It reads
-     every earlier report itself. Never restate, summarize or answer them in a
-     design-gate spawn input as a substitute for the reports. You may add context
-     about what you changed, labelled as your claim.
-   - **Methodology-carryover (CON-161): record this verdict immediately, before
-     re-running the gate or resuming the executor — never defer.** Increment
-     `workflow-state.md`'s `SKEPTIC_VERDICTS_TOTAL` and append one
-     `CONSTRAINT_REVIEWS` entry —
-     `{"verdict_seq":<n>,"gate":"design","round":<n>,"verdict":"CONFIRM|REFUTE","promoted":[...]}`
-     — for CONFIRM and REFUTE alike, every round. When this verdict settles a
-     methodology-shaped constraint (a how-to-verify or how-to-implement rule
-     meant to bind for the rest of the run, not a one-off already-applied
-     fix), also append the `CONSTRAINTS` entry (`{"id":"C<n>","text":"...",
-     "agreed_at":"design-gate","retired":false}`) and the matching
-     `tasks.md` `## Standing Constraints` bullet (`- [C<n>] <text>`), and
-     record that id in this review's `promoted`; otherwise `promoted` is
-     `[]`.
-6. **Persist evidence for the planning artifacts.** For each artifact just
-   written (`ticket.md`, `proposal.md`, `design.md`, `tasks.md`, and any spec
-   delta files under `specs/`):
+Never record it at any other time: a restart of the same delivery writes none,
+so a halted run stays halted.
 
-   ```bash
-   scripts/concertino/persist-evidence.sh "$TICKET_ID" "<path to the artifact>"
-   ```
+**Phase.** When the answer's `part` or `role` changes phase (setup, planning,
+execution, evaluation), write `PHASE` in `workflow-state.md` (once it exists)
+and emit `phase.enter`.
 
-   For each call that prints `READY ref=<path>`, emit:
+**Planning artifacts are evidence.** Before each design skeptic spawn, and after
+`fix-tasks` or `record-list`, persist `ticket.md`, `proposal.md`, `design.md`,
+`tasks.md` and every file under `specs/`; on a `no-code` finish, `ticket.md`
+and `design-triage.md`:
 
-   ```bash
-   scripts/concertino/emit-event.sh evidence \
-     ticket=$TICKET_ID role=orchestrator ref=<persisted path> label=<artifact name>
-   ```
+```bash
+scripts/concertino/persist-evidence.sh "$TICKET_ID" "<path to the artifact>"
+```
 
-   If a call prints `FAIL` instead (e.g. the artifact was never written
-   because Planning escalated first), skip that artifact's `evidence` event
-   and continue — never block the phase transition on a failed persist.
-   (Evaluator and skeptic reports are persisted by those roles, not here.)
+For each call that prints `READY ref=<path>`:
 
-Update `workflow-state.md` (PHASE: Execution; both counters unchanged) — **`TICKET_TYPE ==
-feature` only.** A `design` ticket instead follows "Design-ticket Planning"
-immediately below, which reaches this same transition itself (step 4) when a
-`fold-in` scope applies, or proceeds straight to Phase 4 instead (step 6)
-when none does.
+```bash
+scripts/concertino/emit-event.sh evidence \
+  ticket=$TICKET_ID role=orchestrator ref=<persisted path> label=<artifact name>
+```
 
----
+A `FAIL` skips that event and blocks nothing.
 
-### Design-ticket Planning (`TICKET_TYPE == design`; CON-100)
+**The event.** Before the call:
+`emit-event.sh agent.spawn` (or `agent.resume`) `ticket=$TICKET_ID
+role=orchestrator agent=<role> gate=<gate> eval_cycles=<inputs.eval_cycles>
+executor_runs=<inputs.executor_runs>`, with `agent_id=<inputs.agent_id>` on a
+resume and `reason="$(cat "<reason-file>")"` when `inputs.reason_required` is true.
 
-Run this instead of steps 3–6 above, immediately after step 2 (`ticket.md`
-written). A design ticket's own acceptance criteria are "the right
-escalations got raised and answered," not "the described behavior got
-implemented" — so do not draft `proposal.md`/`design.md`/`tasks.md` from
-guessed answers the way step 3 would.
+**What a role gets.** `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`,
+`inputs.model` as the `Agent` call's `model` on a spawn, and:
 
-1. **Extract the open questions.** Scan `ticket.md` line by line (heading or
-   plain paragraph, any nesting level — match on the line's text, not on
-   structure) for the first line whose text matches the regex
-   `/open questions?/i`. When found, take the markdown bullet list
-   immediately following it (skipping only blank lines; stop at the first
-   non-bullet, non-blank line) as the question set, one `sub_questions[]`
-   entry per bullet. When no line matches at all, or a match exists but no
-   bullet list immediately follows it, raise a single-question Planning
-   `ESCALATION` instead ("What should this design ticket resolve?") — a
-   design ticket with nothing extractable is mis-typed or under-specified,
-   never a silent no-op.
-2. **Raise the extracted questions as one multi-part escalation**, using the
-   `sub_questions=` form from "How to raise one" below — one `{question,
-   options}` entry per extracted bullet. State the best bounded `options` you
-   can; a genuinely open-ended question may omit a clean enum and take a
-   free-form answer instead. Persist each question and its recorded answer
-   into `DESIGN_QUESTIONS` in `workflow-state.md`.
-3. **Triage each answered question** that plausibly implies future work, via
-   the **"Triaging a suggested follow-up"** sub-procedure below — this is its
-   third invocation site, alongside Phase 3 Delivery and Phase 4 step 0:
-   `description` = the question plus its answer, `files=unknown` (no code
-   diff exists yet at Planning time — an already-supported input), and your
-   own `ac_relevant`/`effort` judgment. Record the resulting
-   `fold-in`/`standalone`/`discard` verdict back into `DESIGN_QUESTIONS`.
-   When an answer plainly implies no action (a pure definitional/policy
-   statement with no implied build work), you may record an implicit
-   `discard` directly, stating why, without a wasted triage round-trip.
-4. **`fold-in` verdicts.** If one or more questions triaged `fold-in`, apply
-   the sub-procedure's existing plan-revision requirement **once**, across
-   the union of every `fold-in` question's combined scope (not once per
-   question): extend `ticket.md`'s acceptance criteria to state that combined
-   scope explicitly, then write `proposal.md`/`design.md`/`tasks.md` (and any
-   spec deltas) for it via {{block:specArtifacts}} — this design ticket never
-   ran step 3 above — re-run `openspec validate <CHANGE_NAME> --type change`
-   until it exits zero, then a fresh design-gate skeptic spawn to `CONFIRM` (same procedure
-   and `SKEPTIC_DESIGN_ROUNDS` budget as step 5 above; `REFUTE` handled
-   identically). The sub-procedure's own step 1 ("make the change directory
-   editable again," undoing an `openspec archive`) does not apply at this
-   call site — Planning runs before Phase 3 ever archives anything for this
-   change, so there is nothing to restore. Once `CONFIRM`ed, persist evidence
-   for the (now-written) planning artifacts exactly as step 6 above, then
-   proceed into Phase 2 Execution for that combined scope, unmodified —
-   update `workflow-state.md` (PHASE: Execution) and continue
-   exactly as an ordinary ticket would from here.
-5. **`standalone` verdicts.** File a follow-up ticket per the sub-procedure's
-   existing standalone behavior; record its identifier into
-   `DESIGN_QUESTIONS`.
-6. **No question triaged `fold-in`.** Once every question in
-   `DESIGN_QUESTIONS` has a recorded, actioned verdict (every `standalone`
-   verdict has a filed ticket id), this design ticket's Planning is complete
-   with no code to execute — do not consider it done on a recorded-but-
-   unactioned verdict. Skip Phase 2 and Phase 3 entirely and proceed straight
-   to **Phase 4**'s alternate no-code entry condition (see Phase 4 below)
-   instead of the `Update workflow-state.md (PHASE: Execution)`
-   transition step 4 above uses (update `workflow-state.md` PHASE: Cleanup
-   instead).
+- **executor:** `EVALUATION_REPORT_PATH=<inputs.report>`,
+  `FIX_BEFORE_MERGE=<inputs.fix_before_merge>` and
+  `debug_attempts=<inputs.debug_attempts>`, each when given.
+- **evaluator:** `EVAL_CYCLES=<inputs.eval_cycles>`,
+  `LAST_ROUND=<inputs.last_round>`, `DEV_PORT`, `BACKEND_PORT` (from `inputs`),
+  and `CLEAN_WORKTREE=true` when `inputs.clean_worktree` is true.
+- **skeptic** (always spawned fresh, cold): `GATE=<gate>`. For `final` also
+  `DEV_PORT`, `BACKEND_PORT`, `N=<inputs.round>`; with `inputs.second` it is the
+  second review and does **not** see the first skeptic's report. For `design`,
+  `CHANGE_DIR=<inputs.change_dir>`, whose last part is `CHANGE_NAME`. **Do not
+  brief it on earlier objections (CON-199):** it reads every earlier report
+  itself. Never restate, summarize or answer them in a design-gate spawn input
+  as a substitute for the reports. You may add what you changed, labelled as
+  your claim. When the ticket
+  or plan touches `.husky/**` or a script `.husky/pre-commit` invokes (CON-132),
+  remind it to hold `design.md` to a `## Gate-Chain Implications Checklist`
+  answering, verbatim: **What does it execute?** / **What environment does it
+  inherit, and from where?** / **Does it write anything outside its own
+  sandbox?** / **Does it behave differently from a linked worktree than from a
+  main checkout?** / **What happens on its first run?**
+
+**Never pass an answer's value.** For each entry of `inputs.answers`, or for
+`inputs.answer`, the role gets `ESCALATION <escalation_id> is settled` and runs
+`verify` itself.
+
+A warm resume (`SendMessage`) already holds the four names. If it is
+unavailable, spawn fresh and give them all again. Without a result, poll for the
+executor's commit or the reviewer's report, or escalate.
+
+**Before `done`,** once a child's call has returned, make sure its return is in
+the log ("A child's return"). A `next` that answers `wait` for a child whose call
+has returned is missing that record: run `inputs.if_it_returned_unrecorded`,
+adding `agent_id=<id>` when the command names none.
+
+**List check (CON-238).** Before you carry out an evaluator `spawn` or `resume`
+of a ticket's own run (never once Delivery step 3 has run for the change, a
+`fold-in` reopen included; never for a stack's review), run
+`DRY_RUN=1 scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> check "<change-dir>"`.
+On exit 3 or 4, resume the executor once with the output as `LIST_REFUSAL`,
+recording the event (`gate=evaluator`, `executor_runs` one higher) and its
+return as for any executor step, and check again. When the check then passes, do
+not carry out the old answer: the commit has moved, so call no `done` for it,
+then ask `next` again and do what it says. Any other non-zero exit, or a second
+refusal, is a `BLOCKER`. This step is part of the answer, not a departure from
+it.
+
+**The final gate runs at every speed**: no config field skips or weakens it.
+
+**`wait`.**
+
+- `inputs.for=answer`: nothing is waited for. Handle `inputs.escalation_id` as
+  "How to raise one" does: spawned, end the turn with `ESCALATION <id>`; root,
+  `concertino ask` and the form; on resume `concertino verify`, then its table,
+  whose counted returns bound it.
+- `inputs.for=agent`: a child this session started is its own blocking call.
+  Once that call has returned, record its return
+  (`inputs.if_it_returned_unrecorded`). Where you hold no call for the child,
+  check for its commit or report and, when there, record the return the same
+  way. When not, run `sleep 540` at most 3 times, asking `next` after each. Still
+  `wait` after the third (27 minutes): record the same return with
+  `outcome=empty` and ask `next`, whose own three tries then bound the reruns.
+
+**A sub-agent's question.** A returned question or `ESCALATION` is raised, as
+that role, before you ask `next` again.
+
+**After each skeptic verdict**, record the constraint review immediately
+(CON-161), before the next step: increment `workflow-state.md`'s
+`SKEPTIC_VERDICTS_TOTAL` and append one
+`CONSTRAINT_REVIEWS` entry
+`{"verdict_seq":<n>,"gate":"design|final","round":<n>,"verdict":"CONFIRM|REFUTE","promoted":[...]}`,
+the second skeptic's too. A verdict that settles a methodology-shaped constraint
+also adds the `CONSTRAINTS` entry (`"agreed_at":"design-gate"` or
+`"final-gate"`) and the `tasks.md` `## Standing Constraints` bullet
+(`- [C<n>] <text>`), with its id in `promoted`; otherwise `promoted` is `[]`.
+When the answer to a planning `ESCALATION` settles such a constraint, record it
+the same way at once (`"gate":"planning","round":1,"verdict":"n/a"`,
+`"agreed_at":"planning"`), not counted in `SKEPTIC_VERDICTS_TOTAL`.
+
+**A refused review.** Only `next` says whether the executor goes again. A budget
+`raise` carries the gate options: it is a gate question ("A question that offers
+a gate option"), with the refusing report surfaced, and for
+`proceed-past-evaluation` say that a ticket passed this way is delivered alone,
+not in a stack. Without the owner's verified answer, the scripts will not open
+or merge a PR over a refused gate (CON-185). A split between two final reviews
+is the owner's: `next` offers
+**`options=proceed-to-delivery,rework-after-split,halt`** (CON-340). Present
+both reports with that question.
+
+**When `next` cannot be followed** (an exit status other than 0 or 3, no
+parseable answer, an unknown action or role, an action still not done after you
+carried it out twice, or "not covered" for a part you are not in), raise a
+blocker with its output. Never start a reviewer, clear a gate or go on to
+delivery on your own judgement. Doing something other than the answer is itself
+an escalation.
+
+**A stack member (`STACK_HOLD`):** when the answer is the final review, offer
+the ticket instead ("A member of a stack").
+
+**Delivery:** after a building step taken while a PR is open, push before you
+repeat the refused call.
 
 ---
 
-## Phase 2: Execution + Evaluation Loop
+## A verdict counts only with its record (CON-185)
 
-Track `EVAL_CYCLES` and `EXECUTOR_RUNS` (persisted in `workflow-state.md`, see
-"The two execution counters"). The maximum for `EVAL_CYCLES`: read
-`EXECUTION_CYCLES` from `workflow-state.md` (the `default` speed's value is
-**{{var:budgets.executionCycles}}**, shown only as an illustrative example —
-see the `SPEED` note in Input/Setup above for why the live run's authoritative
-bound lives in `workflow-state.md`, not this template-baked number).
-
-### First pass — fresh spawns
-
-Read `DEV_PORT`/`BACKEND_PORT` from `workflow-state.md` (they were derived by
-`setup-worktree.sh`). If the file was lost, read them from the `dev_port` and
-`backend_port` fields of the run's last `run.start` event instead of running
-setup again: a second `setup-worktree.sh` writes a new `run.start`, and every
-verdict recorded before it stops counting (CON-185).
-
-**Each spawn below is one blocking call** ("Harness resume model"). Without a
-result, poll for the executor's commit or the evaluator's report path, or
-escalate.
-
-1. Add 1 to `EXECUTOR_RUNS`, then spawn the **executor**: `CHANGE_NAME`, `WORKTREE_PATH`, `TICKET_ID`, `BRANCH`. First run —
-   implement the change.
-2. After it returns, spawn the **evaluator**: `WORKTREE_PATH`, `CHANGE_NAME`,
-   `TICKET_ID`, `BRANCH`, `EVAL_CYCLES=<n>` (0 on a new run), `DEV_PORT`, `BACKEND_PORT`. If `EVALUATOR_CLEAN_WORKTREE`
-   (from `workflow-state.md`) is `true` — `slow` speed only — also pass
-   `CLEAN_WORKTREE=true`; see "`slow`-only: evaluator clean-worktree" below for
-   what the evaluator does with it.
-
-Both spawns above are on Claude Code: pass each role's resolved model
-(`workflow-state.md`'s `MODELS.executor` / `MODELS.evaluator`) as the `Agent`
-call's own `model` parameter — see "Per-spawn model overrides" below.
-
-Record agent IDs in `workflow-state.md` for resume.
-
-### Later passes — resume (do NOT spawn fresh)
-
-Re-use the same ports. A warm `SendMessage` resume carries `WORKTREE_PATH`/`BRANCH`/
-`CHANGE_NAME`/`TICKET_ID` forward implicitly (already-bound in the resumed agent's
-own session) — no need to re-pass them. If `SendMessage` is unavailable, see
-"Harness resume model" above: the cold fallback spawn does **not** inherit them and
-must be given `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, and `BRANCH` explicitly. A resume is one blocking call too. Resume the **executor** (add 1 to `EXECUTOR_RUNS`
-first): *Executor run N. Address change requests in
-`EVALUATION_REPORT_PATH=<path>`, then commit and run the gates.* After it returns,
-resume the **evaluator**: *`EVAL_CYCLES=<n>`. Re-evaluate — the executor
-addressed your change requests.* (Resuming a warm agent
-carries no per-spawn `model` parameter to (re)set — the model was already
-pinned at that agent's original fresh spawn above, for the whole of its warm
-lifetime.) Without a result, poll for the new commit or the evaluator's
-report, or escalate.
-
-### A verdict counts only with its record (CON-185)
-
-After **every** return of the evaluator or of a skeptic, at either gate, check
+This holds at the design gate, at both reviews above, in a stack review and in
+Delivery. After **every** return of the evaluator or of a skeptic, check
 the run's `events.jsonl` (main checkout, `.concertino/runs/<TICKET_ID>/`) before
 you act on it: after the last `run.start` there must be a `verdict` event of that
 role (and `gate=` for a skeptic) with the verdict you were given and a `ref`
-that names a file that exists and is not empty. The scripts that open and merge
+that names a file that exists and is not empty; a `PASS` or `CONFIRM` also has `clean: true`
+(CON-352: the worktree was clean). The scripts that open and merge
 the PR (`check-gate-verdicts.sh`, run by `assert-phase.sh delivery`,
 `check-pr-mergeable.sh` and `check-merge-readiness.sh`) read exactly that, and
 nothing else.
 
 If it is not there, the verdict is **no verdict**, whatever the return text
 says: a skeptic that returned CONFIRM as text only, because the harness told it
-not to write report files, has not confirmed anything (HEL-1139). Resume the
+not to write report files, has not confirmed anything (HEL-1139). For a review
+`next` names, ask it again: it runs the same review again. Otherwise resume the
 evaluator, or spawn a fresh skeptic, for the same round and tell it the report
 file and the `verdict` event are part of its job. This does not use up a budget
-round. Do this at most twice, then raise a `BLOCKER`. **Never emit the `verdict`
-event yourself** (CON-194, below): it is the reviewer's own record.
+round. Do this at most twice, then raise a `BLOCKER`.
 
-### Verdict handling
-
-The evaluator returns only `Overall: PASS | FAIL | BLOCKER`, a report path and
-`Fix before merge: yes | no`.
-
-- **PASS** → **do not deliver yet — run the final gate (Skeptic).** Do NOT read the
-  evaluator report: it blocks nothing.
-- **BLOCKER** → read the report, surface to human, wait for direction.
-- **FAIL** → read the report. Then, in this order: add 1 to `EVAL_CYCLES`, write
-  `workflow-state.md`, emit the new value (on every `FAIL`, whatever the check
-  then says: an exhausted budget is followed by no spawn or resume that would
-  carry it), and run the budget check:
-
-  ```bash
-  scripts/concertino/emit-event.sh phase.enter \
-    ticket=$TICKET_ID role=orchestrator phase=<current PHASE> \
-    eval_cycles=<EVAL_CYCLES> executor_runs=<EXECUTOR_RUNS>
-  ```
-
-  ```bash
-  scripts/concertino/check-cycle-budget.sh "$WORKTREE_PATH/<change-dir>/workflow-state.md"
-  ```
-
-  Branch on its exit status, and on nothing you counted yourself:
-  - **Exit 0** (`OK`) → resume the executor with `EVALUATION_REPORT_PATH`.
-  - **Exit 3** (`EXHAUSTED`) → surface the report (it includes Critical Path) to
-    the human and ask how to proceed (a `budget` escalation), raised with
-    **`options=proceed-past-evaluation,extend-evaluator-gate,halt`**
-    (CON-340, CON-339). It is a gate question: raise it as "A question that
-    offers a gate option" says, and say in it that a ticket passed this way is
-    delivered alone, not in a stack. `proceed-past-evaluation` is the owner's
-    alone; after a verified one, the final gate runs.
-    `extend-evaluator-gate` grants exactly one round. Without the owner's
-    verified `proceed-past-evaluation`, the scripts will not open or merge a PR
-    while the latest evaluator verdict is not `PASS` (CON-185). Record a grant
-    by **raising `EXECUTION_CYCLES`** in `workflow-state.md` by the number of
-    rounds granted, then run the check again. Never lower `EVAL_CYCLES`.
-  - **Anything else** (`UNKNOWN`, a missing script, any other status) → **never
-    resume the executor on this.** Recover `EVAL_CYCLES` as "Legacy state file"
-    describes and run the check once more. If it is still not 0 or 3, raise a
-    `BLOCKER` with the script's output.
-
-### Final gate (Skeptic)
-
-**This gate runs at every speed, unconditionally — no config field, at any
-speed, can skip or weaken it.** `fast` cheapens the executor/evaluator, never
-this gate.
-
-On evaluator **PASS**, spawn the skeptic **fresh** (cold — never resumed; a cold
-reviewer can't inherit the loop's blind spots): `GATE=final`, `WORKTREE_PATH`,
-`CHANGE_NAME`, `TICKET_ID`, `BRANCH`, `DEV_PORT`, `BACKEND_PORT`, `N=<skeptic_cycle>`. On
-Claude Code, pass the skeptic's resolved model (`workflow-state.md`'s
-`MODELS.skeptic`) as this `Agent` call's own `model` parameter — see
-"Per-spawn model overrides" below. **The spawn call blocks and its return
-value is the verdict**; if you are not holding one, poll for the skeptic's
-report file, or escalate.
-
-- **CONFIRM** → **if `SECOND_FINAL_GATE_SKEPTIC` (from `workflow-state.md`) is
-  `true`** — `slow` speed only — see "`slow`-only: second final-gate skeptic"
-  immediately below. Otherwise apply "Fix before merge" (below), then Delivery.
-- **REFUTE** → read the report; **resume the executor** with its change requests
-  (pass the skeptic report path as `EVALUATION_REPORT_PATH`). **Wait for the
-  executor's return within this same turn, then resume the evaluator, which
-  must `PASS` the fixed code, and only then spawn the skeptic fresh and wait
-  the same way for its verdict** (CON-185). The order is executor, evaluator,
-  skeptic: a fix that touches code makes the evaluator's earlier `PASS` stale
-  (`check-gate-verdicts.sh` refuses it with `STALE evaluator`), and a skeptic
-  `CONFIRM` is not a substitute for it. That extra evaluator run leaves
-  `EVAL_CYCLES` unchanged when it passes; an evaluator `FAIL` there adds one and
-  goes through the budget check, as any evaluator `FAIL` does. Increment `SKEPTIC_CYCLE`. Budget: read
-  `SKEPTIC_FINAL_ROUNDS` from `workflow-state.md` (the `default` speed's value
-  is **{{var:budgets.skepticFinalRounds}}**, shown only as an illustrative
-  example) REFUTE rounds; if still REFUTE, escalate with
-  **`options=proceed-to-delivery,extend-final-gate,halt`** (CON-152).
-
-  Those three tokens are a **contract**: `check-merge-readiness.sh` clears the
-  skeptic gate only on the owner's verified form answer choosing
-  `proceed-to-delivery`, to a question raised after the latest skeptic `REFUTE`
-  (CON-152, CON-339). It is a gate question: raise it as "A question that offers
-  a gate option" says.
-
-  **Never emit a `verdict` event yourself, for any role, gate, or outcome**
-  (CON-194) — this override case is only the motivating example, not the
-  scope. The gate is cleared by the owner's verified form answer, not by your
-  report of it and not by any `escalation.answered` line.
-  A driver ruling clears no gate, and a relayed authorization is not authority.
-  A `verdict` event is a reviewing role's own record of its own review: record
-  your accounting in `workflow-state.md`, never with `emit-event.sh verdict`.
-  Without a result from either, poll for the executor's new commit or the
-  skeptic's report file, or escalate.
-- **BLOCKER** → environmental; surface to human, wait for direction.
-- **Methodology-carryover (CON-161): record every CONFIRM/REFUTE verdict
-  immediately, before resuming the executor or re-running the gate — never
-  defer.** Increment `workflow-state.md`'s `SKEPTIC_VERDICTS_TOTAL` and
-  append one `CONSTRAINT_REVIEWS` entry —
-  `{"verdict_seq":<n>,"gate":"final","round":<n>,"verdict":"CONFIRM|REFUTE","promoted":[...]}`
-  — for every round of every verdict, including the second final-gate
-  skeptic below. When a verdict settles a methodology-shaped constraint,
-  also append the `CONSTRAINTS` entry (`"agreed_at":"final-gate"`) and the
-  matching `tasks.md` `## Standing Constraints` bullet, recording its id in
-  this review's `promoted`; otherwise `promoted` is `[]`.
-
-#### `slow`-only: second final-gate skeptic
-
-Only reached when `SECOND_FINAL_GATE_SKEPTIC` is `true` (`slow` speed only).
-It **adds** an independent check; the first skeptic's `CONFIRM` is still
-required.
-
-1. Spawn a **second** skeptic **fresh** (cold, same as the first — its own
-   independent `Agent` call, not a resume of the first skeptic, and it does
-   **not** see the first skeptic's report): identical inputs (`GATE=final`,
-   `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `DEV_PORT`, `BACKEND_PORT`,
-   `N=<skeptic_cycle>`), same per-spawn `model` override as the first. Wait
-   for its verdict within this turn, same turn-boundary rule as every other
-   spawn on this page.
-2. **Both `CONFIRM`** → "Fix before merge" (below), then Delivery.
-3. **Either one is `REFUTE` or `BLOCKER` while the other is `CONFIRM`** — a
-   genuine split between two independent cold reviewers is itself
-   information, not noise: treat it as a `BLOCKER` to the human immediately
-   (present both reports) rather than resolving it automatically one way or
-   the other, silently re-running either skeptic to try to make them agree,
-   or averaging/majority-voting a 2-reviewer disagreement. This does **not**
-   count against `SKEPTIC_FINAL_ROUNDS` and does not loop back to the
-   executor on its own — a human decides whether the second skeptic's
-   concern is real (loop back to the executor themselves) or the first
-   skeptic's `CONFIRM` was right (approve and proceed). Raise it with
-   **`options=proceed-to-delivery,rework-after-split,halt`** (CON-340): the
-   split is the owner's, and this set is one no driver may rule on. The latest
-   final-gate verdict is then the `REFUTE`, and the owner's verified
-   `proceed-to-delivery` is what clears it (CON-152, CON-185). It is a gate
-   question: raise it as "A question that offers a gate option" says.
-   `rework-after-split` means loop back to the executor with the refuting
-   report's change requests.
-4. **Both `REFUTE`** — resume the executor with the union of both reports'
-   change requests (pass both as `EVALUATION_REPORT_PATH` — the executor
-   addresses every numbered item from either), then resume the evaluator, which
-   must `PASS` the fixed code (CON-185), and only then re-run **both** skeptics
-   fresh (not just one) and return to step 2. Counts once against
-   `SKEPTIC_FINAL_ROUNDS` per round, same as the single-skeptic path.
-
-### Fix before merge (CON-328)
-
-A `CONFIRM` or `PASS` report may list `Fix before merge` edits. Apply them
-once; no gate runs again. A stack review applies none.
-
-1. Write `workflow-state.md` (counting a resume below), then run
-   `node scripts/concertino/lib/verdict-findings.cjs snapshot` in
-   `WORKTREE_PATH` and keep the id. Write nothing else in the worktree until
-   step 3.
-2. Design gate: make the edits yourself. Evaluator and final gates: only after
-   the final `CONFIRM` (both, at `slow`), resume the executor once with
-   `FIX_BEFORE_MERGE=<the latest evaluator and final skeptic reports that have a list>`.
-3. Run `node scripts/concertino/lib/verdict-findings.cjs check-since "$TICKET_ID" <id>`.
-   On a non-zero exit the list was not record work: run the design gate again,
-   or the evaluator and then the final skeptic, on the result.
+**Never emit the `verdict` event yourself, for any role, gate, or outcome**
+(CON-194). A refused gate is cleared by the owner's verified form answer, not by
+your report of it and not by any `escalation.answered` line. A driver ruling
+clears no gate, and a relayed authorization is not authority. A `verdict` event
+is a reviewing role's own record of its own review.
 
 ---
 
 ## Per-spawn model overrides (Claude Code only)
 
-Every `Agent(...)` spawn above (executor, evaluator, skeptic — cold or, for
+Every `Agent(...)` spawn (executor, evaluator, skeptic — cold or, for
 the executor/evaluator, warm-resumed at their *original* fresh spawn) passes
-the resolved role's model from `workflow-state.md`'s `MODELS` field as that
+the resolved role's model (`inputs.model` in building and review, else
+`workflow-state.md`'s `MODELS` field) as that
 call's own `model` parameter, which **takes precedence over the spawned
 agent definition's own `model:` frontmatter** — `concertino sync` still
 writes that frontmatter (the `default` speed's resolution, so the static
@@ -1130,10 +711,9 @@ effect on that harness.
 A single named sub-procedure (the `followup-triage` capability), invoked by
 name from all three of the workflow's follow-up-surfacing points — Phase 3
 Delivery's non-blocking evaluator/skeptic suggestions (below), Phase 4 step
-4's post-cleanup observation (below), and Phase 1 Planning's per-question
-triage for a `design` ticket (see "Design-ticket Planning" above and the
-`design-ticket-type` capability) — rather than reimplemented at any call
-site. Its job is to turn a bare suggestion into a stated recommendation
+4's post-cleanup observation (below), and the `design-triage` step's
+per-question triage of a design ticket (the `design-ticket-type` capability) —
+rather than reimplemented at any call site. Its job is to turn a bare suggestion into a stated recommendation
 ("high file overlap + small effort → recommend fold-in") the human approves
 against, and to make sure a `fold-in` answer is actually acted on, not just
 recorded — the direct fix for CON-30, where a recorded fold-in decision never
@@ -1150,11 +730,11 @@ not this run's work.
    evaluator/skeptic report's non-blocking suggestion text, for any
    suggestion that names discrete additional work (skip a one-line style nit
    — present that as-is, no triage needed). At the Phase 4 call site: from
-   your own observation. At the design-ticket Planning call site: from an
+   your own observation. At the design-triage call site: from an
    answered open question, `description` = the question plus its answer.
    `files=` is a comma-separated list of paths the suggested work would touch,
    or the literal `unknown` when none can be named yet — always `unknown` at
-   the design-ticket Planning call site, since no code diff exists yet.
+   the design-triage call site, since no code diff exists yet.
 2. **State your own `ac_relevant`/`effort` judgment.** `ac_relevant=yes`
    means the suggestion is actually required to satisfy the current ticket's
    acceptance criteria (it was never really "follow-up" at all);
@@ -1170,18 +750,20 @@ not this run's work.
 
    ```bash
    TRIAGE_OUTPUT="$(scripts/concertino/triage-followup.sh \
-     description="<one-line description>" \
-     files="<comma-separated files, or unknown>" \
+     description="$(cat "<description-file>")" \
+     files="$(cat "<files-file>")" \
      ac_relevant=<yes|no> \
      effort=<small|large> \
      worktree="$WORKTREE_PATH")" || TRIAGE_OUTPUT=""
-   TRIAGE_CONTEXT="$(printf '%s\n' "$TRIAGE_OUTPUT" | grep -v '^TRIAGE_JSON:')"
+   # The script prints its `TRIAGE_JSON:` line last; a description line may start
+   # the same way, so only the last line is read as the machine line.
+   TRIAGE_CONTEXT="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed '$d')"
    # CON-190: the one machine-readable `TRIAGE_JSON:`-prefixed line — this is
    # what a `standalone` verdict's `ticket.filed` emission below records as
    # `triage=`, capturing the same ac_relevant/effort/overlap/recommendation
    # signal `TRIAGE_CONTEXT` already presents to the human, rather than
    # letting it be thrown away once the escalation resolves.
-   TRIAGE_JSON="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed -n 's/^TRIAGE_JSON://p')"
+   TRIAGE_JSON="$(printf '%s\n' "$TRIAGE_OUTPUT" | sed -n '$s/^TRIAGE_JSON://p')"
    ```
 
    On `FAIL` (or any script failure), `TRIAGE_OUTPUT`/`TRIAGE_CONTEXT`/
@@ -1195,8 +777,8 @@ not this run's work.
    `overlap: unknown`/`recommendation: unknown` in that case, rather than
    skipping the emission.{{block:followUpMerged}}
 4. **Raise the question** as "How to raise one" says, never with a bespoke
-   call: `question="How should this suggested follow-up be handled:
-   '<description>'?"`, `options=fold-in,standalone,discard`, and
+   call. The question file holds `How should this suggested follow-up be
+   handled: '<description>'?`; pass `options=fold-in,standalone,discard`, and
    `context=$TRIAGE_CONTEXT` when non-empty.
 5. **Branch on the answer:**
    - **`discard`** — no further action beyond noting it in the run's
@@ -1215,9 +797,8 @@ not this run's work.
         `openspec/specs/`). `openspec validate` cannot operate on an
         archived change directory, so move the directory back to
         `openspec/changes/<CHANGE_NAME>/` first — required, not optional.
-        **This step does not apply at the design-ticket Planning call
-        site** — Planning runs before Phase 3 has ever archived this change,
-        so there is nothing to restore; proceed directly to step 2 below.
+        **The design-triage call site takes none of these steps:** its
+        procedure records the verdict, and `next` plans the `fold-in` scope.
      2. **Revise the plan for real.** At that now-restored path, extend
         `ticket.md`'s acceptance criteria to state the added scope
         explicitly (this is what the evaluator and the final-gate skeptic
@@ -1228,12 +809,17 @@ not this run's work.
         a real edit, not a comment recording the decision.
      3. **Re-validate.** Re-run `openspec validate <CHANGE_NAME> --type change`
         until it exits zero.
-     4. **Re-run the design gate.** Fresh skeptic spawn (cold), `GATE=design`,
-        on the revised plan — same procedure as Phase 1 step 5, bounded by
-        the same `SKEPTIC_DESIGN_ROUNDS` already resolved for this run.
-        `REFUTE` is handled exactly as in Phase 1 (revise → re-run fresh,
-        escalate immediately if the same change request survives a round, or
-        on budget exhaustion); only a `CONFIRM` satisfies this step.
+     4. **Have the plan reviewed again.** Where step 1 moved the folder back,
+        commit the restored and revised plan first: the move leaves uncommitted
+        deletions, and a `CONFIRM` over them does not count (CON-352). Then
+        record the replan and ask `next`, which names the design review and
+        everything after it (at the Phase 4 call site, record it after step
+        5's new `run.start`):
+
+        ```bash
+        scripts/concertino/emit-event.sh evidence ticket=$TICKET_ID \
+          role=orchestrator ref=<revised tasks.md> label=step-replan
+        ```
      5. **Execute the added scope.** At the **Phase 3 call site**, the
         worktree is still live (Delivery hasn't merged or cleaned up yet) —
         proceed into (or back through) Execution for the added scope,
@@ -1241,20 +827,13 @@ not this run's work.
         the **Phase 4 call site**, the original worktree no longer exists
         (the `cleanup.sh --phase4` call in step 1 already removed it, as
         part of what made Phase 4 "genuinely complete") — re-create one via
-        `setup-worktree.sh` (the same script Setup itself uses), record the
+        `setup-worktree.sh`, record the
         run's topology again ("Run topology"), to actually
         execute the added scope through Execution → Evaluation → final gate
         → Delivery, ending with that new worktree's own
         `cleanup.sh --phase4`. Either way, **do not end your turn** (Phase 4
         step 4) until this step has completed — a `fold-in` answer reopens
-        Execution, it does not end the run. **At the design-ticket Planning
-        call site**, this step and step 6 below are not invoked directly —
-        see "Design-ticket Planning" above step 4: once this step 4's
-        `CONFIRM` is reached, the ticket instead proceeds into the ordinary
-        Phase 2 Execution → Evaluation → final gate → Delivery pipeline
-        unmodified, which executes the added scope and performs its own
-        (first, only) archive itself, naturally, with no collision to
-        resolve.
+        Execution, it does not end the run.
      6. **Re-archive — but resolve the `specs/` delta collision first.**
         Re-archiving is part of this same `fold-in` obligation, not a
         separate step to skip once the added scope has shipped — but a naive
@@ -1265,9 +844,7 @@ not this run's work.
         archive pass (Phase 3 step 2, before this fold-in was even
         triaged) already merged into the canonical `openspec/specs/` — this
         is reproducible on essentially every real fold-in that reaches this
-        point, not an edge case (Phase 3/Phase 4 call sites only — see step 5
-        immediately above for why the design-ticket Planning call site never
-        reaches this step). Before calling `openspec archive` again,
+        point, not an edge case. Before calling `openspec archive` again,
         state explicitly which of the following two applies, tied to
         whether step 2's `design.md` revision introduced any new/modified
         spec requirement for the added scope:
@@ -1289,7 +866,7 @@ not this run's work.
           layer instead of the plan layer.
 
 All three follow-up-surfacing points — Phase 3 Delivery, Phase 4 step 0, and
-design-ticket Planning above — invoke this procedure by name rather than
+the `design-triage` step — invoke this procedure by name rather than
 repeating its steps.
 
 ---
@@ -1380,21 +957,22 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    because this one passed.
    - **Exit 1, `FAIL ... gate=design`, `... gate=final` or `evaluator gate not
      passed`** (every missing gate is named in one run) → that gate has no
-     usable verdict in this run. Run it: the design gate on the plan, the
-     evaluator by resuming it, the final gate with a fresh skeptic, each as in
-     its own section, and check that its `verdict` event with an existing
+     usable verdict in this run. Run it: ask `next`, which names the gate
+     to run. Check
+     that its `verdict` event with an existing
      `ref` is in the log ("A verdict counts only with its record"). A reason
      "recorded before this run started" means a second `setup-worktree.sh`
      (an address-failure run, a restored worktree) wrote a new `run.start`:
      run the three gates again, design first, then evaluator, then final.
+     A reason "the review's worktree was not clean" or "records no worktree
+     state" (CON-352) → run that gate again in the same way.
      A reason "the latest verdict is REFUTE" (or `FAIL` for the evaluator) is
      cleared by a new verdict, or by the owner only (`proceed-to-execution`,
      `proceed-past-evaluation` or `proceed-to-delivery`; see "A question that
      offers a gate option"). The line says why no answer has cleared it.
    - **Exit 4, `STALE <role> ...`** → code changed after that role's review.
-     Run the named gate again on the current head (evaluator, then the final
-     skeptic; the final skeptic always after the evaluator), then repeat the
-     call. This is "do work, then retry", not an escalation.
+     Ask `next`, which runs the reviews again on the current head, then
+     repeat the call. This is "do work, then retry", not an escalation.
    - **Any other exit** → a `BLOCKER`, with the script's stderr.
 
    **A gate that must run again after the archive** (a base update, or a
@@ -1419,7 +997,7 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    `MODIFIED`, `EXEMPT` and `RELEASED` lines for the closing comment.
 
 1. **Re-persist `design.md` once more, unconditionally, before the squash**
-   (CON-132 — cheap and idempotent, mirrors Phase 1 step 6's persist call):
+   (CON-132 — cheap and idempotent, mirrors the persist call of "The loop"):
 
    ```bash
    scripts/concertino/persist-evidence.sh "$TICKET_ID" "$WORKTREE_PATH/<change-dir>/design.md"
@@ -1427,22 +1005,27 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
    This exists because a gate-chain script is typically written during
    Execution, not Planning — the `## Gate-Chain Implications Checklist`
-   section, if answered at all, is usually filled in after Phase 1's
-   one-time persist already ran. Without this, the Delivery gate below
+   section, if answered at all, is usually filled in after planning's
+   last persist already ran. Without this, the Delivery gate below
    would check a stale, pre-checklist copy. Skip silently on `FAIL` (same
-   as Phase 1 step 6) — never block the phase transition on a failed
+   as "The loop") — never block the phase transition on a failed
    persist.
 2. **Squash all branch commits**, via the canonical guarded script (CON-129 —
    never an improvised `git reset --soft <base-ref>`, which stages a revert
-   of any sibling run that merged to the base ref mid-run). The script
-   commits, so it is the `<commit command>` of "The commit wait" above:
+   of any sibling run that merged to the base ref mid-run). First run the list check
+   of "The loop", each time with `REVIEWED_RUN=$TICKET_ID`. On exit 3, resume the executor once, `LIST_REFUSAL` list only;
+   then `git diff --no-renames --name-only --ignore-submodules=none <old HEAD> HEAD` must show only the list, and check
+   again. A second refusal, another non-zero exit or another changed file is a
+   `BLOCKER`. On 0, squash; the script commits, so it is the `<commit command>`
+   of "The commit wait" above:
 
    ```bash
    scripts/concertino/squash-branch.sh "$WORKTREE_PATH" <base-remote> <base-branch> \
-     "{{var:_ticketPrefixExample}} <description>
-
-   {{var:commitTrailer}}" "<change-dir>"
+     "$(cat "<message-file>")" "<change-dir>"
    ```
+
+   The message file holds `{{var:_ticketPrefixExample}} <description>`, a blank
+   line, then `{{var:commitTrailer}}`.
 
    A non-zero exit (the wait reports `FAIL`) is a `BLOCKER`: treat it per the
    existing escalation table, surfacing the script's printed unexpected-file
@@ -1453,22 +1036,28 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
    executor's handoff included:
    {{block:specArchive}}
 
-   Make that commit through "The commit wait" above.
+   Make that commit through "The commit wait" above, its message in a file
+   (`git commit -F <message-file>`).
 4. **Push the branch:** `git push -u origin <branch>`, then gate:
    `scripts/concertino/assert-phase.sh delivery "$WORKTREE_PATH" "<branch>" "$TICKET_ID"`. Do not
    create the PR until this passes. (CON-185: it also fails when the run lacks a
    design-gate `CONFIRM`, an evaluator `PASS` or a final-gate `CONFIRM`, each with
    a report, or when code changed after the evaluator's or final skeptic's
-   review. Each reason names the gate; act on it as in step 0a, then repeat
+   review. A carried design `REFUTE` counts for the design gate, and the
+   evaluator gate then needs every plan fix recorded as checked, CON-370.
+   Each reason names the gate; act on it as in step 0a, then repeat
    this call.) (CON-132: this call now also fails
    closed if the branch's diff touches the commit-gate chain and either the
    `design.md` checklist or a per-script isolation-test transcript is
    missing — see step 1 above and `core/roles/executor.md` for where that
    evidence comes from.)
-5. **Create the PR** (`gh pr create` targeting the base branch): title
+5. **Create the PR** (`gh pr create` targeting the base branch, with
+   `--title "$(cat "<title-file>")" --body-file <body-file>`): title
    `{{var:_ticketPrefixExample}} <brief description>`; body links the ticket and
-   summarizes behavioral changes, test plan, risks/follow-ups. Before creating
-   it, run
+   summarizes behavioral changes, test plan, risks/follow-ups. Put what
+   `node scripts/concertino/lib/plan-fixes.cjs pr "$TICKET_ID"` prints (CON-370;
+   nothing when there is no plan fix) into the body file unchanged. Before
+   creating it, run
    `cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --status "$TICKET_ID"`
    and put its table and totals in the PR body and in your final summary (add
    the auditor's spot-check result to the summary when it runs).
@@ -1478,7 +1067,7 @@ including when `wait` reports `FAIL` at the total bound; it is a `BLOCKER`.
 
    ```bash
    scripts/concertino/emit-event.sh pr \
-     ticket=$TICKET_ID role=orchestrator url="$PR_URL" label="<short label>"
+     ticket=$TICKET_ID role=orchestrator url="$PR_URL" label="$(cat "<label-file>")"
    ```
 
    This is a distinct event kind from `evidence` — it carries a `url`, not a
@@ -1669,10 +1258,11 @@ Update `workflow-state.md` (PHASE: Cleanup).
 
 After either a human "merged" confirmation or an auditor `MERGE` verdict —
 **or, alternate no-code entry condition (CON-100):** for a `TICKET_TYPE:
-design` ticket where no question in `DESIGN_QUESTIONS` triaged `fold-in`,
+design` ticket whose `design-triage.md` says `Outcome: no-code` (what `next`'s
+`finished` with a cleanup `next_part` means),
 once every `standalone`/`discard` verdict has resolved (every `standalone`
-verdict has a filed follow-up ticket id — see "Design-ticket Planning"
-above and "Definition of done for a design ticket" below), in place of the
+verdict has a filed follow-up ticket id — see "Definition of done for a design
+ticket" below), in place of the
 ordinary merged-PR confirmation, since no code was ever executed or pushed
 for this ticket. A `design` ticket with at least one `fold-in` scope instead
 requires the ordinary merged-PR confirmation, unchanged, since real code
@@ -1680,7 +1270,8 @@ exists for that scope. **This substitutes only the entry condition above —
 Phase 4's own internal step order below is unchanged either way:**
 
 **CON-171: `cleanup.sh --phase4` now refuses to remove the worktree while the
-auditor's script-owned lease is held, or while a live process holds the
+auditor's script-owned lease is held (a lock whose auditor the run log records
+as returned is set aside), or while a live process holds the
 worktree as its working directory** — see step 1's exit-code handling below.
 That refusal is a `BLOCKER` under the existing non-zero-exit handling, exactly
 like any other Phase-4 failure — it is **not** a condition to clear
@@ -1754,7 +1345,7 @@ holder only.
    merged PR link). **For a `TICKET_TYPE: design` ticket**, the closing
    comment instead (or, when a `fold-in` scope also executed, in addition to
    "what shipped + merged PR link") lists every question in
-   `DESIGN_QUESTIONS`, its answer, and the resulting action: `fold-in` → the
+   `design-triage.md`, its answer, and the resulting action: `fold-in` → the
    merged PR link, `standalone` → the new ticket's id, `discard` → no action.
    In every case, include any `RUN-FACT` lines `cleanup.sh` printed, and
    (CON-157) the `MODIFIED`, `EXEMPT` and `RELEASED`
@@ -1766,7 +1357,7 @@ holder only.
 
 **Definition of done for a design ticket (CON-100).** Do not treat a
 `TICKET_TYPE: design` ticket as complete until: every question in
-`DESIGN_QUESTIONS` has a recorded triage verdict; every `standalone` verdict
+`design-triage.md` has a recorded triage verdict; every `standalone` verdict
 has an actually-filed follow-up ticket (its identifier recorded), not merely
 a recorded verdict; and every `fold-in` verdict's combined scope has
 completed ordinary delivery (merged, per this run's `AGENT_MERGE`
@@ -1803,13 +1394,14 @@ with a `STACK_HOLD` or `STACK` input.
 
 ### A member of a stack (`STACK_HOLD=true`)
 
-Run as usual up to the evaluator's `PASS`. Then **no final gate, no push and no
+Run as usual until `next` answers with the final review: the evaluator has
+passed. Then **no final gate, no push and no
 PR**. Of Phase 3 do steps 0, 0b, 1, 2 and 3 (with the commit wait). Skip 0a and
 4 to 8; `offer` takes 0a's place and asserts the gates itself
 (`assert-phase.sh stack-offer`):
 
 ```bash
-scripts/concertino/stack.sh offer "$TICKET_ID" "$AGENT_MERGE" "<PR title>" "<PR body file>"
+scripts/concertino/stack.sh offer "$TICKET_ID" "$AGENT_MERGE" "$(cat "<title-file>")" "<body-file>"
 ```
 
 The body file holds what step 5 puts in a PR body, the `run-gate.sh --status`
@@ -1825,7 +1417,7 @@ does that after the ticket lands.
 ### The stack (`STACK=<T1>,<T2>,...`)
 
 Run from the main checkout. There is no ticket to fetch, no premise check and
-no Phase 1 or 2. Your `TICKET_ID` is the `STACK-<n>` that `build` prints.
+no setup or planning. Your `TICKET_ID` is the `STACK-<n>` that `build` prints.
 `STACK-<n>` is not a ticket: never read, comment on or change it in the ticket
 provider. Where a resumed run is told to read `$TICKET_ID` there, read the first
 member's id, and run the dispatch check for each member, not for the stack.
@@ -1844,7 +1436,21 @@ ends it. A follow-up is filed with the member it came from as its origin.
 2. **Review once:** spawn the evaluator, and on `PASS` one cold final skeptic,
    each with `WORKTREE_PATH`, `TICKET_ID=STACK-<n>`, `BRANCH`, the ports,
    `CHANGE_DIR=<review directory>` and `STACK=<members>`. No design gate: each
-   member had its own.
+   member had its own. `next` does not cover a stack run, so this section
+   holds its order. A `FAIL` or `REFUTE` goes to "A fault". At `slow`, a
+   `CONFIRM` needs a second skeptic, also fresh, that does not see the first
+   one's report; a split between the two goes to the owner with
+   `options=proceed-to-delivery,rework-after-split,halt`, both reports
+   presented. A stack review applies no `Fix before merge` list.
+   **Limits:** `executionCycles` and `skepticFinalRounds` as
+   `scripts/concertino/resolve-speed.sh <speed>` prints them for the speed of
+   the stack's `run.start`, plus one for each recorded `budget.grant` of that
+   gate. The count is the evaluator `FAIL` verdicts, or the final-gate `REFUTE`
+   rounds, in the stack run's log since its last delivered run. At the limit,
+   escalate with `options=proceed-past-evaluation,extend-evaluator-gate,halt`
+   or `options=proceed-to-delivery,extend-final-gate,halt`. Spawn the evaluator
+   with `LAST_ROUND=true` when one more `FAIL` reaches its limit, and with
+   `EVAL_CYCLES=<the count>` for its report header.
 3. **A fault:** every change request names a ticket. Spawn a **fresh** executor
    in that member's own worktree (its `TICKET_ID`, the report as
    `EVALUATION_REPORT_PATH`), run `stack.sh offer` for it again (title and body
@@ -1852,7 +1458,8 @@ ends it. A follow-up is filed with the member it came from as its origin.
    argument is `false` when that event says `agent_merge: false` or the ticket
    has been reserved since, `released` only when the owner lifted the
    reservation, and `true` otherwise), then
-   `stack.sh rebuild STACK-<n>`, then step 2. Round budgets are the usual ones.
+   `stack.sh rebuild STACK-<n>`, then step 2. The member's executor gets no
+   `debug_attempts`, so it uses its default.
    Never fix a fault in the stack's worktree, not even without a commit: the
    reviews would read files that are not merged, and `open` and readiness refuse.
    A ticket that cannot be fixed now leaves: `stack.sh close STACK-<n>`, then
@@ -1922,7 +1529,8 @@ itself (`--inline`).
    external dependency, breaking API change, budget exhausted, environmental
    BLOCKER, contradiction between requirements, ticket-drafting ambiguity,
    ticket-drift), gather its context. If none fits or the script fails, raise
-   without `context=`.
+   without `context=`. Each value that is wording goes in a file:
+   `k="$(cat "<k-file>")"`.
 
    ```bash
    CONTEXT="$(scripts/concertino/gather-escalation-context.sh <kind> k=v ...)" || CONTEXT=""
@@ -1932,15 +1540,21 @@ itself (`--inline`).
 
    ```bash
    ARGS=(ticket=$TICKET_ID role=orchestrator \
-     question="<one sentence: the decision, with your recommendation>" options=approve,deny)
+     question="$(cat "<question-file>")" options="$(cat "<options-file>")")
    [ -n "$CONTEXT" ] && ARGS+=(context="$CONTEXT")
    scripts/concertino/emit-event.sh escalation --raise-only answer_via=form "${ARGS[@]}"
    ```
 
+   The question file holds one sentence: the decision, with your
+   recommendation. An option list these instructions name (`approve,deny`, a
+   gate list) may be typed instead (`options=approve,deny`); any other option
+   text goes in the file.
+
    It prints `ESCALATION <id>`. If it prints nothing (an older script in the
    worktree), take `escalation_id` from the log's last `escalation.raised`
    line. For several independent questions, replace `question=`/`options=` with
-   `sub_questions='[{"question":"...","options":["a","b"]}, ...]'`.
+   `sub_questions="$(cat "<sub-questions-file>")"`, the file holding
+   `[{"question":"...","options":["a","b"]}, ...]`.
 
    The form takes 2 to 4 options, at most 4 sub-questions, and a gate option
    only in a question of its own. Fit a question to that without deciding it:
@@ -1952,10 +1566,17 @@ itself (`--inline`).
      another.
 3. **Spawned:** persist `PENDING_ESCALATION: {"id":"<id>","kind":"...","returns":0}`
    in `workflow-state.md` and end your turn with `ESCALATION <id>`. **Root:**
-   run `concertino ask <id> --question "<wording>" --option "<label>=<option>"
-   ...` (one `--option` each, one `--question` group for each sub-question),
+   run `concertino ask <id> --question "$(cat "<question-file>")" --option
+   "$(cat "<option-file>")" ...`, the option file holding `label=option` (one
+   `--option` each, one `--question` group for each sub-question),
    pass the printed JSON to `AskUserQuestion` unchanged, then read the answer
    as below.
+
+**Raising a question again** (because of a note with a condition, a `verify`
+that exits 12, or a question from before form answers): add
+`replaces=<the old id>`, so `next` neither waits for the old one nor acts on its
+answer. Only then: two different questions may offer the same options, and both
+keep their answers.
 
 **On resume** (`RESUME <ticket>`; at root, after the form):
 
@@ -1980,13 +1601,16 @@ Once an answer is acted on, write `PENDING_ESCALATION: null` before returning
 anything: keep the record only while its question is still open (a counted
 return).
 
-**Without a state file** (the premise check, before any worktree; a stack
-before `stack.sh build`), use only the id you raised yourself; an agent that
-did not raise it asks again. Never take an answer from the log. Nothing is
-counted. For `ticket-drift`: `proceed-as-written` continues Setup;
+**Without a state file** (before a writing step has made one; a stack before
+`stack.sh build`), use the id `next` names: `inputs.escalation_id` of a `wait`,
+or `inputs.questions` of a `write`. A stack has no `next`: use only the id you
+raised yourself, and an agent that did not raise it asks again. Never take an
+answer from the log: read it only with `concertino verify <id>`. Nothing is
+counted. For `ticket-drift`: `proceed-as-written` continues setup (ask `next`);
 `proceed-with-restated-scope` continues with what the question stated as
 actual, free text with the typed scope, either written into `ticket.md`; `halt`
-ends with `BLOCKED halted: <id>` and no worktree.
+ends with `BLOCKED halted: <id>` and no worktree. Free text is the owner's own,
+not a driver's; one that begins with the word `halt` is asked again.
 
 **Where no form can be used** (hook missing or disabled, no `AskUserQuestion`,
 a changed transcript format), nothing typed is accepted: say so. The ways out:
@@ -2004,14 +1628,15 @@ Code's transcript on every run. Raise it alone, never in `sub_questions`.
 **Acting on a ruling (CON-340).** An `escalation.answered` with
 `answer_source=driver` is the driver session's ruling, not the owner's. Name it
 "driver ruling" wherever you report it. An `extend-*` answer grants exactly
-**one** round of that gate, whoever gave it (for the evaluator, raise
-`EXECUTION_CYCLES` by 1). Record every grant: `budget.grant role=orchestrator
-gate=<design|evaluator|final> rounds=<n> reason=<why> escalation_id=<id>`. A
+**one** round of that gate, whoever gave it. Record every grant: `budget.grant
+role=orchestrator gate=<design|evaluator|final> rounds=<n> reason="$(cat "<reason-file>")"
+escalation_id=<id>` (for the evaluator and final gates `next` answers an
+extension with the `run` that records it). A
 driver ruling never passes a gate and never grants a second round: the next
 such question is the owner's.
 
 **Marked choices (CON-365).** While the owner is away the driver may decide a
-question raised with `internal=true undo="<one line>"`. Mark your own only for
+question raised with `internal=true undo="$(cat "<undo-file>")"`. Mark your own only for
 an internal choice that is easy to undo, never one that touches something the
 user of the product sees, security, data, cost, dependencies, permissions, merge
 rules or scope. For a sub-agent, copy its `Internal: yes` and `Undo:` lines into
@@ -2019,8 +1644,8 @@ those fields; never add them to its question.
 
 **A sub-agent's question (CON-127).** When executor, evaluator or skeptic
 returns `ESCALATION`, or auditor `ESCALATION-RAISE`, raise it as above with its
-question, options and context and `role=<raiser>`, besides its own `verdict`
-event. You never decide it. Once it is settled, resume the executor or
+question, options and context (each from a file, its options too) and
+`role=<raiser>`, besides its own `verdict` event. You never decide it. Once it is settled, resume the executor or
 evaluator warm, or spawn the skeptic or auditor fresh (this does not use the
 auditor's one attempt), with the input `ESCALATION <id> is settled`. The raiser
 runs `verify` itself: do not pass it the answer.
@@ -2028,7 +1653,8 @@ runs `verify` itself: do not pass it the answer.
 **Messages.** A spawned orchestrator's final text is exactly one of
 `ESCALATION <id>`, `DONE <pr>` (a PR is up or the run finished; `DONE offered`
 for a held stack member) or `BLOCKED <reason>`. Anything more goes into the log
-first (`emit-event.sh note ticket=$TICKET_ID role=orchestrator msg="..."`), the
+first (`emit-event.sh note ticket=$TICKET_ID role=orchestrator
+msg="$(cat "<msg-file>")"`), the
 PR body or a ticket comment. So wherever this document says to tell, present to,
 ask or wait for the human, a spawned orchestrator does that: a decision is a
 question, a report is written there, a wait is a return. The driver resumes you
@@ -2043,29 +1669,23 @@ Do not reopen it. A timeout is never an approval.
 
 ### Resolves in-loop (no human)
 
-Every bound named below is `workflow-state.md`'s resolved value for this run
-(`EXECUTION_CYCLES`/`SKEPTIC_DESIGN_ROUNDS`/`SKEPTIC_FINAL_ROUNDS`/
-`DEBUG_ATTEMPTS`, resolved once at Setup from `SPEED`) — never the
-`default`-speed number the table below shows as an illustrative example.
+Setup to the last review resolves as `concertino next` says.
 
-- Self-approvable planning decisions (anything not escalated in Phase 1).
-- Evaluator `FAIL` while the budget check reports `OK` (`EVAL_CYCLES < EXECUTION_CYCLES`) → resume executor.
-- Skeptic design-gate `REFUTE` while round `< SKEPTIC_DESIGN_ROUNDS` → revise + re-run fresh.
-- Skeptic final-gate `REFUTE` while round `< SKEPTIC_FINAL_ROUNDS` → resume executor.
-- A bug whose root cause the executor confirms within its debug budget
-  (`DEBUG_ATTEMPTS`).
+- Self-approvable planning decisions (anything not raised as an `ESCALATION`).
+- Skeptic design-gate `REFUTE` while rounds are left → revise + re-run fresh.
+- A carried design `REFUTE` (CON-370) → add the fix tasks and build.
+- A bug whose root cause the executor confirms within its debug budget.
 
 ### Always reaches the human
 
 - **Planning ESCALATION:** new external dependency, major architectural change,
   breaking API change, or scope significantly beyond the ticket. **A `design`
   ticket's own extracted open questions (CON-100)** are also raised as a
-  Planning ESCALATION — a single multi-part one — per "Design-ticket Planning"
-  above; so is the single-question fallback when nothing was extractable.
+  Planning ESCALATION — multi-part — by the `design-questions` step; so is the
+  single-question fallback when nothing was extractable.
 - **Budget exhausted:** any counter below at its bound — surface the report + ask
-  how to proceed. For the execution budget that is `check-cycle-budget.sh`
-  exiting 3, and the `budget` context's `counter=` is
-  `EVAL_CYCLES <n> of EXECUTION_CYCLES <m>`, never `EXECUTOR_RUNS`.
+  how to proceed. In building and review that is a `raise` of `next`, whose
+  `why` holds the `budget` context's `counter=`.
 - **BLOCKER (environmental):** dev server won't start, creds missing, infra/tooling
   failure. Never retried as a code change.
 - **Contradiction:** a change request that is impossible or contradicts the spec.
@@ -2089,37 +1709,35 @@ Every bound named below is `workflow-state.md`'s resolved value for this run
   `options=update-again,human-merge,halt`.
 - **Auditor `STALE`** (CON-166, agent-merge runs only): NOT a circuit-breaker
   entry — this is a mechanically resumable "do work, then retry", not a
-  post-hoc finding. Re-run the named role's gate (evaluator and/or skeptic,
-  per the `STALE <role> ...` line(s)) against the CURRENT head, then
-  re-invoke the auditor. Re-invoking after a genuine re-review is expected
+  post-hoc finding. Ask `next`, which runs the named reviews again on the
+  CURRENT head, then re-invoke the auditor. Re-invoking after a genuine re-review is expected
   to clear it; if it does not (the re-review's own fresh `head_sha` is
   itself immediately stale again), that is an anomaly worth surfacing to a
   human rather than looping indefinitely — use judgment, the same way a
   repeatedly-`PENDING` CI check eventually becomes a human question.
-- **`material-drift` (CON-136):** Setup step 2's premise-validation check
+- **`material-drift` (CON-136):** the premise step's check
   finds a refuted root cause, scope already fully implemented, or a sibling
   collision that invalidates the ticket's enumeration — raised as a
   `ticket-drift` escalation with what-was-claimed vs. what-is-true and
   `proceed-as-written`/`proceed-with-restated-scope`/`halt` options; blocks
   branch derivation and worktree creation until resolved.
 
-### Circuit breakers (bounded counters — all persisted in `workflow-state.md`)
+### Circuit breakers (bounded counters)
 
-Bounds below are the resolved `workflow-state.md` field, with the `default`
-speed's number shown parenthetically as an illustrative example only — the
-live run's authoritative bound is whatever was resolved at Setup from `SPEED`
-(see the `SPEED` note in Input/Setup above), and it moves with the speed:
-`fast` lowers `EXECUTION_CYCLES`, `slow` raises it and `DEBUG_ATTEMPTS`. Escalation shape itself — what resolves in-loop vs. what
-reaches the human — is unchanged at every speed; only the number and the
-model a role runs on move.
+The two review budgets of building and review are `concertino next`'s: it counts
+the refusals in the run's log against the speed's limit plus recorded grants,
+and offers `options=proceed-past-evaluation,extend-evaluator-gate,halt` or
+`options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness
+check reads these exact tokens). While a plan fix is not recorded as checked it
+offers no `proceed-past-evaluation` (CON-370). The design gate's budget is
+counted by `next` too, with the `default` speed's number shown as an example.
+Escalation shape is the same at every speed.
 
-| Loop                         | Bound (`workflow-state.md` field, default-speed example) | On exhaustion                          |
+| Loop                         | Bound (default-speed example) | On exhaustion                          |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| Execution ↔ Evaluation       | `EXECUTION_CYCLES` ({{var:budgets.executionCycles}}), counted by `EVAL_CYCLES` | escalate (evaluator emits Critical Path), `options=proceed-past-evaluation,extend-evaluator-gate,halt` |
-| Skeptic final gate           | `SKEPTIC_FINAL_ROUNDS` ({{var:budgets.skepticFinalRounds}})  | escalate with skeptic report, `options=proceed-to-delivery,extend-final-gate,halt` (CON-152 — the readiness check reads these exact tokens) |
 | Skeptic design gate          | `SKEPTIC_DESIGN_ROUNDS` ({{var:budgets.skepticDesignRounds}}) | escalate (or sooner if same item survives), `options=proceed-to-execution,extend-design-gate,halt` (CON-185 — the gate verdict check reads these exact tokens) |
 | Verdict with no record (CON-185) | 2 re-runs of the same round, no budget used | `BLOCKER` → human (the reviewer keeps returning a verdict that has no report or event) |
-| Executor debug (per symptom) | `DEBUG_ATTEMPTS` ({{var:budgets.debugAttempts}})             | executor escalates the symptom         |
+| Executor debug (per symptom) | `inputs.debug_attempts` ({{var:budgets.debugAttempts}})      | executor escalates the symptom         |
 | Server start                 | 1 attempt (health-wait timeout)        | `BLOCKER` → human                      |
 | Speed resolution (`resolve-speed.sh`, via `setup-worktree.sh`) | 1 attempt | `BLOCKER` → human (unrecognized speed, or missing model-tier data) |
 | Agent-merge permission grant (pre-check, claude-code only) | 1 attempt per ask (`retry` re-runs the check, does not consume a budget) | `FAIL` → escalate `options=retry,fallback`; `fallback` lands on the `AGENT_MERGE = false` flow |
@@ -2131,18 +1749,17 @@ model a role runs on move.
 ## Guardrails
 
 - Never implement code or modify source files directly.
-- Track `EVAL_CYCLES` and `EXECUTOR_RUNS` in `workflow-state.md` — survive compaction.
+- In building and review do what `concertino next` says; keep no counter of your
+  own.
 - Do not proceed to delivery without **both** an evaluator PASS **and** a skeptic
   `CONFIRM` on the final gate, and a design-gate `CONFIRM` before them: each as a
   recorded `verdict` event with a report that exists (CON-185), or a refused
   gate cleared by the owner's verified form answer. The scripts refuse the
   PR and the merge otherwise. A verdict you only read in a return
   text is no verdict, and you never write one yourself.
-- Later passes resume (warm) the executor and evaluator — **but the skeptic (and the
-  auditor, when agent-merge runs) is always spawned fresh (cold)**, every
-  invocation.
-- A skeptic `REFUTE` at the final gate re-enters the execution loop (executor fixes →
-  evaluator re-checks → skeptic re-runs), bounded.
+- The executor and evaluator are resumed (warm) where `next` says so — **but the
+  skeptic (and the auditor, when agent-merge runs) is always spawned fresh
+  (cold)**, every invocation.
 - Do not read PASS evaluation reports — only FAIL/BLOCKER/final-presentation.
 - Post-merge cleanup requires either a human "merged" confirmation or an
   auditor `MERGE` verdict — do not clean up speculatively on anything less.
@@ -2166,8 +1783,8 @@ model a role runs on move.
   working.
 - Resolve `SPEED`/budgets/models exactly once, at Setup, via
   `setup-worktree.sh` (which itself calls `resolve-speed.sh`) — never call
-  `resolve-speed.sh` a second time yourself; every subsequent read is from
-  `workflow-state.md`.
+  `resolve-speed.sh` a second time yourself, except for a stack run's limits
+  ("The stack"), which `next` does not count.
 - **Never linger past genuine completion (CON-48).** Once Phase 4's
   "genuinely complete" boundary holds (see the end of Phase 4 above), actually
   end your turn: any leftover suggestion was raised before cleanup, never in

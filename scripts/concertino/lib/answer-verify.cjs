@@ -318,8 +318,65 @@ function delegated(raise, expected, answer) {
   return rule.rule.includes(answer) && !rule.rule.some((o) => has(POLICY.gatePassing, o));
 }
 
+// ---------- away periods (CON-365, CON-372) ---------------------------------
+// The one statement of what opens an away period and what ends one, for
+// `concertino away` and `rule` (lib/ask/away.js) and for `verify`.
+
+const AWAY_TICKET = 'AWAY-0'; // the log of `concertino away`; no ticket, no run
+const AWAY_START = 'start-away';
+// The policy file's words for `start-away` name this limit too.
+const AWAY_LIMIT_MS = 12 * 60 * 60 * 1000;
+
+const isAwayStartLine = (e) => e.kind === 'escalation.answered' && e.answer === AWAY_START;
+const isAwayCloseLine = (e, since) => e.kind === 'away.closed' && e.t >= since;
+const isOwnerLineAfter = (e, id, since) => e.kind === 'escalation.answered'
+  && (e.answer_source === 'owner' || e.answer_source === 'form-hook') && e.escalation_id !== id && e.t > since;
+
+// What the answer to `id` opens: { since }, { noted: true } or null. A log line
+// alone never opens anything.
+function awayOpening(root, id, opts = {}) {
+  const checked = verify(root, id, { configDir: opts.configDir, opening: true });
+  if (checked.status !== 'owner' || checked.options[0] !== AWAY_START) return null;
+  // A note may hold a condition, which no code can judge: it opens nothing.
+  if (checked.notes[0]) return { noted: true };
+  return { since: checked.parts[0].since }; // the transcript's time, never a log line's
+}
+
+// Whether every time falls inside an away period, ended or not. A log that is
+// there and cannot be read throws.
+function allInAwayPeriods(root, configDir, times) {
+  // The lines `away` counts too: a damaged one is skipped.
+  const lines = (ticket) => readLog(root, ticket).filter((e) => typeof e.t === 'number' && typeof e.kind === 'string');
+  const away = lines(AWAY_TICKET);
+  const runs = fs.readdirSync(path.join(root, '.concertino', 'runs'), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== AWAY_TICKET);
+  const all = [away, ...runs.map((d) => lines(d.name))].flat();
+
+  const periods = [];
+  const seen = new Set();
+  away.forEach((line, at) => {
+    const id = line.escalation_id;
+    if (!isAwayStartLine(line) || seen.has(id)) return;
+    seen.add(id);
+    const opening = awayOpening(root, id, { configDir });
+    if (!opening || opening.noted) return;
+    const { since } = opening;
+    // A later opening ends this one whether it verifies or not, as for `away`,
+    // which looks at the newest one only.
+    const later = away.slice(at + 1).find((e) => isAwayStartLine(e) && e.escalation_id !== id);
+    const ends = all.filter((e) => isOwnerLineAfter(e, id, since))
+      .concat(away.filter((e) => isAwayCloseLine(e, since)), later || [])
+      .map((e) => e.t);
+    periods.push({ since, end: ends.reduce((a, b) => Math.min(a, b), since + AWAY_LIMIT_MS) });
+  });
+  return times.every((t) => Number.isFinite(t) && periods.some((p) => t >= p.since && t < p.end));
+}
+
+// ---------- without a record -------------------------------------------------
+
 // Without a record, only the log speaks, and it can never say "the owner".
-function withoutRecord(events, id, raise, expected) {
+function withoutRecord(ctx, events, raise) {
+  const { root, configDir, id, expected } = ctx;
   const answers = events.filter((e) => e.kind === 'escalation.answered' && e.escalation_id === id);
   if (answers.some((e) => e.answer_source === 'owner' || e.answer_source === 'form-hook')) {
     no('the log claims an answer of the owner and there is no record of it');
@@ -327,6 +384,11 @@ function withoutRecord(events, id, raise, expected) {
   const rulings = answers.filter((e) => e.answer_source === 'driver');
   if (rulings.length) {
     if (!rulings.every((e) => delegated(raise, expected, e.answer))) no('the driver ruled on a decision that is not delegated to it');
+    // A marked choice is the driver's only while the owner is away. Not asked
+    // of an opening's own check, which a driver result can never pass.
+    if (!policyRule(expected) && !ctx.opening && !allInAwayPeriods(root, configDir, rulings.map((e) => e.t))) {
+      no('the driver ruled on a marked question while no away period was open');
+    }
     const given = rulings[rulings.length - 1].answer;
     return { status: 'driver', options: [given], answers: [given], reason: 'ruled by the driver, not answered by the owner' };
   }
@@ -336,7 +398,7 @@ function withoutRecord(events, id, raise, expected) {
   };
 }
 
-function judgeEscalation(root, configDir, id, ticket) {
+function judgeEscalation(root, configDir, id, ticket, opening) {
   const events = readLog(root, ticket);
   const raises = events.filter((e) => e.kind === 'escalation.raised' && e.escalation_id === id);
   if (raises.length !== 1) no(raises.length ? 'the id is on more than one raise in the log' : 'the log holds no escalation with this id');
@@ -344,7 +406,7 @@ function judgeEscalation(root, configDir, id, ticket) {
   if (!expected) no('the sub-questions of the escalation cannot be read');
 
   const toolUseIds = recordIds(root, ticket, id);
-  if (!toolUseIds.length) return withoutRecord(events, id, raises[0], expected);
+  if (!toolUseIds.length) return withoutRecord({ root, configDir, id, expected, opening }, events, raises[0]);
 
   const registration = readJsonFile(path.join(root, '.concertino', 'asks', id + '.json'), 'the registration');
   if (registration.escalationId !== id || registration.ticket !== ticket) no('the registration does not fit the escalation');
@@ -383,7 +445,7 @@ function verify(root, id, opts = {}) {
   const base = { id, ticket, status: 'mismatch', options: [], answers: [], notes: [], head_sha: null, reason: null, parts: [] };
   try {
     if (!ticket) no('this is not an escalation id');
-    return Object.assign(base, judgeEscalation(root, configDir, id, ticket));
+    return Object.assign(base, judgeEscalation(root, configDir, id, ticket, opts.opening));
   } catch (e) {
     // Never e.message of another error: a parse error can quote a transcript.
     base.reason = e instanceof Mismatch ? e.message : 'it could not be checked (' + (e.code || e.name) + ')';
@@ -394,4 +456,5 @@ function verify(root, id, opts = {}) {
 module.exports = {
   verify, questionCode, raiseOptions, isTicket, isEscalationId, isToolUseId, EXIT, SOURCE_PREFIX, TOOL, FORM_SOURCES,
   policyRule, internalRefusal,
+  AWAY_TICKET, AWAY_START, AWAY_LIMIT_MS, awayOpening, isAwayStartLine, isAwayCloseLine, isOwnerLineAfter,
 };

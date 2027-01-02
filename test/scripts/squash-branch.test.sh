@@ -280,10 +280,10 @@ with open(path) as f:
     lines = f.readlines()
 target = '    echo "Refusing to commit. Investigate before re-running." >&2\n'
 idx = lines.index(target)
-# The next line is this stop's "exit 1" — comment it out so control falls
+# The next line is this stop's exit — comment it out so control falls
 # through to the commit section below, proving the guard block (not some
 # other unrelated line) was what stopped the commit.
-assert lines[idx + 1].strip() == "exit 1", lines[idx + 1]
+assert lines[idx + 1].strip() == 'exit "$LIST_EXIT"', lines[idx + 1]
 lines[idx + 1] = "    : # guard exit removed by test mutation\n"
 with open(path, "w") as f:
     f.writelines(lines)
@@ -2701,9 +2701,9 @@ expect_pass21 "21.1d a declared deletion of a root Makefile commits"
 new_branch21 rename
 git -C "$B21" mv notes.txt NOTICE
 run21 <<'EOF'
-- `NOTICE` — renamed from notes.txt
+- `NOTICE`, `notes.txt` — renamed
 EOF
-expect_pass21 "21.1e a declared rename to an extensionless root name commits"
+expect_pass21 "21.1e a rename to an extensionless root name, both names declared, commits"
 
 new_branch21 rename-undeclared
 git -C "$B21" mv notes.txt NOTICE
@@ -2852,6 +2852,356 @@ run21 <<'EOF'
 EOF
 expect_refusal21 "21.4j a staged file with brackets is still declared by its name" "  stray.txt"
 reject_text21 "21.4k a staged file is never listed as a glob" "these declare no changed file"
+
+# ---------------------------------------------------------------------
+# Scenario 22 (CON-238): a list refusal exits 3 (a line is not in the documented
+# form) or 4 (every line is, or there is no list); anything else stays 1.
+# Reuses Scenario 21's repo.
+# ---------------------------------------------------------------------
+echo "Scenario 22: list refusals are classified"
+
+# expect22 <label> <exit> <required output text>... (against OUT21/RC21)
+expect22() {
+  local label="$1" code="$2" want word=""
+  shift 2
+  case "$code" in 3) word="FAIL LIST-FORMAT " ;; 4) word="FAIL LIST-UNDECLARED " ;; esac
+  if [ "$RC21" -ne "$code" ] || [ "$(git -C "$B21" rev-parse HEAD)" != "$HEAD_BEFORE21" ]; then
+    bad "$label" "expected exit $code with HEAD unmoved: exit=$RC21 output=$OUT21"
+    return
+  fi
+  for want in ${word:+"$word"} "$@"; do
+    if ! grep -qF -- "$want" <<<"$OUT21"; then
+      bad "$label" "missing [$want] output=$OUT21"
+      return
+    fi
+  done
+  ok "$label"
+}
+# case22 <name> <exit> <changed files, space separated> <list text>
+case22() {
+  local name="$1" code="$2" f
+  new_branch21 "c22-$name"
+  for f in $3; do file21 "$f"; done
+  run21 <<<"$4"
+  expect22 "22 $name exits $code" "$code"
+}
+TWO="docs/a.md docs/b.md"
+
+case22 brace 3 "$TWO" '- `docs/{a,b}.md` — docs'
+case22 glob 3 "$TWO" '- `docs/*.md` — docs'
+case22 no-backticks 3 "$TWO" '- docs/a.md — docs'
+case22 bare-name 3 "$TWO" $'- `docs/a.md`\n- `b.md`'
+case22 heading 3 "$TWO" $'## Files\n\n- `docs/a.md` — x'
+case22 sentence 3 "$TWO" $'- `docs/a.md` — x\nDid not touch `docs/b.md`.'
+case22 line-annotation 3 "$TWO" '- `docs/a.md:4` — x'
+case22 undeclared 4 "$TWO" $'- `docs/a.md` — x\n\n'
+# a blank line between entries is ignored; a rationale may hold backticked words
+case22 blank-between 4 "$TWO docs/c.md" $'- `docs/a.md` — sets `x` and `y`\n\n- `docs/b.md`'
+# more than one path on a line is not the documented line
+case22 second-path 3 "$TWO" '- `docs/a.md` and `docs/*.md` — docs'
+# the off-form line is named
+new_branch21 c22-named-line
+file21 docs/a.md
+run21 <<<'- `docs/*.md`'
+expect22 "22 the refusal shows the off-form line" 3 'Not in the documented form: - `docs/*.md`'
+
+new_branch21 c22-missing-list
+file21 docs/a.md
+commit_all "$B21" "work"
+HEAD_BEFORE21="$(git -C "$B21" rev-parse HEAD)"
+OUT21="$("$SCRIPT" "$B21" origin main "CON-238 squash" "$CHANGE_DIR21" 2>&1)"
+RC21=$?
+expect22 "22 a missing list with files to declare exits 4" 4
+
+# hand-over: the list on disk is not what the commit would capture.
+run22_dry() {
+  OUT21="$(DRY_RUN=1 "$SCRIPT" "$B21" origin main "CON-238 check" "$CHANGE_DIR21" 2>&1)"
+  RC21=$?
+}
+printf -- '- `docs/a.md`\n' > "$B21/$CHANGE_DIR21/changed-files.md"
+run22_dry
+expect22 "22 a list not staged yet exits 3" 3 "no staged blob"
+git -C "$B21" add -A
+printf -- '- `docs/a.md` — edited\n' > "$B21/$CHANGE_DIR21/changed-files.md"
+run22_dry
+expect22 "22 a list that differs from the index exits 3" 3 "differs between"
+
+# DRY_RUN gives the same verdicts and changes nothing.
+for spec22 in '3:- `docs/{a}.md`, docs/a.md' "4:- \`$CHANGE_DIR21/changed-files.md\`" '0:- `docs/a.md`'; do
+  printf -- '%s\n' "${spec22#*:}" > "$B21/$CHANGE_DIR21/changed-files.md"
+  git -C "$B21" add -A
+  STATE22="$(git -C "$B21" rev-parse HEAD; git -C "$B21" status --porcelain; git -C "$B21" write-tree)"
+  run22_dry
+  if [ "$RC21" -eq "${spec22%%:*}" ] \
+    && [ "$(git -C "$B21" rev-parse HEAD; git -C "$B21" status --porcelain; git -C "$B21" write-tree)" = "$STATE22" ]; then
+    ok "22 dry run exits ${spec22%%:*} and changes nothing"
+  else
+    bad "22 dry run exits ${spec22%%:*} and changes nothing" "exit=$RC21 output=$OUT21"
+  fi
+done
+
+new_branch21 c22-no-base
+file21 docs/a.md
+commit_all "$B21" "work"
+HEAD_BEFORE21="$(git -C "$B21" rev-parse HEAD)"
+OUT21="$("$SCRIPT" "$B21" origin no-such-base "CON-238 squash" "$CHANGE_DIR21" 2>&1)"
+RC21=$?
+expect22 "22 a merge-base failure stays exit 1" 1 "could not compute merge-base"
+
+# ---------------------------------------------------------------------
+# Scenario 23 (CON-238): with REVIEWED_RUN, a file changed after the reviews is
+# never a writing fault.
+# ---------------------------------------------------------------------
+echo "Scenario 23: after the reviews only a reviewed file can be written badly"
+. "$ROOT/test/scripts/lib/gate-run.sh"
+CD23="openspec/changes/x"
+
+# new23 <ticket> [reviewed file...]: src/a.txt, the given files and a globbing
+# list, committed. Sets REPO23, WT23, T23.
+new23() {
+  local f
+  T23="$1"; shift
+  REPO23="$(gv_repo)"
+  WT23="$(gv_worktree "$REPO23" "feature/x/$T23")"
+  for f in "$@"; do mkdir -p "$(dirname "$WT23/$f")"; echo "reviewed $f" > "$WT23/$f"; done
+  mkdir -p "$WT23/$CD23"
+  printf -- '- `src/*` — code\n- `openspec/notes/*` — notes\n' > "$WT23/$CD23/changed-files.md"
+  commit_all "$WT23" "reviewed work"
+}
+reviewed23() { gv_full_run "$REPO23" "$T23" "feature/x/$T23" "$WT23"; }
+# change23 <file> <commit|stage>
+change23() {
+  mkdir -p "$(dirname "$WT23/$1")"
+  echo "after review" > "$WT23/$1"
+  if [ "$2" = commit ]; then commit_all "$WT23" "after review"; else git -C "$WT23" add -A; fi
+}
+# check23 <label> <exit> <REVIEWED_RUN, or - for none> [required text]
+check23() {
+  local out rc
+  if [ "$3" = - ]; then
+    out="$(DRY_RUN=1 "$SCRIPT" "$WT23" origin main check "$CD23" 2>&1)"; rc=$?
+  else
+    out="$(REVIEWED_RUN="$3" DRY_RUN=1 "$SCRIPT" "$WT23" origin main check "$CD23" 2>&1)"; rc=$?
+  fi
+  if [ "$rc" -eq "$2" ] && grep -qF -- "${4:-}" <<<"$out"; then
+    ok "23 $1 (exit $rc)"
+  else
+    bad "23 $1" "expected exit $2 [${4:-}]: exit=$rc output=$out"
+  fi
+}
+# verdicts23 <label> <exit>: what check-gate-verdicts.sh alone says of HEAD.
+verdicts23() {
+  local out rc
+  out="$("$ROOT/core/scripts/check-gate-verdicts.sh" "$WT23" "$T23" openspec "$(git -C "$WT23" rev-parse HEAD)" origin/main 2>&1)"; rc=$?
+  echo "       check-gate-verdicts.sh: ${out%% head=*} (exit $rc)"
+  if [ "$rc" -eq "$2" ]; then ok "23 $1"; else bad "23 $1" "expected exit $2: exit=$rc output=$out"; fi
+}
+
+new23 SQ-1; reviewed23; change23 src/stray.txt commit
+check23 "a stray committed after review" 4 SQ-1 "Changed after the last review"
+check23 "the same stray without REVIEWED_RUN" 3 -
+verdicts23 "the stale check also reports a committed code stray" 4
+new23 SQ-2; reviewed23; change23 src/stray.txt stage
+check23 "a stray only staged after review" 4 SQ-2 "  src/stray.txt"
+verdicts23 "the stale check does not see a staged stray" 0
+new23 SQ-3; reviewed23; change23 openspec/notes/stray.md commit
+check23 "a stray under openspec/ outside specs" 4 SQ-3 "  openspec/notes/stray.md"
+verdicts23 "the stale check does not see it" 0
+new23 SQ-4 src/stray.txt; reviewed23
+check23 "a stray that was reviewed" 3 SQ-4
+change23 src/stray.txt commit
+check23 "a reviewed file changed afterwards" 4 SQ-4
+
+new23 SQ-5
+check23 "no event log" 4 SQ-5 "no readable reviewed commit"
+check23 "an empty REVIEWED_RUN" 4 "" "no readable reviewed commit"
+gv_start "$REPO23" SQ-5 feature/x/SQ-5 "$WT23"
+check23 "a run without verdicts" 4 SQ-5 "no readable reviewed commit"
+gv_verdict "$REPO23" SQ-5 evaluator "" PASS "$(git -C "$WT23" rev-parse HEAD)"
+check23 "the evaluator's commit serves without a final gate" 3 SQ-5
+gv_verdict "$REPO23" SQ-5 skeptic final CONFIRM "0000000000000000000000000000000000000000"
+check23 "an unresolvable reviewed commit" 4 SQ-5
+
+new23 SQ-6; reviewed23; change23 src/late.txt commit
+gv_verdict "$REPO23" SQ-6 skeptic final CONFIRM "$(git -C "$WT23" rev-parse HEAD)"
+check23 "the final gate's commit is preferred to the evaluator's" 3 SQ-6
+
+# A name with glob characters is passed to git literally.
+new23 SQ-7 'src/[s].txt' src/s.txt
+printf -- '- `src/s.txt` — work\n- `src/*` — code\n' > "$WT23/$CD23/changed-files.md"
+commit_all "$WT23" "list"
+reviewed23; change23 src/s.txt commit
+check23 "another file does not match a bracket name" 3 SQ-7
+
+# A list only badly handed over: no file is judged by name, so every staged file
+# outside the change directory must be the reviewed one.
+# dirty23: the list on disk differs from the index. unstage23: not in the index.
+dirty23() { echo "- edited" >> "$WT23/$CD23/changed-files.md"; }
+unstage23() { git -C "$WT23" rm -q --cached "$CD23/changed-files.md"; }
+new23 SQ-8; reviewed23; dirty23
+check23 "a differing list with nothing changed" 3 SQ-8 "differs between"
+unstage23
+check23 "an unstaged list with nothing changed" 3 SQ-8 "no staged blob"
+new23 SQ-9; reviewed23; change23 src/stray.txt commit; dirty23
+check23 "a differing list and a committed stray" 4 SQ-9 "  src/stray.txt"
+check23 "the same without REVIEWED_RUN" 3 - "differs between"
+new23 SQ-10; reviewed23; change23 src/stray.txt stage; dirty23
+check23 "a differing list and a staged stray" 4 SQ-10 "FAIL LIST-UNDECLARED"
+unstage23
+check23 "an unstaged list and a staged stray" 4 SQ-10 "  src/stray.txt"
+new23 SQ-11; reviewed23; change23 openspec/notes/stray.md commit; dirty23
+check23 "a differing list and a stray under openspec/" 4 SQ-11 "  openspec/notes/stray.md"
+new23 SQ-12; dirty23
+check23 "a differing list and no verdicts" 4 SQ-12 "no readable reviewed commit"
+
+# ---------------------------------------------------------------------
+# Scenario 24: CON-352 -- every path that moved is listed: both names of a
+# renamed file, a submodule move whatever .gitmodules says, and a listing that
+# fails commits nothing. The same holds for the list's classification and for
+# the comparison with the reviewed commit (CON-238).
+# ---------------------------------------------------------------------
+echo "Scenario 24: CON-352 -- renames, ignored submodules and a failed listing"
+
+# fixture24: a branch on a base that holds lib.txt and a submodule `sub` with
+# ignore = all. Sets B24 (the checkout) and CD24 (its change directory).
+fixture24() {
+  local base
+  base="$(mktemp -d)"
+  git init -q "$base/subrepo"
+  git -C "$base/subrepo" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m one
+  git init -q --bare "$base/remote.git"
+  git clone -q "$base/remote.git" "$base/primary" 2>/dev/null
+  seq 1 20 > "$base/primary/lib.txt"
+  git -C "$base/primary" -c protocol.file.allow=always submodule --quiet add "$base/subrepo" sub 2>/dev/null
+  git -C "$base/primary" config -f .gitmodules submodule.sub.ignore all
+  commit_all "$base/primary" init
+  git -C "$base/primary" branch -M main
+  git -C "$base/primary" push -q origin main
+  git clone -q "$base/remote.git" "$base/branch" 2>/dev/null
+  B24="$base/branch"
+  git -C "$B24" checkout -q -b feature origin/main
+  git -C "$B24" config user.email t@t.com
+  git -C "$B24" config user.name t
+  CD24="openspec/changes/con-352-demo"
+  mkdir -p "$B24/$CD24"
+}
+# declare24 <line...>: writes and commits the declaration.
+declare24() {
+  printf '%s\n' "$@" > "$B24/$CD24/changed-files.md"
+  git -C "$B24" add -- "$CD24/changed-files.md"
+  git -C "$B24" commit -q -m declare
+}
+run24() {
+  BEFORE24="$(git -C "$B24" rev-parse HEAD)"
+  OUT24="$("$@" "$SCRIPT" "$B24" origin main "CON-352 squash" "$CD24" 2>&1)"
+  RC24=$?
+}
+refused24() { # <name> <needle>
+  if [ "$RC24" -ne 0 ] && [ "$(git -C "$B24" rev-parse HEAD)" = "$BEFORE24" ] && grep -qF -- "$2" <<<"$OUT24"; then
+    ok "$1"
+  else
+    bad "$1" "exit=$RC24 output=$OUT24"
+  fi
+}
+
+fixture24
+git -C "$B24" mv lib.txt "$CD24/lib.txt"
+git -C "$B24" commit -q -m "move into the change folder"
+declare24 "nothing else changed: \`$CD24/lib.txt\`"
+run24 env
+refused24 "24.1 a file moved into the change folder: the old name must be declared" "  lib.txt"
+
+fixture24
+git -C "$B24" mv lib.txt "$CD24/lib.txt"
+git -C "$B24" commit -q -m "move into the change folder"
+declare24 '- `lib.txt` — moved into the change folder'
+run24 env
+if [ "$RC24" -eq 0 ]; then ok "24.2 control: with the old name declared it squashes"; else bad "24.2 control: with the old name declared it squashes" "exit=$RC24 output=$OUT24"; fi
+
+# The submodule moves to a new commit, staged and committed.
+move_sub24() {
+  git -C "$B24/sub" fetch -q 2>/dev/null || true
+  git -C "$B24" update-index --cacheinfo "160000,$(git -C "$B24" rev-parse HEAD),sub"
+  git -C "$B24" commit -q -m "move the submodule"
+}
+fixture24
+move_sub24
+echo "own work" > "$B24/own-file.txt"
+git -C "$B24" add own-file.txt
+git -C "$B24" commit -q -m work
+declare24 '- `own-file.txt` — work'
+run24 env
+refused24 "24.3 a submodule move with ignore = all must be declared" "  sub"
+
+fixture24
+move_sub24
+declare24 '- `sub` — the submodule'
+run24 env
+if [ "$RC24" -eq 0 ]; then ok "24.4 control: with the submodule declared it squashes"; else bad "24.4 control: with the submodule declared it squashes" "exit=$RC24 output=$OUT24"; fi
+
+# A git whose staged listing fails without a word.
+BIN24="$(mktemp -d)"
+cat > "$BIN24/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" diff --cached "*"--name-only "*) exit 1 ;; esac
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$BIN24/git"
+fixture24
+echo "stray" > "$B24/stray.txt"
+git -C "$B24" add stray.txt
+git -C "$B24" commit -q -m stray
+declare24 '- `other.txt` — work'
+run24 env "PATH=$BIN24:$PATH"
+refused24 "24.5 a staged listing that fails commits nothing" "could not list the staged files"
+
+# The reviewed commit (REVIEWED_RUN): a rename or a submodule move after the
+# reviews is no writing fault, and a comparison that fails counts as a change.
+new23 SQ-13
+echo lib > "$REPO23/lib.txt"
+commit_all "$REPO23" "lib"
+git -C "$REPO23" push -q origin main
+git -C "$WT23" -c user.email=t@t.com -c user.name=t merge -q --no-edit main
+reviewed23
+check23 "control: nothing moved yet" 3 SQ-13
+git -C "$WT23" mv lib.txt "$CD23/lib.txt"
+commit_all "$WT23" "moved after review"
+check23 "moved into the change folder after review: the old name is named as changed" 4 SQ-13 "  lib.txt"
+
+# sub23 <ticket>: a reviewed submodule `zub` with ignore = all, then moved.
+sub23() {
+  local first
+  new23 "$1"
+  first="$(git -C "$WT23" rev-parse HEAD)"
+  printf '[submodule "zub"]\n\tpath = zub\n\turl = ./zub\n\tignore = all\n' > "$WT23/.gitmodules"
+  git -C "$WT23" add .gitmodules
+  git -C "$WT23" update-index --add --cacheinfo "160000,$first,zub"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "add the submodule"
+  printf -- '- `.gitmodules` — config\n- `src/*` — code\n- `zub` — submodule\n' > "$WT23/$CD23/changed-files.md"
+  git -C "$WT23" add "$CD23/changed-files.md"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "list"
+  reviewed23
+  git -C "$WT23" update-index --cacheinfo "160000,$(git -C "$WT23" rev-parse HEAD),zub"
+  git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "move the submodule after review"
+}
+sub23 SQ-14
+printf -- '- `.gitmodules` — config\n- `src/*` — code\n' > "$WT23/$CD23/changed-files.md"
+git -C "$WT23" add "$CD23/changed-files.md"
+git -C "$WT23" -c user.email=t@t.com -c user.name=t commit -q -m "list without the submodule"
+check23 "a submodule moved after review, not listed" 4 SQ-14 "  zub"
+sub23 SQ-15; dirty23
+check23 "a differing list and a submodule moved after review" 4 SQ-15 "  zub"
+
+# A comparison with the reviewed commit that fails.
+cat > "$BIN24/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" diff-index "*) exit 128 ;; esac
+exec $(command -v git) "\$@"
+EOF
+new23 SQ-16 src/stray.txt; reviewed23
+OLDPATH24="$PATH"; PATH="$BIN24:$PATH"
+check23 "a comparison that fails counts as changed" 4 SQ-16 "  src/stray.txt"
+PATH="$OLDPATH24"
 
 # ---------------------------------------------------------------------
 echo ""

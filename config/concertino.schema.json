@@ -99,10 +99,12 @@
           "name": { "type": "string" },
           "when": { "type": "string", "description": "Glob matched against changed files, or 'always'." },
           "command": { "type": "string" },
-          "reuse": { "type": "boolean", "description": "false: always run this gate, never reuse a stored pass.", "default": true }
+          "reuse": { "type": "boolean", "description": "false: always run this gate, never reuse a stored pass.", "default": true },
+          "fullRun": { "type": "boolean", "description": "true: this gate is a full run; run-gate.sh makes it wait for one of the fullRunLimit slots.", "default": false }
         }
       }
     },
+    "fullRunLimit": { "type": "integer", "minimum": 1, "description": "How many gates marked fullRun run at once on one machine, across this repository's worktrees.", "default": 1 },
     "gateReuse": {
       "type": "object",
       "additionalProperties": false,

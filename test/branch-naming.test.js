@@ -6,7 +6,7 @@ const path = require('path');
 const configLib = require('../lib/config');
 const renderLib = require('../lib/cli/render');
 
-// CON-364: a project's own branch naming rule in the orchestrator's step 3.
+// CON-364: a project's own branch naming rule in the orchestrator's branch step.
 
 const template = fs.readFileSync(
   path.join(__dirname, '..', 'core', 'roles', 'orchestrator.md'),
@@ -14,8 +14,8 @@ const template = fs.readFileSync(
 );
 
 // The built-in step, as it read before the setting existed.
-const BUILT_IN = '3. **Derive a branch name:** `[feature|task|bug]/[3-5-word-description]/[ticket-id]`\n' +
-  '   (`feature/` net-new behavior; `task/` tests/tooling/infra; `bug/` regressions).\n';
+const BUILT_IN = '**Derive a branch name:** `[feature|task|bug]/[3-5-word-description]/[ticket-id]`\n' +
+  '   (`feature/` net-new behavior; `task/` tests/tooling/infra; `bug/` regressions).\n\n';
 
 function raw(project) {
   return {
@@ -33,8 +33,8 @@ function render(project) {
 }
 
 function step3(rendered) {
-  const start = rendered.indexOf('3. **Derive a branch name');
-  const end = rendered.indexOf('4. **Create the worktree**', start);
+  const start = rendered.indexOf('**Derive a branch name');
+  const end = rendered.indexOf('**Agent merge.**', start);
   assert.ok(start !== -1 && end !== -1, 'step 3 not found in the rendered role');
   return rendered.slice(start, end);
 }
@@ -74,7 +74,7 @@ test('a rule comes with the limits that hold under any rule', () => {
     'resumed or held run keeps its branch. Never rename a branch',
     'Before you push, check that CI would not refuse',
     '`BLOCKER`',
-    '`BRANCH_PR_NOTE`: write it when step 7 creates `workflow-state.md`, keep it on every later rewrite',
+    '`BRANCH_PR_NOTE`: write it when you create `workflow-state.md`, keep it on every later rewrite',
     'put it in the PR body and in the body file given to `stack.sh offer`',
   ]) assert.ok(step.includes(limit), limit);
 });

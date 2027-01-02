@@ -32,9 +32,20 @@ set -uo pipefail
 # --spot-check ends with one stdout line, and the caller acts on that line, not
 # on the exit status: SPOT-CHECK PASS <id> | FAIL <id> ... | NONE | SKIPPED.
 #
+# CON-242: a gate marked `fullRun` runs only while this script holds one of the
+# `fullRunLimit` slots shared by every worktree of the repository: a kernel lock
+# (flock, through perl) on <main checkout>/.concertino/locks/full-run.<i>.lock,
+# held on fd 9 until the script ends, however it ends. The gate command does not
+# get fd 9, so a process it leaves behind keeps no slot. While all slots are
+# taken, stderr says so and who holds them; there is no time limit. Lock files
+# are never removed; their one line is information and decides nothing. A reused
+# pass and an unmarked gate never wait. A marked gate whose command runs another
+# marked gate through this script waits for itself at a limit of 1.
+#
 # Exit: the gate command's status (0 for a reused pass); 2 when nothing was run
-# (usage, unknown id, missing or unreadable gate list, no temporary file, or a
-# spot check with nothing recorded); 0 for a skipped spot check and --status.
+# (usage, unknown id, missing or unreadable gate list, no temporary file, a slot
+# lock that cannot be used, or a spot check with nothing recorded); 0 for a
+# skipped spot check and --status.
 # ===========================================================================
 
 refuse() {
@@ -62,9 +73,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/now-ms.sh" || refuse "cannot source lib/now-ms.sh"
 # shellcheck source=lib/git-child-env.sh
 source "${SCRIPT_DIR}/lib/git-child-env.sh" || refuse "cannot source lib/git-child-env.sh"
+# shellcheck source=lib/ticket-id.sh
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || refuse "cannot source lib/ticket-id.sh"
+TICKET="$(ticket_id_canonical "$TICKET")" || refuse "could not read the ticket id"
 
 # --- the gate list ----------------------------------------------------------
 LIST="${SCRIPT_DIR}/gates.json"
+MAIN=""
 COMMON="$(git_child -C "$SCRIPT_DIR" rev-parse --git-common-dir 2>/dev/null)" || COMMON=""
 if [ -n "$COMMON" ]; then
   case "$COMMON" in /*) ;; *) COMMON="${SCRIPT_DIR}/${COMMON}" ;; esac
@@ -101,29 +116,94 @@ if [ "$MODE" = spot ]; then
 fi
 
 LOOKUP_RC=0
-COMMAND="$(node -e '
+# First line: how many full-run slots there are, 0 for an unmarked gate. The
+# rest: the command.
+LOOKUP="$(node -e '
   const [file, id] = process.argv.slice(1);
-  let gates;
-  try { gates = JSON.parse(require("fs").readFileSync(file, "utf8")).gates; } catch (e) { process.exit(3); }
+  let gates, limit;
+  try { ({ gates, fullRunLimit: limit } = JSON.parse(require("fs").readFileSync(file, "utf8"))); } catch (e) { process.exit(3); }
   if (!Array.isArray(gates)) process.exit(3);
   const gate = gates.find((g) => g && g.id === id);
   if (!gate || typeof gate.command !== "string" || !gate.command) process.exit(4);
-  process.stdout.write(gate.command);
+  const slots = gate.fullRun !== true ? 0 : Number.isSafeInteger(limit) && limit >= 1 ? limit : 1;
+  process.stdout.write(slots + "\n" + gate.command);
 ' "$LIST" "$GATE_ID")" || LOOKUP_RC=$?
 case "$LOOKUP_RC" in
   0) ;;
   4) refuse "no gate with id '${GATE_ID}' in ${LIST}" ;;
   *) refuse "cannot read the gate list ${LIST}" ;;
 esac
+SLOTS="${LOOKUP%%$'\n'*}"
+COMMAND="${LOOKUP#*$'\n'}"
 
 # --- reuse, or run ----------------------------------------------------------
 FRESH=0
 [ "$MODE" = fresh ] && FRESH=1
-PLAN_RC=0
 # The command read above is handed on, so a sync between two reads of the list
 # cannot file one command's result under another's key.
-node "$RECORDS" plan "$LIST" "$TICKET" "$GATE_ID" "$FRESH" "$STATE" "$COMMAND" || PLAN_RC=$?
-[ "$PLAN_RC" -eq 10 ] && exit 0
+# `9>&-`: nothing a child leaves behind may keep the slot.
+reuse_or_continue() {
+  local rc=0
+  node "$RECORDS" plan "$LIST" "$TICKET" "$GATE_ID" "$FRESH" "$STATE" "$COMMAND" 9>&- || rc=$?
+  [ "$rc" -ne 10 ] || exit 0
+}
+reuse_or_continue
+
+# --- a full-run slot ----------------------------------------------------------
+# Takes the first free slot on fd 9. Returns 1 when all are held, with HOLDERS
+# naming who holds them. Anything else that goes wrong runs nothing.
+SLOT_FILE=""; HOLDERS=""
+take_slot() {
+  local i file rc line
+  HOLDERS=""
+  for (( i = 1; i <= SLOTS; i++ )); do
+    file="${LOCK_DIR}/full-run.${i}.lock"
+    # Appending: a waiter must not empty the holder's line.
+    { exec 9>>"$file"; } 2>/dev/null || refuse "cannot open the slot lock ${file}"
+    rc=0
+    perl -e '
+      use Fcntl qw(:flock);
+      open(my $lock, ">>&=", 9) or exit 2;
+      exit 0 if flock($lock, LOCK_EX | LOCK_NB);
+      exit($!{EWOULDBLOCK} || $!{EAGAIN} ? 75 : 2);
+    ' || rc=$?
+    case "$rc" in
+      0) SLOT_FILE="$file"; return 0 ;;
+      75) ;;
+      *) refuse "cannot lock ${file} (perl exit ${rc})" ;;
+    esac
+    line=""
+    IFS= read -r line 2>/dev/null < "$file" || true
+    HOLDERS="${HOLDERS}${HOLDERS:+; }${line:-unknown}"
+    exec 9>&-
+  done
+  return 1
+}
+
+if [ "$SLOTS" -gt 0 ]; then
+  [ -n "$MAIN" ] || refuse "no main checkout found for the full-run slot lock"
+  command -v perl >/dev/null 2>&1 || refuse "perl is needed for the full-run slot lock"
+  LOCK_DIR="${MAIN}/.concertino/locks"
+  mkdir -p "$LOCK_DIR" 2>/dev/null || refuse "cannot create ${LOCK_DIR}"
+  WAITED=0; NEXT_NOTE=0
+  until take_slot; do
+    # One more try before the first note: a holder that has only just taken the
+    # slot has not written its line yet.
+    if [ "$WAITED" -eq 0 ]; then WAITED=1; sleep 1; continue; fi
+    if [ "$SECONDS" -ge "$NEXT_NOTE" ]; then
+      echo "run-gate: ${GATE_ID}: waiting for a full-run slot (limit ${SLOTS}); nothing has run yet. Held by: ${HOLDERS}" >&2
+      NEXT_NOTE=$(( SECONDS + 60 ))
+    fi
+    sleep 2
+  done
+  SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  { printf 'ticket=%s gate=%s pid=%s since=%s\n' "$TICKET" "$GATE_ID" "$$" "$SINCE" > "$SLOT_FILE"; } 2>/dev/null || true
+  if [ "$WAITED" -eq 1 ]; then
+    echo "run-gate: slot taken, running now" >&2
+    # The code may have changed during the wait: key what is about to run.
+    reuse_or_continue
+  fi
+fi
 
 # Only so this script survives long enough to report: bash runs the trap after
 # the foreground child returns, and the child's status alone is the verdict.
@@ -134,7 +214,7 @@ OUT="$(mktemp)" || refuse "cannot create a temporary file"
 printf 'run-gate: %s: %s\n' "$GATE_ID" "$COMMAND"
 START_TS="$(now_ms)"
 RC=0
-bash -c "$COMMAND" >"$OUT" 2>&1 || RC=$?
+bash -c "$COMMAND" >"$OUT" 2>&1 9>&- || RC=$?
 DURATION_MS=$(( $(now_ms) - START_TS ))
 
 # --- first_error ------------------------------------------------------------
@@ -174,7 +254,7 @@ fi
 # Recorded before the output is printed: a caller that closes the pipe early
 # must not cost the event.
 NOTE="$(node "$RECORDS" record "$LIST" "$TICKET" "$GATE_ID" "$RC" "$DURATION_MS" "$OUT" "$STATE" \
-  "$FIRST_ERROR" "$INTERRUPTED" "$SPOT" "$COMMAND")" \
+  "$FIRST_ERROR" "$INTERRUPTED" "$SPOT" "$COMMAND" 9>&-)" \
   || echo "run-gate.sh: gate.result for '${GATE_ID}' was not recorded; the gate's status is unchanged" >&2
 
 cat "$OUT"

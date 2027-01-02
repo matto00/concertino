@@ -1,0 +1,5 @@
+- `core/scripts/squash-branch.sh` — exit 3 `LIST-FORMAT` and 4 `LIST-UNDECLARED` for list refusals; `REVIEWED_RUN`
+- `core/roles/executor.md` — the documented list line; `LIST_REFUSAL` input
+- `core/roles/orchestrator.md` — list check before each evaluator run and before the squash
+- `test/scripts/squash-branch.test.sh` — Scenarios 22 and 23; one mutation assertion follows the new exit line
+- `scripts/concertino/squash-branch.sh` — rendered copy

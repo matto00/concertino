@@ -228,7 +228,7 @@ test('a committed render still sets up lanes, with the ignored files copied in',
   assert.ok(!tracked.includes('concertino.config.json'));
   assert.ok(!tracked.some((p) => p.startsWith('.concertino/')));
 
-  const r = spawnSync(path.join(dir, 'scripts', 'concertino', 'setup-worktree.sh'), ['TEST-1', 'feat/test-1'], { cwd: dir, env: ENV, encoding: 'utf8' });
+  const r = spawnSync(path.join(dir, 'scripts', 'concertino', 'setup-worktree.sh'), ['GH-1', 'feat/test-1'], { cwd: dir, env: ENV, encoding: 'utf8' });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 
   const wt = path.join(dir, '.concertino', 'worktrees', 'feat', 'test-1');

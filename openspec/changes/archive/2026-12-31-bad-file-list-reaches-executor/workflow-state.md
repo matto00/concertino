@@ -1,0 +1,31 @@
+# Workflow State — CON-238
+
+TICKET_ID: CON-238
+CHANGE_NAME: bad-file-list-reaches-executor
+WORKTREE_PATH: .concertino/worktrees/bug/bad-file-list-reaches-executor/CON-238
+BRANCH: bug/bad-file-list-reaches-executor/CON-238
+REVIEW_BASE_BRANCH: main
+REVIEW_BASE_REMOTE: origin
+PHASE: Delivery
+EXECUTOR_RUNS: 9
+EVAL_CYCLES: 5
+EXECUTOR_AGENT_ID: ab45deb4e6935aa94
+DEV_PORT: 5485
+BACKEND_PORT: 8392
+SKEPTIC_CYCLE: 1
+AGENT_MERGE: true
+BASE_UPDATES: 0
+TICKET_TYPE: feature
+DESIGN_QUESTIONS: null
+SPEED: default
+EXECUTION_CYCLES: 6
+SKEPTIC_DESIGN_ROUNDS: 3
+SKEPTIC_FINAL_ROUNDS: 2
+DEBUG_ATTEMPTS: 2
+MODELS: {"orchestrator":"sonnet","executor":"sonnet","evaluator":"sonnet","skeptic":"sonnet","auditor":"sonnet"}
+SECOND_FINAL_GATE_SKEPTIC: false
+EVALUATOR_CLEAN_WORKTREE: false
+PENDING_ESCALATION: null
+CONSTRAINTS: []
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":2,"gate":"design","round":2,"verdict":"REFUTE","promoted":[]},{"verdict_seq":3,"gate":"design","round":3,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":4,"gate":"final","round":1,"verdict":"REFUTE","promoted":[]},{"verdict_seq":5,"gate":"final","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 5

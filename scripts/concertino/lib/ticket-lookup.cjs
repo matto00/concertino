@@ -18,6 +18,7 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 const { existingPriorityWord } = require('./follow-up-rules.cjs');
 const { withoutRepoSelectors } = require('./repo-selectors.cjs');
+const { issueNumber, canonicalTicketId } = require('./ticket-id.cjs');
 
 const LINEAR_HOST = 'api.linear.app';
 const LINEAR_PATH = '/graphql';
@@ -99,7 +100,8 @@ async function lookupLinear(id, policy, env) {
 
 // ---------- GitHub ---------------------------------------------------------------------
 function lookupGithub(id, repoRoot, env) {
-  const number = /([0-9]+)$/.exec(id)[1];
+  const number = issueNumber(id);
+  if (number === null) fail('"' + scrub(id, null) + '" is not a GitHub issue number (like "#12")');
   const childEnv = withoutRepoSelectors(env);
   let out;
   try {
@@ -116,7 +118,9 @@ function lookupGithub(id, repoRoot, env) {
 }
 
 // Resolves to the ticket's facts, or throws a LookupError with the reason.
-async function lookupTicket({ kind, id, policy, scriptDir, env }) {
+async function lookupTicket({ kind, id: given, policy, scriptDir, env }) {
+  // CON-308: `12` is a ticket id on GitHub only, once it is spelled `GH-12`.
+  const id = canonicalTicketId(given, kind);
   if (typeof id !== 'string' || !ID_RE.test(id)) fail('"' + scrub(id, null) + '" is not a ticket id');
   const repoRoot = path.resolve(scriptDir, '..', '..');
   const e = env || process.env;

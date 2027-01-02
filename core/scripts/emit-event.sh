@@ -87,6 +87,13 @@ MAX_LINE=4000
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/auditor-lease.sh"
+# With the helper missing, an id that could name a GitHub issue (CON-308) is
+# refused and every other one is used as given.
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" 2>/dev/null || true
+if ! declare -F ticket_id_canonical >/dev/null 2>&1; then
+  ticket_id_canonical() { case "$1" in '#'* | [0-9]* | [Gg][Hh]-*) return 1 ;; *) printf '%s' "$1" ;; esac; }
+fi
 
 # Millisecond epoch: now_ms from the shared helper (CON-283). This script must
 # exit 0 and never write a corrupt line, so with the helper missing it falls
@@ -325,8 +332,13 @@ for kv in ${ARGS+"${ARGS[@]}"}; do
   key="${kv%%=*}"
   val="${kv#*=}"
   [ "$key" = "$kv" ] && continue          # no '=' — ignore
-  # CON-328: on a verdict these come only from lib/verdict-findings.cjs below.
-  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree) continue ;; esac
+  # CON-328/CON-352/CON-370: on a verdict these come only from lib/verdict-findings.cjs below.
+  [ "$KIND" = "verdict" ] && case "$key" in finding|findings|round|tree|clean|dirty|fix|fixcheck|carried|checked) continue ;; esac
+  # CON-308: before any check, path or line is built from a ticket id.
+  case "$key" in
+    ticket|ticket_id|origin_ticket)
+      val="$(ticket_id_canonical "$val")" || not_written "could not read the ticket id in '${kv}'" ;;
+  esac
   case "$key" in
     ticket)       TICKET="$val" ;;
     role)         ROLE="$val" ;;
@@ -704,9 +716,41 @@ build_line() {
 if [ "$KIND" = "verdict" ] && { [ "$ROLE" = "skeptic" ] || [ "$ROLE" = "evaluator" ]; }; then
   REVIEW_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" emit "$ROOT" "$TICKET" "$ROLE" \
     "${HEAD_SHA:-${INFERRED_SHA:-}}" ${ARGS+"${ARGS[@]}"})" || not_written "the verdict was refused (reason above)"
+  PLAIN_FIELDS="$FIELDS"
   FIELDS="${FIELDS}${REVIEW_FIELDS}"
+  # CON-370: how the code review can refuse does not change, so a FAIL whose
+  # fixcheck answers do not fit is recorded without them: nothing checked.
+  VERDICT_FIELD=""
+  ANSWERS=0
+  UNANSWERED=()
+  for kv in ${ARGS+"${ARGS[@]}"}; do
+    case "$kv" in
+      fixcheck=*) ANSWERS=1; continue ;;
+      verdict=*) VERDICT_FIELD="${kv#verdict=}" ;;
+    esac
+    UNANSWERED+=("$kv")
+  done
+  if [ "$ROLE" = "evaluator" ] && [ "$VERDICT_FIELD" = "FAIL" ] && [ "$ANSWERS" = 1 ] \
+    && [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -gt "$MAX_LINE" ]; then
+    echo "emit-event.sh: the line is over ${MAX_LINE} bytes with the fixcheck answers: recorded without them, no plan fix as checked" >&2
+    REVIEW_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" emit "$ROOT" "$TICKET" "$ROLE" \
+      "${HEAD_SHA:-${INFERRED_SHA:-}}" ${UNANSWERED+"${UNANSWERED[@]}"})" || not_written "the verdict was refused (reason above)"
+    FIELDS="${PLAIN_FIELDS}${REVIEW_FIELDS}"
+  fi
   [ "$(LC_ALL=C; line="$(build_line verdict)"; echo ${#line})" -le "$MAX_LINE" ] \
-    || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths"
+    || not_written "the line is over ${MAX_LINE} bytes; give fewer or shorter finding paths or fix texts"
+elif [ "$KIND" = "verdict" ]; then
+  # CON-352: every other verdict records the worktree's state too. A measurement
+  # that cannot be made is "not clean", never a refused event: the auditor's
+  # terminal verdict must always be written.
+  VERDICT_FIELD=""
+  for kv in ${ARGS+"${ARGS[@]}"}; do
+    case "$kv" in verdict=*) VERDICT_FIELD="${kv#verdict=}" ;; esac
+  done
+  CLEAN_FIELDS="$(node "${SCRIPT_DIR}/lib/verdict-findings.cjs" clean "$ROOT" "$TICKET" "$ROLE" "$VERDICT_FIELD" "$GATE_FIELD")" \
+    || CLEAN_FIELDS=""
+  [ -n "$CLEAN_FIELDS" ] || CLEAN_FIELDS=',"clean":false,"dirty":"not measured"'
+  FIELDS="${FIELDS}${CLEAN_FIELDS}"
 fi
 
 # Every append of an escalation.raised line goes through here.

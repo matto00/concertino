@@ -19,6 +19,8 @@ Concertino SHALL ship a fifth agent role, `auditor`, alongside the existing orch
 ### Requirement: The auditor's verdict is recorded as durable evidence
 The auditor SHALL write its findings to a report file, persist it via `persist-evidence.sh`, and emit a `verdict` event (`role=auditor`, `verdict=MERGE|ESCALATE|BLOCKER|STALE|BASE-MOVED|ESCALATION-RAISE`) carrying the persisted `ref`, following the same durable-evidence discipline the skeptic already uses (no redundant separate `evidence` event for the same report).
 
+For a single PR the report SHALL be written under the worktree's `.concertino/cache/`, not in the change folder, under a name with a UTC time stamp, and persisted with `--no-clobber`. A stack audit's report is not covered by this paragraph.
+
 #### Scenario: A MERGE verdict is traceable after cleanup
 - **WHEN** the auditor merges a PR and the run's worktree is later removed by `cleanup.sh --phase4`
 - **THEN** the event log's `verdict` event for `role=auditor` still has a `ref` that resolves to a readable report
@@ -26,6 +28,14 @@ The auditor SHALL write its findings to a report file, persist it via `persist-e
 #### Scenario: An ESCALATE verdict is likewise durable
 - **WHEN** the auditor escalates instead of merging
 - **THEN** the event log still contains a `role=auditor` `verdict` event with `verdict=ESCALATE` and a durable `ref` naming the failed condition(s)
+
+#### Scenario: An audit of an archived change leaves the worktree clean
+- **WHEN** the auditor audits an archived change in a clean worktree of a project that ignores `.concertino/cache/`
+- **THEN** `git status` shows nothing the audit added, and the verdict records `clean: true`
+
+#### Scenario: A second audit keeps the first report
+- **WHEN** a second audit in the same run, at a later time, persists its report
+- **THEN** the first audit's persisted report is unchanged
 
 ### Requirement: Agent-merge is a config default with a per-run override, exposed identically everywhere a run is launched
 Concertino SHALL support `agentMerge.enabled` (default `false`) and `agentMerge.mergeMethod` (default `squash`) as project config, and a per-run override that takes precedence over the config default when present. The override SHALL be exposed on the `/concertino-deliver` slash command (`--agent-merge` / `--no-agent-merge`).
@@ -249,7 +259,7 @@ existing `AGENT_MERGE = false` human-confirmation flow for this run.
 - **THEN** it gives the reason — the merge is observable before the auditor has persisted its report — rather than stating the prohibition bare
 
 ### Requirement: check-merge-readiness.sh deterministically evaluates the four machine-verifiable merge conditions
-`scripts/concertino/check-merge-readiness.sh <WORKTREE_PATH> <BRANCH> <TICKET_ID>` SHALL first check that the PR head contains the current base as defined by the `merge-base-containment` capability, and then check, in the same invocation: (1) CI is green for the PR on `BRANCH` as defined by the `ci-check-gate` capability, so that an empty check list is never green unless the repo declares that it has no CI, and a running check is a distinct non-pass rather than collapsed with an actual failure; (2) the PR's `mergeStateStatus` is `CLEAN`, with a `BLOCKED` status whose `reviewDecision` is `REVIEW_REQUIRED` reported as a specific "branch protection requires human review" reason distinct from any other non-mergeable reason; (3) the run's recorded gate verdicts pass the `gate-verdict-assertion` capability for the PR head: a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate skeptic `CONFIRM` in the current run, judged by the shared `check-gate-verdicts.sh`; and (4) no path in the branch's diff against the review base matches any glob configured in `agentMerge.protectedPaths`, that list being read from the main checkout's configuration and never from a caller-supplied argument. It SHALL print `PASS` and exit 0 only when all four hold, and `FAIL <reason>` (one line per failed condition, to stderr) with a non-zero exit otherwise, following the same stdout/stderr contract as `assert-phase.sh`. A refusal caused by condition (4) SHALL use an exit code distinct from an ordinary condition failure and from the stale-reviewed-SHA outcome, and condition (4) SHALL be a complete no-op when `protectedPaths` is empty or unset.
+`scripts/concertino/check-merge-readiness.sh <WORKTREE_PATH> <BRANCH> <TICKET_ID>` SHALL first check that the PR head contains the current base as defined by the `merge-base-containment` capability, and then check, in the same invocation: (1) CI is green for the PR on `BRANCH` as defined by the `ci-check-gate` capability, so that an empty check list is never green unless the repo declares that it has no CI, and a running check is a distinct non-pass rather than collapsed with an actual failure; (2) the PR's `mergeStateStatus` is `CLEAN`, with a `BLOCKED` status whose `reviewDecision` is `REVIEW_REQUIRED` reported as a specific "branch protection requires human review" reason distinct from any other non-mergeable reason; (3) the run's recorded gate verdicts pass the `gate-verdict-assertion` capability for the PR head: a design-gate skeptic `CONFIRM` (or a carried design `REFUTE`, see `small-plan-fixes`), an evaluator `PASS` that records every carried plan fix as checked, and a final-gate skeptic `CONFIRM` in the current run, judged by the shared `check-gate-verdicts.sh`; and (4) no path in the branch's diff against the review base matches any glob configured in `agentMerge.protectedPaths`, that list being read from the main checkout's configuration and never from a caller-supplied argument. It SHALL print `PASS` and exit 0 only when all four hold, and `FAIL <reason>` (one line per failed condition, to stderr) with a non-zero exit otherwise, following the same stdout/stderr contract as `assert-phase.sh`. A refusal caused by condition (4) SHALL use an exit code distinct from an ordinary condition failure and from the stale-reviewed-SHA outcome, and condition (4) SHALL be a complete no-op when `protectedPaths` is empty or unset.
 
 #### Scenario: All three conditions pass
 - **WHEN** all four machine-verifiable conditions hold: the PR's CI is green per `ci-check-gate`, `mergeStateStatus` is `CLEAN`, the run's gate verdicts pass `gate-verdict-assertion`, and no diff path matches a configured protected glob
@@ -276,7 +286,7 @@ existing `AGENT_MERGE = false` human-confirmation flow for this run.
 - **THEN** `check-merge-readiness.sh` fails with a reason indicating mergeability is not yet determined, rather than passing by default
 
 #### Scenario: A missing evaluator PASS or skeptic CONFIRM fails the gates check
-- **WHEN** the current run lacks an evaluator `PASS`, a design-gate `CONFIRM` or a final-gate `CONFIRM`
+- **WHEN** the current run lacks an evaluator `PASS` that records every carried plan fix as checked, a design-gate `CONFIRM` (or a carried design `REFUTE`, see `small-plan-fixes`) or a final-gate `CONFIRM`
 - **THEN** `check-merge-readiness.sh` fails with a reason naming each gate whose verdict is missing or wrong
 
 #### Scenario: A protected path in the diff refuses the merge

@@ -170,6 +170,7 @@ function project(opts = {}) {
         if (e.kind === 'verdict') {
           out.ref = path.join(run, `report-${i}.md`);
           fs.writeFileSync(out.ref, '### Ticket M-1\nreport\n');
+          out.clean = true; // what emit-event.sh records for a clean worktree
         }
         return JSON.stringify(out);
       });

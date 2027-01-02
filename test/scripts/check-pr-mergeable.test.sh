@@ -623,7 +623,7 @@ cp "$SCRIPT" "$DEPLOY/scripts/concertino/check-pr-mergeable.sh"
 cp "$SCRIPTS_DIR/lib/pr-reconcile.sh" "$SCRIPTS_DIR/lib/ci-gate.sh" "$SCRIPTS_DIR/lib/ci-rollup.cjs" "$DEPLOY/scripts/concertino/lib/"
 # CON-185: the gate verdict check and what it needs (the full list).
 cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$DEPLOY/scripts/concertino/"
-cp "$SCRIPTS_DIR/lib/find-run.sh" "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json""$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$DEPLOY/scripts/concertino/lib/"
+cp "$SCRIPTS_DIR/lib/find-run.sh" "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/plan-fixes.cjs" "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json""$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$SCRIPTS_DIR"/lib/ticket-id.{sh,cjs} "$DEPLOY/scripts/concertino/lib/"
 chmod +x "$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$DEPLOY/scripts/concertino/check-gate-verdicts.sh"
 ci_case "$(empty_rollup)"
 OUT="$("$DEPLOY/scripts/concertino/check-pr-mergeable.sh" "$CREPO" "some-branch" 2>&1)"; RC=$?

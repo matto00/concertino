@@ -6,8 +6,8 @@ WORKTREE_PATH: .concertino/worktrees/task/remove-terminal-dashboard/CON-345
 BRANCH: task/remove-terminal-dashboard/CON-345
 REVIEW_BASE_BRANCH: main
 REVIEW_BASE_REMOTE: origin
-PHASE: Delivery
-EXECUTOR_RUNS: 5
+PHASE: Execution
+EXECUTOR_RUNS: 6
 EVAL_CYCLES: 3
 DEV_PORT: 5592
 BACKEND_PORT: 8499

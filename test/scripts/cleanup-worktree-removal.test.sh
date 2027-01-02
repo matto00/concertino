@@ -113,7 +113,7 @@ setup() {
   mkdir -p "$P/scripts/concertino/lib" "$P/openspec/changes/done"
   local f
   for f in cleanup.sh emit-event.sh lib/git-child-env.sh lib/auditor-lease.sh \
-    lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh; do
+    lib/run-end-status.sh lib/now-ms.sh lib/ticket-state.sh lib/ticket-id.sh lib/ticket-id.cjs; do
     cp "$ROOT/core/scripts/$f" "$P/scripts/concertino/$f"
   done
   chmod +x "$P/scripts/concertino/"*.sh

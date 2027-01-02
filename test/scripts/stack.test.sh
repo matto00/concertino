@@ -270,7 +270,7 @@ owner CON-1 proceed-to-delivery
 fix_member CON-1 one.txt "one, changed after the answer" pass
 offer CON-1
 check "V3 code changed after the answer: the offer is refused" "$RC:$(events_of CON-1 stack.offer)" "1:0"
-has "V3.1 and says why" "CONFIRM without a valid report, and the owner's answer does not cover this code" "$ERR"
+has "V3.1 and says why" "CONFIRM that does not count, and the owner's answer does not cover this code: report missing" "$ERR"
 done_world
 
 echo "close"
@@ -479,6 +479,16 @@ printf 'process.stdout.write("checked " + process.argv[3] + "\\n"); process.exit
 setup STACK-6 stack/STACK-6/work default CON-1,CON-2
 check "T5 a parked member stops setup" "$RC" "1"
 has "T5.1 it was the member that was checked" "checked CON-2" "$ERR"
+done_world
+
+# CON-352: the emitter's own measurement, in the worktrees a stack really uses.
+echo "a real verdict in a stack's and a member's worktree"
+ready_world
+for id in STACK-1 CON-1; do
+  run "$MAIN" "$S/emit-event.sh" verdict "ticket=$id" role=auditor verdict=MERGE category=mechanical
+  check "T6 [$id] the worktree is recorded clean" \
+    "$(tail -n 1 "$RUNS/$id/events.jsonl" | jq -c '[.kind, .clean, .dirty]')" '["verdict",true,null]'
+done
 done_world
 
 echo "  $PASS passed, $FAIL failed"

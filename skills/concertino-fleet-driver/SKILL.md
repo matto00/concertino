@@ -37,7 +37,8 @@ not fill the lane by hand. `next` only hands out a ticket that passes
 brought up to the format in `.concertino/ticket.md`, keeping its meaning (an
 open question goes in `Decide`, for the owner); then call `next` again. Exit 1
 with `could not check` means just that, not an empty queue: fix the named cause
-and do not dispatch that ticket meanwhile. Set a hold (`queue set <ID> --hold "why"`) on a
+and do not dispatch that ticket meanwhile. Set a hold
+(`queue set <ID> --hold "$(cat "<why-file>")"`) on a
 ticket that should not be retried after a failed run, or it reads `ready`
 again. You may add waits, gates and holds, and pass over an entry that is not
 ready. **Ask the owner before you drop or reorder anything the owner placed**
@@ -62,8 +63,12 @@ On `ESCALATION <id>`:
 
 1. `concertino ask <id> --show` prints the question.
 2. Rule what the policy delegates to you (§7). Ask the owner the rest by form:
-   `concertino ask <id> --question "<wording>" --option "<label>=<option>" ...`,
-   and pass the printed JSON to `AskUserQuestion` unchanged.
+   `concertino ask <id> --question "$(cat "<question-file>")" --option "$(cat "<option-file>")" ...`
+   (the option file holds `label=option`), and pass the printed JSON to
+   `AskUserQuestion` unchanged. Text that quotes a reviewer, a ticket, a page or
+   you is never typed into a command, where a backtick or `$(...)` in it would
+   run: write each one to a new file in a `mktemp -d` folder with the Write tool
+   first. Only newlines at the very end are dropped.
 3. After the form, run `concertino verify <id>`. Send `RESUME <ticket>` only on
    exit 0 (with an option, for a gate question), 10 (a ruling) or 12.
 4. Exit 12: that question can take no answer. Tell the owner the printed reason,
@@ -216,7 +221,7 @@ On a lane's recorded escalation you rule only these, and only with a reason:
 - only while the owner is away, a choice its raiser marked `internal=true`.
 
 ```bash
-concertino rule <escalation-id> <option> --reason "<why>"
+concertino rule <escalation-id> <option> --reason "$(cat "<why-file>")"
 ```
 
 It is recorded as yours (`answer_source=driver`). Read the question and its

@@ -21,7 +21,7 @@ set -euo pipefail
 # basename as a documented fallback — see GATE_TICKET below.
 #
 # `delivery` (CON-185) also asserts the run's gate verdicts, by calling
-# check-gate-verdicts.sh (a design-gate CONFIRM, an evaluator PASS and a
+# check-gate-verdicts.sh (a design-gate CONFIRM or carried REFUTE, an evaluator PASS and a
 # final-gate CONFIRM, each with a report, the last two for this HEAD). Each FAIL
 # or STALE line it prints becomes a reason here: act on it (run the named gate
 # again), then repeat the call.
@@ -88,6 +88,8 @@ resolve_url() { eval "echo \"$1\""; }
 START_TS="$(now_ms)"
 
 looks_like_ticket() { [[ "$1" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]]; }
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 # main_checkout <worktree-path>
 #
@@ -122,7 +124,7 @@ case "$PHASE" in
     # branch whose ticket suffix is lowercase (Linear's own `gitBranchName`
     # convention) makes the basename a different-cased, differently-addressed
     # run directory (the defect this ticket exists to close).
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     [ -d "$WORKTREE_PATH" ]                 || fail "worktree dir missing: $WORKTREE_PATH"
     [ -d "$WORKTREE_PATH/.git" ] || [ -f "$WORKTREE_PATH/.git" ] \
                                             || fail "worktree not a git work tree: $WORKTREE_PATH"
@@ -267,7 +269,7 @@ case "$PHASE" in
     DEV_PORT="${3:?servers assert needs <DEV_PORT> <BACKEND_PORT>}"
     BACKEND_PORT="${4:?servers assert needs <DEV_PORT> <BACKEND_PORT>}"
     TICKET_ID="${5:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     if [ -n "${CONCERTINO_BACKEND_HEALTH:-}" ]; then
       curl -sf "$(resolve_url "$CONCERTINO_BACKEND_HEALTH")" >/dev/null 2>&1 \
           || fail "backend not healthy on ${BACKEND_PORT}"
@@ -281,14 +283,16 @@ case "$PHASE" in
   delivery|stack-offer)
     BRANCH="${3:?${PHASE} assert needs <BRANCH>}"
     TICKET_ID="${4:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     # CON-323: an offer to a stack is the delivery assertion without "pushed"
     # (a member's branch is never pushed) and without the final gate (the stack
     # has one final gate for all members).
     [ "$PHASE" = stack-offer ] || git_child -C "$WORKTREE_PATH" rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
         || fail "branch ${BRANCH} not pushed to origin"
-    [ -z "$(git_child -C "$WORKTREE_PATH" status --porcelain --ignore-submodules=none)" ] \
-        || fail "worktree has uncommitted changes"
+    # CON-352: a git that fails without output is not a clean tree.
+    WT_STATUS="$(git_child -C "$WORKTREE_PATH" status --porcelain --ignore-submodules=none)" \
+        || fail "git status failed in ${WORKTREE_PATH}"
+    [ -z "$WT_STATUS" ] || fail "worktree has uncommitted changes"
 
     # -----------------------------------------------------------------------
     # CON-132: a diff touching the commit-gate chain must not reach Delivery
@@ -369,9 +373,9 @@ case "$PHASE" in
     fi
 
     # -----------------------------------------------------------------------
-    # CON-185: the run's three gate verdicts (design CONFIRM, evaluator PASS,
-    # final CONFIRM) must be recorded, with reports, for the code being
-    # shipped. check-gate-verdicts.sh holds every rule; this only calls it,
+    # CON-185: the run's three gate verdicts (design CONFIRM or carried REFUTE,
+    # evaluator PASS, final CONFIRM) must be recorded, with reports, for the
+    # code being shipped. check-gate-verdicts.sh holds every rule; this only calls it,
     # with the base fetched here, and turns each FAIL/STALE line into a reason.
     # -----------------------------------------------------------------------
     GV_ROOT="$(main_checkout "$WORKTREE_PATH")" || GV_ROOT=""
@@ -461,7 +465,7 @@ case "$PHASE" in
     DEV_PORT="${3:-}"
     BACKEND_PORT="${4:-}"
     TICKET_ID="${5:-}"
-    GATE_TICKET="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+    GATE_TICKET="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
     if [ -n "$DEV_PORT" ] && [ -n "${CONCERTINO_FRONTEND_HEALTH:-}" ]; then
       curl -sf "$(resolve_url "$CONCERTINO_FRONTEND_HEALTH")" >/dev/null 2>&1 \
           && fail "frontend still serving on ${DEV_PORT}" || true

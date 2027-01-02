@@ -1,0 +1,22 @@
+- `core/scripts/test-gate-in-isolation.sh` — run `.cjs` with node, fail a target that cannot be started, tripwire line without bold
+- `scripts/concertino/test-gate-in-isolation.sh` — rendered copy of the core script
+- `test/scripts/test-gate-in-isolation.test.sh` — cases for targets that run and targets that cannot be started
+- `openspec/changes/isolation-test-always-runs-target/.openspec.yaml` — change metadata
+- `openspec/changes/isolation-test-always-runs-target/changed-files.md` — this handoff list
+- `openspec/changes/isolation-test-always-runs-target/design.md` — decisions, with the two review fixes
+- `openspec/changes/isolation-test-always-runs-target/evaluation-1.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-2.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-4.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-5.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/skeptic-final-1.md` — final review report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-6.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/skeptic-final-2.md` — final review report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-7.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/skeptic-final-3.md` — final review report
+- `openspec/changes/isolation-test-always-runs-target/evaluation-8.md` — evaluation report
+- `openspec/changes/isolation-test-always-runs-target/proposal.md` — proposal, with the `.cjs` rule corrected
+- `openspec/changes/isolation-test-always-runs-target/skeptic-design-1.md` — design review report
+- `openspec/changes/isolation-test-always-runs-target/skeptic-design-2.md` — design review report
+- `openspec/changes/isolation-test-always-runs-target/specs/gate-chain-live-infra-classification/spec.md` — spec delta
+- `openspec/changes/isolation-test-always-runs-target/tasks.md` — tasks marked done
+- `openspec/changes/isolation-test-always-runs-target/ticket.md` — ticket text

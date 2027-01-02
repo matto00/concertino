@@ -50,6 +50,13 @@ set -uo pipefail
 #                     value (including "true") takes the normal, committing
 #                     path. Matches helio's scripts/release/cut-release.sh
 #                     convention.
+#   REVIEWED_RUN=<id> (CON-238) the run whose reviews passed; set for the check
+#                     before the squash. A refused file that differs between
+#                     that run's reviewed commit (lib/gate-verdicts.cjs) and the
+#                     index exits 4, never 3, and so does a list refusal when no
+#                     reviewed commit can be read (an empty value included). A
+#                     list only badly handed over exits 3 only when every staged
+#                     file outside <CHANGE_DIR> is the reviewed one, else 4.
 #
 # Guard (design.md D2/D2a/D2b):
 #   1. Reset target is ALWAYS `git merge-base --all HEAD <base-remote>/<base-
@@ -59,8 +66,8 @@ set -uo pipefail
 #      but never blocks or forces a rebase (D3) — D1 already makes the reset
 #      safe regardless of how far the base advanced.
 #   3. Before HEAD ever moves, the prospective staged file set
-#      (`git diff --cached --name-only <merge-base>`) is compared against the
-#      union of:
+#      (`git diff --cached --no-renames --ignore-submodules=none --name-only
+#      <merge-base>`, both names of a rename) is compared against the union of:
 #        (a) the fixed allowlist glob `<CHANGE_DIR>/**`
 #        (b) paths parsed from the declaration, `<CHANGE_DIR>/changed-files.md`
 #            (CON-226: the legacy `<CHANGE_DIR>/files-modified.md` is read only
@@ -87,6 +94,16 @@ set -uo pipefail
 #
 # On any stop: prints a clear report, exits non-zero, commits nothing. On
 # success: creates the squash commit and exits 0.
+#
+# Exit codes (CON-238), the same with and without DRY_RUN:
+#   0  the list is accepted (and, without DRY_RUN, committed)
+#   3  `FAIL LIST-FORMAT`: the refused list is to be rewritten -- a non-blank
+#      line is not "- `<path of a staged file>`" followed by nothing or by
+#      " — " and a rationale -- or it is not staged as it stands on disk
+#   4  `FAIL LIST-UNDECLARED`: a file is not declared and every line is in that
+#      form (or there is no list), or it changed after the last review
+#   1  anything else
+# The choice between 3 and 4 reads lines only; it never accepts a path.
 # ===========================================================================
 
 WORKTREE_PATH="${1:?usage: squash-branch.sh <WORKTREE_PATH> <BASE_REMOTE> <BASE_BRANCH> <SUBJECT> <CHANGE_DIR> [--allow-empty-declaration]}"
@@ -113,6 +130,8 @@ BASE_REF="${BASE_REMOTE}/${BASE_BRANCH}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./lib/git-child-env.sh
 source "${SCRIPT_DIR}/lib/git-child-env.sh"
+# shellcheck source=./lib/ticket-id.sh
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "FAIL lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
 
 git_wt() { git_child -C "$WORKTREE_PATH" "$@"; }
 
@@ -142,7 +161,13 @@ fi
 
 # --- Staged file set (prospective: computed against the merge-base without
 # moving HEAD, so a refusal never leaves the branch reset) ---
-STAGED_FILES="$(git_wt diff --cached --name-only "$MERGE_BASE")"
+# CON-352: --no-renames lists the old name of a renamed file too,
+# --ignore-submodules=none a submodule move whatever .gitmodules says, and a
+# listing that fails is not an empty one.
+if ! STAGED_FILES="$(git_wt diff --cached --no-renames --ignore-submodules=none --name-only "$MERGE_BASE")"; then
+  echo "FAIL could not list the staged files against ${MERGE_BASE} (git error)" >&2
+  exit 1
+fi
 STAGED_COUNT=0
 if [ -n "$STAGED_FILES" ]; then
   STAGED_COUNT="$(printf '%s\n' "$STAGED_FILES" | grep -c .)"
@@ -168,6 +193,75 @@ fi
 DECLARATION_PATH="${WORKTREE_PATH%/}/${CHANGE_DIR_NORM}/${DECLARATION_NAME}"
 DECLARATION_INDEX_PATH="${CHANGE_DIR_NORM}/${DECLARATION_NAME}"
 
+# reviewed_commit: the commit of run REVIEWED_RUN's recorded review -- the final
+# gate's when it passed or was cleared, else the evaluator's (a stack member has
+# no final gate). Fails when none can be read.
+reviewed_commit() {
+  local common root ticket judged line status sha gate run
+  # CON-308: `#12` is the run GH-12 on a GitHub project.
+  run="$(ticket_id_canonical "$REVIEWED_RUN")" || return 1
+  [[ "$run" =~ ^[A-Za-z#][A-Za-z0-9_-]*[0-9]$ ]] || return 1
+  common="$(git_wt rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  root="$(dirname "$common")"
+  ticket="$(printf '%s' "$run" | tr '[:lower:]' '[:upper:]')"
+  judged="$(node "${SCRIPT_DIR}/lib/gate-verdicts.cjs" "${root}/.concertino/runs/${ticket}/events.jsonl" \
+    "${root}/.concertino/runs" "$run" 2>/dev/null)" || return 1
+  for gate in final evaluator; do
+    line="$(grep "^GATE|${gate}|" <<< "$judged")" || continue
+    IFS='|' read -r _ _ status _ sha _ <<< "$line"
+    case "$status" in ok|override) ;; *) continue ;; esac
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+    git_wt cat-file -e "${sha}^{commit}" 2>/dev/null || return 1
+    printf '%s' "$sha"
+    return 0
+  done
+  return 1
+}
+
+# require_reviewed <files> (design decision 6): with REVIEWED_RUN, a file that
+# differs between the reviewed commit and the index is no writing fault. Every
+# doubt gives 4.
+require_reviewed() {
+  local sha f changed=""
+  [ -n "${REVIEWED_RUN+set}" ] || return 0
+  if ! sha="$(reviewed_commit)"; then
+    LIST_EXIT=4
+    LIST_WORD="LIST-UNDECLARED"
+    echo "REVIEWED_RUN='${REVIEWED_RUN}': no readable reviewed commit, so no file counts as reviewed." >&2
+    return 0
+  fi
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    # git quotes an unusual name, and the quoted text matches no pathspec.
+    case "$f" in
+      \"*) ;;
+      *) git_wt diff-index --cached --quiet --ignore-submodules=none "$sha" -- ":(literal)${f}" 2>/dev/null && continue ;;
+    esac
+    changed="${changed}"$'\n'"  ${f}"
+  done <<< "$1"
+  if [ -n "$changed" ]; then
+    LIST_EXIT=4
+    LIST_WORD="LIST-UNDECLARED"
+    echo "Changed after the last review (reviewed ${sha}):${changed}" >&2
+  fi
+}
+
+# classify_handover: LIST_EXIT and LIST_WORD for a list that is only badly
+# handed over. No file is judged by name yet, so with REVIEWED_RUN every staged
+# file outside the change directory must be the reviewed one.
+classify_handover() {
+  local f outside=""
+  LIST_EXIT=3
+  LIST_WORD="LIST-FORMAT"
+  while IFS= read -r f; do
+    case "$f" in
+      "${CHANGE_DIR_NORM}"/*) ;;
+      *) outside="${outside}${f}"$'\n' ;;
+    esac
+  done <<< "$STAGED_FILES"
+  require_reviewed "$outside"
+}
+
 # --- CON-162 D1/D2/D4/D4a: read the declaration from the STAGED BLOB, not the
 # worktree copy, so the bytes the guard validates are the bytes the prospective
 # commit will capture. The single on-disk-presence test below is the ONLY
@@ -190,11 +284,12 @@ if [ "$FILE_ON_DISK" -eq 1 ] && [ "$STAGED_BLOB_PRESENT" -eq 0 ]; then
   # contents as the declaration is the same defect in a different costume.
   # This refusal is unconditional: neither ALLOW_EMPTY_DECLARATION nor any
   # other flag suppresses it (D5).
-  echo "FAIL ${DECLARATION_NAME} exists on disk at ${DECLARATION_PATH} but has no staged blob in the index (untracked, or staged for deletion)." >&2
+  classify_handover
+  echo "FAIL ${LIST_WORD} ${DECLARATION_NAME} exists on disk at ${DECLARATION_PATH} but has no staged blob in the index (untracked, or staged for deletion)." >&2
   echo "It will not be part of the prospective commit, so its on-disk content cannot be validated as the declaration." >&2
   echo "Remedy: git add ${DECLARATION_INDEX_PATH}" >&2
   echo "        then re-run." >&2
-  exit 1
+  exit "$LIST_EXIT"
 fi
 
 if [ "$FILE_ON_DISK" -eq 1 ] && [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
@@ -203,10 +298,11 @@ if [ "$FILE_ON_DISK" -eq 1 ] && [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
   # ungated would misfire on the D4a shape below). This refusal is also
   # unconditional: ALLOW_EMPTY_DECLARATION does not suppress it (D5).
   if ! git_wt diff --quiet -- "$DECLARATION_INDEX_PATH"; then
-    echo "FAIL ${DECLARATION_NAME} differs between the staged index and the worktree copy." >&2
+    classify_handover
+    echo "FAIL ${LIST_WORD} ${DECLARATION_NAME} differs between the staged index and the worktree copy." >&2
     echo "The guard must validate the same bytes the commit will capture, and cannot silently pick a side (index or worktree) when they disagree." >&2
     echo "Remedy: stage the corrected declaration (git add ${DECLARATION_INDEX_PATH}), or revert the worktree copy to match what is staged, then re-run." >&2
-    exit 1
+    exit "$LIST_EXIT"
   fi
 fi
 
@@ -730,10 +826,31 @@ print_unsupported_spans() {
   fi
 }
 
+# classify_refusal (CON-238): set LIST_EXIT and LIST_WORD for a list refusal:
+# 3 when a non-blank line is not in the documented form, else 4 (no list too).
+# It reads lines only; what the guard accepts is decided elsewhere.
+classify_refusal() {
+  local line form='^- `([^`]+)`( — .*)?$'
+  LIST_EXIT=4
+  LIST_WORD="LIST-UNDECLARED"
+  if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
+    while IFS= read -r line; do
+      [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+      [[ "$line" =~ $form ]] && is_staged_path "${BASH_REMATCH[1]}" && continue
+      LIST_EXIT=3
+      LIST_WORD="LIST-FORMAT"
+      echo "Not in the documented form: ${line}" >&2
+    done <<< "$STAGED_BLOB"
+    [ "$LIST_EXIT" -ne 3 ] || echo "Documented form, one line per changed file and nothing else: - \`full/path\` — rationale" >&2
+  fi
+  require_reviewed "$UNEXPECTED"
+}
+
 # --- D2a/D2b: unparseable/missing declaration while unexpected files remain ---
 if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
   if [ "$ALLOW_EMPTY_DECLARATION" -ne 1 ]; then
-    echo "FAIL no usable declaration in ${DECLARATION_NAME} while staged files remain outside the allowlist (${CHANGE_DIR_NORM}/**)." >&2
+    classify_refusal
+    echo "FAIL ${LIST_WORD} no usable declaration in ${DECLARATION_NAME} while staged files remain outside the allowlist (${CHANGE_DIR_NORM}/**)." >&2
     if [ "$STAGED_BLOB_PRESENT" -eq 1 ]; then
       echo "--- raw ${DECLARATION_NAME} content (staged) ---" >&2
       printf '%s\n' "$STAGED_BLOB" >&2
@@ -757,7 +874,7 @@ if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
       printf '%s' "$UNEXPECTED" | sed 's/^/  /' >&2
     fi
     echo "Pass --allow-empty-declaration to proceed anyway, or append the real paths to ${DECLARATION_NAME} and re-run." >&2
-    exit 1
+    exit "$LIST_EXIT"
   fi
   # --allow-empty-declaration explicitly opts in for this case: proceed to
   # commit without the generic "unexpected staged file" hard stop below,
@@ -765,7 +882,8 @@ if [ "$DECLARED_COUNT" -eq 0 ] && [ -n "$UNEXPECTED" ]; then
 else
   # --- Any staged path outside the allowed union is a hard stop ---
   if [ -n "$UNEXPECTED" ]; then
-    echo "FAIL staged file set exceeds the run's declared touched-file set. Unexpected file(s):" >&2
+    classify_refusal
+    echo "FAIL ${LIST_WORD} staged file set exceeds the run's declared touched-file set. Unexpected file(s):" >&2
     print_unexpected_reasons
     print_unsupported_spans
     echo "(allowed: ${CHANGE_DIR_NORM}/** plus paths declared in the staged declaration at ${DECLARATION_INDEX_PATH})" >&2
@@ -779,7 +897,7 @@ else
     echo "slash and no extension (such as Dockerfile) counts only when the whole span is the path of" >&2
     echo "a changed root file. Braces and globs are not expanded." >&2
     echo "Refusing to commit. Investigate before re-running." >&2
-    exit 1
+    exit "$LIST_EXIT"
   fi
 fi
 

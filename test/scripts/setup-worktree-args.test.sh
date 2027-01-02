@@ -40,6 +40,7 @@ new_scripts() {
   cp "$ROOT/core/scripts/lib/git-child-env.sh" "$d/lib/"
   cp "$ROOT/core/scripts/lib/now-ms.sh" "$d/lib/"
   cp "$ROOT/core/scripts/lib/worktree-packages.sh" "$d/lib/"
+  cp "$ROOT"/core/scripts/lib/ticket-id.{sh,cjs} "$d/lib/"
   chmod +x "$d/resolve-speed.sh"
   printf '{"rendered":[]}\n' > "$d/.instrumentation-manifest.json"
   cat > "$d/speeds.json" <<'JSON'

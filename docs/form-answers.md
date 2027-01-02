@@ -48,7 +48,7 @@ unchanged.
 | Exit | `status` | Meaning |
 | --- | --- | --- |
 | 0 | `owner` | Every record of the escalation verifies. `options` holds `null` where the answer was free text. |
-| 10 | `driver` | No record, and the log holds a driver ruling the policy delegates (docs/driver-rulings.md). |
+| 10 | `driver` | No record, and the log holds a driver ruling the policy delegates. For a marked question it must be timed inside an away period (docs/driver-rulings.md). |
 | 11 | `open` | No record and no claim of one. An answer event written another way lands here: it is not a form answer. |
 | 12 | `mismatch` | Anything else, including anything that cannot be checked. |
 | 1 | | Usage error. |
@@ -140,7 +140,8 @@ Gates used to clear on the text of an `escalation.answered` line. They no longer
 - **What to do:** run `concertino sync` in the project, start new sessions, have the run raise the question again, and
   answer it with `concertino ask` and the form. Or run the gate again.
 - A project that raises the evaluator budget question with only `extend-evaluator-gate,halt` (not yet synced) gets no
-  driver ruling on it: sync.
+  driver ruling on it: sync. A synced project asks it that way only while a carried plan fix is not recorded as checked,
+  and then only the owner answers it.
 - A run that is open when its project syncs raises its pending question again, stamped. Sync a project when no lane runs.
   Until it syncs, its lanes raise unstamped questions and answer them as before.
 
@@ -174,8 +175,9 @@ logs:
 **Getting through a refused gate without the form** (no hook, a changed format):
 
 1. Extend the gate (`extend-design-gate`, `extend-evaluator-gate`, `extend-final-gate`) for a fresh review. A driver
-   ruling can give that once (`concertino rule`), and a passing review needs no answer at all. A question without the
-   form stamp is raised again with it.
+   ruling can give that once (`concertino rule`), except the extra evaluator round while a carried plan fix is not
+   recorded as checked, and a passing review needs no answer at all. A question without the form stamp is raised again
+   with it.
 2. Or halt.
 3. Or take the branch over: push it, open the pull request and merge it by hand on GitHub. The concertino delivery scripts
    stay refused for that run.

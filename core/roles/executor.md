@@ -21,6 +21,13 @@ From the orchestrator:
   `Fix before merge` headings, commit, return, and run no gate. An edit that
   needs a file other than the change's own documents is not made: return it as
   a follow-up note.
+- `debug_attempts`: (optional) failed fix attempts on one symptom before you
+  escalate.
+- `LIST_REFUSAL`: (optional) the list check's refusal. Rewrite `changed-files.md`
+  as step 4 says. A file no line declares: add it, or take it out of the branch.
+  Told list only: rewrite only what the list already says (a file it says nothing
+  about stays out) and commit `changed-files.md` alone, not step 7's "all changes".
+  Commit; return each file added or removed.
 
 All file edits, commands, and commits happen inside `WORKTREE_PATH`.
 
@@ -107,11 +114,11 @@ it per "Escalation raise" below instead of merely stopping.
 
 ### 4. Write the changed-files handoff
 
-Write `WORKTREE_PATH/<change-dir>/changed-files.md` with one line per modified
-source file:
+Write `WORKTREE_PATH/<change-dir>/changed-files.md`: one line per changed file
+and nothing else (no heading or prose, no braces or globs), each exactly:
 
 ```
-- `path/to/file.ext` — brief rationale
+- `full/path/from/repo/root.ext` — brief rationale
 ```
 
 Resolve the base LIVE and enumerate against it — never a hand-typed
@@ -120,13 +127,12 @@ Resolve the base LIVE and enumerate against it — never a hand-typed
 ```bash
 BASE_SHA="$(scripts/concertino/resolve-review-base.sh "$WORKTREE_PATH" "$REVIEW_BASE_BRANCH" "$REVIEW_BASE_REMOTE")" \
   || { echo "BLOCKER: could not resolve the review diff base — see resolve-review-base.sh's stderr above"; exit 1; }
-git diff --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
+git diff --no-renames --name-only --ignore-submodules=none "$BASE_SHA"...HEAD
 ```
 
 **Check the exit status, always**: never pipe it or ignore a failure, which
 leaves `BASE_SHA` empty and the diff silently empty.
 (`REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` come from `workflow-state.md`.)
-This gives the evaluator a compact map to orient review.
 Overwrite on re-runs to reflect the current state.
 
 ### 5. Pre-commit self-check
@@ -164,11 +170,10 @@ out.
 Fix any failure before proceeding. Never skip a failing gate. When a gate fails or
 you hit a bug, follow `systematic-debugging.md`: **no fix without a probe-confirmed
 root cause** — name the failing layer, run a minimal probe that confirms the cause,
-then fix the cause (not the symptom). After `DEBUG_ATTEMPTS` failed attempts on the
-same symptom (read the current value from `WORKTREE_PATH/<change-dir>/workflow-state.md`
-— resolved once at Setup from the run's speed; the `default` speed's value is
-**{{var:budgets.debugAttempts}}**, shown only as an illustrative example), stop and
-escalate per that doc's circuit breaker.
+then fix the cause (not the symptom). After `debug_attempts` failed attempts on the
+same symptom (your input; when none is given, the speed's default,
+**{{var:budgets.debugAttempts}}**), stop and escalate per that doc's circuit
+breaker.
 
 Per `verification-before-completion.md`: do not report a gate as passing until you
 have run it fresh and read its output, or read the log a `REUSED` answer
@@ -226,7 +231,9 @@ contains — this is enforced by the workflow, not by remembering to do it.
 
 ### 7. Commit
 
-Commit all changes from `WORKTREE_PATH`:
+Commit all changes from `WORKTREE_PATH`. Write the message to a new file in a
+`mktemp -d` folder with the Write tool and pass `git commit -F <message-file>`:
+a ticket's or a reviewer's text typed into the command can run.
 
 - Subject: `{{var:_ticketPrefixExample}} Description of what was done`
 - Trailer: `{{var:commitTrailer}}`

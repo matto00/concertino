@@ -1,0 +1,28 @@
+## Context
+
+`run_target` picks `node`, `bash` or direct execution by extension. Its exit status is informational, so a failure to start is indistinguishable from a script that ran and failed.
+
+## Goals / Non-Goals
+
+**Goals:** run `.cjs`; FAIL a target that the checks of decision 2 show cannot be started.
+**Non-Goals:** judging a script's own exit status; changing the fixture or its environment; changing how `assert-phase.sh` reads transcripts.
+
+## Decisions
+
+1. **A `.cjs` target stays on the direct arm only when it is executable and its first line is `#!` followed by a non-blank character; otherwise it runs with `node`.** With a shebang, its flags still apply (owner note: that case needs no change). Without one, or with a bare `#!`, direct execution would have bash read the JavaScript as shell.
+2. **Decide "can it be started" before the run where it can be, never from the exit status alone.** 126 and 127 are ordinary results of a script that ran. A small pre-check returns a reason or nothing:
+   - the target is not readable (the helper then reports it as one that could not be run even when it would run, such as a compiled program with mode 111; accepted by the owner);
+   - `node` arm: no executable `node` on `PATH`; `bash` arm: no executable `bash` on `PATH`;
+   - direct arm: the target is not executable; or its first line is `#!` followed by an interpreter path that is not an executable file; or that interpreter is `env` and the name `env` would look up has no executable file on `PATH` (`type -P` also returns a non-executable one, so the result is tested with `-x`).
+   The name given to `env`: when the text after it starts with `-S `, the first word after `-S` that is neither `-i` nor a `NAME=value` assignment; otherwise the whole rest of the line on Linux (the kernel passes it as one argument, so `bash -e` is looked up as one name) and the first word on macOS (`$OSTYPE` `darwin*`, where the kernel splits it). A name that starts with `-` or contains `=` is not checked. For the `-S` form the check is also left off at the first word containing a quote, a backslash or `$` (`env -S` rewrites it before the lookup) and at a `PATH=` assignment (it moves the lookup). No other option is parsed. Once `-i` has been seen, `env` has no `PATH`, so the name is looked up on the system default (`command -p getconf PATH`). Trailing spaces and tabs are dropped from the line.
+   The first line is read with only spaces and tabs as separators, so a CR stays part of an interpreter path or of a plain `env` name and fails, as it does when the kernel runs it. After `-S`, CR, `\v` and `\f` also separate words, as they do for `env -S`. A bare `#!` is not a failure (bash runs the file). The checks run with the fixture worktree as the current directory, so a relative interpreter path resolves as it will in the run.
+   Alternative rejected: wrapping the run in a second shell to catch a failed `exec`, which changes the process and environment the target sees.
+   **A failed exec is recognised after the run**, for what cannot be told beforehand (a wrong-format binary). It is not started when the exit status is 126 or 127 and the output opens with the helper's own path (`${BASH_SOURCE[0]}: `) and then names the target: the shell that tried the `exec` reports it under its own name, while a target that started, with or without a `#!` line, reports under the target's path. Nothing about the launch changes. It then takes the path of decision 3.
+   Also rejected, for detecting a wrong-format binary (probed with bash 5.3): `shopt -s execfail; exec "$TARGET_ABS"` in the running subshell, because bash always exits a subshell on a failed `exec`, so nothing after it runs; and an `EXIT` trap before the `exec`, because the failed `exec` drops the trap. Launching through `exec` also changes the `SHLVL`, parent process and ignored signals the target sees.
+3. **A not-started target goes through the normal transcript path** with `RUN_EXIT` shown as "not run", the reason as the output, verdict FAIL and the reason as the note. Writing and persisting it replaces any earlier PASS transcript for the same path. The helper exits 1 with `FAIL target script '<path>' could not be run: <reason>` (not the "corrupted the fixture" message).
+4. **Tripwire line without bold** (`Real-repo tripwire: PASS|FAIL`). `assert-phase.sh` searches the whole transcript for `**PASS**`; the bold tripwire line matches it even when the verdict is FAIL.
+
+## Risks / Trade-offs
+
+The limit of the rule: only the conditions listed in decision 2 are detected. A start failure outside them is recorded as a run and can PASS: `env` options other than `-S` and `-i`, a missing name behind a quoted word or a `PATH=` assignment, a wrapper interpreter that itself starts and then fails, an interpreter that cannot open the file (a `.sh` or `.js` file with binary content included). That is short of the ticket's "never a pass" for those cases.
+The failed-exec rule reads the shape of the shell's message, `<helper>: line N: <target>: <reason>`, not its words. On Linux it was probed with bash 5.3 (`cannot execute binary file: Exec format error`). On macOS it is reasoned, not tested: bash 3.2 and later prefix the same `<helper>: line N: <target>: ` to `cannot execute binary file` and `Bad CPU type in executable`. A shell that words the prefix differently leaves such a file recorded as a run, as before this change. A file the shell does not take for binary is run as a shell script, and counts as started. A command missing inside a script that did start is that script's own result. A target whose output prints `**PASS**` can still satisfy the gate's search; that is the gate's reading rule and is not changed here.

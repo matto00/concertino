@@ -13,7 +13,8 @@ is deferred to the skeptic.
 From the orchestrator: `WORKTREE_PATH`, `CHANGE_NAME`, `TICKET_ID`, `BRANCH`
 (`WORKTREE_PATH` is expected to be checked out to this), `EVAL_CYCLES`
 (evaluator `FAIL` verdicts already counted in this run; 0 on the first
-evaluation, and each resume states the current value), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
+evaluation, and each resume states the current value), `LAST_ROUND` (`true`
+when one more `FAIL` uses up the budget), `DEV_PORT`, `BACKEND_PORT`, and optionally `CLEAN_WORKTREE=true`
 (`slow` speed only — see "`slow`-only: clean-worktree gate re-run" under
 Phase 2 below; absent/unset at every other speed, meaning gates run directly
 in `WORKTREE_PATH` as before).
@@ -83,6 +84,17 @@ Every run (including resume):
    is not optional. (Omit `REVIEW_BASE_BRANCH`/`REVIEW_BASE_REMOTE` if
    `workflow-state.md` has none.) This is your primary review surface — read
    full source files only where the diff lacks context.
+
+6. **Plan fixes (CON-370).** Run
+   `node scripts/concertino/lib/plan-fixes.cjs list "$TICKET_ID"`. Each line
+   `F<n> <class> <files>: <fix>` is a design reviewer's finding that no plan
+   review saw again; nothing printed means there is none, and a non-zero exit is
+   a `BLOCKER`. Check each one: `yes` means its task is in `tasks.md` and done,
+   and a test file holds its own test, which passed. Say yes or no for each in
+   your report; a `no` is a change request. Answer each on your `PASS` or `FAIL`
+   emit as `fixcheck=F<n>:yes:<test file>` (a file tracked at `head_sha`,
+   outside `openspec/`) or `fixcheck=F<n>:no`. A `PASS` that does not answer
+   every one with `yes` is refused.
 
 ---
 
@@ -380,12 +392,16 @@ finished reading the diff, not at emit time: the executor can commit in
 between (CON-166). Repeat `finding=` for each finding and leave it out when
 there is none.
 
+The verdict records whether the worktree was clean (CON-352): a `PASS` given
+over an uncommitted or untracked file does not count. Keep your own files,
+screenshots too, inside the change folder.
+
 ```bash
 cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/evaluation-<M>.md" --no-clobber
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=evaluator verdict=<PASS|FAIL|BLOCKER|ESCALATION> ref=<durable path from READY ref=> \
-  finding=<class>:<path> \
+  finding=<class>:<path> [fixcheck=F<n>:yes:<test file>] \
   head_sha=<the full 40-character SHA you reviewed>
 ```
 
@@ -418,14 +434,9 @@ without a `ref`, say so in your return.
 
 ### Final-cycle behavior
 
-Your `FAIL` is not yet in `EVAL_CYCLES` (the orchestrator adds it afterwards),
-so it is the last one the budget allows if `EVAL_CYCLES + 1 >= EXECUTION_CYCLES`,
-with `EXECUTION_CYCLES` as resolved in `workflow-state.md` (the
-`default` speed's value is **{{var:budgets.executionCycles}}**, shown only as
-an illustrative example — the live run's authoritative bound is whatever
-`workflow-state.md` actually holds, resolved once at Setup from `SPEED`) and
-Overall = FAIL, append a **Critical Path** section: the most important issues
-to resolve for a pass, plus a recommendation for the human.
+When `LAST_ROUND` is `true` and Overall = FAIL, append a **Critical Path**
+section: the most important issues to resolve for a pass, plus a
+recommendation for the human.
 
 ---
 

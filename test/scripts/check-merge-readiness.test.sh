@@ -170,12 +170,12 @@ write_events() {
   printf '%s\n' '{"t":0,"kind":"run.start"}' > "$dir/events.jsonl"
   ref="$dir/evidence/openspec/changes/x/skeptic-design-1.md"
   echo "design report" > "$ref"
-  printf '{"t":0,"kind":"verdict","role":"skeptic","gate":"design","verdict":"CONFIRM","ref":"%s"}\n' "$ref" >> "$dir/events.jsonl"
+  printf '{"t":0,"kind":"verdict","role":"skeptic","gate":"design","verdict":"CONFIRM","ref":"%s","clean":true}\n' "$ref" >> "$dir/events.jsonl"
   for line in "$@"; do
     n=$((n + 1))
     ref="$dir/evidence/openspec/changes/x/report-$n.md"
     echo "report $n" > "$ref"
-    printf '%s\n' "$line" | jq -c --arg r "$ref" 'if .kind == "verdict" and (has("ref") | not) then .ref = $r else . end' 2>/dev/null \
+    printf '%s\n' "$line" | jq -c --arg r "$ref" 'if .kind == "verdict" then .clean = true | (if has("ref") then . else .ref = $r end) else . end' 2>/dev/null \
       >> "$dir/events.jsonl" || printf '%s\n' "$line" >> "$dir/events.jsonl"
   done
 }
@@ -290,7 +290,7 @@ deployed_script_dir() {
   cp "$SCRIPTS_DIR/lib/protected-paths.sh" "$SCRIPTS_DIR/lib/stack-run.sh" "$dir/scripts/concertino/lib/"
   # CON-185: the gate verdict check and what it runs (the full list).
   cp "$SCRIPTS_DIR/check-gate-verdicts.sh" "$dir/scripts/concertino/"
-  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$dir/scripts/concertino/lib/"
+  cp "$SCRIPTS_DIR/lib/gate-verdicts.cjs" "$SCRIPTS_DIR/lib/verdict-repeats.cjs" "$SCRIPTS_DIR/lib/plan-fixes.cjs" "$SCRIPTS_DIR/lib/git-child-env.sh" "$SCRIPTS_DIR"/lib/ticket-id.{sh,cjs} "$dir/scripts/concertino/lib/"
   cp "$SCRIPTS_DIR/lib/answer-verify.cjs" "$SCRIPTS_DIR/lib/answer-policy.json" "$dir/scripts/concertino/lib/"
   chmod +x "$dir/scripts/concertino/check-merge-readiness.sh" "$dir/scripts/concertino/check-gate-verdicts.sh"
   printf '%s' "$dir"

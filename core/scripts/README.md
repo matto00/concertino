@@ -87,6 +87,12 @@ file — so they stay generic and the config is the single source of truth.
   main checkout's installed versions against the lock file before a copy
   (CON-351). A pending install is marked in the worktree's git directory, and
   `assert-phase.sh setup` fails on one.
+- `lib/ticket-id.cjs` (and `lib/ticket-id.sh` for the shell scripts) holds the
+  GitHub id rule (CON-308): on a GitHub project `#12`, `12`, `GH-12` and
+  `gh-12` are the ticket `GH-12`, mapped where an id enters a script; Linear and
+  local ids pass unchanged. It knows the kind from the one line
+  `CONCERTINO_TICKET_KIND='github'` of `.concertino.env` (the main checkout's
+  when the script's own folder has none), which it matches and never sources.
 - `lib/ticket-state.sh` is shared by `set-ticket-state.sh` and `cleanup.sh`
   (CON-232): the per-repository lock
   (`<git common dir>/concertino-ticket-state.lock`, a file made with bash `noclobber`, waited on for
@@ -170,7 +176,10 @@ file — so they stay generic and the config is the single source of truth.
   (`gate=design`), an evaluator `PASS` and a final-gate skeptic `CONFIRM`
   (`gate=final`), each with a `ref` that is a non-empty file inside the run's
   own record (resolved path, so a symlink or `..` out of it does not count; a
-  verdict emitted as `orchestrator` counts for nothing). It prints `PASS`
+  verdict emitted as `orchestrator` counts for nothing). A `PASS` or
+  `CONFIRM` also needs `clean: true` (CON-352, see "Every verdict records the
+  worktree" below); one recorded as not clean, or with no record, is a refused
+  gate. It prints `PASS`
   (exit 0), or one `FAIL ...` line per missing or refused gate (exit 1, every
   gate named in one run), or `STALE <role> ...` (exit 4, the reviewed code moved
   since; the evaluator and final verdicts must cover the code being shipped, the
@@ -197,13 +206,68 @@ file — so they stay generic and the config is the single source of truth.
   <role>`). A second
   `setup-worktree.sh` (address-failure, a restored worktree) writes a new
   `run.start`, after which the three gates run again. There is no setting that
-  turns a gate off. Limits, stated plainly: the design verdict is not compared
+  turns a gate off. Small plan fixes (CON-370, `lib/plan-fixes.cjs`): from the
+  second refusal of a plan, a design `REFUTE` whose blocking findings all name a
+  fix is recorded as `carried` and passes the design gate; the evaluator gate
+  then passes only when every carried fix is recorded as checked, also after an
+  owner's answer. `plan-fixes.cjs carried|list|pr <TICKET>` answers whether the
+  run goes on, lists the fixes and prints the pull request section.
+  Limits, stated plainly: the design verdict is not compared
   with the code (it is given before the code exists), so a change to `design.md`
   after the design `CONFIRM` is not detected; a `ref` may name any file in the
   run's record, so the script checks that a report exists, not what it says; and
   `gh pr create` is a plain command, so an orchestrator that ignores its role
   text can still open a PR, which `check-pr-mergeable.sh` and the merge then
   refuse.
+- **Every verdict records the worktree** (CON-352). `emit-event.sh` measures the
+  worktree of the run's last `run.start`, wherever the caller stands, and writes
+  `clean: true`, or `clean: false` with `dirty` (the first path, or why it could
+  not be read). A caller's `clean=` or `dirty=` is dropped. Not clean: any
+  uncommitted or untracked file outside the ticket's own change folder, an
+  uncommitted spec delta at a gate after design (a change folder is only one
+  where `specProvider.changeDir` of the main checkout's
+  `concertino.config.json` puts them, or a folder directly in its `archive`;
+  it is the ticket's own when its own `ticket.md`, a regular file, starts with
+  `# <TICKET>`; files of any kind in it are exempt; without a readable config,
+  or a `changeDir` with no fixed folder, nothing is exempt, and `dirty` says
+  so; a `record` finding finds the folder the same way), a file marked
+  assume-unchanged or skip-worktree, or a `git` or worktree that cannot be read.
+  A new file that differs only in case from a tracked one counts, whatever
+  `core.ignoreCase` says, and an edit is looked for with all of a file's stat
+  data, whatever `core.checkStat` and `core.trustctime` say (git compares whole
+  seconds: an edit of the same size under the old mtime, in the second the index
+  recorded the file, is not seen).
+  A skip-worktree file is left out of that only when it is not on disk,
+  `core.sparseCheckout` is on for the worktree and `git sparse-checkout
+  check-rules` (git 2.41 or later) says its path is outside the patterns, so
+  with an older git a sparse checkout is recorded as not clean. The
+  worktree also has to be listed by the main checkout's `git worktree list`,
+  with its `.git` file pointing into that checkout, git run there reading that
+  same folder (`core.worktree` can name another) and its HEAD on the branch
+  `run.start` names (`lib/own-worktree.cjs`, shared with `concertino next`).
+  The measurement does not run the repository's fsmonitor command.
+  **Limits:** an executable-bit change is not seen where the repository's config
+  says to ignore it (`core.fileMode=false`), and neither is a link replaced by a
+  plain file (`core.symlinks=false`). A file ignored by any of git's ignore
+  rules, `info/exclude` and `core.excludesFile` included, does not count. A
+  filter attribute or other conversion decides what `git status` compares, so an
+  edit it converts away is not seen. A directory git cannot open is passed over
+  by `git status`, which only warns, so nothing under it is seen. It is the state when the
+  verdict is emitted: a change read and then removed before that is not seen. A
+  review that runs beside an executor which is editing records `clean: false`;
+  run the gate again after the executor returns.
+  **A new review means a new report:** a passing verdict also does not count
+  when an earlier verdict of the same gate anywhere in the ticket's log, one not
+  recorded `clean: true`, used the same report (the same resolved path, or
+  identical content). A restart does not revive a report. A copy that was edited under a new name cannot be told
+  from a new review.
+  **Runs already under way:** a verdict recorded before this has no record, so
+  the next delivery, offer, PR or merge check refuses it. Run that gate again (a
+  passing review costs no round), or have the owner answer with that gate's
+  option through `concertino ask`; never write the record by hand. A branch that
+  still tracks an older `emit-event.sh` records nothing: bring the current
+  scripts onto it first. Syncing to this version makes every open run repeat its
+  passed reviews, so sync a project when its open runs have landed.
 - **Commits made with `-n` (`--no-verify`) cannot be detected.** Git stores
   nothing about skipped hooks: no object, ref or reflog entry differs, so no
   script reads one off a branch and none pretends to. What covers the gap: the
@@ -310,7 +374,6 @@ file — so they stay generic and the config is the single source of truth.
 | `gather-escalation-context.sh` | Format a structured context block for an escalation kind | `<dependency\|api-change\|budget\|blocker\|contradiction\|ticket-ambiguity\|ticket-drift> k=v ...` |
 | `triage-followup.sh` | Classify a suggested follow-up as fold-in/standalone from file overlap + caller-supplied judgment; with `follow-up-policy.json` beside it, small work is `fold-in` at any overlap (CON-295) | `description=... files=... ac_relevant=<yes\|no> effort=<small\|large> worktree=... [base=...] [pr=merged]` |
 | `follow-up-policy.cjs` | The follow-up policy (CON-295), only when `ticketProvider.followUpPolicy` is set: `labels` works out a follow-up's labels, `dispatch` refuses a parked ticket by asking the tracker (`setup-worktree.sh` runs it), and refuses a ticket whose label differs from the parked label only in case or white space (names match exactly, a near miss is not ignored), `check` reads a filed ticket back (on GitHub it takes the issue's number, `#12` or `12`, and nothing else). For Linear and GitHub; the local provider is not supported yet. Reads `follow-up-policy.json` beside it. See `docs/config-reference.md` | `labels priority=<word> [labels=...]` \| `dispatch <ID>` \| `check <ID> [priority=<word>]` |
-| `check-cycle-budget.sh` | The execution budget check (CON-221): compares `EVAL_CYCLES` (evaluator `FAIL` verdicts) with `EXECUTION_CYCLES`, never `EXECUTOR_RUNS` (executor spawns and resumes). Exit 0 `OK`, 3 `EXHAUSTED`, 2 `UNKNOWN` (never resume on it) | `<workflow-state.md>` |
 | `next-report-number.sh` | Collision-safe, disk-derived filename number for the evaluator's/skeptic's next review report: one above the highest in the change directory, its live and archived folders, and every run's evidence store; `FAIL` if one of those cannot be read | `<change-dir> <kind>`                    |
 | `await-commit.sh` | Delivery's commit wait (CON-225): `start` records HEAD in a fresh state directory, the caller launches the commit so its exit status lands there, `wait` (bounded, wall clock, built on `await-sentinel.sh`) succeeds only if the status is 0 AND HEAD moved. Exit 0 `READY`, 1 `FAIL`, 2 `FAIL` (usage or unreadable state), 3 `PENDING`; never runs or re-runs the commit | `start <WORKTREE_PATH>` \| `wait <STATE_DIR> <TIMEOUT_SEC>` |
 | `prior-reports.sh` | Print every earlier design-gate skeptic report, verbatim and in round order, for the next round to disposition (CON-199). `FAIL` with nothing on stdout on a missing directory or an unreadable or empty report | `<change-dir> skeptic-design` |

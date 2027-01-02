@@ -351,7 +351,9 @@ BASE_BRANCH="${CONCERTINO_BASE_BRANCH:-main}"
 # the run permanently non-terminal. Resolved up front (moved
 # ahead of the worktree-removal step) because branch resolution on the
 # worktree-absent path reads this ticket's run log (CON-205).
-T="${TICKET_ID:-${WORKTREE_PATH##*/}}"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/ticket-id.sh" || { echo "cleanup.sh: FAILED: lib/ticket-id.sh is missing (run \`concertino sync\`)" >&2; exit 1; }
+T="$(ticket_id_canonical "${TICKET_ID:-${WORKTREE_PATH##*/}}")" || exit 1
 
 # Stop dev servers on this ticket's ports (no-op if already down).
 # stop-servers.sh takes recorded server process groups down first; fuser
@@ -457,13 +459,18 @@ if [ "$FORCE_TEARDOWN" -ne 1 ]; then
     # question, and this is an irreversible operation (design.md Decision 2).
     fail "could not resolve run root — cannot check for a held auditor lease (use --force-teardown to override)"
   fi
-  if LEASE_FILE="$(lease_find_by_worktree "$LEASE_ROOT" "$WORKTREE_PATH")"; then
+  # CON-273: a lease whose auditor the run log records as returned is removed.
+  while LEASE_FILE="$(lease_find_by_worktree "$LEASE_ROOT" "$WORKTREE_PATH")"; do
+    if LEASE_WHY="$(lease_auditor_returned "$LEASE_FILE")" && rm -f "$LEASE_FILE" 2>/dev/null; then
+      echo "cleanup.sh: set aside auditor lease ${LEASE_FILE}: ${LEASE_WHY}" >&2
+      continue
+    fi
     LEASE_SCRIPT="$(lease_field "$LEASE_FILE" script 2>/dev/null || true)"
     LEASE_TICKET="$(lease_field "$LEASE_FILE" ticket 2>/dev/null || true)"
     LEASE_PID="$(lease_field "$LEASE_FILE" pid 2>/dev/null || true)"
     LEASE_TS="$(lease_field "$LEASE_FILE" ts 2>/dev/null || true)"
     fail "refusing to remove worktree — auditor lease held: ${LEASE_FILE} (script=${LEASE_SCRIPT} ticket=${LEASE_TICKET} pid=${LEASE_PID} acquired=${LEASE_TS}). The auditor may still be writing into this worktree. A plain re-run of 'cleanup.sh --phase4' often succeeds once it finishes; use --force-teardown only if the holder is confirmed stuck."
-  fi
+  done
 
   # --- CON-323: only `close` ends a stack. The run.end written below would let
   # an open one be pruned later, with every hold on its pull requests.
@@ -909,6 +916,16 @@ else
 fi
 git_child -C "$REPO_ROOT" worktree prune 2>/dev/null || true   # soft, unchanged from today
 
+# CON-119: remove the one folder that held the worktree, if it is empty and
+# lies inside the worktree folder. A plain rmdir: a folder with anything in it
+# stays, and one that stays is not a failure.
+if [ "$WT_OK" = ok ] \
+  && _trees="$(_canon_dir "${REPO_ROOT}/${CONCERTINO_WORKTREE_BASE:-.concertino/worktrees}")"; then
+  case "${WORKTREE_PATH%/*}" in
+    "${_trees%/}"/?*) rmdir -- "${WORKTREE_PATH%/*}" 2>/dev/null || true ;;
+  esac
+fi
+
 # ---------------------------------------------------------------------------
 # Branch deletion — content-equality against the fetched base, not
 # ancestry, so a squash-merged branch (commits not ancestors of <base>)
@@ -1000,13 +1017,15 @@ fi
 
 # base_checkout: print the worktree that has <base> checked out, if any.
 base_checkout() {
-  local wt="" found="" line
+  local wt="" found="" line list
+  # CON-352: a list that cannot be read is not "checked out nowhere".
+  list="$(git_child -C "$REPO_ROOT" worktree list --porcelain)" || return 1
   while IFS= read -r line; do
     case "$line" in
       "worktree "*) wt="${line#worktree }" ;;
       "branch refs/heads/${BASE_BRANCH}") found="$wt" ;;
     esac
-  done < <(git_child -C "$REPO_ROOT" worktree list --porcelain)
+  done <<< "$list"
   printf '%s' "$found"
 }
 
@@ -1039,7 +1058,7 @@ replay_ticket_state() {
     return 0
   fi
   new="$(ts_replay "$REPO_ROOT" "$remote_tip" "$tip")" || return 1
-  base_worktree="$(base_checkout)"
+  base_worktree="$(base_checkout)" || return 1
   if [ -z "$base_worktree" ]; then
     git_child -C "$REPO_ROOT" update-ref "refs/heads/${BASE_BRANCH}" "$new" "$tip" || return 1
     FF_WORKTREE="$REPO_ROOT"
@@ -1088,7 +1107,11 @@ attempt_fast_forward() {
 
   # Locate whether <base> is checked out anywhere, including REPO_ROOT itself.
   local base_worktree
-  base_worktree="$(base_checkout)"
+  if ! base_worktree="$(base_checkout)"; then
+    FF_STATUS="failed"
+    FF_REASON="git worktree list failed, so where ${BASE_BRANCH} is checked out is unknown"
+    return 0
+  fi
 
   if [ -z "$base_worktree" ]; then
     # Not checked out anywhere — a pure ref update, no working tree at risk.
@@ -1102,7 +1125,13 @@ attempt_fast_forward() {
     return 0
   fi
 
-  if [ -n "$(git_child -C "$base_worktree" status --porcelain 2>/dev/null)" ]; then
+  local base_status
+  if ! base_status="$(git_child -C "$base_worktree" status --porcelain 2>/dev/null)"; then
+    FF_STATUS="failed"
+    FF_REASON="git status failed at ${base_worktree}"
+    return 0
+  fi
+  if [ -n "$base_status" ]; then
     FF_STATUS="dirty"
     FF_REASON="${BASE_BRANCH} is checked out at ${base_worktree} with uncommitted changes"
     return 0

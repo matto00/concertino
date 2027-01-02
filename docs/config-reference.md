@@ -25,6 +25,7 @@ After any edit, run `concertino sync` to re-render.
 | `worktree` | object | — (required) | Worktree base, port derivation, env files, hooks. |
 | `devServers` | object | omit | Backend/frontend run commands for UI review. |
 | `gates` | array | — (required) | The verification commands executor runs / reviewers re-run. |
+| `fullRunLimit` | int | `1` | How many [`fullRun` gates](#gates) run at once on one machine. |
 | `canonicalDocs` | array | `[]` | Your standards, bound to specific agents. **Highest-leverage field.** |
 | `ui` | object | `{enabled:false}` | Browser-review config (Playwright). |
 | `budgets` | object | see below | Circuit-breaker bounds. |
@@ -116,9 +117,22 @@ concertino (`stack/STACK-<n>/a<k>/<ticket>`), not by your rule.
 | Field | Type | Purpose |
 | ----- | ---- | ------- |
 | `kind` | `"linear"` \| `"github"` \| `"local"` | Selects how the orchestrator fetches the ticket and sets status, and which tools the agents are granted. `linear` → Linear MCP tools; `github` → `gh` CLI; `local` → tracked markdown files under `tickets/`, status set via `scripts/concertino/set-ticket-state.sh`. The former `"manual"` is deprecated and reads as `"local"`; a project with no `tickets/` directory behaves exactly as `manual` did. |
-| `idExample` | string | Sample id shown in rendered examples (e.g. `HEL-26`, `#123`). |
+| `idExample` | string | Sample id shown in rendered examples (e.g. `HEL-26`, `#12`). On GitHub name an issue as `#12`, see below. |
 | `followUpLabel` | string | Label the orchestrator applies to a ticket it files as a standalone follow-up. The label must already exist in the tracker. Unset: no label instruction is rendered. |
 | `followUpPolicy` | object | Optional. Holds the follow-up rules in code. For `linear` and `github` only: with `local` (tickets in local files, also its old name `manual`) it is not supported yet and `validate` and `sync` fail. See [Follow-up policy](#follow-up-policy) below. Unset: nothing changes. |
+
+### GitHub ticket ids
+
+On a `github` project issue 12 is `#12` (quote it in a shell: an unquoted `#`
+starts a comment). Every script and command that takes a ticket id also reads
+`12`, `GH-12` and `gh-12` as the same ticket, and files its run as `GH-12`:
+the branch folder, `.concertino/runs/GH-12`, the queue entry and the ports.
+`concertino ask`, `verify`, `rule` and `report` take no ticket id to map, and
+`follow-up-policy.cjs check` takes `#12` or `12` only. An id of another tracker,
+such as `HEL-12`, is refused by setup, `dispatch`, `check` and
+`concertino ticket check`; it is never read as issue 12. Linear and local
+projects read every id as written. The rule is `lib/ticket-id.cjs`, and a
+project has it after `concertino sync`.
 
 ### Local tickets
 
@@ -297,11 +311,11 @@ With the policy set, `followUpLabel` is required. `concertino validate`, and so 
 | Where | What |
 | ----- | ---- |
 | `node scripts/concertino/follow-up-policy.cjs labels priority=<word> [labels=<JSON array or one name>]` | Prints the labels for a follow-up as one JSON line, `{"labels":[...],"parked":true,"parent":null}`. A comma in a bare `labels=` value is refused (use a JSON array, which may hold a name with a comma). A missing or unknown priority is a refusal, never `none`. A label that equals a policy label or a never-park label except for case or surrounding white space is refused, with the right spelling. |
-| `follow-up-policy.cjs dispatch <ID>` | Asks the tracker for the ticket's labels itself and exits 0 only when the answer is for that ticket, the label list is complete, and the parked label is not in it. Exit 3: the ticket is parked. Exit 1: the labels could not be read. A failed read is never "not parked". There is no argument, flag or setting that supplies labels or skips the lookup. It ignores every `GIT_*` variable, `GH_REPO` and `GH_HOST` in the caller's environment (`gh` finds its repository through `git`, and git exports `GIT_DIR` into hooks). A label that differs from the parked label only in case or in white space around it is exit 1: it cannot be told whether the ticket is parked, and the message quotes the name so a space shows. On GitHub it takes the shared id shape, `GH-12` or `#12`, because `setup-worktree.sh` accepts `GH-12` and refuses `#12`. |
+| `follow-up-policy.cjs dispatch <ID>` | Asks the tracker for the ticket's labels itself and exits 0 only when the answer is for that ticket, the label list is complete, and the parked label is not in it. Exit 3: the ticket is parked. Exit 1: the labels could not be read. A failed read is never "not parked". There is no argument, flag or setting that supplies labels or skips the lookup. It ignores every `GIT_*` variable, `GH_REPO` and `GH_HOST` in the caller's environment (`gh` finds its repository through `git`, and git exports `GIT_DIR` into hooks). A label that differs from the parked label only in case or in white space around it is exit 1: it cannot be told whether the ticket is parked, and the message quotes the name so a space shows. On GitHub it takes an issue's number in any form of [GitHub ticket ids](#github-ticket-ids), and refuses another tracker's id. |
 | `setup-worktree.sh` | Runs `dispatch` after the render manifest check and before it writes anything: a refused ticket gets no branch, worktree, port or event. |
 | `follow-up-policy.cjs check <NEW_ID> [priority=<word>]` | Reads a filed ticket back and compares its labels and parent with the rules. `FAIL` means correct the ticket. GitHub has no priority field, so there `check` needs `priority=` and says it used the stated one, and it does not read a parent. On GitHub the id must be the issue's number, `#12` or `12` (quote it: an unquoted `#` starts a shell comment); `HEL-12`, `GH-12`, `#0`, `12abc` and a URL are refused before `gh` is called. It runs once, right after filing. It is not part of the delivery gate, because the owner may re-label or re-prioritise a follow-up minutes after it is filed. |
 | Agent guard (Claude Code, Linear) | Two rules for the Linear filing tools (`CreateIssue`, `UpdateIssue`, `BulkUpdateIssue`, and the older `save_issue`): `follow-up-filing` refuses a create of a follow-up with the wrong policy labels, a policy label or never-park label in another case or with white space around it, or a parent, and any `CreateIssue` with a label given by id; `parked-label-removal` refuses an update that removes the parked label or a near miss of it, or removes labels by id. See [agent-guard.md](agent-guard.md). |
-| Orchestrator text | Rendered only with the policy set: the dispatch check at Setup step 1 (before the ticket is touched), the same check before a resume, the filing steps, and `pr=merged` at the Phase 4 triage call. The filing steps for GitHub are their own text: `gh issue create` through Bash with one `--label "<name>"` for each label, the origin linked as `#<its number>` in the body, and `check "#<number>" priority=<word>`. They name no Linear tool. |
+| Orchestrator text | Rendered only with the policy set: the dispatch check right after the ticket is fetched (before the ticket is touched), the same check before a resume, the filing steps, and `pr=merged` at the Phase 4 triage call. The filing steps for GitHub are their own text: `gh issue create` through Bash with one `--label "<name>"` for each label, the origin linked as `#<its number>` in the body, and `check "#<number>" priority=<word>`. They name no Linear tool. |
 | Fleet-driver skill | The driver runs `dispatch` before every dispatch and resume, and files its own follow-ups with `labels` and `check` (on GitHub with `gh issue create` and `check "#<number>"`). |
 | `triage-followup.sh` | With the policy file beside it, `effort=small` is recommended as `fold-in` at any overlap, because work that fits in 1 or 2 rounds is done in the current PR. `pr=merged` keeps the older table, for after the merge. A recommendation, not a gate. |
 | `concertino report parked` | The owner's monthly review list. See below. |
@@ -382,6 +396,10 @@ The guard is also active in the owner's own Claude Code sessions in the reposito
 | `envFiles` | string[] | `[]` | Uncommitted files copied into each fresh worktree (e.g. `backend/.env`). |
 | `hooks` | string[] | `[]` | Commands run inside a fresh worktree (e.g. `npm ci`, `npx husky install`). |
 | `linkModules` | string[] | `[]` | Package folders each worktree needs of its own (e.g. `node_modules`, `frontend/node_modules`). See below. |
+
+A dev or backend port that browsers refuse to open (it is on Chromium's or
+Firefox's blocked list, such as 6667) is moved up by 20000, or by 40000 when the
+two bases are 19000–21000 apart. Every other port follows the formulas above.
 
 ### `linkModules`: a worktree's own packages
 
@@ -472,6 +490,7 @@ unconditional). This is the contract for "done."
 | `when` | string | Glob matched against changed files, or `"always"`. |
 | `command` | string | Shell command; non-zero exit = gate failure. |
 | `reuse` | boolean | Optional. `false`: always run this gate (see [`gateReuse`](#gatereuse)). |
+| `fullRun` | boolean | Optional. `true`: the gate is a full run and waits for a slot (below). |
 
 The executor, evaluator and skeptic run each gate through
 `scripts/concertino/run-gate.sh <TICKET_ID> <gate-id>`, which records one
@@ -481,6 +500,16 @@ command list it reads to `scripts/concertino/gates.json`. A gate's id is its
 `gates` takes effect at the next `concertino sync`. A `.gitignore` block written
 by an earlier `concertino init` does not list `gates.json`: ignore or commit it,
 or `setup-worktree.sh` fails naming it.
+
+**Full runs.** `run-gate.sh` runs a `fullRun` gate only while it holds one of
+`fullRunLimit` slots, shared by all marked gates and every worktree of the
+repository (lock files under the main checkout's `.concertino/locks/`; `perl` is
+needed). A waiting call says so, and who holds the slots, and has run nothing.
+A reused pass does not wait. **Not limited:** a test command typed by hand, CI,
+unmarked gates, `concertino gates`, a git hook that runs the suite, a worktree
+whose branch has an older `run-gate.sh`, and another repository or clone. A
+marked gate must not call another marked gate through `run-gate.sh`: at a limit
+of 1 it waits for itself.
 
 ## `gateReuse`
 

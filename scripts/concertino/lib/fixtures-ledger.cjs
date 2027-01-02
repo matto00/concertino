@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const { canonicalIn } = require('./ticket-id.cjs');
 
 const LEDGER = 'fixtures.tsv';
 const TICKET_RE = /^[A-Za-z#][A-Za-z0-9_-]*[0-9]$/;
@@ -340,7 +341,9 @@ function checkItem(kind, id) {
 }
 
 async function main(argv) {
-  const [root, verb, rawTicket, ...rest] = argv;
+  const [root, verb, given, ...rest] = argv;
+  // CON-308: `#12` and `GH-12` are one ledger on a GitHub project.
+  const rawTicket = canonicalIn(path.resolve(__dirname, '..'), given || '');
   const usage = 'usage: fixtures.sh record|check|teardown|release <TICKET> ...';
   if (!['record', 'check', 'teardown', 'release'].includes(verb)) refuse(usage);
   if (!TICKET_RE.test(rawTicket || '')) refuse('invalid TICKET: ' + JSON.stringify(rawTicket || ''), 3);

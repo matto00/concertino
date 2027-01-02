@@ -1,0 +1,54 @@
+- `core/scripts/lib/plan-fixes.cjs` — new: fixes, carrying, the list, checks and the `carried|list|pr` command
+- `core/scripts/lib/verdict-findings.cjs` — records `fix`, `carried` and `checked`
+- `core/scripts/lib/verdict-repeats.cjs` — `carried` is not part of a verdict's identity
+- `core/scripts/lib/gate-verdicts.cjs` — carried refusal passes design; evaluator gate needs every fix checked
+- `core/scripts/check-gate-verdicts.sh` — NOTE naming the carried fixes
+- `core/scripts/emit-event.sh` — drops caller-given `fix`, `fixcheck`, `carried`, `checked`
+- `core/scripts/README.md` — describes small plan fixes
+- `core/roles/skeptic.md` — when to name a fix and how to write the report headings
+- `core/roles/evaluator.md` — answers each plan fix
+- `core/roles/orchestrator.md` — goes on after a carried refusal; PR body section
+- `core/roles/auditor.md` — gates condition with a carried refusal
+- `scripts/concertino/lib/plan-fixes.cjs` — rendered copy
+- `scripts/concertino/lib/verdict-findings.cjs` — rendered copy
+- `scripts/concertino/lib/verdict-repeats.cjs` — rendered copy
+- `scripts/concertino/lib/gate-verdicts.cjs` — rendered copy
+- `scripts/concertino/check-gate-verdicts.sh` — rendered copy
+- `scripts/concertino/emit-event.sh` — rendered copy
+- `scripts/concertino/README.md` — rendered copy
+- `lib/next/decide.js` — no `proceed-past-evaluation` while a fix is unchecked
+- `lib/next/facts.js` — gives `decide` the unchecked ids
+- `test/plan-fixes.test.js` — new tests
+- `test/scripts/check-merge-readiness.test.sh` — copies the new library into its fixture
+- `test/scripts/check-pr-mergeable.test.sh` — copies the new library into its fixture
+- `test/scripts/merge-pr.test.sh` — copies the new library into its fixture
+- `test/support/form-answers.js` — copies the new library into its fixture
+- `openspec/changes/small-plan-fixes-go-on/.openspec.yaml` — change metadata
+- `openspec/changes/small-plan-fixes-go-on/proposal.md` — plan
+- `openspec/changes/small-plan-fixes-go-on/design.md` — plan
+- `openspec/changes/small-plan-fixes-go-on/tasks.md` — tasks
+- `openspec/changes/small-plan-fixes-go-on/ticket.md` — ticket text
+- `openspec/changes/small-plan-fixes-go-on/changed-files.md` — this list
+- `openspec/changes/small-plan-fixes-go-on/evaluation-1.md` — code review report
+- `openspec/changes/small-plan-fixes-go-on/evaluation-2.md` — code review report
+- `openspec/changes/small-plan-fixes-go-on/evaluation-3.md` — code review report
+- `openspec/changes/small-plan-fixes-go-on/skeptic-final-1.md` — final review report
+- `openspec/changes/small-plan-fixes-go-on/skeptic-final-2.md` — final review report
+- `openspec/changes/small-plan-fixes-go-on/evaluation-4.md` — code review report
+- `docs/form-answers.md` — the driver gets no extra evaluator round while a plan fix is unchecked
+- `openspec/changes/small-plan-fixes-go-on/specs/next-action/spec.md` — spec delta
+- `openspec/changes/small-plan-fixes-go-on/specs/driver-rulings/spec.md` — spec delta
+- `test/rule.test.js` — the driver cannot answer the two-option question
+- `lib/next/done.js` — used-report message
+- `test/next-decide.test.js` — follows that message
+- `core/scripts/assert-phase.sh` — comments name the carried refusal
+- `scripts/concertino/assert-phase.sh` — rendered copy
+- `test/command-free-text.test.js` — exempt line follows the report template
+- `openspec/changes/small-plan-fixes-go-on/skeptic-design-1.md` — plan review report
+- `openspec/changes/small-plan-fixes-go-on/skeptic-design-2.md` — plan review report
+- `openspec/changes/small-plan-fixes-go-on/skeptic-design-3.md` — plan review report
+- `openspec/changes/small-plan-fixes-go-on/skeptic-design-4.md` — plan review report
+- `openspec/changes/small-plan-fixes-go-on/specs/agent-merge/spec.md` — spec delta
+- `openspec/changes/small-plan-fixes-go-on/specs/gate-verdict-assertion/spec.md` — spec delta
+- `openspec/changes/small-plan-fixes-go-on/specs/small-plan-fixes/spec.md` — spec delta; one sentence matched to design decision 1
+- `openspec/changes/small-plan-fixes-go-on/specs/verdict-worktree-state/spec.md` — spec delta

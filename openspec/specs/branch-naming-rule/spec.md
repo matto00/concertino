@@ -32,7 +32,7 @@ When `project.branchNaming` is unset, the rendered orchestrator role SHALL state
 #### Scenario: no rule
 
 - **WHEN** a project without `project.branchNaming` is synced
-- **THEN** step 3 reads `[feature|task|bug]/[3-5-word-description]/[ticket-id]` with its two-line explanation
+- **THEN** the branch step reads `[feature|task|bug]/[3-5-word-description]/[ticket-id]` with its two-line explanation
 - **AND** the role holds no `BRANCH_PR_NOTE`
 
 ### Requirement: Limits that hold under any project rule
@@ -42,7 +42,7 @@ When a rule is set, the rendered step SHALL also tell the orchestrator that: the
 #### Scenario: limits rendered with the rule
 
 - **WHEN** a project with a rule is synced
-- **THEN** step 3 states each of those limits
+- **THEN** the branch step states each of those limits
 
 ### Requirement: Worktree setup, squash and cleanup accept deeper branch names
 

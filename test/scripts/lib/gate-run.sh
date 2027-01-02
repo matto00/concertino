@@ -71,14 +71,16 @@ gv_report() { # <repo> <ticket> <name>
 }
 
 GV_SEQ=0
-gv_verdict() { # <repo> <ticket> <role> <gate> <verdict> <sha> [ref]
-  local repo="$1" ticket="$2" role="$3" gate="$4" verdict="$5" sha="$6" ref="${7:-auto}"
+gv_verdict() { # <repo> <ticket> <role> <gate> <verdict> <sha> [ref] [clean]
+  # clean (CON-352): true (default), false, or none (no record, as an old emitter).
+  local repo="$1" ticket="$2" role="$3" gate="$4" verdict="$5" sha="$6" ref="${7:-auto}" clean="${8:-true}"
   GV_SEQ=$((GV_SEQ + 1))
   [ "$ref" = auto ] && ref="$(gv_report "$repo" "$ticket" "$role-$gate-$GV_SEQ.md")"
   [ "$ref" = none ] && ref=""
   gv_append "$repo" "$ticket" "$(jq -nc --arg t "$ticket" --arg r "$role" --arg g "$gate" \
-    --arg v "$verdict" --arg s "$sha" --arg f "$ref" --argjson n "$GV_SEQ" \
+    --arg v "$verdict" --arg s "$sha" --arg f "$ref" --arg c "$clean" --argjson n "$GV_SEQ" \
     '{t:(10+$n),kind:"verdict",ticket:$t,role:$r,verdict:$v,head_sha:$s}
+     + (if $c == "none" then {} elif $c == "false" then {clean:false,dirty:"src/a.txt"} else {clean:true} end)
      + (if $g == "" then {} else {gate:$g} end)
      + (if $f == "" then {} else {ref:$f} end)')"
 }

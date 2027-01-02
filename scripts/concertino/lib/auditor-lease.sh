@@ -48,6 +48,9 @@
 #                                  ticket id" note). Prints the matching lease
 #                                  file path on stdout and returns 0 on a hit;
 #                                  returns 1 with no output on no match.
+#   lease_auditor_returned LEASE_FILE
+#                                 — succeed, printing why, when the run log
+#                                  records this lease's auditor as returned.
 #   lease_field LEASE_FILE FIELD — print one field (script|ticket|worktree|
 #                                  pid|ts) recorded in LEASE_FILE.
 
@@ -154,6 +157,45 @@ lease_field() {
   local lease_file="$1" field="$2"
   [ -f "$lease_file" ] || return 1
   sed -n "s/^${field}=//p" "$lease_file" | head -n1
+}
+
+# lease_auditor_returned LEASE_FILE
+#
+# CON-273: succeeds, printing why, only when the run log beside LEASE_FILE
+# records the auditor as returned after the lease was taken. Anything unclear
+# (no node, no log, a line that does not parse) fails, so the lease still
+# blocks. The lease's pid is never consulted: it is the acquiring script's,
+# which ends at once while the auditor works on.
+lease_auditor_returned() {
+  local lease_file="$1" ts
+  ts="$(lease_field "$lease_file" ts 2>/dev/null)" || return 1
+  node -e '
+    const [log, ts] = process.argv.slice(1);
+    const no = () => process.exit(1);
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(ts)) no();
+    const taken = Date.parse(ts);
+    if (!Number.isFinite(taken)) no();
+    const events = require("fs").readFileSync(log, "utf8").split("\n")
+      .filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
+    if (!events.every((e) => e && typeof e === "object" && !Array.isArray(e))) no();
+    // A start with no agent field is a truncated marker: count it.
+    const isStart = (e) => (e.kind === "agent.spawn" || e.kind === "agent.resume")
+      && (e.agent === undefined || e.agent === "auditor");
+    const starts = events.filter(isStart).length;
+    if (starts === 0) no();
+    const finished = (e) => e.kind === "agent.return" && e.agent === "auditor"
+      && e.outcome === "finished";
+    // `ts` drops the milliseconds, so only a later second is after the lease.
+    const last = events.map(isStart).lastIndexOf(true);
+    if (!events.slice(last + 1).some((e) => finished(e) && e.t >= taken + 1000)) no();
+    // Started more than once: each start needs its own returned agent, as one
+    // return is logged twice and an earlier auditor can end late.
+    const ids = new Set(events.filter(finished).map((e) => e.agent_id)
+      .filter((id) => typeof id === "string" && id !== ""));
+    if (starts > 1 && ids.size < starts) no();
+    process.stdout.write("the run log records the auditor as returned after the lease was taken ("
+      + starts + " start(s), log: " + log + ")");
+  ' "${lease_file%/locks/*}/events.jsonl" "$ts" 2>/dev/null
 }
 
 # lease_find_by_worktree ROOT WORKTREE_PATH

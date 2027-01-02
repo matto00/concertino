@@ -1,0 +1,19 @@
+- `config/concertino.schema.json` — `gates[].fullRun` and top-level `fullRunLimit`
+- `core/roles/auditor.md` — `nice -n 19` and waiting is neither pass nor fail, at the spot check
+- `core/scripts/run-gate.sh` — a marked gate takes a flock slot before it runs
+- `docs/config-reference.md` — the two settings and which starts are not limited
+- `lib/cli/render.js` — writes the settings to `gates.json`, adds the instruction and long-command sentences
+- `lib/config.js` — validation of the two settings
+- `openspec/changes/limit-concurrent-full-runs/.openspec.yaml` — change metadata
+- `openspec/changes/limit-concurrent-full-runs/changed-files.md` — this list
+- `openspec/changes/limit-concurrent-full-runs/design.md` — design, with the one-second retry added to D4
+- `openspec/changes/limit-concurrent-full-runs/proposal.md` — proposal
+- `openspec/changes/limit-concurrent-full-runs/skeptic-design-1.md` — design review round 1
+- `openspec/changes/limit-concurrent-full-runs/skeptic-design-2.md` — design review round 2
+- `openspec/changes/limit-concurrent-full-runs/specs/full-run-limit/spec.md` — spec delta
+- `openspec/changes/limit-concurrent-full-runs/tasks.md` — tasks, marked done
+- `openspec/changes/limit-concurrent-full-runs/ticket.md` — ticket
+- `scripts/concertino/run-gate.sh` — tracked rendered copy, refreshed
+- `test/full-run-limit.test.js` — settings, validation and rendered sentences
+- `test/scripts/full-run-limit.test.sh` — the lock's behaviour with stand-in commands
+- `test/config.test.js` — the pinned schema section order gains `fullRunLimit`

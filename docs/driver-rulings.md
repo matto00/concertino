@@ -78,6 +78,12 @@ again. It ends at the first of: 12 hours after that answer, `away close`, or any
 you answer. The list names each ruling's ticket, question, choice, reason and how to undo it; runs already pruned are not
 in it. The away log (`.concertino/runs/AWAY-0/`) is no ticket and no run.
 
+`concertino verify` of a ruling on a marked question looks at those periods again. It exits 10 only when every driver
+line of the question is timed inside a period, at or after its start and before its end; the period may have ended
+since. Otherwise it exits 12, also when the away log is missing or a log cannot be read. A later `start-away` line ends
+the period before it from that line's time on, whether or not it verifies. A ruling on an option set of the table above
+needs no away period.
+
 ## Stack runs
 
 A `STACK-<n>` run follows the same rules, counted in its own log. A ruling clears none of its gates and none of its
@@ -100,8 +106,20 @@ answers report the file to remove (with `rule.lock`, in the run folder). Nothing
 
 This records and refuses honestly made calls. **It is not a security boundary.** Agents run as the same user as the
 owner: any of them can write the run log or an answer file, emit `run.topology`, or (for a question without the form
-stamp) append an answer event of its own. `verify` checks neither away nor verdicts, so one emitted
-`answer_source=driver` line on any marked question reads as a ruling even while you are there.
+stamp) append an answer event of its own.
+
+A forged `answer_source=driver` line passes no review and no merge. `verify` does not check who wrote it, the verdicts
+or the topology, so it still reads as a ruling:
+
+- on an option set of the table above, at any time;
+- on a marked question, when the time written in it falls inside a real away period, even if it was written later;
+- on a marked question, when the lines that ended a period were edited or removed. A run pruned after the period takes
+  its answers with it, so the period reads longer, though never past 12 hours.
+
+A forged line can end an away period and never opens one. A ruling that was honestly made on a marked question reads as a
+mismatch (exit 12) once the away log or the transcript of your `start-away` answer is gone, after an upgrade of
+concertino changed the description of `start-away`, or when you answered a form between `rule`'s check and its write.
+Raise the question again.
 
 - The command matches the options, not the question's wording. Whoever raises a question chooses its options, so the
   driver must still read it.

@@ -71,7 +71,7 @@ export type Run = {
   branch: string | null
   worktree: string | null
   phase: string | null
-  /** Evaluator FAIL verdicts, the count `EXECUTION_CYCLES` bounds. */
+  /** Evaluator FAIL verdicts, the count the execution budget bounds. */
   evalCycles?: number | null
   /** Executor spawns and resumes, bounded by nothing. */
   executorRuns?: number | null

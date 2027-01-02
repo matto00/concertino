@@ -113,7 +113,10 @@ below), **this run's own gates passed** (CON-185: judged by
 check share: from the run's last `run.start` on, the latest verdict of each
 gate is a design-gate skeptic `CONFIRM`, an evaluator `PASS` and a final-gate
 skeptic `CONFIRM`, each with a report that exists, and the last two cover the
-code being merged; only the owner's verified form answer
+code being merged. A design-gate `REFUTE` recorded as carried (CON-370: small
+plan fixes, from the second refusal) passes the design gate too, and the
+evaluator gate then passes only when every carried fix is recorded as checked,
+which no owner answer stands in for. Only the owner's verified form answer
 (`proceed-to-execution`, `proceed-past-evaluation` or `proceed-to-delivery`,
 checked against Claude Code's transcript by the script) clears a refused gate,
 never a gate that did not run, and no `escalation.answered` line does (one with
@@ -262,6 +265,8 @@ cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --spot-check "$TICKET_ID"
 
 Pass `timeout: 600000`. Act on the last output line, never on the exit status;
 with no `SPOT-CHECK` line the check is not done, and you do not merge.
+Run it with `nice -n 19`. While it says it is waiting for a full-run slot, nothing
+has run: that is neither a pass nor a fail.
 
 - `SPOT-CHECK PASS <id>` or `SPOT-CHECK SKIPPED` — carry on.
 - `SPOT-CHECK FAIL <id> ...` — run that gate once more with
@@ -434,7 +439,11 @@ What the exit code means:
 
 ### Step 1: Write report
 
-Write to `WORKTREE_PATH/<change-dir>/auditor-report.md`:
+For a single PR, write to
+`WORKTREE_PATH/.concertino/cache/audit-reports/auditor-report-<stamp>.md`, where
+`<stamp>` is what `date -u +%Y%m%dT%H%M%SZ` prints. Never write it in the change
+folder: that folder is archived by now, and the file would leave the worktree
+unclean. A stack's report stays `CHANGE_DIR/auditor-report.md`.
 
 ```
 ## Auditor Report
@@ -479,10 +488,11 @@ with a missing or unrecognized `category`.
 Immediately after writing your report, persist it so `ref` survives
 `cleanup.sh --phase4` removing this worktree, then emit the verdict for the
 run log using that durable path — never the raw `WORKTREE_PATH`-relative
-report path:
+report path. For a stack, persist `CHANGE_DIR/auditor-report.md` instead,
+without `--no-clobber`:
 
 ```bash
-cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/<change-dir>/auditor-report.md"
+cd "$WORKTREE_PATH" && scripts/concertino/persist-evidence.sh "$TICKET_ID" "WORKTREE_PATH/.concertino/cache/audit-reports/auditor-report-<stamp>.md" --no-clobber
 # READY ref=<durable path>
 cd "$WORKTREE_PATH" && scripts/concertino/emit-event.sh verdict \
   ticket=$TICKET_ID role=auditor verdict=<MERGE|ESCALATE|BLOCKER|STALE|BASE-MOVED|ESCALATION-RAISE> ref=<durable path from READY ref=> \
