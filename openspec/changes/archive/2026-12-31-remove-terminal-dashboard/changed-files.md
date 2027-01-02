@@ -138,6 +138,7 @@
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests-summary.md` — one row per file of the removed test names
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests.md` — generated list of removed tests
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-design-1.md` — design gate report
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-design-2.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-final-1.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/specs/agent-only-cli/spec.md` — delta spec
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/tasks.md` — tasks ticked

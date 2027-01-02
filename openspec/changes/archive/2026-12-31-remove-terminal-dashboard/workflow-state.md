@@ -31,5 +31,5 @@ LAST_EVAL_REPORT: .concertino/runs/CON-345/evidence/openspec/changes/remove-term
 EXECUTOR_AGENT_ID: a539f3e1381e6cfb8
 EVALUATOR_AGENT_ID: a457516b711b896cc
 CONSTRAINTS: []
-CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]}]
-SKEPTIC_VERDICTS_TOTAL: 2
+CONSTRAINT_REVIEWS: [{"verdict_seq":1,"gate":"design","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":2,"gate":"final","round":1,"verdict":"CONFIRM","promoted":[]},{"verdict_seq":3,"gate":"design","round":2,"verdict":"CONFIRM","promoted":[]}]
+SKEPTIC_VERDICTS_TOTAL: 3
