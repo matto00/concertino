@@ -25,6 +25,7 @@ After any edit, run `concertino sync` to re-render.
 | `worktree` | object | — (required) | Worktree base, port derivation, env files, hooks. |
 | `devServers` | object | omit | Backend/frontend run commands for UI review. |
 | `gates` | array | — (required) | The verification commands executor runs / reviewers re-run. |
+| `fullRunLimit` | int | `1` | How many [`fullRun` gates](#gates) run at once on one machine. |
 | `canonicalDocs` | array | `[]` | Your standards, bound to specific agents. **Highest-leverage field.** |
 | `ui` | object | `{enabled:false}` | Browser-review config (Playwright). |
 | `budgets` | object | see below | Circuit-breaker bounds. |
@@ -487,6 +488,7 @@ unconditional). This is the contract for "done."
 | `when` | string | Glob matched against changed files, or `"always"`. |
 | `command` | string | Shell command; non-zero exit = gate failure. |
 | `reuse` | boolean | Optional. `false`: always run this gate (see [`gateReuse`](#gatereuse)). |
+| `fullRun` | boolean | Optional. `true`: the gate is a full run and waits for a slot (below). |
 
 The executor, evaluator and skeptic run each gate through
 `scripts/concertino/run-gate.sh <TICKET_ID> <gate-id>`, which records one
@@ -496,6 +498,16 @@ command list it reads to `scripts/concertino/gates.json`. A gate's id is its
 `gates` takes effect at the next `concertino sync`. A `.gitignore` block written
 by an earlier `concertino init` does not list `gates.json`: ignore or commit it,
 or `setup-worktree.sh` fails naming it.
+
+**Full runs.** `run-gate.sh` runs a `fullRun` gate only while it holds one of
+`fullRunLimit` slots, shared by all marked gates and every worktree of the
+repository (lock files under the main checkout's `.concertino/locks/`; `perl` is
+needed). A waiting call says so, and who holds the slots, and has run nothing.
+A reused pass does not wait. **Not limited:** a test command typed by hand, CI,
+unmarked gates, `concertino gates`, a git hook that runs the suite, a worktree
+whose branch has an older `run-gate.sh`, and another repository or clone. A
+marked gate must not call another marked gate through `run-gate.sh`: at a limit
+of 1 it waits for itself.
 
 ## `gateReuse`
 

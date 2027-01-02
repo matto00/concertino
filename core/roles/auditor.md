@@ -265,6 +265,8 @@ cd "$WORKTREE_PATH" && scripts/concertino/run-gate.sh --spot-check "$TICKET_ID"
 
 Pass `timeout: 600000`. Act on the last output line, never on the exit status;
 with no `SPOT-CHECK` line the check is not done, and you do not merge.
+Run it with `nice -n 19`. While it says it is waiting for a full-run slot, nothing
+has run: that is neither a pass nor a fail.
 
 - `SPOT-CHECK PASS <id>` or `SPOT-CHECK SKIPPED` — carry on.
 - `SPOT-CHECK FAIL <id> ...` — run that gate once more with
