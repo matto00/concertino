@@ -1,24 +1,20 @@
 # Removed and rewritten tests (CON-345)
 
-Every test case name that a run at the merge base (`05b67540`) printed for a file, and that a run at the branch head
-(`452ae5fd`) did not print for that file: 2561 names in 89 files. A case listed here was removed,
+Every test case name that a run at main (`343614a3`) printed for a file, and that a run at the branch with main merged
+in (`a098e031`) did not print for that file: 2557 names in 89 files. A case listed here was removed,
 renamed, rewritten or moved; the line above each block names the feature and says which.
 
-The base of the branch is now `b151e2b0` (main with CON-365, merged in). Between `05b67540` and `b151e2b0` the only
-change under `test/` and `hooks/` is the new file `test/away.test.js`, and resolving the merge changed no test file.
-So no test file that existed at `05b67540` was touched, and the names below, compared against `05b67540`, stand.
+Commits after `a098e031` change only files in this change folder, so no test file and no tested file differs.
 
 ## Method
 
 - Both commits were exported with `git archive` into empty scratch folders, and `node test/run.js` and
   `claude plugin test` were run in each, one tree at a time (CON-330's method). Names are TAP `ok` lines (with
   parent subtest names), shell `ok` lines and `(pass)` lines.
-- Some tests read git history or the index, which an export lacks. Each export was then made a git repository
-  with the one old commit fetched. At the base, `emit-event.test.sh` and `rendered-scripts-drift.test.sh` failed in
-  the full run for that reason; they were run again and passed, and their names are from that second run.
-- Base: 227 files, 12427 case results. Head: 165 files, 9957.
-- After those runs, `test/escalations.test.js` and `test/ticket.test.js` changed. Both were run again with
-  `node --test` on the base export and on an export of `66a5c121`; `ticket.test.js` prints the same names as before.
+- Some tests read git history or the index, which an export lacks. Each export was therefore made a git repository at
+  its own commit (`git init`, a fetch of the commit and `git reset --mixed`) before the run.
+- Main: 239 files, 13091 case results, every file passed. Branch: 177 files, 10620 case results, every file
+  passed.
 - Export paths, `/tmp` paths, 40-character hashes, long ticket numbers of another project, pids and millisecond
   timings were replaced with placeholders before comparing.
 - `test/scripts/plugin-mod.test.sh` prints no case names in either tree; it passed in both.
@@ -1559,15 +1555,16 @@ the unfocused pane's selected row uses dim, not bold+fill (contrasts with focuse
 ticketRow's "▲ running" status uses STATUS_COLOUR.running (not hardcoded yellow)
 ```
 
-## `test/launchplan.test.js` (71), file deleted
+## `test/launchplan.test.js` (72), file deleted
 
-Dashboard launch plan. Removed.
+Dashboard launch plan. Removed. Its CON-230 case compared the launch plan's port preview with setup-worktree.sh; the port rule itself is still tested by test/blocked-ports.test.js.
 
 ```text
 derivePorts mirrors setup-worktree.sh: base + team-prefix hash offset + ticket number
 derivePorts defaults the bases when portsCfg is absent
 derivePorts separates same-numbered tickets from different teams (CON-67)
 derivePorts is stable across calls for the same ticket id — reruns reuse ports
+derivePorts never gives a blocked port and agrees with setup-worktree.sh
 derivePorts returns null for a ticket with no trailing number, same as setup-worktree.sh would FAIL
 deriveTicketNum reads the number after the final hyphen
 the plan renders each ticket's ports with no run started and no network
@@ -2059,16 +2056,11 @@ escalation-waiter-target.test.sh:ALIVE: empty pid
 escalation-waiter-target.test.sh:ALIVE: not a pid
 ```
 
-## `test/scripts/cleanup.test.sh` (67)
+## `test/scripts/cleanup.test.sh` (62)
 
 The fast-forward question (ask, retry, skip, attached dashboard). Removed or rewritten: cleanup warns and never asks.
 
 ```text
-no RECORDED line on stdout (CON-215)
-no RECORDED line on stdout (CON-215)
-no RECORDED line on stdout (CON-215)
-no RECORDED line on stdout (CON-215)
-no RECORDED line on stdout (CON-215)
 dirty tree raises an escalation
 exits 0 after a dirty-tree escalation is skipped
 prints READY despite a dirty-tree escalation
@@ -2250,81 +2242,81 @@ sweep single-term: 43 points, every one as expected (1/1/0)
 sweep single-term: it had points with the handler installed and before the append, and points from the append on
 sweep stored-term: the recording holds the start line
 sweep stored-term: 45 points, every one as expected (1/0/1)
-int at line 1576: tally
-int at line 1576: no event at all
-int at line 1576: every log line is complete JSON
-int at line 1590: tally
-int at line 1590: exit status 1
-int at line 1590: no event at all
-int at line 1590: every log line is complete JSON
-int at line 789: tally
-int at line 789: every log line is complete JSON
-int at line 758: tally
-int at line 758: every log line is complete JSON
-int at line 1597: tally
-int at line 1597: every log line is complete JSON
-int at line 1613: tally
-int at line 1613: every log line is complete JSON
-int at line 1646: tally
-int at line 1646: every log line is complete JSON
-big at line 1576: tally
-big at line 1576: no event at all
-big at line 1576: every log line is complete JSON
-big at line 1590: tally
-big at line 1590: exit status 1
-big at line 1590: no event at all
-big at line 1590: every log line is complete JSON
-big at line 789: tally
-big at line 789: every log line is complete JSON
-big at line 758: tally
-big at line 758: every log line is complete JSON
-big at line 1597: tally
-big at line 1597: every log line is complete JSON
-big at line 1613: tally
-big at line 1613: every log line is complete JSON
-big at line 1646: tally
-big at line 1646: every log line is complete JSON
-sub at line 1576: tally
-sub at line 1576: no event at all
-sub at line 1576: every log line is complete JSON
-sub at line 1590: tally
-sub at line 1590: exit status 1
-sub at line 1590: no event at all
-sub at line 1590: every log line is complete JSON
-sub at line 789: tally
-sub at line 789: every log line is complete JSON
-sub at line 758: tally
-sub at line 758: every log line is complete JSON
-sub at line 1597: tally
-sub at line 1597: every log line is complete JSON
-sub at line 1613: tally
-sub at line 1613: every log line is complete JSON
-sub at line 1646: tally
-sub at line 1646: every log line is complete JSON
-leftover answer, kill at line 751: the signal was sent
-leftover answer, kill at line 751: raised once, timed out once, never answered
-leftover answer, kill at line 751: its content was not printed
-leftover answer, kill at line 751: recorded as discarded, not left behind
-leftover answer, kill at line 789: the signal was sent
-leftover answer, kill at line 789: raised once, timed out once, never answered
-leftover answer, kill at line 789: its content was not printed
-leftover answer, kill at line 789: recorded as discarded, not left behind
-leftover answer, kill at line 758: the signal was sent
-leftover answer, kill at line 758: raised once, timed out once, never answered
-leftover answer, kill at line 758: its content was not printed
-leftover answer, kill at line 758: recorded as discarded, not left behind
-leftover answer, kill at line 1597: the signal was sent
-leftover answer, kill at line 1597: raised once, timed out once, never answered
-leftover answer, kill at line 1597: its content was not printed
-leftover answer, kill at line 1597: recorded as discarded, not left behind
-leftover answer, kill at line 1613: the signal was sent
-leftover answer, kill at line 1613: raised once, timed out once, never answered
-leftover answer, kill at line 1613: its content was not printed
-leftover answer, kill at line 1613: recorded as discarded, not left behind
-leftover answer, kill at line 1646: the signal was sent
-leftover answer, kill at line 1646: raised once, timed out once, never answered
-leftover answer, kill at line 1646: its content was not printed
-leftover answer, kill at line 1646: recorded as discarded, not left behind
+int at line 1620: tally
+int at line 1620: no event at all
+int at line 1620: every log line is complete JSON
+int at line 1634: tally
+int at line 1634: exit status 1
+int at line 1634: no event at all
+int at line 1634: every log line is complete JSON
+int at line 833: tally
+int at line 833: every log line is complete JSON
+int at line 802: tally
+int at line 802: every log line is complete JSON
+int at line 1641: tally
+int at line 1641: every log line is complete JSON
+int at line 1657: tally
+int at line 1657: every log line is complete JSON
+int at line 1690: tally
+int at line 1690: every log line is complete JSON
+big at line 1620: tally
+big at line 1620: no event at all
+big at line 1620: every log line is complete JSON
+big at line 1634: tally
+big at line 1634: exit status 1
+big at line 1634: no event at all
+big at line 1634: every log line is complete JSON
+big at line 833: tally
+big at line 833: every log line is complete JSON
+big at line 802: tally
+big at line 802: every log line is complete JSON
+big at line 1641: tally
+big at line 1641: every log line is complete JSON
+big at line 1657: tally
+big at line 1657: every log line is complete JSON
+big at line 1690: tally
+big at line 1690: every log line is complete JSON
+sub at line 1620: tally
+sub at line 1620: no event at all
+sub at line 1620: every log line is complete JSON
+sub at line 1634: tally
+sub at line 1634: exit status 1
+sub at line 1634: no event at all
+sub at line 1634: every log line is complete JSON
+sub at line 833: tally
+sub at line 833: every log line is complete JSON
+sub at line 802: tally
+sub at line 802: every log line is complete JSON
+sub at line 1641: tally
+sub at line 1641: every log line is complete JSON
+sub at line 1657: tally
+sub at line 1657: every log line is complete JSON
+sub at line 1690: tally
+sub at line 1690: every log line is complete JSON
+leftover answer, kill at line 795: the signal was sent
+leftover answer, kill at line 795: raised once, timed out once, never answered
+leftover answer, kill at line 795: its content was not printed
+leftover answer, kill at line 795: recorded as discarded, not left behind
+leftover answer, kill at line 833: the signal was sent
+leftover answer, kill at line 833: raised once, timed out once, never answered
+leftover answer, kill at line 833: its content was not printed
+leftover answer, kill at line 833: recorded as discarded, not left behind
+leftover answer, kill at line 802: the signal was sent
+leftover answer, kill at line 802: raised once, timed out once, never answered
+leftover answer, kill at line 802: its content was not printed
+leftover answer, kill at line 802: recorded as discarded, not left behind
+leftover answer, kill at line 1641: the signal was sent
+leftover answer, kill at line 1641: raised once, timed out once, never answered
+leftover answer, kill at line 1641: its content was not printed
+leftover answer, kill at line 1641: recorded as discarded, not left behind
+leftover answer, kill at line 1657: the signal was sent
+leftover answer, kill at line 1657: raised once, timed out once, never answered
+leftover answer, kill at line 1657: its content was not printed
+leftover answer, kill at line 1657: recorded as discarded, not left behind
+leftover answer, kill at line 1690: the signal was sent
+leftover answer, kill at line 1690: raised once, timed out once, never answered
+leftover answer, kill at line 1690: its content was not printed
+leftover answer, kill at line 1690: recorded as discarded, not left behind
 sub-questions, complete answer stored, kill at the first poll: answered once, no timeout
 sub-questions, complete answer stored: exit 0
 sub-questions, complete answer stored: both answers printed, one per line
@@ -2333,21 +2325,21 @@ INT with an answer stored: exit 0 and the answer printed
 answer recorded before the kill: the signal was sent
 answer recorded before the kill: no timeout
 answer recorded before the kill: raised once, answered at least once
-an earlier closed oversized question, kill at line 789: the signal was sent
-an earlier closed oversized question, kill at line 789: both questions end in a timeout
-an earlier closed oversized question, kill at line 789: exit 1
-an earlier closed oversized question, kill at line 758: the signal was sent
-an earlier closed oversized question, kill at line 758: both questions end in a timeout
-an earlier closed oversized question, kill at line 758: exit 1
-an earlier closed oversized question, kill at line 1597: the signal was sent
-an earlier closed oversized question, kill at line 1597: both questions end in a timeout
-an earlier closed oversized question, kill at line 1597: exit 1
-an earlier closed oversized question, kill at line 1613: the signal was sent
-an earlier closed oversized question, kill at line 1613: both questions end in a timeout
-an earlier closed oversized question, kill at line 1613: exit 1
-an earlier closed oversized question, kill at line 1646: the signal was sent
-an earlier closed oversized question, kill at line 1646: both questions end in a timeout
-an earlier closed oversized question, kill at line 1646: exit 1
+an earlier closed oversized question, kill at line 833: the signal was sent
+an earlier closed oversized question, kill at line 833: both questions end in a timeout
+an earlier closed oversized question, kill at line 833: exit 1
+an earlier closed oversized question, kill at line 802: the signal was sent
+an earlier closed oversized question, kill at line 802: both questions end in a timeout
+an earlier closed oversized question, kill at line 802: exit 1
+an earlier closed oversized question, kill at line 1641: the signal was sent
+an earlier closed oversized question, kill at line 1641: both questions end in a timeout
+an earlier closed oversized question, kill at line 1641: exit 1
+an earlier closed oversized question, kill at line 1657: the signal was sent
+an earlier closed oversized question, kill at line 1657: both questions end in a timeout
+an earlier closed oversized question, kill at line 1657: exit 1
+an earlier closed oversized question, kill at line 1690: the signal was sent
+an earlier closed oversized question, kill at line 1690: both questions end in a timeout
+an earlier closed oversized question, kill at line 1690: exit 1
 a later oversized raise exists: the signal was sent
 a later oversized raise exists: this question still gets its timeout
 a later oversized raise exists: the last event is a timeout and the log is complete
@@ -2560,7 +2552,7 @@ e.1 setup-worktree.sh agrees with derivePorts() for HEL-55
 4.1 torn JSON: fails (not attached)
 5.1 no pid field: fails (not attached)
 5.2 pid field not a number: fails (not attached)
-6.1 EPERM-owned live pid <n>: exits zero (attached)
+6.1 EPERM-owned live pid <pid>: exits zero (attached)
 7.1 not a git repo: fails (not attached)
 8.1 checked from a worktree, main checkout's live lock: attached
 9.1 mutation check: liveness-skipping mutant flips dead-pid case to attached (test 3.1 would catch it)
@@ -3210,7 +3202,7 @@ a falsy error renders no error line
 ## Same case, only a number in the name changed (3)
 
 ```text
-test/scripts/rendered-copy.test.sh: 1.2 sync created 97 files (sanity: a real render)  ->  1.2 sync created 96 files (sanity: a real render)
-test/scripts/selftest.test.sh: helio example renders: rendered 97 files, 7 prompt files and 26 var uses checked  ->  helio example renders: rendered 96 files, 7 prompt files and 26 var uses checked
-test/scripts/tmp-leak-guard.test.sh: no file under test/ (250 files) makes a folder around TMPDIR  ->  no file under test/ (187 files) makes a folder around TMPDIR
+test/scripts/rendered-copy.test.sh: 1.2 sync created 100 files (sanity: a real render)  ->  1.2 sync created 99 files (sanity: a real render)
+test/scripts/selftest.test.sh: helio example renders: rendered 100 files, 7 prompt files and 20 var uses checked  ->  helio example renders: rendered 99 files, 7 prompt files and 20 var uses checked
+test/scripts/tmp-leak-guard.test.sh: no file under test/ (263 files) makes a folder around TMPDIR  ->  no file under test/ (200 files) makes a folder around TMPDIR
 ```

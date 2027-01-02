@@ -24,6 +24,23 @@ and `scripts/` was resolved. Then each name in a `lib/` module's exports was sea
   `dashboard` config keys marked "No longer used", and the two kept spec ids.
 - In resolving, CON-365's text that named `concertino answer`, `watch` or a waiting caller was brought in line.
 
+## The merged tree (`343614a3` merged in, `a098e031`)
+
+- Re-run by script over tracked code: no unresolved relative `require` (`.d.ts` now tried); `lib/` has 77 code files,
+  13 of them under `lib/ui/`, and the only one without a requirer is `lib/next/replay.js`. Every destructured or
+  namespaced import resolves to an existing export.
+- Main added no use of a removed module or function. `test/port-block.js` stays whole: `test/blocked-ports.test.js`
+  uses every export of it. CON-230's port rule is in `setup-worktree.sh` and that test; only the launch plan's copy of
+  the arithmetic went with the launch plan.
+- The names of the functions removed from `emit-event.sh` are still found only in the old-script fixture.
+- The D12 search again: brought in line were main's new text naming `concertino answer` or the dashboard
+  (`docs/config-reference.md`, `specs/github-ticket-ids`, the address-failure text in the orchestrator role, two lines
+  of `docs/driver-rulings.md` and `docs/form-answers.md`) and one new test that copied `tui-attached.sh`. What still
+  matches is the removal messages, the refusal and the text and specs that say so, their tests, the fixture and the
+  dated audits.
+- helio check, read-only with `--out` at helio, from `a098e031`: `fleet`, `fleet --json`, bare `concertino`,
+  `report tokens`, `report rounds`, `prune --dry-run` and `validate` each exited 0. Pass.
+
 ## Removed beyond D7's list, or different from it
 
 - `lib/ui/tickets/local.js`: `readTickets` and `parseTicket` are removed (D7 says `readTicket(s)` stays; no staying

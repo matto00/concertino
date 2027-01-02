@@ -1,11 +1,55 @@
-# Changed files
-
-## Deleted code and docs (dashboard and old answer paths)
-
+- `.github/workflows/pr-ci.yml` — comment no longer names a deleted test
+- `CONTRIBUTING.md` — layout without the TUI
+- `README.md` — CLI reference
+- `ROADMAP.md` — dashboard section removed
+- `adapters/claude-code/address-failure-command.md` — driver-run
+- `bin/concertino` — bare command is fleet; removal messages for watch and answer
+- `config/concertino.schema.json` — old dashboard keys marked "No longer used"
+- `config/examples/concertino.json` — launch-pad block removed
+- `core/roles/auditor.md` — text
+- `core/roles/orchestrator.md` — driver-run entry point; dashboard text and cleanup switch removed
+- `core/scripts/README.md` — waiting modes and tui-attached removed
+- `core/scripts/assert-phase.sh` — comment
+- `core/scripts/cleanup.sh` — a failed fast-forward warns, never asks
+- `core/scripts/emit-event.sh` — waiting modes removed and refused
+- `core/scripts/gather-escalation-context.sh` — comment
+- `core/scripts/next-ticket-id.sh` — comment
+- `core/scripts/pricing-table.json` — comment text
+- `core/scripts/resolve-speed.sh` — comment
+- `core/scripts/set-ticket-state.sh` — comment
+- `core/scripts/setup-worktree.sh` — comments
+- `core/scripts/squash-branch.sh` — comment
+- `core/scripts/triage-followup.sh` — comment
 - `core/scripts/tui-attached.sh` — deleted
+- `core/workflow-state.template.md` — comment
+- `docs/adapting-to-your-project.md` — text
+- `docs/config-reference.md` — `dashboard` block; dashboard wording
 - `docs/dashboard.md` — deleted
+- `docs/driver-rulings.md` — text
+- `docs/form-answers.md` — text
+- `docs/quickstart.md` — text
+- `hooks/fleet-pane/lanes.test.ts` — drafting tests removed
+- `hooks/fleet-pane/lanes.ts` — drafting helpers removed
+- `hooks/fleet-pane/refresh.test.ts` — drafting tests removed
+- `hooks/fleet-pane/register.tsx` — drafting state and actions removed
+- `hooks/fleet-pane/render.test.ts` — escalation tests rewritten
+- `hooks/fleet-pane/render.tsx` — an open question is text only
+- `lib/ask/record.js` — text no longer names a removed answer path
+- `lib/ask/register.js` — text no longer names a removed answer path
+- `lib/ask/rule.js` — comment
 - `lib/cli/answer.js` — deleted
+- `lib/cli/completion.js` — watch and answer removed
+- `lib/cli/doctor.js` — Dashboard/tmux section removed
+- `lib/cli/fleet.js` — comments
+- `lib/cli/help.js` — watch and answer removed; bare command text
+- `lib/cli/init.js` — comments
+- `lib/cli/render.js` — escalation timeout no longer rendered
+- `lib/cli/shared.js` — escalation timeout default removed
+- `lib/cli/sync.js` — comments
+- `lib/cli/validate.js` — comments
 - `lib/cli/watch.js` — deleted
+- `lib/config.js` — settings-screen helpers and launch-pad warning removed
+- `lib/token-metrics.js` — comments
 - `lib/ui/app-state.js` — deleted
 - `lib/ui/banner.js` — deleted
 - `lib/ui/cache.js` — deleted
@@ -24,18 +68,24 @@
 - `lib/ui/controllers/settings.js` — deleted
 - `lib/ui/discovery.js` — deleted
 - `lib/ui/draft.js` — deleted
+- `lib/ui/escalations.js` — comments; `formatOpenList` text
+- `lib/ui/fleet-ticket-cache.js` — comments
+- `lib/ui/format.js` — only `counters` left
 - `lib/ui/frame.js` — deleted
 - `lib/ui/git-diff.js` — deleted
 - `lib/ui/harness.js` — deleted
 - `lib/ui/icons.js` — deleted
 - `lib/ui/launcher.js` — deleted
 - `lib/ui/layout.js` — deleted
+- `lib/ui/linear.js` — team resolution, ticket creation and launch-pad status removed
 - `lib/ui/markdown.js` — deleted
 - `lib/ui/presets-cache.js` — deleted
 - `lib/ui/prompt.js` — deleted
 - `lib/ui/queue-cache.js` — deleted
 - `lib/ui/queue.js` — deleted
 - `lib/ui/reap.js` — deleted
+- `lib/ui/reducer.js` — comments
+- `lib/ui/retention.js` — comments
 - `lib/ui/router.js` — deleted
 - `lib/ui/screens/archive.js` — deleted
 - `lib/ui/screens/compare.js` — deleted
@@ -59,8 +109,14 @@
 - `lib/ui/screens/ticketdraft.js` — deleted
 - `lib/ui/screens/ticketview.js` — deleted
 - `lib/ui/session.js` — deleted
+- `lib/ui/shquote.js` — comments
+- `lib/ui/store.js` — dashboard-only readers and writers removed
 - `lib/ui/textwrap.js` — deleted
+- `lib/ui/ticket-provider.js` — only `kindFor` left
+- `lib/ui/ticket-text.js` — `resolve` removed
+- `lib/ui/ticket.js` — comments
 - `lib/ui/ticketDetail.js` — deleted
+- `lib/ui/tickets/local.js` — dashboard-only functions removed
 - `lib/ui/topbar.js` — deleted
 - `lib/ui/watch-lock.js` — deleted
 - `lib/ui/watch.js` — deleted
@@ -69,117 +125,57 @@
 - `lib/ui/widgets/footer.js` — deleted
 - `lib/ui/widgets/header.js` — deleted
 - `lib/ui/widgets/textinput.js` — deleted
-- `scripts/concertino/tui-attached.sh` — deleted
-
-## Edited code, config and scripts
-
-- `bin/concertino` — bare command is fleet; removal messages for watch and answer
-- `config/concertino.schema.json` — old dashboard keys marked "No longer used"
-- `config/examples/concertino.json` — launch-pad block removed
-- `core/scripts/cleanup.sh` — a failed fast-forward warns, never asks
-- `core/scripts/emit-event.sh` — waiting modes removed and refused
-- `lib/ask/record.js` — text no longer names a removed answer path
-- `lib/ask/register.js` — text no longer names a removed answer path
-- `lib/cli/completion.js` — watch and answer removed
-- `lib/cli/doctor.js` — Dashboard/tmux section removed
-- `lib/cli/fleet.js` — comments
-- `lib/cli/help.js` — watch and answer removed; bare command text
-- `lib/cli/init.js` — comments
-- `lib/cli/render.js` — escalation timeout no longer rendered
-- `lib/cli/shared.js` — escalation timeout default removed
-- `lib/cli/sync.js` — comments
-- `lib/cli/validate.js` — comments
-- `lib/config.js` — settings-screen helpers and launch-pad warning removed
-- `lib/token-metrics.js` — comments
-- `lib/ui/fleet-ticket-cache.js` — comments
-- `lib/ui/format.js` — only `counters` left
-- `lib/ui/linear.js` — team resolution, ticket creation and launch-pad status removed
-- `lib/ui/shquote.js` — comments
-- `lib/ui/store.js` — dashboard-only readers and writers removed
-- `lib/ui/ticket-provider.js` — only `kindFor` left
-- `lib/ui/ticket-text.js` — `resolve` removed
-- `lib/ui/ticket.js` — comments
-- `lib/ui/tickets/local.js` — dashboard-only functions removed
-
-- `core/scripts/assert-phase.sh` — comment
-- `core/scripts/pricing-table.json` — comment text
-- `core/scripts/resolve-speed.sh` — comment
-- `core/scripts/squash-branch.sh` — comment
-- `lib/ask/rule.js` — comment
-- `lib/ui/escalations.js` — comments; `formatOpenList` text
-- `lib/ui/reducer.js` — comments
-- `lib/ui/retention.js` — comments
-- `openspec/specs/followup-triage/spec.md` — examples name files that exist
-- `openspec/specs/local-provider-drift-guard/spec.md` — removed function's requirement dropped
-- `openspec/specs/ticket-provider-kind-resolution/spec.md` — `moduleFor` removed
-- `scripts/concertino/assert-phase.sh` — rendered
-- `scripts/concertino/pricing-table.json` — rendered
-- `scripts/concertino/resolve-speed.sh` — rendered
-- `scripts/concertino/squash-branch.sh` — rendered
-- `test/escalations.test.js` — the open-list text
-- `openspec/changes/remove-terminal-dashboard/evaluation-3.md` — evaluator report
-- `openspec/changes/remove-terminal-dashboard/evaluation-4.md` — evaluator report
-- `.github/workflows/pr-ci.yml` — comment no longer names a deleted test
-- `test/ticket.test.js` — comment no longer names a deleted test
-
-## Fleet pane
-
-- `hooks/fleet-pane/lanes.ts` — drafting helpers removed
-- `hooks/fleet-pane/register.tsx` — drafting state and actions removed
-- `hooks/fleet-pane/render.tsx` — an open question is text only
-- `hooks/fleet-pane/lanes.test.ts` — drafting tests removed
-- `hooks/fleet-pane/refresh.test.ts` — drafting tests removed
-- `hooks/fleet-pane/render.test.ts` — escalation tests rewritten
-- `types/index.d.ts` — drafting types removed
-
-## Roles, commands, skill and docs
-
-- `adapters/claude-code/address-failure-command.md` — driver-run
-- `core/roles/auditor.md` — text
-- `core/roles/orchestrator.md` — driver-run entry point; dashboard text and cleanup switch removed
-- `core/scripts/README.md` — waiting modes and tui-attached removed
-- `core/scripts/gather-escalation-context.sh` — comment
-- `core/scripts/next-ticket-id.sh` — comment
-- `core/scripts/set-ticket-state.sh` — comment
-- `core/scripts/setup-worktree.sh` — comments
-- `core/scripts/triage-followup.sh` — comment
-- `core/workflow-state.template.md` — comment
-- `skills/concertino-fleet-driver/SKILL.md` — no dashboard wording
-- `README.md` — CLI reference
-- `CONTRIBUTING.md` — layout without the TUI
-- `ROADMAP.md` — dashboard section removed
-- `docs/adapting-to-your-project.md` — text
-- `docs/config-reference.md` — `dashboard` block; dashboard wording
-- `docs/driver-rulings.md` — text
-- `docs/form-answers.md` — text
-- `docs/quickstart.md` — text
-
-## Rendered copies
-
-- `scripts/concertino/README.md` — rendered
-- `scripts/concertino/cleanup.sh` — rendered
-- `scripts/concertino/emit-event.sh` — rendered
-- `scripts/concertino/gather-escalation-context.sh` — rendered
-- `scripts/concertino/next-ticket-id.sh` — rendered
-- `scripts/concertino/set-ticket-state.sh` — rendered
-- `scripts/concertino/setup-worktree.sh` — rendered
-- `scripts/concertino/triage-followup.sh` — rendered
-
-## Specs deleted
-
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/.openspec.yaml` — planning
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/changed-files.md` — this list
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/design.md` — planning
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-1.md` — evaluator report, log path made relative
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-2.md` — evaluator report, log path made relative
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-3.md` — evaluator report
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-4.md` — evaluator report
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-5.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/proposal.md` — planning
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/reachability.md` — check results
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests-summary.md` — one row per file of the removed test names
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests.md` — generated list of removed tests
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-design-1.md` — design gate report
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/skeptic-final-1.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/specs/agent-only-cli/spec.md` — delta spec
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/tasks.md` — tasks ticked
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/ticket.md` — ticket
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/workflow-state.md` — run state, path made relative
+- `openspec/specs/address-failure-skill/spec.md` — driver-run
+- `openspec/specs/agent-merge/spec.md` — slash command only
+- `openspec/specs/agent-only-cli/spec.md` — new spec: bare command, removal messages, refused modes
+- `openspec/specs/branch-naming-rule/spec.md` — wording
 - `openspec/specs/browser-link-open/spec.md` — deleted
+- `openspec/specs/cli-default-command/spec.md` — bare command is fleet
+- `openspec/specs/cli-shell-completions/spec.md` — watch and answer scenarios removed
+- `openspec/specs/cli-subcommand-help/spec.md` — scenarios use staying commands
+- `openspec/specs/configured-gate-telemetry/spec.md` — wording
 - `openspec/specs/cross-screen-escalation/spec.md` — deleted
+- `openspec/specs/cycle-counters/spec.md` — wording
 - `openspec/specs/dashboard-full-height-layout/spec.md` — deleted
 - `openspec/specs/dashboard-iconography/spec.md` — deleted
 - `openspec/specs/dashboard-render-loop/spec.md` — deleted
 - `openspec/specs/dashboard-shared-widgets/spec.md` — deleted
 - `openspec/specs/dashboard-visual-design/spec.md` — deleted
+- `openspec/specs/delivery-speed-presets/spec.md` — prompt and launch plan removed
 - `openspec/specs/docview/spec.md` — deleted
 - `openspec/specs/drilldown-changes-panel/spec.md` — deleted
 - `openspec/specs/drilldown-run-cost/spec.md` — deleted
+- `openspec/specs/drilldown-ticket-context/spec.md` — only the persisted-copy requirement
+- `openspec/specs/driver-rulings/spec.md` — wording
+- `openspec/specs/emit-write-status/spec.md` — raise-only
 - `openspec/specs/escalation-answer-cli/spec.md` — deleted
+- `openspec/specs/escalation-bubble-up/spec.md` — raise without waiting
+- `openspec/specs/escalation-context/spec.md` — raise-only; screen requirement replaced
+- `openspec/specs/escalation-deadline-source/spec.md` — only the settings-file sourcing
+- `openspec/specs/escalation-resolution-telemetry/spec.md` — form and ruling events only
+- `openspec/specs/event-log-retention/spec.md` — no startup prune or read cache
 - `openspec/specs/evidence-reader/spec.md` — deleted
+- `openspec/specs/evidence-telemetry/spec.md` — drill-down requirement removed
 - `openspec/specs/fleet-bulk-select/spec.md` — deleted
+- `openspec/specs/fleet-failed-remediation/spec.md` — only the `run.override` requirement
 - `openspec/specs/fleet-idle-tracking/spec.md` — deleted
 - `openspec/specs/fleet-metrics-escalation-history/spec.md` — deleted
 - `openspec/specs/fleet-metrics-harness-breakdown/spec.md` — deleted
@@ -192,44 +188,17 @@
 - `openspec/specs/fleet-search/spec.md` — deleted
 - `openspec/specs/fleet-section-jump/spec.md` — deleted
 - `openspec/specs/fleet-view-scroll/spec.md` — deleted
+- `openspec/specs/followup-triage/spec.md` — examples name files that exist
+- `openspec/specs/form-answer-record/spec.md` — wording
+- `openspec/specs/gate-telemetry/spec.md` — wording
+- `openspec/specs/github-ticket-ids/spec.md` — no longer names the removed answer command and dashboard
 - `openspec/specs/harness-sessions/spec.md` — deleted
 - `openspec/specs/launch-presets/spec.md` — deleted
 - `openspec/specs/launchpad-detail-pane/spec.md` — deleted
+- `openspec/specs/launchpad-local-parity/spec.md` — only the state label requirement
 - `openspec/specs/launchpad-queue-status/spec.md` — deleted
 - `openspec/specs/launchpad-team-resolution/spec.md` — deleted
-- `openspec/specs/run-archive/spec.md` — deleted
-- `openspec/specs/run-comparison/spec.md` — deleted
-- `openspec/specs/settings-screen/spec.md` — deleted
-- `openspec/specs/ticket-detail-navigation/spec.md` — deleted
-- `openspec/specs/ticket-draft/spec.md` — deleted
-- `openspec/specs/tui-liveness-detection/spec.md` — deleted
-- `openspec/specs/watch-config-normalization/spec.md` — deleted
-- `openspec/specs/window-reaping/spec.md` — deleted
-
-## Specs edited
-
-- `openspec/specs/address-failure-skill/spec.md` — driver-run
-- `openspec/specs/agent-merge/spec.md` — slash command only
-- `openspec/specs/branch-naming-rule/spec.md` — wording
-- `openspec/specs/cli-default-command/spec.md` — bare command is fleet
-- `openspec/specs/cli-shell-completions/spec.md` — watch and answer scenarios removed
-- `openspec/specs/cli-subcommand-help/spec.md` — scenarios use staying commands
-- `openspec/specs/configured-gate-telemetry/spec.md` — wording
-- `openspec/specs/cycle-counters/spec.md` — wording
-- `openspec/specs/delivery-speed-presets/spec.md` — prompt and launch plan removed
-- `openspec/specs/drilldown-ticket-context/spec.md` — only the persisted-copy requirement
-- `openspec/specs/driver-rulings/spec.md` — wording
-- `openspec/specs/emit-write-status/spec.md` — raise-only
-- `openspec/specs/escalation-bubble-up/spec.md` — raise without waiting
-- `openspec/specs/escalation-context/spec.md` — raise-only; screen requirement replaced
-- `openspec/specs/escalation-deadline-source/spec.md` — only the settings-file sourcing
-- `openspec/specs/escalation-resolution-telemetry/spec.md` — form and ruling events only
-- `openspec/specs/event-log-retention/spec.md` — no startup prune or read cache
-- `openspec/specs/evidence-telemetry/spec.md` — drill-down requirement removed
-- `openspec/specs/fleet-failed-remediation/spec.md` — only the `run.override` requirement
-- `openspec/specs/form-answer-record/spec.md` — wording
-- `openspec/specs/gate-telemetry/spec.md` — wording
-- `openspec/specs/launchpad-local-parity/spec.md` — only the state label requirement
+- `openspec/specs/local-provider-drift-guard/spec.md` — removed function's requirement dropped
 - `openspec/specs/main-fast-forward/spec.md` — warns, never asks
 - `openspec/specs/multi-part-escalation/spec.md` — only the raise requirement
 - `openspec/specs/orchestrator-turn-discipline/spec.md` — wording
@@ -237,17 +206,37 @@
 - `openspec/specs/post-completion-escalation-visibility/spec.md` — reducer wording
 - `openspec/specs/premise-validation/spec.md` — wording
 - `openspec/specs/repo-contributing-docs/spec.md` — dashboard doc requirement removed
+- `openspec/specs/run-archive/spec.md` — deleted
+- `openspec/specs/run-comparison/spec.md` — deleted
 - `openspec/specs/run-cost-telemetry/spec.md` — `submitTicket` requirement removed
 - `openspec/specs/run-facts/spec.md` — wording
+- `openspec/specs/settings-screen/spec.md` — deleted
 - `openspec/specs/spawn-visibility/spec.md` — only how readers treat `run.spawn`
 - `openspec/specs/subagent-escalation-raise/spec.md` — wording
 - `openspec/specs/ticket-cache-bound/spec.md` — fetch cap only
+- `openspec/specs/ticket-detail-navigation/spec.md` — deleted
+- `openspec/specs/ticket-draft/spec.md` — deleted
 - `openspec/specs/ticket-priority/spec.md` — fetch and normalisation only
+- `openspec/specs/ticket-provider-kind-resolution/spec.md` — `moduleFor` removed
 - `openspec/specs/token-metrics/spec.md` — wording
+- `openspec/specs/tui-liveness-detection/spec.md` — deleted
 - `openspec/specs/verified-answer-flow/spec.md` — no cleanup switch
-
-## Tests
-
+- `openspec/specs/watch-config-normalization/spec.md` — deleted
+- `openspec/specs/window-reaping/spec.md` — deleted
+- `scripts/concertino/README.md` — rendered
+- `scripts/concertino/assert-phase.sh` — rendered
+- `scripts/concertino/cleanup.sh` — rendered
+- `scripts/concertino/emit-event.sh` — rendered
+- `scripts/concertino/gather-escalation-context.sh` — rendered
+- `scripts/concertino/next-ticket-id.sh` — rendered
+- `scripts/concertino/pricing-table.json` — rendered
+- `scripts/concertino/resolve-speed.sh` — rendered
+- `scripts/concertino/set-ticket-state.sh` — rendered
+- `scripts/concertino/setup-worktree.sh` — rendered
+- `scripts/concertino/squash-branch.sh` — rendered
+- `scripts/concertino/triage-followup.sh` — rendered
+- `scripts/concertino/tui-attached.sh` — deleted
+- `skills/concertino-fleet-driver/SKILL.md` — no dashboard wording
 - `test/agent-only-cli.test.js` — new: bare command, removal messages, refused modes
 - `test/answer-targets-old-render.test.js` — deleted
 - `test/answer-targets.test.js` — deleted
@@ -278,6 +267,7 @@
 - `test/emit.test.js` — new address-failure command case
 - `test/escalation-targets.test.js` — deleted
 - `test/escalation.test.js` — deleted
+- `test/escalations.test.js` — the open-list text
 - `test/fleet-search.test.js` — deleted
 - `test/fleet.test.js` — deleted
 - `test/format-colour.test.js` — deleted
@@ -303,6 +293,7 @@
 - `test/rule.test.js` — staying paths
 - `test/run.js` — hints for deleted files removed
 - `test/scripts/assert-helpers.test.sh` — deleted suites removed
+- `test/scripts/cleanup-branch-folder.test.sh` — no longer copies the removed tui-attached.sh
 - `test/scripts/cleanup-run-facts.test.sh` — no tui-attached copy
 - `test/scripts/cleanup-worktree-removal.test.sh` — no tui-attached copy
 - `test/scripts/cleanup.test.sh` — warns without asking
@@ -328,6 +319,7 @@
 - `test/textwrap.test.js` — deleted
 - `test/ticket-provider.test.js` — `kindFor`
 - `test/ticket-text.test.js` — rewritten
+- `test/ticket.test.js` — comment no longer names a deleted test
 - `test/ticketDetail.test.js` — deleted
 - `test/ticketdraft.test.js` — deleted
 - `test/tickets-local.test.js` — staying functions
@@ -347,19 +339,4 @@
 - `test/widgets/header.test.js` — deleted
 - `test/widgets/textinput.test.js` — deleted
 - `test/yield-guard-render.test.js` — reads the schema file
-
-## Change folder
-
-- `openspec/changes/remove-terminal-dashboard/.openspec.yaml` — planning
-- `openspec/changes/remove-terminal-dashboard/changed-files.md` — this list
-- `openspec/changes/remove-terminal-dashboard/design.md` — planning
-- `openspec/changes/remove-terminal-dashboard/evaluation-1.md` — evaluator report, log path made relative
-- `openspec/changes/remove-terminal-dashboard/evaluation-2.md` — evaluator report, log path made relative
-- `openspec/changes/remove-terminal-dashboard/proposal.md` — planning
-- `openspec/changes/remove-terminal-dashboard/reachability.md` — check results
-- `openspec/changes/remove-terminal-dashboard/removed-tests.md` — generated list of removed tests
-- `openspec/changes/remove-terminal-dashboard/skeptic-design-1.md` — design gate report
-- `openspec/changes/remove-terminal-dashboard/specs/agent-only-cli/spec.md` — delta spec
-- `openspec/changes/remove-terminal-dashboard/tasks.md` — tasks ticked
-- `openspec/changes/remove-terminal-dashboard/ticket.md` — ticket
-- `openspec/changes/remove-terminal-dashboard/workflow-state.md` — run state, path made relative
+- `types/index.d.ts` — drafting types removed
