@@ -44,7 +44,9 @@
 - `lib/cli/fleet.js` — comments
 - `lib/cli/help.js` — watch and answer removed; bare command text
 - `lib/cli/init.js` — comments
+- `lib/cli/queue.js` — comment no longer names the removed answer command
 - `lib/cli/render.js` — escalation timeout no longer rendered
+- `lib/cli/rule.js` — comment no longer names the removed answer command
 - `lib/cli/shared.js` — escalation timeout default removed
 - `lib/cli/sync.js` — comments
 - `lib/cli/validate.js` — comments
@@ -135,6 +137,7 @@
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-4.md` — evaluator report
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-5.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-6.md` — change record
+- `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/evaluation-7.md` — change record
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/proposal.md` — planning
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/reachability.md` — check results
 - `openspec/changes/archive/2026-12-31-remove-terminal-dashboard/removed-tests-summary.md` — one row per file of the removed test names
@@ -152,6 +155,7 @@
 - `openspec/specs/agent-only-cli/spec.md` — new spec: bare command, removal messages, refused modes
 - `openspec/specs/branch-naming-rule/spec.md` — wording
 - `openspec/specs/browser-link-open/spec.md` — deleted
+- `openspec/specs/cli-config-path-resolution/spec.md` — no longer lists the removed watch command
 - `openspec/specs/cli-default-command/spec.md` — bare command is fleet
 - `openspec/specs/cli-shell-completions/spec.md` — watch and answer scenarios removed
 - `openspec/specs/cli-subcommand-help/spec.md` — scenarios use staying commands

@@ -27,11 +27,11 @@ Defines the shared `resolveOut`/`resolveConfigPath` helpers in `lib/cli/shared.j
 - **WHEN** a CLI command is invoked without `--config`
 - **THEN** `resolveConfigPath(args, out)` returns `<out>/concertino.config.json`
 
-### Requirement: All ten duplicated call sites use the shared helpers
-The `sync`, `diff`, `eject`, `update`, `gates`, `doctor`, `watch`, `validate`, `prune`, and `migrate` CLI commands SHALL resolve their `out` and config path via `resolveOut`/`resolveConfigPath` from `lib/cli/shared.js` rather than hand-written duplicate logic, with no change to the resulting values for any existing invocation.
+### Requirement: The duplicated call sites use the shared helpers
+The `sync`, `diff`, `eject`, `update`, `gates`, `doctor`, `validate`, `prune`, and `migrate` CLI commands SHALL resolve their `out` and config path via `resolveOut`/`resolveConfigPath` from `lib/cli/shared.js` rather than hand-written duplicate logic, with no change to the resulting values for any existing invocation.
 
 #### Scenario: Behavior unchanged after extraction
-- **WHEN** any of the ten commands is invoked with the same arguments before
+- **WHEN** any of these commands is invoked with the same arguments before
   and after this change
 - **THEN** the resolved `out` and config path are identical in both cases
 
