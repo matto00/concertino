@@ -145,7 +145,7 @@ test('validation and schema cover both keys', () => {
     assert.equal(issues(bad).length, 1, JSON.stringify(bad));
   }
   assert.deepEqual(configLib.withDefaults(config()).yieldGuard, { enabled: false, maxWaitMinutes: 240 });
-  const flat = configLib.flattenSchema(configLib.loadSchema(), {});
-  assert.equal(flat.get('yieldGuard.enabled').default, false);
-  assert.equal(flat.get('yieldGuard.maxWaitMinutes').default, 240);
+  const { properties } = require('../config/concertino.schema.json').properties.yieldGuard;
+  assert.equal(properties.enabled.default, false);
+  assert.equal(properties.maxWaitMinutes.default, 240);
 });

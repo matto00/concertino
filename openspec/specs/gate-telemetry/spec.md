@@ -1,7 +1,7 @@
 # gate-telemetry Specification
 
 ## Purpose
-Defines the `gate.result` telemetry event contract emitted by `assert-phase.sh` and `start-servers.sh` — the `duration_ms` and `first_error` fields the dashboard's gate panel depends on, and the guarantee that adding them never changes existing stdout output or lets telemetry fail a delivery run.
+Defines the `gate.result` telemetry event contract emitted by `assert-phase.sh` and `start-servers.sh` — the `duration_ms` and `first_error` fields readers of the run log depend on, and the guarantee that adding them never changes existing stdout output or lets telemetry fail a delivery run.
 
 ## Requirements
 

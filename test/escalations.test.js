@@ -74,20 +74,16 @@ test('pickTarget: the rows of the table of Decision 2', () => {
   assert.equal(E.pickTarget([], 'X').refuse.kind, 'unknown');
 });
 
-test('formatOpenList: one command per open raise, quoted, with the caller options', () => {
+test('formatOpenList: one entry per open raise, naming no removed command', () => {
   const list = E.listEscalations([raised('X', 1), raised('Y', 2)]);
-  const lines = E.formatOpenList(E.openOf(list), { ticket: 'T-1', value: "it's", channel: 'chat', out: '/a b' });
-  const cmds = lines.map((l) => l.trim()).filter((l) => l.startsWith('concertino answer '));
-  assert.equal(cmds.length, 2);
-  assert.ok(cmds[0].includes('--escalation-id X') && cmds[1].includes('--escalation-id Y'));
-  for (const c of cmds) {
-    assert.ok(c.includes("'it'\"'\"'s'"), c);
-    assert.ok(c.includes('--channel=chat'), c);
-    assert.ok(c.includes("'--out=/a b'"), c);
-  }
+  const text = E.formatOpenList(E.openOf(list), {}).join('\n');
+  assert.match(text, /^ {2}X {2}raised /m);
+  assert.match(text, /^ {2}Y {2}raised /m);
+  assert.equal(text.match(/raise it again with answer_via=form/g).length, 2);
+  assert.doesNotMatch(text, /concertino answer/);
 });
 
-test('formatOpenList: control characters removed, question clipped to 200, no id means no command', () => {
+test('formatOpenList: control characters removed, question clipped to 200, no id means it must be raised again', () => {
   const list = E.listEscalations([raised(null, 1, { question: 'a\u001b[31mb\u0007' + 'z'.repeat(400) })]);
   const text = E.formatOpenList(E.openOf(list), { ticket: 'T-1', value: 'v' }).join('\n');
   assert.doesNotMatch(text, /[\u0000-\u0008\u000b-\u001f]/);

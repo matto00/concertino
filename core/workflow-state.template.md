@@ -50,7 +50,7 @@ TICKET_TYPE: design | feature
 # design-ticket-type (CON-100). Always null (CON-343): a design ticket's answers
 # and their verdicts are in `design-triage.md` in the change folder.
 DESIGN_QUESTIONS: null
-# --- delivery-speed-presets (CON-22) — resolved once at Setup from
+# --- delivery speeds (CON-22) — resolved once at Setup from
 # setup-worktree.sh's READY contract (speed=/budgets=/models=), never
 # recomputed: a speed's numbers vary per invocation. `concertino next` reads the
 # budgets itself; only the design gate's bound is also written here.

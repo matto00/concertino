@@ -26,8 +26,7 @@ set -uo pipefail
 #
 # Rewrites ONLY the `state:` line inside the leading `---` frontmatter block.
 # A `state:` occurring in the body is never touched. Writes via a temp file
-# and rename so a crash mid-write leaves the previous file intact, the same
-# discipline lib/ui/cache.js#write uses.
+# and rename so a crash mid-write leaves the previous file intact.
 #
 # CRLF-safe: lib/ui/tickets/local.js's FRONTMATTER_RE accepts `\r?\n` line
 # endings, so this script has to accept and preserve them too, rather than
@@ -79,9 +78,8 @@ esac
 # start-servers.sh, emit-event.sh and persist-evidence.sh — guarded against
 # drift by test/scripts/ticket-pattern.test.sh. This script originally shipped
 # its own looser variant that also accepted dots, which is exactly the shape
-# ticket.js documents as breaking tmux's `session:window.pane` addressing, and
-# which would have let this script write a state to a file the dashboard and
-# the delivery scripts both refuse to touch.
+# ticket.js refuses, and which would have let this script write a state to a
+# file the delivery scripts refuse to touch.
 #
 # The explicit ".." case stays as defence in depth: the pattern already
 # excludes dots, but this reports the traversal attempt by name rather than as

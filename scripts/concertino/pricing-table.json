@@ -3,7 +3,7 @@
   "_comment": [
     "Self-maintained, checked-in pricing table for report-cost.sh's cost_usd",
     "computation (design.md Decision 2 of the track-per-run-cost-spend change).",
-    "NOT fetched live, NOT authoritative — a dashboard ESTIMATE that can drift",
+    "NOT fetched live, NOT authoritative — an ESTIMATE that can drift",
     "from Anthropic's real, invoiced rates over time. Keys are the exact",
     "`message.model` id Claude Code's own session transcript writes (the",
     "dated form, e.g. `claude-sonnet-4-5-20250929`, confirmed empirically",

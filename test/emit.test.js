@@ -51,6 +51,15 @@ test('emitClaude writes .claude/commands/concertino-address-failure.md, resolvin
   assert.ok(fs.existsSync(path.join(out, '.claude', 'commands', 'concertino-deliver.md')));
 });
 
+// CON-345: the command is run by the driver.
+test('the address-failure command names no dashboard and keeps ADDRESS_FAILURE=true', () => {
+  const out = tmpOut();
+  silently(() => emitClaude(baseConfig(), out, CORE, false));
+  const body = fs.readFileSync(path.join(out, '.claude', 'commands', 'concertino-address-failure.md'), 'utf8');
+  assert.doesNotMatch(body, /dashboard|\bTUI\b|fleet row|\bkey\b/i);
+  assert.match(body, /ADDRESS_FAILURE=true/);
+});
+
 // track-per-run-cost-spend, tasks.md 1.3: copyAssets() (lib/cli/emit.js)
 // already copies EVERY file in core/scripts/ into scripts/concertino/,
 // chmod +x only the `.sh` ones — never a per-file allowlist. This is what

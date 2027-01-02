@@ -58,5 +58,5 @@ facts existed SHALL read everywhere it was read before.
 - **THEN** cleanup prints a `RUN-FACT missing:` line naming it and exits as it would have
 
 #### Scenario: Old log
-- **WHEN** a log without any of these facts is read by the dashboard, the gate checks or the check itself
+- **WHEN** a log without any of these facts is read by the fleet snapshot, the gate checks or the check itself
 - **THEN** nothing errors

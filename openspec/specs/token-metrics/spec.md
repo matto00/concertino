@@ -1,7 +1,7 @@
 # token-metrics Specification
 
 ## Purpose
-Defines tokens per merged ticket, by role and speed: which tickets count, when a ticket is unknown, and the report and METRICS views.
+Defines tokens per merged ticket, by role and speed: which tickets count, when a ticket is unknown, and the report.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ A helper sub-agent's usage SHALL count in its spawner role's figures and SHALL N
 - **THEN** the ticket is unknown
 
 ### Requirement: Tokens per merged ticket is reported with role and speed breakdowns
-`concertino report tokens` (with `--json`) and the dashboard's METRICS panel SHALL report the average tokens per merged ticket, by role and by speed preset, with fresh input, cache writes, cache reads and output as separate figures.
+`concertino report tokens` (with `--json`) SHALL report the average tokens per merged ticket, by role and by speed preset, with fresh input, cache writes, cache reads and output as separate figures.
 
 #### Scenario: Two complete merged tickets
 - **WHEN** two merged tickets have complete records

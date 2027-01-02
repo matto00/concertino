@@ -50,7 +50,7 @@ allowed set, or a `worktree=` that is not a git repository SHALL print
 mirroring `gather-escalation-context.sh`'s existing failure contract.
 
 #### Scenario: High overlap and small effort recommends fold-in
-- **WHEN** `triage-followup.sh description="tighten the icon set" files=lib/ui/icons.js ac_relevant=no effort=small worktree=<a worktree where lib/ui/icons.js is already in the diff> base=main` is run
+- **WHEN** `triage-followup.sh description="tighten the cost figures" files=lib/ui/format.js ac_relevant=no effort=small worktree=<a worktree where lib/ui/format.js is already in the diff> base=main` is run
 - **THEN** it exits 0 and its stdout states overlap `high` and recommendation `fold-in`, naming the rule that produced it
 
 #### Scenario: Acceptance-criteria-relevant work always recommends fold-in
@@ -58,7 +58,7 @@ mirroring `gather-escalation-context.sh`'s existing failure contract.
 - **THEN** it exits 0 and its stdout recommends `fold-in`, regardless of the `unknown` files/`large` effort
 
 #### Scenario: Large effort or low overlap recommends standalone
-- **WHEN** `triage-followup.sh description="add a new dashboard screen" files=lib/ui/screens/new-screen.js ac_relevant=no effort=large worktree=<a worktree where that file is not in the diff> base=main` is run
+- **WHEN** `triage-followup.sh description="add a new report" files=lib/cli/new-report.js ac_relevant=no effort=large worktree=<a worktree where that file is not in the diff> base=main` is run
 - **THEN** it exits 0 and its stdout states recommendation `standalone`
 
 #### Scenario: A missing required field fails without printing partial output

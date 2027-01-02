@@ -1,7 +1,7 @@
 # escalation-context Specification
 
 ## Purpose
-Let a human decide an escalation from the dashboard screen alone, by gathering
+Let the owner decide an escalation from its question and context alone, by gathering
 kind-specific structured context at raise time (via `gather-escalation-context.sh`) and
 carrying it on the `escalation.raised` event, truncated visibly with a durable
 `persist-evidence.sh` ref when it does not fit the 4000-byte line cap.
@@ -44,23 +44,21 @@ stderr, exit non-zero, and print nothing to stdout.
   non-zero, and prints nothing to stdout
 
 ### Requirement: emit-event.sh carries a context field on escalation.raised when it fits the byte cap
-`core/scripts/emit-event.sh escalation --await`, when called with a `context=` field, SHALL
+`core/scripts/emit-event.sh escalation --raise-only`, when called with a `context=` field, SHALL
 include it verbatim on the `escalation.raised` event whenever the resulting line is within the
 existing `MAX_LINE` (4000-byte) cap, with no truncation marker and no `context_ref` field.
-Calls made without a `context=` field SHALL behave exactly as before this change, with no
-`context` key present on the emitted event at all.
+Calls made without a `context=` field SHALL have no `context` key on the emitted event at all.
 
 #### Scenario: A small context rides inline unchanged
-- **WHEN** `emit-event.sh escalation --await ticket=T-1 question=q options=a,b
-  context="package zod@3.23.0, imported by lib/ui/ticket.js"` is run and answered
+- **WHEN** `emit-event.sh escalation --raise-only ticket=T-1 question=q options=a,b
+  context="package zod@3.23.0, imported by lib/ui/ticket.js"` is run
 - **THEN** the `escalation.raised` event's `context` field equals that string exactly, and
   the event has no `context_truncated` or `context_ref` field
 
 #### Scenario: An escalation raised without context is unaffected
-- **WHEN** `emit-event.sh escalation --await ticket=T-2 question=q options=a,b` is run (no
-  `context=`) and answered
-- **THEN** the `escalation.raised` event has no `context` key at all, matching pre-change
-  behavior exactly
+- **WHEN** `emit-event.sh escalation --raise-only ticket=T-2 question=q options=a,b` is run (no
+  `context=`)
+- **THEN** the `escalation.raised` event has no `context` key at all
 
 ### Requirement: Oversized context is truncated visibly and the full text is persisted via persist-evidence.sh
 `emit-event.sh` SHALL NOT silently drop or silently clip a `context=` field that would push
@@ -83,7 +81,7 @@ backed-off) inline `context` value shown, never the byte budget that was request
 such back-off.
 
 #### Scenario: Oversized context is truncated with a visible marker and a resolvable ref
-- **WHEN** `emit-event.sh escalation --await` is called with a `context=` value large enough
+- **WHEN** `emit-event.sh escalation --raise-only` is called with a `context=` value large enough
   that the full `escalation.raised` line would exceed 4000 bytes
 - **THEN** the emitted line is within the 4000-byte cap, its `context` field is shorter than
   the input and ends with a marker stating it was truncated, `context_truncated` is `true`,
@@ -125,31 +123,19 @@ such back-off.
 - **WHEN** a reader looks for what to do if gathering does not apply or fails
 - **THEN** the role states that the question is still raised, without `context=`
 
-### Requirement: The escalation screen renders context above the options, degrading honestly when absent
+### Requirement: The reducer carries an escalation's context
 `lib/ui/reducer.js`'s `escalation.raised` handling SHALL carry `context` (or `null`),
 `contextTruncated` (boolean, from `context_truncated`), and `contextRef` (or `null`, from
-`context_ref`) onto `run.escalation`. `lib/ui/screens/escalation.js` SHALL render the context
-text between the question and the options when `run.escalation.context` is present, including
-a note with the `contextRef` path when `contextTruncated` is true. When there is no context,
-the screen SHALL render exactly as before this change — no empty "context" frame or label.
+`context_ref`) onto `run.escalation`. The fleet snapshot SHALL carry them on, and the fleet pane
+SHALL show the context text of an open question.
 
-#### Scenario: An escalation with context renders it above the options
-- **WHEN** the escalation screen renders a run whose `escalation.raised` event carried a
-  `context` field
-- **THEN** the rendered output shows that context text positioned between the question and
-  the option list
+#### Scenario: An escalation with context
+- **WHEN** a run's `escalation.raised` event carried a `context` field
+- **THEN** `run.escalation.context` holds that text
 
-#### Scenario: A truncated context's screen note points at the full-text ref
-- **WHEN** the escalation screen renders a run whose escalation has `contextTruncated: true`
-  and a `contextRef`
-- **THEN** the rendered output includes a note naming the ref path, distinct from the
-  truncated context text itself
-
-#### Scenario: An escalation with no context degrades honestly
-- **WHEN** the escalation screen renders a run whose `escalation.raised` event carried no
-  `context` field
-- **THEN** the rendered output contains no context block, label, or empty frame — identical
-  to the screen's pre-change output for that run
+#### Scenario: An escalation with no context
+- **WHEN** a run's `escalation.raised` event carried no `context` field
+- **THEN** `run.escalation.context` is `null` and no context block is shown
 
 ### Requirement: gather-escalation-context.sh formats structured context for a sixth kind, ticket-ambiguity
 `core/scripts/gather-escalation-context.sh` SHALL accept a sixth kind, `ticket-ambiguity`,

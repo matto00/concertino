@@ -1,7 +1,7 @@
 'use strict';
 
 // CON-265: tokens per merged ticket — the completeness rule, the averages and
-// the two places that show them. Events have the shape emit-event.sh writes.
+// the report that shows them. Events have the shape emit-event.sh writes.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,6 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { mkTmpDir } = require('./support/tmp');
 const { computeTokenMetrics } = require('../lib/token-metrics');
-const { metricsFor, metricsColumnLines } = require('../lib/ui/screens/fleet/metrics');
 
 let clock = 1000;
 const ev = (kind, more) => Object.assign({ t: clock++, kind, role: 'orchestrator' }, more);
@@ -76,37 +75,7 @@ test('with no complete ticket the averages are null, not zero', () => {
   assert.equal(computeTokenMetrics([]).average, null);
 });
 
-test('METRICS shows the rows in the expanded tier only, four kinds each', () => {
-  const m = metricsFor([{ ticket: 'CON-1', status: 'done', events: full(100) }], clock);
-  const expanded = metricsColumnLines(m, { cols: 120, contentRows: 30 }).join('\n');
-  assert.match(expanded, /tokens\/ticket 1\/1 {2}in 4 · cache-write 40 · cache-read 400 · out 400/);
-  assert.match(expanded, /executor {2}in 1 · cache-write 10 · cache-read 100 · out 100/);
-  assert.match(expanded, /speed default 1\/1/);
-  assert.doesNotMatch(metricsColumnLines(m, { cols: 120, contentRows: 5 }).join('\n'), /tokens/);
-  const none = metricsFor([{ ticket: 'CON-2', status: 'done', events: [start('default'), end()] }], clock);
-  assert.match(metricsColumnLines(none, { cols: 120, contentRows: 30 }).join('\n'), /tokens\/ticket 0\/1 {2}unknown/);
-});
-
-test('the token rows never take the escalation list\'s space or overflow the column', () => {
-  const raised = (q) => ev('escalation.raised', { ticket: 'CON-1', question: q });
-  for (const count of [1, 2, 8]) {
-    const events = [...full(100, 'fast'), ...Array.from({ length: count }, (_, i) => raised('question ' + i))];
-    const m = metricsFor([{ ticket: 'CON-1', status: 'done', events }, { ticket: 'CON-2', status: 'done', events: full(300) }], clock);
-    for (const contentRows of [11, 14, 18, 24]) {
-      for (const focused of [false, true]) {
-        const lines = metricsColumnLines(m, { cols: 100, contentRows, focused });
-        const at = lines.indexOf('recent escalations');
-        const label = `${count} escalations, ${contentRows} rows`;
-        assert.ok(at >= 0, label);
-        assert.match(lines[at + 1], /question \d/, label);
-        assert.ok(lines.length <= contentRows, `${label}: ${lines.length} lines`);
-      }
-    }
-    assert.match(metricsColumnLines(m, { cols: 100, contentRows: 24 }).join('\n'), /tokens\/ticket 2\/2/);
-  }
-});
-
-test('an unattributed role agent makes only the tickets it ran during unknown, in the report and METRICS', () => {
+test('an unattributed role agent makes only the tickets it ran during unknown, in the report too', () => {
   clock = 1000;
   const first = full(100);
   clock = 5000;
@@ -116,8 +85,6 @@ test('an unattributed role agent makes only the tickets it ran during unknown, i
   const m = computeTokenMetrics(runs, traces);
   assert.deepEqual(m.unattributed, { agents: 1, tickets: ['CON-2'] });
   assert.deepEqual([m.complete, m.unknown], [1, 1]);
-  const panel = metricsColumnLines(metricsFor(runs, clock, traces), { cols: 120, contentRows: 30 }).join('\n');
-  assert.match(panel, /tokens\/ticket 1\/2/);
 
   const dir = mkTmpDir('concertino-report-lost-');
   for (const run of runs) {

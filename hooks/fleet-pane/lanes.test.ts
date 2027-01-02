@@ -2,8 +2,8 @@ import { test, expect } from 'claude-code/testing'
 import type { AgentInfo, SessionMessage } from 'claude-code'
 import type { Escalation, Lane, Run } from '../../types'
 import {
-  ACTIVE_MS, RECENT_MS, agentFactOf, agentIdsByTicket, answeredCount, correlate, detailTicket, draftFor, draftMessage,
-  driverOf, emptyDraft, escalationKey, escalationTitle, fingerprint, groupLanes, headline, isOrchestratorType, laneState,
+  ACTIVE_MS, RECENT_MS, agentFactOf, agentIdsByTicket, correlate, detailTicket,
+  driverOf, escalationKey, escalationTitle, fingerprint, groupLanes, headline, isOrchestratorType, laneState,
   matchAgents, newestComments, partition, pickDetailLane, questionsOf, rememberAgents, stateColour, stripOption,
   summarize, summaryParts, visibleLanes,
 } from './lanes'
@@ -447,36 +447,3 @@ test('escalationTitle and escalationKey', async () => {
   expect(escalationKey('SBX-4', esc({ escalationId: null, raisedAt: 123 }))).toBe('SBX-4:123')
 })
 
-test('draftFor: an empty draft when none is stored; a stored one padded or cut to the questions', async () => {
-  expect(draftFor({}, 'k', 2)).toEqual({ picks: [null, null], note: '' })
-  expect(emptyDraft(0)).toEqual({ picks: [], note: '' })
-  const drafts = { k: { picks: ['x'], note: 'n' } }
-  expect(draftFor(drafts, 'k', 3)).toEqual({ picks: ['x', null, null], note: 'n' })
-  expect(draftFor({ k: { picks: ['x', 'y', 'z'], note: '' } }, 'k', 2)).toEqual({ picks: ['x', 'y'], note: '' })
-  expect(draftFor({ k: { picks: ['x'] } as never }, 'k', 1)).toEqual({ picks: ['x'], note: '' })
-})
-
-test('answeredCount: blank and null picks do not count', async () => {
-  expect(answeredCount({ picks: ['a', null, '  ', 'b'], note: '' })).toBe(2)
-})
-
-test('draftMessage: one question, picks, note and the instruction to the driver', async () => {
-  expect(draftMessage('SBX-4', esc(), { picks: ['Map-based LRU'], note: '  keep it small ' })).toBe([
-    "Answer SBX-4's skeptic escalation (e1):",
-    'Which cache? → Map-based LRU',
-    'Note: keep it small',
-    'Ask me this by form (`concertino ask`); after `concertino verify`, send RESUME SBX-4.',
-  ].join('\n'))
-})
-
-test('draftMessage: sub-questions are numbered; a missing pick says so; no role and no id read cleanly', async () => {
-  const e = esc({ role: null, escalationId: null, question: '', options: [], subQuestions: [
-    { question: 'Cache?', options: ['a) Map', 'b) lib'] }, { question: 'Scope?', options: [] },
-  ] })
-  expect(draftMessage('SBX-4', e, { picks: ['Map', null], note: '' })).toBe([
-    "Answer SBX-4's escalation:",
-    '1. Cache? → Map',
-    '2. Scope? → (no answer)',
-    'Ask me this by form (`concertino ask`); after `concertino verify`, send RESUME SBX-4.',
-  ].join('\n'))
-})

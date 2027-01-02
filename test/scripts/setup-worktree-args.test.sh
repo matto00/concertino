@@ -122,10 +122,8 @@ rm -rf "$SCRIPTS" "$REPO"
 # ===========================================================================
 # (e) CON-67 — port derivation folds a team-prefix hash into the offset so
 #     same-numbered tickets from different teams (CON-55 vs HEL-55) never
-#     collide. setup-worktree.sh and lib/ui/screens/launchplan.js's
-#     derivePorts() are deliberate duplicates of the same arithmetic — this
-#     section computes both and asserts they agree, so they can never drift
-#     apart silently.
+#     collide. The expected ports are pinned, so the arithmetic cannot change
+#     silently and move a running ticket's servers.
 # ===========================================================================
 
 ready_ports() {
@@ -135,23 +133,14 @@ ready_ports() {
     "$(printf '%s\n' "$1" | sed -n 's/^READY backend_port=//p')"
 }
 
-js_ports() {
-  # $1 = ticket id -> "devPort backendPort" per lib/ui/screens/launchplan.js
-  node -e '
-    const { derivePorts } = require(process.argv[1]);
-    const p = derivePorts(process.argv[2], { frontendBase: 5173, backendBase: 8080 });
-    console.log(p.devPort + " " + p.backendPort);
-  ' "$ROOT/lib/ui/screens/launchplan.js" "$1"
-}
-
 SCRIPTS="$(new_scripts)"
 REPO="$(new_repo)"
 READY_CON="$(setup "$SCRIPTS" "$REPO" CON-55 feat/con-55 default)"
 READY_HEL="$(setup "$SCRIPTS" "$REPO" HEL-55 feat/hel-55 default)"
 CON_PORTS="$(ready_ports "$READY_CON")"
 HEL_PORTS="$(ready_ports "$READY_HEL")"
-check "e.1 setup-worktree.sh agrees with derivePorts() for CON-55" "$CON_PORTS" "$(js_ports CON-55)"
-check "e.1 setup-worktree.sh agrees with derivePorts() for HEL-55" "$HEL_PORTS" "$(js_ports HEL-55)"
+check "e.1 setup-worktree.sh's ports for CON-55" "$CON_PORTS" "5302 8209"
+check "e.1 setup-worktree.sh's ports for HEL-55" "$HEL_PORTS" "5487 8394"
 if [ -n "$CON_PORTS" ] && [ "$CON_PORTS" != "$HEL_PORTS" ]; then
   ok "e.2 CON-55 and HEL-55 derive different ports"
 else

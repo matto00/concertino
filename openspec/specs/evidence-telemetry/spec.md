@@ -2,7 +2,7 @@
 
 ## Purpose
 Give every planning artifact, evaluation report, and skeptic report a durable
-`ref` that the dashboard can still resolve after `cleanup.sh --phase4`
+`ref` that a reader can still resolve after `cleanup.sh --phase4`
 destroys the run's worktree, by copying each artifact into the main
 checkout via `persist-evidence.sh` before it is referenced from an `evidence`
 or `verdict` event.
@@ -102,7 +102,7 @@ evidence copy. If `persist-evidence.sh` fails for that report (for this reason o
 `verdict` event SHALL still be emitted (a verdict is mandatory), but SHALL omit `ref` entirely
 rather than falling back to the report's original worktree-relative path. Neither role SHALL emit
 a separate `evidence` event for the same report — `verdict` already carries the reference, and a
-second event pointing at the identical file adds no information the drill-down does not already
+second event pointing at the identical file adds no information the log does not already
 have.
 
 #### Scenario: A verdict's ref survives cleanup
@@ -121,21 +121,6 @@ have.
 - **THEN** the role still emits a `verdict` event with a `verdict=<PASS|FAIL|BLOCKER|CONFIRM|
   REFUTE>` field, and that event carries no `ref` field — never the report's raw
   `WORKTREE_PATH`-relative path
-
-### Requirement: The drill-down's EVIDENCE panel and its "no evidence recorded" fallback are unchanged
-Emitting `evidence` events SHALL NOT require any change to `lib/ui/reducer.js` or
-`lib/ui/screens/drilldown.js` — a run with no `evidence` events SHALL continue to render "no
-evidence recorded", and a run with one or more SHALL continue to list them, exactly as already
-implemented.
-
-#### Scenario: A run with planning-artifact evidence lists them in the drill-down
-- **WHEN** a run's event log contains `evidence` events emitted by the orchestrator
-- **THEN** the drill-down's EVIDENCE panel lists each one and does not show "no evidence
-  recorded"
-
-#### Scenario: A run with no evidence events still degrades honestly
-- **WHEN** a run's event log contains no `evidence` events
-- **THEN** the drill-down's EVIDENCE panel shows "no evidence recorded"
 
 ### Requirement: The orchestrator emits a `pr` evidence event once a run's PR exists
 The orchestrator SHALL, immediately after successfully creating a run's pull request (Phase 3

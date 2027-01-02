@@ -43,9 +43,8 @@ source "${SCRIPT_DIR}/lib/git-child-env.sh"
 #
 # Reads UTF-8 text on stdin and writes to stdout the first <char-budget>
 # Unicode code points, never a partial multi-byte sequence. Iterates by code
-# point (`Array.from`/`for...of`, the same pattern `visibleLength()` in
-# lib/ui/format.js already uses for the analogous surrogate-pair-safety
-# reason) rather than relying on bash's `${msg:0:200}`, which is
+# point (`Array.from`/`for...of`, so a surrogate pair is never split) rather
+# than relying on bash's `${msg:0:200}`, which is
 # character-safe only when the ambient locale names a multibyte encoding —
 # silently byte-oriented (splitting a multi-byte character) under `C`/`POSIX`,
 # the default for many minimal CI/container images. A no-op for all-ASCII

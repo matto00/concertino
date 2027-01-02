@@ -3,7 +3,7 @@
 // v2 (docs/superpowers/specs/2026-10-07-fleet-pane-v2-design.md): who drives a run comes from the
 // `session` every event carries; the Agent-call correlation only says how its orchestrator is doing.
 import type { AgentInfo, SessionMessage, ThemeKey } from 'claude-code'
-import type { AgentFact, AnswerDraft, Driver, Escalation, Lane, QueueView, Run, RunStatus, TicketComment } from '../../types'
+import type { AgentFact, Driver,Escalation, Lane, QueueView, Run, RunStatus, TicketComment } from '../../types'
 
 export const ORDER: Record<RunStatus, number> = { 'needs-you': 0, running: 1, unknown: 1, failed: 2, done: 3 }
 
@@ -278,27 +278,3 @@ export function escalationTitle(esc: Escalation): string {
   return esc.gate ? `${who} needs a ${esc.gate} call` : `${who} needs you`
 }
 
-export const emptyDraft = (n: number): AnswerDraft => ({ picks: Array.from({ length: n }, () => null), note: '' })
-
-/** The draft sized to the questions (a stored draft from an older shape is padded or cut). */
-export function draftFor(drafts: Readonly<Record<string, AnswerDraft>>, key: string, n: number): AnswerDraft {
-  const d = drafts[key]
-  if (!d) return emptyDraft(n)
-  return { picks: Array.from({ length: n }, (_, i) => d.picks[i] ?? null), note: d.note ?? '' }
-}
-
-export const answeredCount = (d: AnswerDraft) => d.picks.filter(p => p != null && p.trim() !== '').length
-
-/** The message the person sends the driver: their picks, their note, and what the driver does with them. */
-export function draftMessage(ticket: string, esc: Escalation, draft: AnswerDraft): string {
-  const qs = questionsOf(esc)
-  const id = esc.escalationId ? ` (${esc.escalationId})` : ''
-  const lines = [`Answer ${ticket}'s ${esc.role ?? ''} escalation${id}:`.replace('  ', ' ')]
-  qs.forEach((q, i) => {
-    const pick = draft.picks[i]?.trim() || '(no answer)'
-    lines.push(qs.length > 1 ? `${i + 1}. ${q.question} → ${pick}` : `${q.question} → ${pick}`)
-  })
-  if (draft.note.trim()) lines.push(`Note: ${draft.note.trim()}`)
-  lines.push(`Ask me this by form (\`concertino ask\`); after \`concertino verify\`, send RESUME ${ticket}.`)
-  return lines.join('\n')
-}

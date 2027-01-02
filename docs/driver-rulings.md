@@ -7,7 +7,7 @@ owner's answer or as an orchestrator approving itself.
 concertino rule <escalation-id> <option> --reason "<why>" [--out=DIR]
 ```
 
-It appends `escalation.answered` with `answer_source=driver` and the reason, and wakes a waiter if there is one. Exit
+It appends `escalation.answered` with `answer_source=driver` and the reason. Exit
 status: 0 recorded, 1 refused, 2 already answered. Every refusal records nothing.
 
 A run no longer waits (docs/form-answers.md): read the question with `concertino ask <escalation-id> --show`, rule or
@@ -106,7 +106,7 @@ answers report the file to remove (with `rule.lock`, in the run folder). Nothing
 
 This records and refuses honestly made calls. **It is not a security boundary.** Agents run as the same user as the
 owner: any of them can write the run log or an answer file, emit `run.topology`, or (for a question without the form
-stamp) record an answer with `concertino answer`.
+stamp) append an answer event of its own.
 
 A forged `answer_source=driver` line passes no review and no merge. `verify` does not check who wrote it, the verdicts
 or the topology, so it still reads as a ruling:
@@ -128,4 +128,3 @@ Raise the question again.
   extra round there too.
 
 Run `concertino sync` in a project before using `rule`; it refuses rendered scripts that predate driver rulings.
-`concertino answer --channel=self-approved` is no longer accepted.

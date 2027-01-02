@@ -1,7 +1,7 @@
 # delivery-speed-presets Specification
 
 ## Purpose
-Defines the per-invocation `speed` dial (`fast`/`default`/`slow`) that trades verification rigour against turnaround — named `speeds` presets in `concertino.config.json` resolving to a budgets override plus per-role model tiers, always with the final skeptic gate unconditional, auditable via `run.start` and the dashboard drill-down, and selectable from the `n` prompt and launch plan before a run starts.
+Defines the per-invocation `speed` dial (`fast`/`default`/`slow`) that trades verification rigour against turnaround — named `speeds` presets in `concertino.config.json` resolving to a budgets override plus per-role model tiers, always with the final skeptic gate unconditional, and auditable via `run.start`.
 ## Requirements
 ### Requirement: A speed is accepted on invocation and defaults to `default`
 `/concertino-deliver <TICKET> [fast|slow]` SHALL accept an optional trailing speed token immediately after the ticket id. Only the exact strings `fast` and `slow` are recognized; any other trailing token SHALL be rejected the same way an unrecognized ticket id is rejected today, rather than silently coerced. When no speed token is present, the run SHALL resolve `SPEED` to `default`.
@@ -67,34 +67,15 @@ No speed preset SHALL be able to skip, weaken to a non-cold spawn, or omit the f
 - **THEN** there is no field the schema accepts that removes the final skeptic gate's invocation
 
 ### Requirement: Resolved speed and models are auditable after the fact
-The orchestrator SHALL emit the resolved `speed` and the resolved per-role `models` on the run's `run.start` telemetry event, and the dashboard's drill-down screen SHALL render both for any run that has them.
+The orchestrator SHALL emit the resolved `speed` and the resolved per-role `models` on the run's `run.start` telemetry event.
 
 #### Scenario: run.start carries speed and models
 - **WHEN** a run starts with `SPEED=fast`
 - **THEN** the emitted `run.start` event includes `speed=fast` and the resolved per-role model values
 
-#### Scenario: Drill-down shows the resolved rigour
-- **WHEN** a human opens the drill-down for a run that emitted `speed`/`models` on `run.start`
-- **THEN** the screen displays the run's speed and its resolved per-role models
-
-#### Scenario: A run predating this feature has no speed to show
-- **WHEN** a human opens the drill-down for a run whose `run.start` event has no `speed`/`models` fields
-- **THEN** the screen renders their absence the same way it already renders any other missing optional field, without treating the run as malformed
-
-### Requirement: The `n` prompt and launch plan let a human choose and preview the resolved speed
-The dashboard's `n` prompt SHALL accept an optional trailing speed token (`fast`/`slow`) the same way it already accepts `--agent-merge`/`--no-agent-merge`, and the launch plan screen SHALL display the resolved speed and per-role models before launch, with a key to cycle the speed for the batch.
-
-#### Scenario: Typed speed on the n prompt
-- **WHEN** `CON-17 fast` is typed into the `n` prompt
-- **THEN** the launched run resolves `SPEED` to `fast`, the same as if it had been passed to `/concertino-deliver` directly
-
-#### Scenario: Launch plan shows the resolved speed pre-flight
-- **WHEN** the launch plan screen is showing a batch of tickets to launch
-- **THEN** it displays the batch's resolved speed and per-role models before any run starts, and a key exists to cycle the speed
-
-#### Scenario: A batch carries one speed for all its tickets
-- **WHEN** a batch of multiple tickets is launched from the launch pad
-- **THEN** every ticket in that batch launches with the same resolved speed — there is no per-ticket speed within one batch
+#### Scenario: A run predating this feature has no speed
+- **WHEN** a run's `run.start` event has no `speed`/`models` fields
+- **THEN** the run is not treated as malformed
 
 ### Requirement: Escalation behavior is unchanged at every speed
 An exhausted budget (execution cycles, skeptic design rounds, skeptic final rounds, debug attempts) SHALL always reach a human via the existing escalation mechanism, regardless of speed. No speed SHALL cause a run to silently proceed past an exhausted budget.

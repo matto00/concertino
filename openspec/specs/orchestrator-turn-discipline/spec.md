@@ -11,7 +11,7 @@ assert, why the orchestrator must never return control while a sub-agent it
 spawned is outstanding: a top-level `/concertino-deliver` session's own
 process is not destroyed by a long-running blocking spawn/resume call — it
 persists and resumes when that call returns — but if the orchestrator role
-is itself dispatched as a sub-agent (a fleet driver, a queue runner, or
+is itself dispatched as a sub-agent (a fleet driver or
 another orchestrator), returning control before that call resolves is fatal,
 because a suspended sub-agent is never resumed by any external event and its
 own children do not survive its turn ending either. This explanation SHALL

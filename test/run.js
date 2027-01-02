@@ -55,14 +55,11 @@ const HINTS = {
   'test/scripts/gate-reuse.test.sh': 65,
   'test/scripts/merge-pr.test.sh': 65,
   'test/scripts/check-merge-readiness.test.sh': 55,
-  'test/scripts/escalation-kill-window.test.sh': 55,
   'test/scripts/watchdog.test.sh': 55,
-  'test/scripts/escalation-loop.test.sh': 50,
   'test/scripts/emit-event.test.sh': 45,
   'test/scripts/check-gate-verdicts.test.sh': 30,
   'test/scripts/check-pr-mergeable.test.sh': 30,
   'test/scripts/phase4-teardown-guard.test.sh': 25,
-  'test/answer-targets.test.js': 20,
   'test/scripts/start-servers.test.sh': 20,
 };
 // Seconds assumed for a file without a hint.

@@ -38,8 +38,7 @@ set -uo pipefail
 # Exits non-zero with "FAIL <reason>" on stderr for an unrecognized speed
 # name or missing modelTiers data — the orchestrator treats this
 # as a BLOCKER (environmental), matching the existing "Server start"
-# circuit-breaker shape; the launch plan screen treats it as "models
-# unknown" (rendered, not fatal).
+# circuit-breaker shape.
 # ===========================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

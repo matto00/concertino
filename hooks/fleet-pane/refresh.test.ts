@@ -3,7 +3,6 @@ import { test, expect, mock } from 'claude-code/testing'
 import type { AgentInfo, EngineInterface, ProcessRunResult, SessionMessage } from 'claude-code'
 import { runFleetSnapshot } from './snapshot'
 import { PANE } from './register'
-import { draftMessage } from './lanes'
 import { laneShare, laneUsd } from './usage'
 
 // The test kit's `$` carries only the events the engine raises on its own; `process.run` is a call a
@@ -79,8 +78,7 @@ test('runFleetSnapshot: a rejected process call is an error, not a throw', async
 type On = (name: any, fn: (...a: any[]) => any) => void
 type World = {
   open?: object; stdout?: () => Promise<any>; agents?: any | (() => any); messages?: any | (() => any)
-  surfaces?: readonly string[]; session?: string; fill?: { isFilled: boolean; refusal?: string }
-  usage?: any | (() => any); turnResult?: object
+  surfaces?: readonly string[]; session?: string; usage?:any | (() => any); turnResult?: object
 }
 
 const okRun = (stdout: string) =>
@@ -96,7 +94,6 @@ function world(on: On, w: World = {}) {
   const registered: any[] = []
   const closed: string[] = []
   const argvs: (readonly string[])[] = []
-  const fills: any[] = []
   let stateSets = 0
   const sets: Record<string, number> = {}
   const fleetSets: any[] = []
@@ -125,12 +122,11 @@ function world(on: On, w: World = {}) {
   on('ui.open', async (_$: unknown, e: { id: string }) => { opened.push(e.id); return { value: w.open ?? { isPlaced: true } } })
   on('ui.close', async (_$: unknown, e: { id: string }) => { closed.push(e.id); return { value: undefined } })
   on('command.register', async (_$: unknown, e: { name: string }) => { registered.push(e); return { value: { command: e.name } } })
-  on('prompt.fill', async (_$: unknown, e: any) => { fills.push(e); return w.fill ?? { isFilled: true } })
   if (w.usage !== undefined) on('session.usage', async () => ({ value: value(w.usage) }))
   // The bottom of turn.complete: the engine's own answer, here a turn with no usage of its own.
   on('turn.complete', async () => w.turnResult ?? { text: '' })
   const clock = mock.clock(on as never)
-  return { sets, logs, registered, argvs, fleetSets, showAllSets, store, statuses, toasts, opened, closed, fills, clock, stateSets: () => stateSets, runs: () => runs }
+  return { sets, logs, registered, argvs, fleetSets, showAllSets, store, statuses, toasts, opened, closed, clock, stateSets: () => stateSets, runs: () => runs }
 }
 
 const start = ($: any) => $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
@@ -681,55 +677,3 @@ test('/fleet all toggles showAll through a single update and says which way', as
   expect(w.showAllSets).toEqual([true, false])
 })
 
-// --- Draft answer: the pane fills the prompt box --------------------------------------------------------
-
-const ESC = {
-  question: '', options: [], raisedAt: 0, escalationId: 'e1', role: 'skeptic', gate: 'design',
-  subQuestions: [{ question: 'Which cache?', options: ['a) Map-based LRU', 'b) lru-cache'] }, { question: 'Scope?', options: ['1. both', '2. reads'] }],
-}
-const NEEDS = { ...RUN, ticket: 'SBX-4', status: 'needs-you', escalation: ESC }
-const PANE_PROPS = { title: 'Fleet', isFocused: true, bodyColumns: 80, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 40 }, view: {} }
-
-function seedPane(w: ReturnType<typeof world>, picks: (string | null)[], note = '') {
-  w.store.set('fleet', { lanes: [{ run: NEEDS, driver: 'here', agent: 'waiting' }], error: null, fingerprint: 'f', generatedAt: 0, root: '/r', project: 'sandbox' })
-  w.store.set('selected', null)
-  w.store.set('showAll', false)
-  w.store.set('openGroups', [])
-  w.store.set('drafts', { e1: { picks, note } })
-}
-
-for (const surface of ['terminal', 'desktop'] as const) {
-  const mount = ($: any) => $.ui.mount({ plugin: 'concertino', surface, component: 'Pane', props: PANE_PROPS, requestId: PANE })
-
-  test(`Draft answer fills the prompt box with the draft message, replacing it, then toasts (${surface})`, async ($, on) => {
-    const w = world(on)
-    seedPane(w, ['Map-based LRU', 'both'], 'keep it small')
-    const ui = await mount($)
-    await ui.press({ key: 'draft' })
-    const expected = draftMessage('SBX-4', ESC as never, { picks: ['Map-based LRU', 'both'], note: 'keep it small' })
-    expect(w.fills).toHaveLength(1)
-    expect(w.fills[0]).toMatchObject({ text: expected, mode: 'replace', origin: { kind: 'plugin', name: 'concertino' } })
-    expect(expected).toMatch(/^Answer SBX-4's skeptic escalation \(e1\):\n1\. Which cache\? → Map-based LRU\n2\. Scope\? → both\nNote: keep it small\n/)
-    expect(w.toasts).toEqual(['Answer for SBX-4 is in the prompt box. Review it and press Enter.'])
-    // The pane writes nothing: the draft is kept, so a cleared prompt box can be refilled.
-    expect(w.store.get('drafts')).toEqual({ e1: { picks: ['Map-based LRU', 'both'], note: 'keep it small' } })
-  })
-
-  test(`Draft answer says so when the prompt box refuses (${surface})`, async ($, on) => {
-    // A hook's own refusal reaches the caller without a cause: the site strips one a hook writes.
-    const w = world(on, { fill: { isFilled: false, refusal: 'dialog' } })
-    seedPane(w, ['Map-based LRU', 'both'])
-    const ui = await mount($)
-    await ui.press({ key: 'draft' })
-    expect(w.fills).toHaveLength(1)
-    expect(w.toasts).toEqual(["Couldn't fill the prompt box. Close any open dialog and try again."])
-  })
-
-  test(`Draft answer is not offered until every question is answered (${surface})`, async ($, on) => {
-    const w = world(on)
-    seedPane(w, ['Map-based LRU', null])
-    const ui = await mount($)
-    expect(await ui.find({ key: 'draft' })).toBeUndefined()
-    expect(w.fills).toEqual([])
-  })
-}
