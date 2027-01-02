@@ -1,0 +1,11 @@
+- `docs/config-reference.md` — `--changes` warning at `validateCmd`
+- `test/scripts/openspec-validate-cmd.test.sh` — new section that runs each example config's `validateCmd`
+- `openspec/changes/run-example-validate-cmd/.openspec.yaml` — change metadata
+- `openspec/changes/run-example-validate-cmd/changed-files.md` — this list
+- `openspec/changes/run-example-validate-cmd/design.md` — design, with the decoy assertion named (F1)
+- `openspec/changes/run-example-validate-cmd/proposal.md` — proposal
+- `openspec/changes/run-example-validate-cmd/skeptic-design-1.md` — design review round 1
+- `openspec/changes/run-example-validate-cmd/skeptic-design-2.md` — design review round 2
+- `openspec/changes/run-example-validate-cmd/tasks.md` — tasks, marked done
+- `openspec/changes/run-example-validate-cmd/ticket.md` — ticket
+- `openspec/changes/run-example-validate-cmd/workflow-state.md` — run state
